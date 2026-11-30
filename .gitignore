@@ -1,0 +1,15 @@
+# Gradle / Kotlin / Android
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Rust
+**/target/
+Cargo.lock
+
+# OS / Temp / QA outputs
+.DS_Store
+qa_artifacts/
