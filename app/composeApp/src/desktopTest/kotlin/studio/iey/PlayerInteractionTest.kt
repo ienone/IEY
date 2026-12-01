@@ -144,6 +144,87 @@ class PlayerInteractionTest {
     }
 
     @Test
+    fun playbackModesHandleNaturalEndsManualSkipsAndEditedQueues() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(8)
+        val s = PlayerState()
+        s.play(songs[2], songs, "daily")
+        s.syncPlayback(17_555, false)
+        s.changePlaybackMode(PlaybackMode.Shuffle)
+        assertEquals(17_555L, s.positionMs)
+        assertFalse(s.playing)
+        assertEquals(songs[2], s.track)
+        assertEquals(songs.toSet(), (listOf(s.track) + s.nextInQueue).toSet())
+        val shuffled = s.upcoming
+        repeat(songs.size) { index ->
+            assertEquals(shuffled[index], s.track)
+            s.finishTrack()
+        }
+        s.skip(-1)
+        assertEquals(shuffled.last(), s.track)
+        val current = s.track!!
+        val removed = s.nextInQueue[2]
+        s.removeQueuedSong(2)
+        val extra = songs.first().copy(id = 82_345u, name = "插播")
+        s.queueSong(extra, playNext = true)
+        s.changePlaybackMode(PlaybackMode.InOrder)
+        val order = songs.filterNot { it == removed }.toMutableList()
+        order.add(order.indexOf(current) + 1, extra)
+        assertEquals(order, s.upcoming)
+        assertEquals(extra, s.nextInQueue.first())
+        s.changePlaybackMode(PlaybackMode.RepeatTrack)
+        s.syncPlayback(18_000, true)
+        s.finishTrack()
+        assertEquals(current, s.track)
+        assertEquals(0L, s.positionMs)
+        s.skip(1)
+        assertEquals(extra, s.track)
+        s.changePlaybackMode(PlaybackMode.InOrder)
+        s.play(order.last(), s.upcoming, "daily")
+        s.finishTrack()
+        assertFalse(s.playing)
+        assertTrue(s.nextInQueue.isEmpty())
+        assertEquals(order.last().durationMs, s.positionMs)
+        s.togglePlayback()
+        assertEquals(order.last(), s.track)
+        assertEquals(0L, s.positionMs)
+        assertTrue(s.playing)
+        s.changePlaybackMode(PlaybackMode.ListLoop)
+        s.finishTrack()
+        assertEquals(order.first(), s.track)
+    }
+
+    @Test
+    fun sequentialQueueEditsKeepPlayedSongsAndShuffleRespectsPagedSources() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(10)
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int) = PlaylistDetail(
+                PlaylistSummary(id, "分页", songs.size.toLong()), null, songs.size, offset, songs.drop(offset).take(3))
+        }
+        val s = PlayerState(repository = repo)
+        s.play(songs[2], songs.take(5), "playlist/71")
+        s.changePlaybackMode(PlaybackMode.Shuffle)
+        s.completePreviewQueue(71u)
+        assertEquals(songs.toSet(), s.upcoming.toSet())
+        s.changePlaybackMode(PlaybackMode.InOrder)
+        assertEquals(songs, s.upcoming)
+        s.moveQueuedSong(2, 0)
+        assertEquals(songs.take(3), s.upcoming.take(3))
+        assertEquals(songs[5], s.nextInQueue.first())
+        val extra = songs.first().copy(id = 72_302u)
+        s.queueSong(extra, playNext = false)
+        assertEquals(extra, s.nextInQueue.last())
+        s.startShuffled(songs.take(3), "album/9")
+        assertEquals(songs.take(3).toSet(), s.upcoming.toSet())
+        s.changePlaybackMode(PlaybackMode.ListLoop)
+        assertEquals(songs.take(3), s.upcoming)
+        s.changePlaybackMode(PlaybackMode.RepeatTrack)
+        s.toggleFm()
+        val radio = s.track
+        s.finishTrack()
+        assertNotEquals(radio, s.track)
+    }
+
+    @Test
     fun fmAdvancesIntoAnotherBatchAndReportsOnlyAnExplicitDiscard() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(6)
         var batches = 0

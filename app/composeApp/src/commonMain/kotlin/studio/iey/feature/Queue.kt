@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import studio.iey.data.artist
+import studio.iey.data.PlaybackMode
 import studio.iey.data.seconds
 import studio.iey.navigation.PlayerState
 
@@ -96,6 +98,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
+                if (song != null && !s.fmActive) QueueMode(s)
                 if (editable) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
             }
             LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp),
@@ -140,6 +143,37 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueMode(s: PlayerState) {
+    var open by remember { mutableStateOf(false) }
+    val mode = s.playbackMode
+    fun icon(value: PlaybackMode) = when (value) {
+        PlaybackMode.ListLoop -> Glyph.Repeat
+        PlaybackMode.InOrder -> Glyph.InOrder
+        PlaybackMode.RepeatTrack -> Glyph.RepeatOne
+        PlaybackMode.Shuffle -> Glyph.Shuffle
+    }
+    Box {
+        TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("queue-mode")
+                .semantics { contentDescription = "播放模式，${mode.label}" }) {
+            Symbol(icon(mode), Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(mode.label)
+        }
+        DropdownMenu(open, onDismissRequest = { open = false }, shape = RoundedCornerShape(18.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), shadowElevation = 8.dp) {
+            PlaybackMode.entries.forEach { option ->
+                DropdownMenuItem(text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
+                    trailingIcon = if (option == mode) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
+                    modifier = Modifier.testTag("mode-${option.name}"),
+                    onClick = { s.changePlaybackMode(option); open = false })
             }
         }
     }

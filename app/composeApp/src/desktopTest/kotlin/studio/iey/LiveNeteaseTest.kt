@@ -1366,16 +1366,16 @@ class LiveNeteaseTest {
     }
 
     @Test
-    fun accountQueuePreview() {
+    fun accountQueuePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
-            val account = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            val account = checkNotNull(restoreDesktopSession(repo))
             DesktopAudioController(DesktopAudioEngine()).use { audio ->
                 for ((width, height) in listOf(1440 to 900, 390 to 844)) {
                     val player = PlayerState(repository = repo, audio = audio)
                     player.adjustVolume(0f)
                     player.signedIn(account)
-                    val scene = appScene(player, width, height)
+                    val scene = appScene(player, width, height, ui)
                     fun byTag(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
                     fun byDescription(text: String) = scene.findNode { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
                     fun byText(text: String) = scene.findNode {
@@ -1386,31 +1386,45 @@ class LiveNeteaseTest {
                         check(action.config[SemanticsActions.OnClick].action!!.invoke())
                     }
                     try {
-                        scene.awaitFrame { player.daily.size >= 5 && player.track != null && byTag("dock-title") != null }
+                        scene.awaitUiFrame { player.daily.size >= 5 && player.track != null && byTag("dock-title") != null }
                         if (width < 600) {
                             val title = scene.artwork("dock-title").boundsInRoot
                             val point = Offset(title.center.x, title.top + 3f)
                             scene.sendPointerEvent(PointerEventType.Press, point)
                             scene.sendPointerEvent(PointerEventType.Release, point)
                         }
-                        scene.awaitFrame { byDescription("待播队列") != null }
+                        scene.awaitUiFrame { byDescription("待播队列") != null }
                         click(checkNotNull(byDescription("待播队列")))
                         val current = player.track!!.id
                         val third = player.nextInQueue[2]
-                        scene.awaitFrame { byText("编辑") != null }
+                        scene.awaitUiFrame { byText("编辑") != null }
                         click(checkNotNull(byText("编辑")))
-                        scene.awaitFrame { byDescription("${third.name}的队列操作") != null }
+                        scene.awaitUiFrame { byDescription("${third.name}的队列操作") != null }
                         click(checkNotNull(byDescription("${third.name}的队列操作")))
-                        scene.awaitFrame { byText("下一首播放") != null }
+                        scene.awaitUiFrame { byText("下一首播放") != null }
                         click(checkNotNull(byText("下一首播放")))
-                        scene.awaitFrame {
+                        scene.awaitUiFrame {
                             val i = player.upcoming.indexOfFirst { it.id == current }
                             player.upcoming[(i + 1) % player.upcoming.size].id == third.id
                         }
                         assertEquals(current, player.track?.id)
                         click(checkNotNull(byText("完成")))
+                        click(checkNotNull(byTag("queue-mode")))
+                        scene.awaitUiFrame { byTag("mode-Shuffle") != null }
+                        val menuSettled = System.nanoTime() + 350_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= menuSettled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "queue-modes-$width.png")))
+                        click(checkNotNull(byTag("mode-Shuffle")))
+                        scene.awaitUiFrame { player.playbackMode == PlaybackMode.Shuffle && byTag("mode-Shuffle") == null }
+                        assertEquals(current, player.track?.id)
+                        assertEquals(player.daily.map { it.id }.toSet(), player.upcoming.map { it.id }.toSet())
+                        click(checkNotNull(byTag("queue-mode")))
+                        scene.awaitUiFrame { byTag("mode-ListLoop") != null }
+                        click(checkNotNull(byTag("mode-ListLoop")))
+                        scene.awaitUiFrame { player.playbackMode == PlaybackMode.ListLoop }
+                        assertEquals(third, player.nextInQueue.first())
                         val settled = System.nanoTime() + 800_000_000L
-                        scene.awaitFrame { System.nanoTime() >= settled }
+                        scene.awaitUiFrame { System.nanoTime() >= settled }
                         check(ImageIO.write(scene.capture(), "png", File(output, "queue-$width.png")))
                         if (width < 600) {
                             val start = checkNotNull(byTag("queue-heading")).boundsInRoot.center
@@ -1421,7 +1435,7 @@ class LiveNeteaseTest {
                             }
                             scene.sendPointerEvent(PointerEventType.Release, start + Offset(0f, 150f))
                         } else click(checkNotNull(byDescription("关闭队列")))
-                        scene.awaitFrame { byTag("queue-panel") == null }
+                        scene.awaitUiFrame { byTag("queue-panel") == null }
                     } finally { scene.close() }
                 }
             }

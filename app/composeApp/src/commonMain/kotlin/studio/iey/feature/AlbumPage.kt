@@ -128,8 +128,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                                 Text(if (playing) "暂停" else if (current) "继续播放" else "播放专辑")
                             }
                             if (data.size > 1) Action(Glyph.Shuffle, "随机播放专辑", {
-                                val shuffled = data.shuffled()
-                                s.play(shuffled.first(), shuffled, source)
+                                s.startShuffled(data, source)
                             }, tone = ActionTone.Ghost, size = 48.dp, contentColor = colors.onSecondaryContainer)
                         }
                     }

@@ -109,6 +109,9 @@ enum class Glyph {
     Sun,
     Heart,
     Discard,
+    Repeat,
+    RepeatOne,
+    InOrder,
     Shuffle,
     Sparkle,
 }
@@ -418,6 +421,19 @@ fun Symbol(
                             close()
                         }
                     if (filled) drawPath(heart, color) else drawPath(heart, color, style = bold)
+                }
+                Glyph.InOrder -> {
+                    poly(3f, 6f, 19f, 6f, stroke = medium)
+                    poly(3f, 12f, 15f, 12f, stroke = medium)
+                    poly(3f, 18f, 19f, 18f, stroke = medium)
+                    poly(17f, 14.5f, 20.5f, 18f, 17f, 21.5f, stroke = medium)
+                }
+                Glyph.Repeat, Glyph.RepeatOne -> {
+                    poly(4f, 11f, 4f, 8f, 6f, 6f, 19f, 6f, stroke = medium)
+                    poly(16f, 3f, 19.5f, 6f, 16f, 9f, stroke = medium)
+                    poly(20f, 13f, 20f, 16f, 18f, 18f, 5f, 18f, stroke = medium)
+                    poly(8f, 15f, 4.5f, 18f, 8f, 21f, stroke = medium)
+                    if (icon == Glyph.RepeatOne) poly(10.5f, 11f, 12.5f, 9.5f, 12.5f, 14.5f, stroke = medium)
                 }
                 Glyph.Shuffle -> {
                     poly(3.5f, 7.5f, 9f, 7.5f, 15.5f, 16.5f, 20f, 16.5f, stroke = bold)
