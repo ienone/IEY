@@ -23,7 +23,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, AutoCloseable {
+) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -104,13 +104,16 @@ class RustIeyRepository(
     override suspend fun playStats() =
         withContext(Dispatchers.IO) {
             core.profile()?.let { account ->
-                val ranking =
-                    core.userPlayRecord(account.userId, true).map {
-                        ListeningRank(it.track.toTrack(), it.playCount.toLong())
-                    }
-                PlayStats(List(7) { 0L }, ranking)
+                PlayStats(List(7) { 0L }, ranking(account.userId, week = true))
             }
         }
+
+    override suspend fun allTimeRanking() = withContext(Dispatchers.IO) {
+        core.profile()?.let { ranking(it.userId, week = false) }.orEmpty()
+    }
+
+    private suspend fun ranking(owner: ULong, week: Boolean) =
+        core.userPlayRecord(owner, week).map { ListeningRank(it.track.toTrack(), it.playCount.toLong()) }
 
     override suspend fun searchTracks(keywords: String, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) {

@@ -805,6 +805,62 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountRankRangesPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val weekly = checkNotNull(repo.playStats()).ranking
+            val all = repo.allTimeRanking()
+            assertTrue(weekly.isNotEmpty() && all.size > 10)
+            val playable = (10 until minOf(all.size, 30)).first {
+                repo.streamInfo(all[it].track.id).availability == Availability.Playable
+            }
+            val clock = object : ListeningTimeStore by DesktopListeningTime() {
+                override fun save(day: kotlinx.datetime.LocalDate, seconds: Long) = Unit
+            }
+            for (width in listOf(390, 700, 1440)) {
+                val audio = DesktopAudioController()
+                val s = PlayerState(repository = repo, audio = audio, listeningTime = clock, darkMode = width != 700)
+                s.signedIn(name)
+                s.adjustVolume(0f)
+                s.open("stats")
+                val scene = appScene(s, width, 880, ui)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun click(value: String) {
+                    val t = checkNotNull(tag(value))
+                    check(t.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                AutoCloseable { scene.close(); audio.close() }.use {
+                    val first = weekly.first()
+                    scene.awaitUiFrame { tag("stats-rank-${first.track.id}") != null && tag("rank-period-1") != null }
+                    assertEquals(weekly.map { it.track.id to it.plays }, s.weeklyRanking.map { it.track.id to it.plays })
+                    assertNull(s.allTimeRanking)
+                    click("rank-period-1")
+                    scene.awaitUiFrame { s.allTimeRanking != null && tag("stats-rank-${all.first().track.id}") != null }
+                    assertEquals(all.map { it.track.id to it.plays }, s.allTimeRanking!!.map { it.track.id to it.plays })
+                    val settled = System.nanoTime() + 650_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "stats-all-time-$width.png")))
+                    val offset = if (width == 1440) 0 else 2
+                    check(scene.artwork("stats-ranking").config[SemanticsActions.ScrollToIndex].action!!.invoke(playable - 1 + offset))
+                    val song = all[playable].track
+                    val row = "stats-rank-${song.id}"
+                    scene.awaitUiFrame { (tag(row)?.boundsInRoot?.height ?: 0f) >= 48f }
+                    click(row)
+                    scene.awaitUiFrame { s.playing && s.track?.id == song.id && s.queueSource == "stats/all" }
+                    assertEquals(all.map { it.track.id }, s.upcoming.map { it.id })
+                    s.togglePlayback()
+                    scene.awaitUiFrame { !s.playing }
+                    click("rank-period-0")
+                    scene.awaitUiFrame { tag("stats-rank-${first.track.id}") != null }
+                    click("rank-period-1")
+                    scene.awaitUiFrame { (tag(row)?.boundsInRoot?.height ?: 0f) >= 48f }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountBrowsePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
@@ -913,19 +969,26 @@ class LiveNeteaseTest {
                         scene.awaitUiFrame { tagged("stage-title") != null }
                         click(label("歌曲评论"))
                         scene.awaitUiFrame { tagged("comment-row") != null }
+                        save("comments")
                         val panel = scene.artwork("comments-panel").boundsInRoot
                         if (width >= 600) {
-                            assertEquals(460f, panel.width, 1f)
+                            if (width >= 1180) {
+                                val deck = scene.artwork("player-surface").boundsInRoot
+                                assertTrue(deck.right <= panel.left && deck.width >= 800f)
+                                assertEquals(426f, panel.width, 1f)
+                            } else assertEquals(460f, panel.width, 1f)
                             assertEquals(width - 12f, panel.right, 1f)
                         } else assertTrue(panel.width >= width - 2)
-                        save("comments")
                         click(label("最新"))
                         scene.awaitUiFrame { tagged("comment-row") != null }
                         if (width == 1440) {
                             val outside = Offset(panel.left - 24f, panel.center.y)
                             scene.sendPointerEvent(PointerEventType.Press, outside)
                             scene.sendPointerEvent(PointerEventType.Release, outside)
-                        } else click(label("关闭"))
+                            scene.render(System.nanoTime()).close()
+                            assertEquals(song.id, player.commentsTrack?.id)
+                        }
+                        click(label("关闭"))
                         scene.awaitUiFrame { player.commentsTrack == null }
                     } finally {
                         scene.close()

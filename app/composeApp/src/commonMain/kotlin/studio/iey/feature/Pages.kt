@@ -54,6 +54,10 @@ internal fun SharedTransitionScope.Pages(
         SavedMediaPage(s, saved, t, dockInset)
         return
     }
+    if (route == "stats") {
+        ListeningStatsPage(s, t, dockInset)
+        return
+    }
     if (route == "liked" || route == "recent") {
         CollectionPage(s, t, liked = route == "liked", inset = dockInset)
         return
@@ -115,7 +119,6 @@ internal fun SharedTransitionScope.Pages(
             }
             route == Tab.Home.name -> HomePage(s, t)
             route == Tab.Discover.name -> DiscoverPage(s, t)
-            route == "stats" -> StatsPage(s)
             route == "new" -> {
                 PageTitle("推荐新歌", s)
                 if (s.newSongs.isEmpty())
@@ -228,53 +231,6 @@ private fun PageTitle(title: String, s: PlayerState) {
         Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
         Label(title, MaterialTheme.typography.headlineLarge)
     }
-}
-
-@Composable
-private fun StatsPage(s: PlayerState) {
-    PageTitle("听歌统计", s)
-    val stats = s.stats
-    ListeningWeek(stats, s.date.dayOfWeek.ordinal, s.reduced)
-    if (stats.ranking.isNotEmpty()) {
-        Label("本周播放次数排行", MaterialTheme.typography.titleLarge)
-        val tracks = remember(stats.ranking) { stats.ranking.map { it.track } }
-        var visible by rememberSaveable { mutableIntStateOf(10) }
-        TonalGroup {
-            stats.ranking.take(visible).forEachIndexed { index, entry ->
-                SongActions(s, entry.track) { menu ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(entry.track, tracks) }
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Label(
-                            (index + 1).toString().padStart(2, '0'),
-                            MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(30.dp),
-                        )
-                        Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
-                        Column(Modifier.weight(1f)) {
-                            TrackTitle(entry.track.name, s.playing && s.track?.id == entry.track.id)
-                            Label(
-                                entry.track.artist,
-                                MaterialTheme.typography.bodySmall,
-                                muted = true,
-                            )
-                        }
-                        Label("${entry.plays} 次", MaterialTheme.typography.bodySmall, muted = true)
-                        SongActionButton(entry.track, menu)
-                    }
-                }
-            }
-        }
-        if (visible < tracks.size) TextButton(onClick = { visible += 20 }) { Text("查看更多排名") }
-    }
-    s.feedStatus[Feed.Stats]?.let { StatusLine(it) { s.retry++ } }
 }
 
 @Composable

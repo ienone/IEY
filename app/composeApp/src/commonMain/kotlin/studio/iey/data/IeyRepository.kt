@@ -134,6 +134,10 @@ data class RecentPlay(val track: TrackSummary, val playedAtMs: Long? = null)
 
 data class ListeningRank(val track: TrackSummary, val plays: Long)
 
+interface ListeningRankRepository {
+    suspend fun allTimeRanking(): List<ListeningRank>
+}
+
 data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRank> = emptyList()) {
     init {
         require(secondsByDay.size == 7 && secondsByDay.all { it >= 0 })

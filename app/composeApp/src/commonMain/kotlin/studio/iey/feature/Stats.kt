@@ -3,9 +3,16 @@ package studio.iey.feature
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -17,9 +24,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
-import studio.iey.data.PlayStats
+import studio.iey.data.*
+import studio.iey.navigation.Feed
+import studio.iey.navigation.PlayerState
+import studio.iey.theme.IeyDensityTokens
 
 internal fun listeningDuration(seconds: Long): String {
     if (seconds == 0L) return "0 分钟"
@@ -28,6 +39,139 @@ internal fun listeningDuration(seconds: Long): String {
     if (minutes < 60) return "${minutes} 分钟"
     val hours = minutes / 60
     return if (minutes % 60 == 0L) "${hours} 小时" else "${hours} 小时 ${minutes % 60} 分钟"
+}
+
+@Composable
+internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
+    var allTime by rememberSaveable(s.nickname) { mutableStateOf(false) }
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val periods = !guest && s.repository is ListeningRankRepository
+    val lifetime = periods && allTime
+    LaunchedEffect(s, lifetime, s.date, s.nickname, s.retry) { if (lifetime) s.loadAllTimeRanking() }
+    val ranks = if (lifetime) s.allTimeRanking.orEmpty() else s.weeklyRanking
+    val status = s.feedStatus[if (lifetime) Feed.AllTimeRanking else Feed.Stats]
+    val weekScroll = rememberLazyListState()
+    val lifetimeScroll = rememberLazyListState()
+    val scroll = if (lifetime) lifetimeScroll else weekScroll
+    val chart: @Composable () -> Unit = { ListeningWeek(s.stats, s.date.dayOfWeek.ordinal, s.reduced) }
+    Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+            Label("听歌统计", MaterialTheme.typography.headlineLarge)
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val filters: @Composable () -> Unit = { if (periods) RankPeriod(lifetime) { allTime = it } }
+            if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
+                Column(Modifier.weight(.83f).verticalScroll(rememberScrollState()).padding(bottom = inset + t.gutter),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    chart()
+                    RankingArtists(ranks, s, lifetime)
+                }
+                Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label("歌曲播放排行", MaterialTheme.typography.titleLarge)
+                    filters()
+                    ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter)
+                }
+            } else ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter,
+                intro = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    chart()
+                    Label("歌曲播放排行", MaterialTheme.typography.titleLarge)
+                } }, filters = filters.takeIf { periods })
+        }
+    }
+}
+
+@Composable
+private fun RankPeriod(lifetime: Boolean, change: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
+        listOf("最近 7 天", "全部时间").forEachIndexed { index, name ->
+            SegmentedButton(selected = lifetime == (index == 1), onClick = { change(index == 1) },
+                shape = SegmentedButtonDefaults.itemShape(index, 2),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("rank-period-$index")) { Text(name) }
+        }
+    }
+}
+
+@Composable
+private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll: LazyListState,
+    lifetime: Boolean, guest: Boolean, status: String?, bottom: Dp, intro: (@Composable () -> Unit)? = null,
+    filters: (@Composable () -> Unit)? = null) {
+    val songs = remember(ranks) { ranks.map { it.track } }
+    val peak = ranks.maxOfOrNull { it.plays }?.coerceAtLeast(1) ?: 1
+    val source = if (lifetime) "stats/all" else "stats/week"
+    LazyColumn(Modifier.fillMaxSize().testTag("stats-ranking"), state = scroll,
+        contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (intro != null) item(key = "overview") { Box(Modifier.padding(bottom = 10.dp)) { intro() } }
+        if (filters != null) stickyHeader(key = "period") {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(bottom = 6.dp)) { filters() }
+        }
+        if (ranks.isEmpty()) item(key = "status") {
+            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
+                when {
+                    guest -> FilledTonalButton(onClick = s::requestLogin) { Text("登录查看听歌排行") }
+                    status != null -> StatusLine(status) { s.retry++ }
+                    else -> Label("这个时段还没有上榜歌曲", muted = true)
+                }
+            }
+        }
+        itemsIndexed(ranks, key = { index, rank -> "$index/${rank.track.id}" }) { index, entry ->
+            val song = entry.track
+            val colors = MaterialTheme.colorScheme
+            val active = s.track?.id == song.id
+            val top = if (index == 0) 20.dp else 4.dp
+            val end = if (index == ranks.lastIndex) 20.dp else 4.dp
+            val shape = RoundedCornerShape(top, top, end, end)
+            SongActions(s, song) { menu ->
+                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer)
+                    .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(song, songs, source) }
+                    .testTag("stats-rank-${song.id}").heightIn(min = 62.dp).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
+                        Label((index + 1).toString(), MaterialTheme.typography.titleMedium,
+                            color = if (index == 0) colors.primary else colors.onSurfaceVariant)
+                    }
+                    Artwork(song.sleeve, Modifier.size(44.dp), radius = 10.dp)
+                    Column(Modifier.weight(1f)) {
+                        TrackTitle(song.name, s.playing && active, style = MaterialTheme.typography.titleSmall)
+                        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
+                    Column(Modifier.widthIn(min = 36.dp), horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
+                        Box(Modifier.width(32.dp).height(3.dp).clip(CircleShape).background(colors.surfaceContainerHighest)) {
+                            Spacer(Modifier.fillMaxHeight().fillMaxWidth((entry.plays.toFloat() / peak).coerceIn(.06f, 1f))
+                                .background(colors.secondary, CircleShape))
+                        }
+                    }
+                    SongActionButton(song, menu)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime: Boolean) {
+    val artists = remember(ranks) {
+        ranks.flatMap { it.track.artistRefs.distinctBy(ArtistRef::id) }.groupBy(ArtistRef::id).values
+            .filter { it.size >= 2 }.sortedByDescending { it.size }.take(3)
+    }
+    if (artists.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Label(if (lifetime) "全部时间 · 上榜最多的歌手" else "最近 7 天 · 上榜最多的歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
+        artists.forEach { credits ->
+            val artist = credits.first()
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { s.open("artist/${artist.id}") }
+                .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label(artist.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Label("${credits.size} 首上榜", MaterialTheme.typography.bodySmall, muted = true)
+                Symbol(Glyph.Forward, Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
