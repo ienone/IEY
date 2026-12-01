@@ -28,6 +28,7 @@ import studio.iey.data.QrLoginRepository
 import studio.iey.data.artist
 import studio.iey.navigation.Feed
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.editingPlaybackText
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
@@ -84,7 +85,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
                 val focus = remember { FocusRequester() }
                 val manager = LocalFocusManager.current
                 TextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp)
-                    .focusRequester(focus).testTag("collection-filter"), singleLine = true,
+                    .focusRequester(focus).editingPlaybackText().testTag("collection-filter"), singleLine = true,
                     shape = RoundedCornerShape(16.dp), placeholder = { Text("查找歌名、歌手或专辑") },
                     leadingIcon = { Symbol(Glyph.Search) },
                     trailingIcon = { Action(Glyph.Close, "退出查找", { query = ""; editing = false }, ActionTone.Ghost, size = 48.dp) },

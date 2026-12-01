@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.editingPlaybackText
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
@@ -41,7 +42,7 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
     val manager = LocalFocusManager.current
     BasicTextField(
         value = s.query, onValueChange = { s.query = it },
-        modifier = modifier.clip(CircleShape).background(cs.surfaceContainerHigh).focusRequester(focus)
+        modifier = modifier.clip(CircleShape).background(cs.surfaceContainerHigh).focusRequester(focus).editingPlaybackText()
             .semantics { contentDescription = prompt },
         singleLine = true, cursorBrush = SolidColor(cs.primary),
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),

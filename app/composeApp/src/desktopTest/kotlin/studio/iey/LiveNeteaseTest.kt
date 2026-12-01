@@ -1659,6 +1659,31 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountKeyboardGuidePreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            for ((width, height) in listOf(1280 to 850, 700 to 850)) {
+                val s = PlayerState(repository = repo, root = Tab.Profile, darkMode = width > 1000)
+                s.signedIn(name)
+                val scene = appScene(s, width, height, ui, PlaybackKeyboard(mac = true))
+                fun label(value: String) = scene.findNode { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.account?.avatarUrl != null && label("键盘快捷键") != null }
+                    val row = generateSequence(label("键盘快捷键")) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(row.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { label("降低音量") != null && label("打开设置") != null }
+                    val settled = System.nanoTime() + 450_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "keyboard-$width.png")))
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountSettingsPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
@@ -1920,14 +1945,14 @@ class LiveNeteaseTest {
     }
 
     private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900,
-        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined) =
+        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined, keyboard: PlaybackKeyboard? = null) =
         ImageComposeScene(
             width,
             height,
             coroutineContext = context,
             content = {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
-                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalPlaybackKeyboard provides keyboard) {
                     IeyApp(player)
                 }
             },

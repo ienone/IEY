@@ -85,6 +85,7 @@ enum class Glyph {
     Discover,
     Library,
     Storage,
+    Keyboard,
     Search,
     Profile,
     Play,
@@ -256,6 +257,13 @@ fun Symbol(
                         drawRoundRect(color, Offset(3f, y), Size(18f, 7f), CornerRadius(2.5f), style = bold)
                         drawCircle(color, 1.1f, Offset(17f, y + 3.5f))
                     }
+                }
+                Glyph.Keyboard -> {
+                    drawRoundRect(color, Offset(2f, 5f), Size(20f, 14f), CornerRadius(3f), style = bold)
+                    repeat(2) { row ->
+                        repeat(4) { column -> drawCircle(color, .95f, Offset(6f + 4f * column, 9f + row * 3f)) }
+                    }
+                    drawLine(color, Offset(8f, 15.5f), Offset(16f, 15.5f), 1.6f, StrokeCap.Round)
                 }
                 Glyph.Search -> {
                     if (filled) drawCircle(color.copy(alpha = 0.18f), 6.8f, Offset(10.5f, 10.5f))

@@ -2,7 +2,9 @@ package studio.iey
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
-import androidx.compose.ui.input.key.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
@@ -20,6 +22,8 @@ import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
+import studio.iey.navigation.LocalPlaybackKeyboard
+import studio.iey.navigation.PlaybackKeyboard
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
@@ -145,30 +149,27 @@ fun main(args: Array<String>) = runBlocking {
             )
         }
     val loginRequested = "--login" in args
+    val keyboard = PlaybackKeyboard(mac = com.sun.jna.Platform.isMac())
     if (loginRequested && keychain == null && repository != null) state.requestLogin()
     try {
         awaitApplication {
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "IEY 音乐",
-                onPreviewKeyEvent = { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.K
-                        && (event.isMetaPressed || event.isCtrlPressed) && !state.loginVisible && state.commentsTrack == null) {
-                        state.expansionTarget = 0f
-                        state.queue = false
-                        state.audioInfo = false
-                        state.openSearch()
-                        true
-                    } else false
-                },
+                onPreviewKeyEvent = { keyboard.handle(it, state, preview = true) },
+                onKeyEvent = { keyboard.handle(it, state, preview = false) },
                 state = rememberWindowState(width = 1280.dp, height = 850.dp),
             ) {
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
-                if (repository != null && keychain != null) {
-                    DesktopSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
-                        discardInMemory = repository::abandonRestoration) { IeyApp(state) }
-                } else IeyApp(state)
+                val focused = LocalWindowInfo.current.isWindowFocused
+                LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
+                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard) {
+                    if (repository != null && keychain != null) {
+                        DesktopSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
+                            discardInMemory = repository::abandonRestoration) { IeyApp(state) }
+                    } else IeyApp(state)
+                }
             }
         }
     } finally {
