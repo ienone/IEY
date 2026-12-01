@@ -88,7 +88,11 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                     }
                 }
             }
-            val section = if (upcoming.isEmpty()) "没有待播歌曲" else "接下来 · ${upcoming.size} 首"
+            val section = when {
+                upcoming.isNotEmpty() -> "接下来 · ${upcoming.size} 首"
+                s.fmActive -> "下一首由私人 FM 推荐"
+                else -> "没有待播歌曲"
+            }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))

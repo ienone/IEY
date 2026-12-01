@@ -669,6 +669,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_export_credentials(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
@@ -788,6 +790,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_comment_replies(`ptr`: Long,`id`: 
 external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_dialing_regions(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(`ptr`: Long,`songId`: Long,`listenedSeconds`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1009,6 +1013,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_dialing_regions() != 44611) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track() != 13328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_export_credentials() != 36604) {
@@ -1953,6 +1960,8 @@ public interface IeyCoreInterface {
     
     suspend fun `dialingRegions`(): List<DialingRegion>
     
+    suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
+
     fun `exportCredentials`(): kotlin.String?
     
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
@@ -2239,6 +2248,28 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeDialingRegion.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(
+                uniffiHandle,
+                FfiConverterULong.lower(`songId`),FfiConverterUInt.lower(`listenedSeconds`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
         // Error FFI converter
         BridgeException.ErrorHandler,
     )

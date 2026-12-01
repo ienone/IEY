@@ -72,6 +72,15 @@ impl IeyCore {
         decode(body["ids"].take())
     }
 
+    pub async fn discard_fm_track(&self, song_id: u64, listened_seconds: u32) -> Result<()> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        let query = query
+            .param("id", &song_id.to_string())
+            .param("time", &listened_seconds.to_string());
+        self.response(epoch, self.client.fm_trash(&query).await)?;
+        Ok(())
+    }
+
     pub async fn like_track(&self, song_id: u64, like: bool) -> Result<()> {
         let (epoch, query) = self.authenticated_snapshot()?;
         let query = query
@@ -142,7 +151,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn account_history_and_heart_writes_require_login() {
+    async fn account_history_and_feedback_writes_require_login() {
         let core = IeyCore::new();
         assert!(matches!(
             core.recent_songs(5).await,
@@ -154,5 +163,9 @@ mod tests {
                 Err(IeyError::LoginRequired)
             ));
         }
+        assert!(matches!(
+            core.discard_fm_track(1, 0).await,
+            Err(IeyError::LoginRequired)
+        ));
     }
 }

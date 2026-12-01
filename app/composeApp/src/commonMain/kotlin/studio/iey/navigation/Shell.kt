@@ -74,6 +74,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                 }
         }
     }
+    LaunchedEffect(s, s.pendingFmNext) { s.finishFmStep() }
     IeyTheme(s.appPalette.palette, s.dark, s.reduced) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme

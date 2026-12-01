@@ -45,6 +45,9 @@ class RustIeyRepository(
     override suspend fun personalFm() =
         withContext(Dispatchers.IO) { core.personalFm().map { it.toTrack() } }
 
+    override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) =
+        withContext(Dispatchers.IO) { core.discardFmTrack(id, listenedSeconds) }
+
     override suspend fun listener() =
         withContext(Dispatchers.IO) {
             core.profile()?.let { Listener(it.userId, it.nickname, cover(it.avatarUrl)) }
