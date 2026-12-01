@@ -74,7 +74,7 @@ internal fun SectionPlay(
     Transport(
         playing,
         morph,
-        0f,
+        { 0f },
         size,
         description = (if (playing) "暂停" else "播放") + name,
         modifier = modifier,

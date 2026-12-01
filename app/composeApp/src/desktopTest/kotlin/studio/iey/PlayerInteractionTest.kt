@@ -3,6 +3,13 @@
 package studio.iey
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -19,9 +26,61 @@ import studio.iey.theme.IeyDensityTokens
 import androidx.compose.ui.unit.dp
 import studio.iey.feature.Lyrics
 import studio.iey.feature.VolumeControl
+import studio.iey.feature.NowPlayingStage
+import studio.iey.feature.PlayerDockLayout
+import studio.iey.feature.TransportMotion
+import studio.iey.theme.IeyTheme
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
+    @Test
+    @OptIn(InternalComposeTracingApi::class)
+    fun playbackMotionRedrawsWithoutRecomposingTheStage() = runBlocking {
+        val s = PlayerState()
+        val track = LocalIeyRepository.dailySongs().first()
+        s.play(track, listOf(track))
+        s.syncPlayback(track.durationMs / 2, true)
+        val phase = mutableFloatStateOf(0f)
+        val motion = TransportMotion(mutableFloatStateOf(1f), phase)
+        val dock = PlayerDockLayout(false, 0f)
+        val scene = ImageComposeScene(1000, 620, coroutineContext = Dispatchers.Unconfined) {
+            IeyTheme(s.appPalette.palette, true) { palette ->
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    NowPlayingStage(s, IeyDensityTokens.at(1000.dp), palette, dock, motion, 0f, 0f, {}, {})
+                }
+            }
+        }
+        var calls = 0
+        val tracer = object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventEnd() {}
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                if (info.startsWith("studio.iey.feature.NowPlayingStage ")) calls++
+            }
+        }
+        AutoCloseable { scene.close() }.use {
+            Composer.setTracer(tracer)
+            try {
+                repeat(8) { scene.render(it * 16_666_667L).close() }
+                assertTrue(calls > 0, "确认追踪到了播放器舞台")
+                calls = 0
+                fun pixels(frame: Int) = scene.render(frame * 16_666_667L).use { image ->
+                    image.encodeToData()!!.use { it.bytes }
+                }
+                val before = pixels(8)
+                repeat(24) {
+                    phase.floatValue = (it + 1) / 24f
+                    if (it % 5 == 0) s.syncPlayback(track.durationMs / 2 + 200L * (it / 5 + 1), true)
+                    scene.render((it + 9) * 16_666_667L).close()
+                }
+                assertFalse(before.contentEquals(pixels(34)), "播放相位应改变按钮或波形的实际画面")
+                assertEquals(0, calls, "24 帧稳定播放期间的舞台重组次数")
+            } finally {
+                Composer.setTracer(null)
+            }
+        }
+    }
+
     @Test
     fun largeCollectionComposesVisibleRowsAndCanJumpToTheEnd() = runBlocking {
         val source = LocalIeyRepository.dailySongs().first()
