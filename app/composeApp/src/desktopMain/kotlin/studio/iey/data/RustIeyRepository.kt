@@ -21,6 +21,7 @@ import studio.iey.bindings.TrackSummary as RustTrack
 class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
+    private val removeSession: (() -> Unit)? = null,
 ) : IeyRepository, AccountLoginRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
@@ -204,6 +205,15 @@ class RustIeyRepository(
 
     internal suspend fun restoreSession(stored: String): String =
         withContext(Dispatchers.IO) { core.restore(stored).nickname }
+
+    override suspend fun signOut() = withContext(Dispatchers.IO) {
+        qrLock.withLock {
+            removeSession?.invoke()
+            core.logout()
+            challenge?.close()
+            challenge = null
+        }
+    }
 
     private fun authorized(nickname: String): LoginStatus.Authorized {
         val failed =

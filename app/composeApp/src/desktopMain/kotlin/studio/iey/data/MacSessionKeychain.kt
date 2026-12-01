@@ -21,6 +21,7 @@ internal object MacSessionKeychain {
         ): Int
 
         fun SecKeychainItemFreeContent(attributes: Pointer?, data: Pointer): Int
+        fun SecKeychainItemDelete(item: Pointer): Int
 
         fun SecKeychainAddGenericPassword(
             keychain: Pointer?,
@@ -130,6 +131,21 @@ internal object MacSessionKeychain {
             }
         } finally {
             bytes.fill(0)
+        }
+    }
+
+    fun remove() {
+        val item = PointerByReference()
+        val status = security.SecKeychainFindGenericPassword(
+            null, service.size, service, account.size, account, null, null, item,
+        )
+        if (status == NOT_FOUND) return
+        checkStatus(status)
+        try {
+            val deleted = security.SecKeychainItemDelete(item.value)
+            if (deleted != NOT_FOUND) checkStatus(deleted)
+        } finally {
+            cf.CFRelease(item.value)
         }
     }
 }

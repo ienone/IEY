@@ -52,6 +52,10 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
         requests.value = Request(Selection(id, ++generation), play = true)
     }
 
+    override fun stop() {
+        requests.value = null
+    }
+
     override fun waveform(id: ULong): ByteArray? {
         val selection = requests.value?.selection ?: return null
         if (selection.id != id || selection != loadedSelection) return null
@@ -76,9 +80,9 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
             .map { it?.selection }
             .distinctUntilChanged()
             .collectLatest { selection ->
-                if (selection == null) return@collectLatest
                 try {
                     pausePrevious()
+                    if (selection == null) return@collectLatest
                     val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
                     if (requests.value?.selection != selection) return@collectLatest
                     player.resolved(stream)

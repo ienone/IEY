@@ -258,6 +258,34 @@ class DesktopBridgeTest {
     }
 
     @Test
+    fun anOldRecommendationCannotRestoreTheQueueAfterLogout() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val core = object : IeyCore(NoHandle) {
+            var name: UserProfile? = UserProfile(9u, "听众", null)
+            override fun profile() = name
+            override fun logout() { name = null }
+            override suspend fun dailyRecommendSongs(): List<RustTrack> {
+                entered.complete(Unit)
+                finish.await()
+                return listOf(RustTrack(12u, "旧推荐", listOf("歌手"), "专辑", null, 8000u, emptyList(), null))
+            }
+        }
+        RustIeyRepository(core).use { repo ->
+            val player = PlayerState(repository = repo)
+            player.signedIn("听众")
+            val oldLoad = launch { player.loadDaily() }
+            withTimeout(5000) { entered.await() }
+            player.signOut()
+            finish.complete(Unit)
+            oldLoad.join()
+            assertTrue(player.daily.isEmpty() && player.upcoming.isEmpty())
+            assertNull(player.track)
+            assertNull(player.nickname)
+        }
+    }
+
+    @Test
     fun switchingAndPausingWhileDecoderIsLoadingUsesLatestRequest() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(2)
         val repo =
@@ -272,7 +300,7 @@ class DesktopBridgeTest {
         val played = CopyOnWriteArrayList<String>()
         val engine =
             object : DesktopAudioEngine(NoHandle) {
-                var state: PlaybackState = PlaybackState.Idle
+                @Volatile var state: PlaybackState = PlaybackState.Idle
                 var position = 0uL
 
                 override fun loadUrl(url: String) {
@@ -289,6 +317,8 @@ class DesktopBridgeTest {
                     played += loaded.last()
                     state = PlaybackState.Playing
                 }
+
+                override fun pause() { state = PlaybackState.Paused }
 
                 override fun seekMs(ms: ULong) {
                     state = PlaybackState.Paused
@@ -312,6 +342,11 @@ class DesktopBridgeTest {
                 assertTrue(played.isEmpty())
                 assertFalse(player.playing)
                 assertEquals(songs.last().id, player.stream?.songId)
+                player.togglePlayback()
+                withTimeout(5000) { while (!player.playing) delay(10) }
+                audio.stop()
+                withTimeout(5000) { while (engine.state != PlaybackState.Paused) delay(10) }
+                assertNull(audio.waveform(songs.last().id))
             } finally {
                 release.countDown()
                 sync.cancelAndJoin()
