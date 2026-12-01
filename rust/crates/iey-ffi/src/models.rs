@@ -57,6 +57,7 @@ struct ArtistDetail {
     id: u64,
     name: String,
     cover_url: Option<String>,
+    portrait_url: Option<String>,
     tracks: Vec<TrackSummary>,
 }
 #[uniffi::remote(Record)]

@@ -50,7 +50,7 @@ internal fun SharedTransitionScope.Pages(
 ) {
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
-    if (compact && route.startsWith("artist/")) {
+    if (route.startsWith("artist/")) {
         CatalogPage(s, t, route.substringAfter('/').toULong(), artist = true, dockInset = dockInset)
         return
     }
@@ -76,8 +76,8 @@ internal fun SharedTransitionScope.Pages(
         when {
             route.startsWith("list/") ->
                 PlaylistDetailPage(route.substringAfter('/').toULong(), s, t, transport)
-            route.startsWith("artist/") || route.startsWith("album/") ->
-                CatalogPage(s, t, route.substringAfter('/').toULong(), artist = route.startsWith("artist/"))
+            route.startsWith("album/") ->
+                CatalogPage(s, t, route.substringAfter('/').toULong(), artist = false)
             route == "daily" -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

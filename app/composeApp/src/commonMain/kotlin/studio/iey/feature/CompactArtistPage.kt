@@ -33,15 +33,17 @@ import studio.iey.navigation.PlayerState
 import studio.iey.theme.ArtworkFade
 import studio.iey.theme.artworkFade
 
+internal val LocalPhotoStatusBar = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
+
 @Composable
-internal fun CompactArtistPage(s: PlayerState, detail: CatalogDetail, gutter: Dp, dockInset: Dp) {
+internal fun CompactArtistPage(s: PlayerState, detail: CatalogDetail, photoUrl: String?, gutter: Dp, dockInset: Dp) {
     val scroll = rememberScrollState()
     val source = "artist/${detail.entry.id}"
     val density = LocalDensity.current
     val status = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val toolbar = status + maxOf(56.dp, with(density) { 26.sp.toDp() } + 16.dp)
-        val hasPhoto = !detail.entry.coverUrl.isNullOrBlank()
+        val hasPhoto = !photoUrl.isNullOrBlank()
         val photo = status + if (hasPhoto) {
             (maxWidth * .72f).coerceAtMost(maxHeight * .46f).coerceIn(118.dp, 328.dp)
         } else 108.dp
@@ -59,13 +61,13 @@ internal fun CompactArtistPage(s: PlayerState, detail: CatalogDetail, gutter: Dp
                 ArtistCatalog(s, detail, source)
             }
         }
-        ArtistToolbar(detail, scroll, maxWidth, photo, expanded, toolbar, status, gutter, s::pop)
+        ArtistToolbar(detail, photoUrl, scroll, maxWidth, photo, expanded, toolbar, status, gutter, s::pop)
     }
 }
 
 @Composable
 private fun ArtistToolbar(
-    detail: CatalogDetail, scroll: ScrollState, width: Dp, photo: Dp, expanded: Dp,
+    detail: CatalogDetail, photoUrl: String?, scroll: ScrollState, width: Dp, photo: Dp, expanded: Dp,
     toolbar: Dp, status: Dp, gutter: Dp, back: () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -90,6 +92,12 @@ private fun ArtistToolbar(
     val imageBottom = lerp(titleTop + overlap, status + (bar + avatar) / 2, dock)
     val imageHeight = imageBottom - imageTop
     val titleX = lerp(gutter, 104.dp, smoothFraction(p, .26f, .84f))
+    val statusBar = LocalPhotoStatusBar.current
+    val underIcons = status > 0.dp && !photoUrl.isNullOrBlank() && p < .20f
+    DisposableEffect(statusBar, underIcons) {
+        if (underIcons) statusBar(true)
+        onDispose { if (underIcons) statusBar(false) }
+    }
     Box(
         Modifier.fillMaxWidth().height(height).clipToBounds().background(colors.surface)
             .scrollable(scroll, Orientation.Vertical, reverseDirection = true).testTag("artist-header"),
@@ -97,13 +105,13 @@ private fun ArtistToolbar(
         val picture = Modifier.offset(x = 56.dp * shrink, y = imageTop).size(imageWidth, imageHeight)
             .clip(RoundedCornerShape(avatar / 2 * shrink)).testTag("catalog-portrait")
         val entry = detail.entry
-        if (!entry.coverUrl.isNullOrBlank()) {
+        if (!photoUrl.isNullOrBlank()) {
             // Keep one decoded portrait and one shader throughout the gesture. Its soft bottom
             // edge falls outside the shrinking viewport, leaving the final avatar sharp.
             val decodePixels = with(density) { ((width.roundToPx() + 127) / 128) * 128 }
-            Artwork(Sleeve(entry.id, entry.coverUrl),
-                picture.artworkFade(ArtworkFade.PortraitBottom, colors.surface.copy(alpha = 1f - shrink), DpSize(width, photo)),
-                radius = 0.dp, decodePixels = decodePixels)
+            Artwork(Sleeve(entry.id, photoUrl),
+                picture.artworkFade(ArtworkFade.PortraitBottom, colors.surface.copy(alpha = 1f - dock), DpSize(width, photo)),
+                radius = 0.dp, decodePixels = decodePixels, cropArtistMatte = true)
         } else {
             val backdrop = Brush.verticalGradient(
                 0f to colors.secondaryContainer, .35f to colors.secondaryContainer,
@@ -115,8 +123,8 @@ private fun ArtistToolbar(
         }
         if (dock > 0f) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Dp.Hairline)
             .background(colors.outlineVariant.copy(alpha = .48f * dock)))
-        if (status > 0.dp) Spacer(Modifier.fillMaxWidth().height(status + 8.dp).background(
-            Brush.verticalGradient(listOf(colors.surface.copy(alpha = .75f * (1f - p)), Color.Transparent))
+        if (status > 0.dp && !photoUrl.isNullOrBlank()) Spacer(Modifier.fillMaxWidth().height(status + 20.dp).background(
+            Brush.verticalGradient(listOf(Color.Black.copy(alpha = .48f * (1f - smoothFraction(p, 0f, .20f))), Color.Transparent))
         ))
         Box(
             Modifier.offset(x = titleX, y = titleTop)
