@@ -9,6 +9,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.*
@@ -68,8 +69,7 @@ fun Artwork(
                 cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
         }
     }
-    Box(modifier.graphicsLayer().clip(shape ?: RoundedCornerShape(radius))) {
-        Image(print, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+    Box(modifier.clip(shape ?: RoundedCornerShape(radius))) {
         if (remote) {
             val context = LocalPlatformContext.current
             val request =
@@ -85,6 +85,8 @@ fun Artwork(
                     request,
                     null,
                     Modifier.fillMaxSize(),
+                    placeholder = remember(sleeve.design) { ColorPainter(sleeve.palette.c3) },
+                    error = print,
                     contentScale = ContentScale.Crop,
                     onError = { if (onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
                     onSuccess = {
@@ -93,16 +95,19 @@ fun Artwork(
                     },
                 )
             }
+        } else {
+            Image(print, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
     }
 }
 
 private class PrintedSleeve(private val sleeve: Sleeve) : Painter() {
     private val index = sleeve.design
-    private val grain =
+    private val grain by lazy {
         Random(index + 71).let { random ->
             List(2) { List(2000) { Offset(random.nextFloat() * 400, random.nextFloat() * 400) } }
         }
+    }
     override val intrinsicSize = Size.Unspecified
 
     override fun DrawScope.onDraw() {
