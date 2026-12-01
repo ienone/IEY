@@ -662,7 +662,8 @@ class LiveNeteaseTest {
         val artist = runBlocking { repo.searchArtists("あたらよ").first { it.name == "あたらよ" } }
         val releases = runBlocking { repo.artistAlbums(artist.id, 0, 5) }
         check(releases.size >= 5 && releases.first().publishedMs != null)
-        for ((width, height) in listOf(1280 to 850, 390 to 844)) {
+        val detail = runBlocking { repo.artistTopSongs(artist.id) }
+        for ((width, height) in listOf(1280 to 850, 700 to 850, 390 to 844)) {
             player.open("artist/${artist.id}")
             val scene = appScene(player, width, height)
             fun hasTag(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag } != null
@@ -674,15 +675,17 @@ class LiveNeteaseTest {
             try {
                 scene.awaitFrame { hasTag("artist-bio") && hasTag("catalog-portrait") }
                 val portrait = scene.artwork("catalog-portrait")
-                val firstTrack = runBlocking { repo.artistTopSongs(artist.id) }.tracks.first()
+                val firstTrack = detail.tracks.first()
                 scene.awaitFrame { player.trackPalette(firstTrack.sleeve) != null }
-                check(portrait.size.width >= width / 4)
-                if (width >= 1000) {
-                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(artist.coverUrl))
+                if (width >= 600) {
+                    val cover = cdnImage(checkNotNull(detail.entry.coverUrl))
+                    val ratio = cover.width.toFloat() / cover.height
+                    scene.awaitFrame { abs(portrait.size.width - portrait.size.height * ratio) <= 2f }
+                    val reference = crop(portrait.size, cover)
                     scene.awaitFrame { coverError(scene.capture(), portrait, reference) < 18 }
                 }
                 if (width == 390) {
-                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(artist.coverUrl))
+                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(detail.entry.coverUrl))
                     scene.awaitFrame { coverError(scene.capture(), portrait, reference, blurredBottom = true) < 18 }
                     scene.verifyArtistCollapse(output)
                 }
@@ -814,7 +817,9 @@ class LiveNeteaseTest {
             },
         )
 
-    private fun ImageComposeScene.cdnCover(tag: String, url: String): BufferedImage {
+    private fun ImageComposeScene.cdnCover(tag: String, url: String) = crop(artwork(tag).size, cdnImage(url))
+
+    private fun cdnImage(url: String): BufferedImage {
         val uri = URI(url)
         assertTrue(uri.host.matches(Regex("""p[0-9]+\.music\.126\.net""")), url)
         val connection =
@@ -823,7 +828,7 @@ class LiveNeteaseTest {
                 readTimeout = 15_000
             }
         return connection.getInputStream().use {
-            crop(artwork(tag).size, checkNotNull(ImageIO.read(it)))
+            checkNotNull(ImageIO.read(it))
         }
     }
 

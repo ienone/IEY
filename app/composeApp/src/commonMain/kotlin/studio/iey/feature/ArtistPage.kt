@@ -108,6 +108,7 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
     val colors = MaterialTheme.colorScheme
     val artist = detail.entry
     val sleeve = Sleeve(artist.id, artist.coverUrl)
+    var coverAspect by remember(sleeve) { mutableFloatStateOf(16f / 13f) }
     var portraitPalette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
     val photoTone = remember(portraitPalette, s.dark) {
         portraitPalette?.let { ambientScheme(it, s.dark).secondaryContainer }
@@ -115,52 +116,49 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
     val panel by animateColorAsState(lerp(colors.surfaceContainer, photoTone ?: colors.primaryContainer, .55f))
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(panel)) {
         val wide = maxWidth >= 610.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val hasPhoto = !artist.coverUrl.isNullOrBlank()
-        if (wide || !hasPhoto) {
-            val photoWidth = if (hasPhoto) maxWidth * .57f else 0.dp
-            val bridge = lerp(panel, portraitPalette?.c1 ?: panel, if (s.dark) .17f else .13f)
-            if (hasPhoto) Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                0f to panel, .16f to panel, .44f to bridge, 1f to bridge
-            )), contentAlignment = Alignment.CenterEnd) {
-                Artwork(sleeve, Modifier.width(photoWidth).fillMaxHeight().testTag("catalog-portrait")
-                    .artworkFade(ArtworkFade.PortraitLeft, bridge), radius = 0.dp,
-                    onPalette = { portraitPalette = it })
-            }
-            Column(
-                Modifier.fillMaxWidth().padding(end = photoWidth * .80f).heightIn(min = if (wide) 236.dp else 160.dp)
-                    .padding(horizontal = if (wide) 28.dp else 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
-                Spacer(Modifier.height(8.dp))
-                ArtistName(artist.name, wide)
-                ArtistBiography(detail.biography)
-                if (detail.tracks.isNotEmpty()) Spacer(Modifier.height(12.dp))
-                ArtistPlayButton(s, detail, source)
-            }
-        } else {
-            Column {
-                Box(Modifier.fillMaxWidth().heightIn(min = 182.dp)) {
-                    Artwork(sleeve, Modifier.matchParentSize().testTag("catalog-portrait")
-                        .artworkFade(ArtworkFade.PortraitBottom, panel), radius = 0.dp,
-                        onPalette = { portraitPalette = it })
-                    Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = .49f), .43f to Color.Transparent)))
-                    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
-                        CompositionLocalProvider(LocalContentColor provides Color.White) {
-                            Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
-                        }
-                        Spacer(Modifier.height(84.dp))
-                        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-                            ArtistName(artist.name, false)
-                        }
+        val hasPhoto = !sleeve.url.isNullOrBlank()
+        val photoHeight = if (hasPhoto) minOf(300.dp, maxWidth * .34f, maxWidth * .48f / coverAspect) else 0.dp
+        val photoWidth = photoHeight * coverAspect
+        val feather = photoWidth * .22f
+        val photoStart = if (hasPhoto) 1f - (photoWidth + feather) / maxWidth else 1f
+        val gutter = if (wide) 28.dp else 18.dp
+        val bridge = lerp(panel, portraitPalette?.c1 ?: panel, if (s.dark) .36f else .24f)
+        Column {
+            Box(Modifier.fillMaxWidth()) {
+                if (hasPhoto) {
+                    Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                        0f to panel, photoStart * .38f to panel, photoStart to bridge, 1f to bridge,
+                    )))
+                    Box(
+                        Modifier.align(Alignment.CenterEnd).size(photoWidth + feather, photoHeight)
+                            .artworkFade(ArtworkFade.PortraitLeft, bridge, sourceLeft = feather),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Artwork(sleeve, Modifier.size(photoWidth, photoHeight).testTag("catalog-portrait"), radius = 0.dp,
+                            onAspectRatio = { coverAspect = it }, onPalette = { portraitPalette = it })
                     }
                 }
-                Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp)) {
-                    ArtistBiography(detail.biography)
-                    if (!detail.biography.isNullOrBlank()) Spacer(Modifier.height(10.dp))
-                    ArtistPlayButton(s, detail, source)
+                Column(
+                    Modifier.fillMaxWidth().padding(end = photoWidth + feather).heightIn(min = if (hasPhoto) photoHeight else 160.dp)
+                        .padding(horizontal = gutter, vertical = 16.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
+                    Spacer(Modifier.height(8.dp))
+                    ArtistName(artist.name, wide)
+                    if (wide || !hasPhoto) {
+                        ArtistBiography(detail.biography)
+                        if (detail.tracks.isNotEmpty()) Spacer(Modifier.height(12.dp))
+                        ArtistPlayButton(s, detail, source)
+                    }
                 }
+            }
+            if (!wide && hasPhoto) Column(
+                Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 10.dp, bottom = 16.dp)
+            ) {
+                ArtistBiography(detail.biography)
+                if (!detail.biography.isNullOrBlank()) Spacer(Modifier.height(10.dp))
+                ArtistPlayButton(s, detail, source)
             }
         }
     }

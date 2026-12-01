@@ -65,6 +65,7 @@ fun Artwork(
     radius: Dp = 12.dp,
     shape: Shape? = null,
     decodePixels: Int? = null,
+    onAspectRatio: ((Float) -> Unit)? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
@@ -107,8 +108,10 @@ fun Artwork(
                     contentScale = ContentScale.Crop,
                     onError = { if (onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
                     onSuccess = {
-                        if (onPalette != null)
-                            decoded = sleeve to it.result.image.asPainter(context)
+                        val image = it.result.image
+                        if (onAspectRatio != null && image.width > 0 && image.height > 0)
+                            onAspectRatio(image.width.toFloat() / image.height)
+                        if (onPalette != null) decoded = sleeve to image.asPainter(context)
                     },
                 )
             }
