@@ -44,77 +44,41 @@ internal fun RadioTile(
     val button by animateColorAsState(if (playing) colors.pause else colors.play, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    Box(
-        modifier.fillMaxWidth()
-            .then(if (compact) Modifier else Modifier.heightIn(min = 224.dp))
-            .testTag("fm-panel")
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.paper)
-    ) {
-        val animateWave = playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
-        if (compact) {
-            FmWaveform(s.audio, song?.id, s.fmActive, animateWave, colors.wave, true,
-                Modifier.align(Alignment.TopStart).padding(start = 14.dp, end = 58.dp, top = 34.dp)
-                    .fillMaxWidth().height(16.dp))
-        } else if (song != null) {
-            Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (sleeve != null) FmCover(sleeve, 90.dp) { sampled = it }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Label(song.name, MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 2)
-                    Label(song.artist, MaterialTheme.typography.bodyMedium, color = colors.ink)
-                }
-            }
-        }
-        Row(
-            Modifier.padding(start = if (compact) 14.dp else 20.dp, top = if (compact) 10.dp else 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (compact && sleeve != null) FmCover(sleeve, 24.dp) { sampled = it }
-            Label("私人 FM", if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-                color = colors.ink)
-        }
-        Box(Modifier.align(Alignment.TopEnd).padding(end = if (compact) 4.dp else 10.dp, top = if (compact) 2.dp else 6.dp)) {
-            Transport(
-                playing,
-                morph,
-                { 0f },
-                if (compact) 48.dp else 72.dp,
-                description = if (playing) "暂停私人 FM" else "播放私人 FM",
-                radio = true,
-                fill = button,
-                ink = colors.onButton,
-            ) {
-                scope.launch { s.toggleFm() }
-            }
-        }
-        if (compact) {
-            var showActions by remember { mutableStateOf(false) }
-            Box(Modifier.align(Alignment.BottomStart)) {
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = song != null, role = Role.Button, onClickLabel = "曲目操作") {
-                            showActions = true
-                        }
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Label(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
-                            MaterialTheme.typography.labelMedium, color = colors.ink)
-                        if (song != null) Label(song.artist, MaterialTheme.typography.labelSmall,
-                            color = colors.ink.copy(alpha = .85f))
+    val animateWave = playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val surface = modifier.fillMaxWidth().testTag("fm-panel")
+        .clip(RoundedCornerShape(20.dp)).background(colors.paper)
+    val transport: @Composable (Dp) -> Unit = { size ->
+        Transport(playing, morph, { 0f }, size, description = if (playing) "暂停私人 FM" else "播放私人 FM",
+            radio = true, fill = button, ink = colors.onButton) { scope.launch { s.toggleFm() } }
+    }
+    if (compact) {
+        Column(surface, verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (sleeve != null) FmCover(sleeve, 24.dp) { sampled = it }
+                        Label("私人 FM", MaterialTheme.typography.titleMedium, color = colors.ink)
                     }
-                    if (song != null)
-                        Symbol(Glyph.Down, Modifier.size(16.dp), colors.ink)
+                    FmWaveform(s.audio, song?.id, s.fmActive, animateWave, colors.wave, true,
+                        Modifier.fillMaxWidth().height(12.dp))
                 }
-                DropdownMenu(
-                    expanded = showActions && song != null,
-                    onDismissRequest = { showActions = false },
-                    containerColor = colors.paper,
-                ) {
+                transport(48.dp)
+            }
+            var showActions by remember { mutableStateOf(false) }
+            Box {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                    .clickable(enabled = song != null, role = Role.Button, onClickLabel = "曲目操作") { showActions = true }
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus, MaterialTheme.typography.labelMedium, color = colors.ink)
+                        if (song != null) Label(song.artist, MaterialTheme.typography.labelSmall, color = colors.ink.copy(alpha = .85f))
+                    }
+                    if (song != null) Symbol(Glyph.Down, Modifier.size(16.dp), colors.ink)
+                }
+                DropdownMenu(expanded = showActions && song != null, onDismissRequest = { showActions = false },
+                    containerColor = colors.paper) {
                     if (song != null) {
                         Column(Modifier.widthIn(max = 256.dp).padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Label(song.name, MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 3)
@@ -125,25 +89,32 @@ internal fun RadioTile(
                     }
                 }
             }
-        } else
-            Row(
-                Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 12.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (song != null) {
+        }
+    } else {
+        Column(surface.heightIn(min = 224.dp).padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("私人 FM", MaterialTheme.typography.titleLarge, color = colors.ink, modifier = Modifier.weight(1f))
+                transport(72.dp)
+            }
+            if (song != null) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (sleeve != null) FmCover(sleeve, 90.dp) { sampled = it }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Label(song.name, MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 2)
+                        Label(song.artist, MaterialTheme.typography.bodyMedium, color = colors.ink, maxLines = 2)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     FmWaveform(s.audio, song.id, s.fmActive, animateWave, colors.wave, false,
                         Modifier.weight(1f).padding(end = 10.dp).height(40.dp))
                     FmTrackActions(s, song, scope, colors)
-                } else
-                    Label(
-                        if (s.fmLoading) "正在调频" else s.fmStatus,
-                        MaterialTheme.typography.bodySmall,
-                        color = colors.ink,
-                    )
-            }
+                }
+            } else Label(if (s.fmLoading) "正在调频" else s.fmStatus, MaterialTheme.typography.bodySmall, color = colors.ink)
+        }
     }
 }
 

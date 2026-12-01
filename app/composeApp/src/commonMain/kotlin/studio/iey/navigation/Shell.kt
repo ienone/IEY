@@ -144,7 +144,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             )
                         }
                         val collapseProgress = if (compact) barScroll.state.collapsedFraction.coerceIn(0f, 1f) else 0f
-                        val dock = PlayerDockLayout(compact, collapseProgress)
+                        val dock = PlayerDockLayout(compact, collapseProgress, LocalDensity.current.fontScale)
                         val typing = compact && s.stack.last() == Tab.Search.name &&
                             WindowInsets.ime.getBottom(LocalDensity.current) > 0 && expansionProgress == 0f
                         val reserved = if (typing) 0.dp else dock.contentBottom(song != null)

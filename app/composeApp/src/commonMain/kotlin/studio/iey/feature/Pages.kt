@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -390,6 +391,8 @@ internal fun TrackRow(
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val sameSelection = current && source == s.queueSource
+    val fontScale = LocalDensity.current.fontScale
+    val stackedTime = !wideColumns && fontScale > 1.25f
     val base = if (current) colors.secondaryContainer else colors.surfaceContainer
     val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
     val progress =
@@ -417,14 +420,15 @@ internal fun TrackRow(
             shapes = ListItemDefaults.shapes(shape = shape),
             modifier =
                 Modifier.fillMaxWidth()
-                    .height(t.row)
+                    .then(if (fontScale > 1.05f) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
                     .testTag("track-row-${song.id}")
                     .clip(shape)
                     .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
             interactionSource = interactions,
             verticalAlignment = Alignment.CenterVertically,
             colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-            contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp),
+            contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp,
+                vertical = if (fontScale > 1.05f) 6.dp else 0.dp),
             leadingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
@@ -448,11 +452,16 @@ internal fun TrackRow(
             supportingContent =
                 if (wideColumns) null
                 else {
-                    { Label(song.artist, MaterialTheme.typography.bodySmall, muted = true) }
+                    {
+                        if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+                            TimeLabel(song.seconds)
+                        } else Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
                 },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TimeLabel(song.seconds, Modifier.width(if (wideColumns) 56.dp else 38.dp))
+                    if (!stackedTime) TimeLabel(song.seconds, Modifier.widthIn(min = if (wideColumns) 56.dp else 38.dp))
                     SongActionButton(song, openMenu)
                 }
             },
@@ -472,7 +481,7 @@ internal fun TrackRow(
                         modifier = Modifier.weight(1f - titleColumnWeight),
                     )
                 }
-            } else TrackTitle(song.name, playing)
+            } else TrackTitle(song.name, playing, maxLines = if (stackedTime) 2 else 1)
         }
     }
 }

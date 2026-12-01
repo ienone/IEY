@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -29,12 +30,16 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
     DailyCarousel(s, compact)
     LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
     if (compact) {
-        Row(
-            Modifier.fillMaxWidth().height(94.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
-            LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+                Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
+                    LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+                }
+            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RadioTile(s)
+                LikedTile(s, Modifier.fillMaxWidth(), horizontal = true)
+            }
         }
         RecentPanel(s, t)
     } else
@@ -93,6 +98,17 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
         val narrow = width < 520.dp
+        val largeText = compact && width < 300.dp * LocalDensity.current.fontScale
+        val dateOrLogin: @Composable () -> Unit = {
+            if (s.nickname == null && s.repository is QrLoginRepository) {
+                TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+            } else {
+                val day = "${date.month.ordinal + 1}月${date.day}日"
+                val weekday = "星期${"一二三四五六日"[date.dayOfWeek.ordinal]}"
+                Label("$day  $weekday", MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), muted = true,
+                    modifier = if (largeText) Modifier.padding(start = 10.dp) else Modifier)
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,16 +118,14 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                     "今日推荐",
                     MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 ) { s.open("daily") }
+                if (largeText) Spacer(Modifier.weight(1f))
                 SectionPlay(s, songs, "daily", "今日推荐", 48.dp, Modifier.testTag("daily-play"))
-                Spacer(Modifier.weight(1f))
-                if (s.nickname == null && s.repository is QrLoginRepository) {
-                    TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
-                } else Label(
-                    "${date.month.ordinal + 1}月${date.day}日  星期${"一二三四五六日"[date.dayOfWeek.ordinal]}",
-                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    muted = true,
-                )
+                if (!largeText) {
+                    Spacer(Modifier.weight(1f))
+                    dateOrLogin()
+                }
             }
+            if (largeText) dateOrLogin()
             if (songs.isEmpty()) {
                 StatusLine(s.songsStatus) { s.retry++ }
                 return@Column
@@ -120,10 +134,10 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
             // Multi-browse can expose two focal keylines of equal size. Overlap those
             // slots, then inset each follower so the first sleeve reads as the lead.
             val spacing = if (narrow) 8.dp else (-46).dp
-            val height = if (compact) 168.dp else 244.dp
+            val height = if (largeText) 228.dp else if (compact) 168.dp else 244.dp
             val leadWidth =
-                if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
-            val peek = minOf(leadWidth * .66f, width - leadWidth - 8.dp)
+                if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
+            val peek = if (largeText) 40.dp else minOf(leadWidth * .66f, width - leadWidth - 8.dp)
             HorizontalMultiBrowseCarousel(
                 state = state,
                 preferredItemWidth = leadWidth,
@@ -198,8 +212,8 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                     Label(
                                         track.name,
                                         MaterialTheme.typography.headlineLarge.copy(
-                                            fontSize = if (compact) 24.sp else 32.sp,
-                                            lineHeight = if (compact) 28.sp else 36.sp,
+                                            fontSize = if (largeText) 22.sp else if (compact) 24.sp else 32.sp,
+                                            lineHeight = if (largeText) 26.sp else if (compact) 28.sp else 36.sp,
                                             fontWeight = FontWeight.Black,
                                         ),
                                         color = Color.White,
@@ -222,7 +236,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
 }
 
 @Composable
-private fun LikedTile(s: PlayerState, modifier: Modifier) {
+private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier
@@ -238,7 +252,12 @@ private fun LikedTile(s: PlayerState, modifier: Modifier) {
                 .rotate(-16f)
                 .background(cs.secondary.copy(alpha = .21f), MaterialShapes.Heart.toShape())
         )
-        Column(
+        if (horizontal) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer,
+                modifier = Modifier.weight(1f), maxLines = 2)
+            Label("${s.likedCount} 首", MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+        } else Column(
             Modifier.fillMaxHeight().padding(horizontal = 13.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {

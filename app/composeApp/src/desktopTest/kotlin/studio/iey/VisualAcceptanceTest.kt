@@ -275,7 +275,7 @@ class VisualAcceptanceTest {
                             assertFalse(textLayout.single().isLineEllipsized(0))
                             val fm = tagged.getValue("fm-panel").boundsInRoot
                             val liked = tagged.getValue("liked-tile").boundsInRoot
-                            assertEquals(94f, fm.height)
+                            assertEquals(96f, fm.height)
                             assertEquals(fm.top, liked.top)
                             assertEquals(fm.bottom, liked.bottom)
                             assertEquals(.58f, fm.width / (fm.width + liked.width), .01f)
@@ -749,8 +749,10 @@ class VisualAcceptanceTest {
             touch(PointerEventType.Release, listPoint - Offset(0f, 22f))
             settle()
             assertEquals(open, dock())
-            drag(listPoint, Offset(0f, -18f))
+            // A below-slop gesture targets the list gutter, where a deliberate hold has no song action.
+            drag(Offset(8f, listPoint.y), Offset(0f, -18f))
             assertEquals(open, dock())
+            assertNull(tag("song-actions"), "纵向拖动不应触发歌曲操作")
             for (collapsed in listOf(false, true)) {
                 if (collapsed) {
                     val positions = mutableListOf<Float>()

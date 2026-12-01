@@ -222,8 +222,8 @@ internal const val OuterLyricAlpha = .60f
 internal const val RemainingTrackAlpha = .64f
 internal val CompactTabsHeight = 64.dp
 
-internal class PlayerDockLayout(private val compact: Boolean, collapseProgress: Float) {
-    val height = if (compact) 56.dp else 74.dp
+internal class PlayerDockLayout(private val compact: Boolean, collapseProgress: Float, fontScale: Float = 1f) {
+    val height = (if (compact) 56.dp else 74.dp) + 36.dp * (fontScale - 1f).coerceAtLeast(0f)
     val tabsVisibleHeight = CompactTabsHeight * (1f - collapseProgress)
     val bottom = if (compact) lerp(CompactTabsHeight + 4.dp, 8.dp, collapseProgress) else 12.dp
     val sideInset = lerp(8.dp, 16.dp, collapseProgress)
@@ -301,7 +301,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val landscape = w >= 600.dp && h <= 540.dp && w >= h * 1.35f
         val split = !landscape && w >= 780.dp && !s.lyrics
         val short = h < 660.dp
-        val controlBudget = if (short) 265.dp else 320.dp
+        val fontScale = LocalDensity.current.fontScale
+        val controlBudget = (if (short) 265.dp else 320.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
         val stageWidth = when {
             landscape -> minOf(w - 48.dp, 1000.dp)
             split -> minOf(w, 1120.dp)
@@ -356,21 +357,23 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             val controlsWidth = if (landscape) minOf(stageWidth - lane - gap, 452.dp) else
                 minOf(lane - 40.dp, 380.dp, center * 2, (width - center) * 2)
             val controlTop = sleeveTop + sleeve + if (short) 6.dp else 16.dp
+            val scrollControls = landscape || p >= .999f && (fontScale > 1.25f || h < 500.dp)
             val controlArea = if (landscape) {
                 val controlsLeft = stageLeft + lane + gap + (stageWidth - lane - gap - controlsWidth) / 2
                 Modifier.offset(x = controlsLeft * (width / w)).width(controlsWidth * (width / w))
                     .fillMaxHeight().padding(top = 48.dp, bottom = 12.dp)
             } else {
-                val scale = ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
+                val available = (height - controlTop - 8.dp).coerceAtLeast(1.dp)
+                val scale = if (scrollControls) 1f else ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
                 Modifier.offset(sleeveLeft + (sleeve - controlsWidth) / 2, controlTop)
-                    .width(controlsWidth).graphicsLayer {
+                    .width(controlsWidth).then(if (scrollControls) Modifier.heightIn(max = available) else Modifier).graphicsLayer {
                         transformOrigin = TransformOrigin(.5f, 0f)
                         scaleX = scale
                         scaleY = scale
                     }
             }
             Box(controlArea.alpha(expandedAlpha), contentAlignment = Alignment.Center) {
-                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape)
+                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, scrollControls)
             }
         }
         var swipe by remember { mutableFloatStateOf(0f) }
@@ -460,11 +463,12 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
 
 @Composable
 private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
-    fraction: () -> Float, short: Boolean, landscape: Boolean) {
+    fraction: () -> Float, short: Boolean, landscape: Boolean, scrollControls: Boolean) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val largeText = LocalDensity.current.fontScale > 1.25f
     Column(
-        modifier = if (landscape) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+        modifier = if (scrollControls) Modifier.verticalScroll(rememberScrollState()) else Modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TrackTitle(
@@ -472,9 +476,9 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             s.playing,
             Modifier.fillMaxWidth().testTag("stage-title"),
             style =
-                (if (landscape) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
+                (if (landscape || largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
                     .copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
-            maxLines = if (landscape) 2 else 1,
+            maxLines = if (largeText) 3 else if (landscape) 2 else 1,
         )
         Row(
             Modifier.fillMaxWidth().testTag("stage-artist"),

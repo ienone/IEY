@@ -1673,6 +1673,64 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountLargeTextPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            for (scale in listOf(1.35f, 2f)) {
+                val s = PlayerState(repository = repo)
+                s.signedIn(name)
+                val scene = appScene(s, 390, 844, ui, fontScale = scale)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun label(text: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { value -> value.text == text } }
+                fun ensureReadable(node: SemanticsNode) {
+                    val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    check(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
+                    val layout = layouts.single()
+                    assertTrue(layout.getLineBottom(layout.lineCount - 1) <= layout.size.height + 1, layout.layoutInput.text.text)
+                    assertTrue(node.boundsInRoot.height >= layout.size.height - 1, layout.layoutInput.text.text)
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.daily.isNotEmpty() && s.fmTrack != null && tag("fm-cover") != null && s.account != null }
+                    val settled = System.nanoTime() + 400_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled }
+                    assertTrue(scene.artwork("fm-panel").boundsInRoot.width > 310)
+                    val title = label("私人 FM")!!
+                    ensureReadable(title)
+                    val dock = scene.artwork("dock-title")
+                    dock.children.filter { SemanticsActions.GetTextLayoutResult in it.config }.forEach(::ensureReadable)
+                    check(ImageIO.write(scene.capture(), "png", File(output, "home-large-text-$scale.png")))
+                    val daily = generateSequence(checkNotNull(label("今日推荐"))) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(daily.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { tag("track-row-${s.daily[1].id}") != null && tag("fm-panel") == null }
+                    val row = scene.artwork("track-row-${s.daily[1].id}")
+                    fun textNodes(node: SemanticsNode): List<SemanticsNode> =
+                        (if (SemanticsActions.GetTextLayoutResult in node.config) listOf(node) else emptyList()) + node.children.flatMap(::textNodes)
+                    val labels = textNodes(row)
+                    assertTrue(labels.size >= 3)
+                    labels.forEach(::ensureReadable)
+                    val duration = labels.single { node -> node.config[SemanticsProperties.Text].single().text == timestamp(s.daily[1].seconds) }
+                    val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    check(duration.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layout))
+                    check(ImageIO.write(scene.capture(), "png", File(output, "songs-large-text-$scale.png")))
+                    val time = layout.single()
+                    assertTrue(time.getLineRight(0) - time.getLineLeft(0) <= duration.boundsInRoot.width + 1,
+                        "时长 ${time.layoutInput.text} 宽 ${time.getLineRight(0) - time.getLineLeft(0)}，显示区域 ${duration.boundsInRoot}")
+                    val expand = scene.findNode { it.config.getOrNull(SemanticsActions.OnClick)?.label == "展开播放器" }!!
+                    check(expand.config[SemanticsActions.OnClick].action!!.invoke())
+                    fun queueButton() = scene.findNode { "待播队列" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    scene.awaitUiFrame { scene.artwork("player-surface").boundsInRoot.height >= 843 && queueButton() != null }
+                    val queue = checkNotNull(queueButton())
+                    assertTrue(queue.boundsInRoot.height >= 47f, "队列按钮应在窗口内完整可见 ${queue.boundsInRoot}")
+                    check(ImageIO.write(scene.capture(), "png", File(output, "stage-large-text-$scale.png")))
+                    check(queue.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { tag("queue-panel") != null && label("编辑") != null }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountKeyboardGuidePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
@@ -1959,10 +2017,11 @@ class LiveNeteaseTest {
     }
 
     private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900,
-        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined, keyboard: PlaybackKeyboard? = null) =
+        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined, keyboard: PlaybackKeyboard? = null, fontScale: Float = 1f) =
         ImageComposeScene(
             width,
             height,
+            density = androidx.compose.ui.unit.Density(1f, fontScale),
             coroutineContext = context,
             content = {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
