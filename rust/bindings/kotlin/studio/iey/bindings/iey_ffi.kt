@@ -707,6 +707,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_saved_catalog(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_albums(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_artists(
@@ -773,7 +775,7 @@ external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -830,6 +832,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: 
 external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_saved_catalog(`ptr`: Long,`kind`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_albums(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
@@ -1074,6 +1078,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_restore() != 39980) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_saved_catalog() != 13645) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_albums() != 42863) {
@@ -1620,7 +1627,7 @@ public interface DesktopAudioEngineInterface {
     fun `snapshot`(): PlaybackSnapshot
     
     fun `waveform`(): kotlin.ByteArray
-
+    
     companion object
 }
 
@@ -1817,7 +1824,7 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
     }
     )
     }
-
+    
 
     
 
@@ -1962,13 +1969,13 @@ public interface IeyCoreInterface {
     suspend fun `artistTopSongs`(`artistId`: kotlin.ULong): ArtistDetail
     
     suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?): SongComments
-
+    
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
     
     suspend fun `dialingRegions`(): List<DialingRegion>
     
     suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
-
+    
     fun `exportCredentials`(): kotlin.String?
     
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
@@ -1998,12 +2005,14 @@ public interface IeyCoreInterface {
     fun `profile`(): UserProfile?
     
     suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
-
+    
     suspend fun `recentSongs`(`limit`: kotlin.UInt): List<TrackSummary>
     
     suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
     
     suspend fun `restore`(`stored`: kotlin.String): UserProfile
+    
+    suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt): SavedCatalogPage
     
     suspend fun `searchAlbums`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
     
@@ -2018,7 +2027,7 @@ public interface IeyCoreInterface {
     fun `sessionEpoch`(): kotlin.ULong
     
     suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
-
+    
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
     
     suspend fun `startQrLogin`(): QrChallenge
@@ -2220,7 +2229,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `dailyRecommendSongs`() : List<TrackSummary> {
@@ -2262,7 +2271,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt) {
@@ -2278,7 +2287,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2578,7 +2587,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `recentSongs`(`limit`: kotlin.UInt) : List<TrackSummary> {
@@ -2636,6 +2645,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeUserProfile.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : SavedCatalogPage {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_saved_catalog(
+                uniffiHandle,
+                FfiConverterTypeCatalogKind.lower(`kind`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSavedCatalogPage.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2761,7 +2791,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
     
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean) {
@@ -2777,7 +2807,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -3186,9 +3216,9 @@ data class AlbumDetail (
     val `artists`: List<kotlin.String>
     , 
     val `artistRefs`: List<ArtistRef>
-    ,
+    , 
     val `publishedMs`: kotlin.Long?
-    ,
+    , 
     val `coverUrl`: kotlin.String?
     , 
     val `tracks`: List<TrackSummary>
@@ -3251,7 +3281,7 @@ data class ArtistDetail (
     val `coverUrl`: kotlin.String?
     , 
     val `portraitUrl`: kotlin.String?
-    ,
+    , 
     val `tracks`: List<TrackSummary>
     
 ){
@@ -3339,9 +3369,9 @@ public object FfiConverterTypeArtistRef: FfiConverterRustBuffer<ArtistRef> {
 
 data class CatalogEntry (
     val `publishedMs`: kotlin.Long?
-    ,
+    , 
     val `trackCount`: kotlin.UInt?
-    ,
+    , 
     val `id`: kotlin.ULong
     , 
     val `name`: kotlin.String
@@ -3625,11 +3655,11 @@ data class PlaylistDetail (
     val `offset`: kotlin.ULong
     , 
     val `tracks`: List<TrackSummary>
-    ,
+    , 
     val `creatorName`: kotlin.String?
-    ,
+    , 
     val `description`: kotlin.String?
-    ,
+    , 
     val `trackIds`: List<kotlin.ULong>?
     
 ){
@@ -3693,11 +3723,11 @@ data class PlaylistSummary (
     val `trackCount`: kotlin.ULong
     , 
     val `coverUrl`: kotlin.String?
-    ,
+    , 
     val `creatorId`: kotlin.ULong?
-    ,
+    , 
     val `creatorName`: kotlin.String?
-    ,
+    , 
     val `subscribed`: kotlin.Boolean?
     
 ){
@@ -3753,15 +3783,15 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
 
 data class RecentPlay (
     val `track`: TrackSummary
-    ,
+    , 
     val `playedAtMs`: kotlin.Long?
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -3789,6 +3819,49 @@ public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
 
 
 
+data class SavedCatalogPage (
+    val `items`: List<CatalogEntry>
+    , 
+    val `total`: kotlin.UInt?
+    , 
+    val `more`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSavedCatalogPage: FfiConverterRustBuffer<SavedCatalogPage> {
+    override fun read(buf: ByteBuffer): SavedCatalogPage {
+        return SavedCatalogPage(
+            FfiConverterSequenceTypeCatalogEntry.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SavedCatalogPage) = (
+            FfiConverterSequenceTypeCatalogEntry.allocationSize(value.`items`) +
+            FfiConverterOptionalUInt.allocationSize(value.`total`) +
+            FfiConverterBoolean.allocationSize(value.`more`)
+    )
+
+    override fun write(value: SavedCatalogPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCatalogEntry.write(value.`items`, buf)
+            FfiConverterOptionalUInt.write(value.`total`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
+    }
+}
+
+
+
 data class SongComment (
     val `id`: kotlin.ULong
     , 
@@ -3801,9 +3874,9 @@ data class SongComment (
     val `timeMs`: kotlin.ULong
     , 
     val `quote`: kotlin.String?
-    ,
+    , 
     val `avatarUrl`: kotlin.String?
-    ,
+    , 
     val `replyCount`: kotlin.ULong
     
 ){
@@ -4373,6 +4446,40 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
     }
 
 }
+
+
+
+
+enum class CatalogKind {
+    
+    ALBUM,
+    ARTIST;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogKind: FfiConverterRustBuffer<CatalogKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CatalogKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CatalogKind) = 4UL
+
+    override fun write(value: CatalogKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 

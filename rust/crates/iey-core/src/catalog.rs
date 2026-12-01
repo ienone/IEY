@@ -5,7 +5,7 @@ use std::ops::Range;
 mod details;
 mod listening;
 
-pub use details::{AlbumDetail, ArtistDetail, CatalogEntry};
+pub use details::{AlbumDetail, ArtistDetail, CatalogEntry, CatalogKind, SavedCatalogPage};
 pub use listening::{PlayRecordEntry, RecentPlay};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

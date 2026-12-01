@@ -10,6 +10,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -412,6 +413,15 @@ private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifie
 private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
     val tabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
     val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.libraryPlaylists
+    val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
+    val destinations = remember(lists, playlistRoute, roomy) {
+        buildSet {
+            Tab.entries.forEach { add(it.name) }
+            libraryLinks.forEach { add(it.route) }
+            if (roomy) lists.forEach { add("list/${it.id}") } else add(playlistRoute)
+        }
+    }
+    val selectedRoute = s.stack.lastOrNull { it in destinations }
     if (!roomy) {
         Column(
             modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
@@ -420,7 +430,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
         ) {
             tabs.forEach { tab ->
                 WideNavigationRailItem(
-                    selected = s.stack.last() == tab.name,
+                    selected = selectedRoute == tab.name,
                     onClick = { s.selectTab(tab) },
                     icon = { Symbol(tab.icon) },
                     label = { Text(if (tab == Tab.Library) "音乐库" else tab.label) },
@@ -430,16 +440,15 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
             RailHeading("我的", compact = true) { s.open(Tab.Profile.name) }
             libraryLinks.forEach { item ->
                 WideNavigationRailItem(
-                    selected = s.stack.last() == item.route,
+                    selected = selectedRoute == item.route,
                     onClick = { s.open(item.route) },
                     icon = { Symbol(item.icon) },
                     label = { Text(if (item.route == "liked") "喜欢" else item.title) },
                     railExpanded = false,
                 )
             }
-            val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
             WideNavigationRailItem(
-                selected = s.stack.last() == playlistRoute,
+                selected = selectedRoute == playlistRoute,
                 onClick = { s.open(playlistRoute) },
                 icon = { Symbol(Glyph.Queue) },
                 label = { Text("歌单") },
@@ -453,24 +462,26 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
             RailLink(
                 if (tab == Tab.Library) "音乐库" else tab.label,
                 tab.icon,
-                s.stack.last() == tab.name,
+                selectedRoute == tab.name,
             ) {
                 s.selectTab(tab)
             }
         }
         RailHeading("我的") { s.open(Tab.Profile.name) }
         libraryLinks.forEach { item ->
-            RailLink(item.title, item.icon, s.stack.last() == item.route) { s.open(item.route) }
+            RailLink(item.title, item.icon, selectedRoute == item.route) { s.open(item.route) }
         }
         RailHeading(if (s.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
         ) {
             lists.forEach { list ->
+                    val selected = selectedRoute == "list/${list.id}"
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable(role = Role.Button) { s.openPlaylist(list) }
+                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .selectable(selected, role = Role.Tab) { s.openPlaylist(list) }
                             .heightIn(min = 48.dp)
                             .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -526,7 +537,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, action: () -
             .height(40.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else Color.Transparent)
-            .clickable(role = Role.Tab, onClick = action)
+            .selectable(selected, role = Role.Tab, onClick = action)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

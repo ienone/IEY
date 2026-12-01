@@ -11,24 +11,36 @@ internal class CatalogSearch(val query: String, repository: IeyRepository) {
     val playlistScroll = LazyStaggeredGridState()
     val artistScroll = LazyGridState()
     val albumScroll = LazyGridState()
-    val songs = CatalogPage(TrackSummary::id) { offset, limit -> repository.searchTracks(query, offset, limit) }
-    val playlists = CatalogPage(PlaylistSummary::id) { offset, limit -> repository.searchPlaylists(query, offset, limit) }
+    val songs = catalogList(TrackSummary::id) { offset, limit -> repository.searchTracks(query, offset, limit) }
+    val playlists = catalogList(PlaylistSummary::id) { offset, limit -> repository.searchPlaylists(query, offset, limit) }
     var exactArtist by mutableStateOf<CatalogEntry?>(null)
         private set
     var exactArtistSongs by mutableStateOf<List<String>?>(null)
     val playlistSamples = mutableStateMapOf<ULong, List<TrackSummary>>()
     val openSamples = mutableStateListOf<ULong>()
-    val artists = CatalogPage(CatalogEntry::id) { offset, limit ->
+    val artists = catalogList(CatalogEntry::id) { offset, limit ->
         repository.searchArtists(query, offset, limit).also { rows ->
             if (offset == 0) exactArtist = rows.singleOrNull { it.name.trim().equals(query, ignoreCase = true) }
         }
     }
-    val albums = CatalogPage(CatalogEntry::id) { offset, limit -> repository.searchAlbums(query, offset, limit) }
+    val albums = catalogList(CatalogEntry::id) { offset, limit -> repository.searchAlbums(query, offset, limit) }
+}
+
+internal fun <T> catalogList(id: (T) -> ULong, fetch: suspend (Int, Int) -> List<T>) = CatalogPage(id) { offset, limit ->
+    val items = fetch(offset, limit)
+    CatalogSlice(items, items.size == limit)
+}
+
+internal class SavedCatalogLibrary(val owner: ULong, repository: SavedCatalogRepository) {
+    val pages = SavedMedia.entries.associateWith { kind ->
+        CatalogPage(CatalogEntry::id) { offset, limit -> repository.savedCatalog(kind, offset, limit) }
+    }
+    val scrolls = SavedMedia.entries.associateWith { LazyGridState() }
 }
 
 internal class CatalogPage<T>(
     private val id: (T) -> ULong,
-    private val fetch: suspend (Int, Int) -> List<T>,
+    private val fetch: suspend (Int, Int) -> CatalogSlice<T>,
 ) {
     var items by mutableStateOf(emptyList<T>())
         private set
@@ -40,6 +52,8 @@ internal class CatalogPage<T>(
         private set
     var offset by mutableIntStateOf(0)
         private set
+    var total by mutableStateOf<Int?>(null)
+        private set
 
     suspend fun loadMore() {
         if (loading || complete) return
@@ -48,11 +62,12 @@ internal class CatalogPage<T>(
         try {
             val limit = 24
             request({ fetch(offset, limit) }, { page ->
-                val combined = (items + page).distinctBy(id)
+                val combined = (items + page.items).distinctBy(id)
                 // Some upstream searches repeat the final page even as the raw offset advances.
-                complete = page.size < limit || combined.size == items.size
+                complete = !page.more || combined.size == items.size
                 items = combined
-                offset += page.size
+                offset += page.items.size
+                total = page.total ?: total
             }, { failed = true })
         } finally {
             loading = false

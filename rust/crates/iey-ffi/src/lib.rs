@@ -156,6 +156,14 @@ impl IeyCore {
     ) -> Result<Vec<CatalogEntry>, BridgeError> {
         Ok(self.inner.search_artists(&keywords, offset, limit).await?)
     }
+    pub async fn saved_catalog(
+        &self,
+        kind: CatalogKind,
+        offset: u32,
+        limit: u32,
+    ) -> Result<SavedCatalogPage, BridgeError> {
+        Ok(self.inner.saved_catalog(kind, offset, limit).await?)
+    }
     pub async fn search_albums(
         &self,
         keywords: String,

@@ -33,6 +33,7 @@ enum class Tab(val label: String, val icon: Glyph) {
 }
 
 internal enum class Feed {
+    Account,
     Likes,
     Recent,
     Stats,
@@ -155,6 +156,8 @@ class PlayerState(
 
     var account by mutableStateOf<Listener?>(null)
         private set
+    internal var savedCatalog by mutableStateOf<SavedCatalogLibrary?>(null)
+        private set
 
     var userLists by mutableStateOf(emptyList<PlaylistSummary>())
         private set
@@ -266,7 +269,8 @@ class PlayerState(
     internal suspend fun loadLibrary() = coroutineScope {
         val generation = accountGeneration
         launch {
-            sessionRequest(
+            load(
+                Feed.Account,
                 repository::listener,
                 {
                     if (repository is QrLoginRepository && it != null &&
@@ -274,9 +278,12 @@ class PlayerState(
                         history = ListeningHistory(historyStore)
                     }
                     account = it
+                    if (savedCatalog?.owner != it?.id) {
+                        savedCatalog = if (it != null && repository is SavedCatalogRepository)
+                            SavedCatalogLibrary(it.id, repository) else null
+                    }
                     nickname = it?.nickname ?: nickname
                 },
-                {},
             )
         }
         launch { load(Feed.Recent, repository::recentHistory) { recorded = it } }
@@ -989,6 +996,7 @@ class PlayerState(
     fun signedIn(name: String) {
         accountGeneration++
         account = null
+        savedCatalog = null
         recorded = emptyList()
         history = ListeningHistory(historyStore)
         playlistEdits.clear()
@@ -1019,6 +1027,7 @@ class PlayerState(
             audio?.stop()
             nickname = null
             account = null
+            savedCatalog = null
             userLists = emptyList()
             playlistEdits.clear()
             libraryListsReady = false

@@ -104,6 +104,17 @@ data class CatalogEntry(
     val trackCount: Int? = null,
 )
 
+enum class SavedMedia(val label: String, val route: String, val facet: Int) {
+    Albums("专辑", "saved-albums", 3),
+    Artists("歌手", "saved-artists", 2),
+}
+
+data class CatalogSlice<T>(val items: List<T>, val more: Boolean, val total: Int? = null)
+
+interface SavedCatalogRepository {
+    suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
+}
+
 data class CatalogDetail(
     val entry: CatalogEntry,
     val tracks: List<TrackSummary>,
