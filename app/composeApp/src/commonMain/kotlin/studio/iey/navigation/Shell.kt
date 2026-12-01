@@ -420,6 +420,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
     if (!roomy) {
         Column(
             modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             tabs.forEach { tab ->

@@ -14,11 +14,36 @@ import kotlinx.coroutines.runBlocking
 import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.NoHandle
 import studio.iey.data.*
+import studio.iey.feature.CollectionPage
+import studio.iey.theme.IeyDensityTokens
+import androidx.compose.ui.unit.dp
 import studio.iey.feature.Lyrics
 import studio.iey.feature.VolumeControl
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
+    @Test
+    fun largeCollectionComposesVisibleRowsAndCanJumpToTheEnd() = runBlocking {
+        val source = LocalIeyRepository.dailySongs().first()
+        val s = PlayerState()
+        s.favorites.addAll(List(2400) { i -> source.copy(id = i.toULong() + 1uL, name = "曲目 $i") })
+        val scene = ImageComposeScene(390, 844, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme { CollectionPage(s, IeyDensityTokens.at(390.dp), liked = true, inset = 0.dp) }
+        }
+        AutoCloseable { scene.close() }.use {
+            fun nodes() = scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }
+            fun rows() = nodes().mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.filter { it.startsWith("track-row-") }
+            scene.render(0).close()
+            scene.render(16_666_667).close()
+            assertTrue(rows().size in 4..30)
+            val list = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "collection-list" }
+            check(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(2399))
+            repeat(6) { scene.render((it + 2) * 16_666_667L).close() }
+            assertTrue("track-row-2400" in rows())
+            assertTrue(rows().size < 30)
+        }
+    }
+
     @Test
     fun queueEditsRespectTheCurrentSongAndWrapInListeningOrder() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(4)

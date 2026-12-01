@@ -955,6 +955,72 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountCollectionsPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            val cutoff = System.currentTimeMillis() + 86_400_000L
+            assertTrue(runBlocking { repo.recentHistory() }.any { (it.playedAtMs ?: 0L) in 946_684_800_000L..cutoff },
+                "真实最近播放应包含毫秒播放日期")
+            DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                for ((width, height) in listOf(390 to 844, 700 to 850, 1440 to 900)) {
+                    val s = PlayerState(root = Tab.Library, repository = repo, audio = audio, darkMode = width != 700)
+                    s.adjustVolume(0f)
+                    s.signedIn(nickname)
+                    val scene = appScene(s, width, height)
+                    fun byLabel(text: String) = scene.findNode {
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { value -> value.text == text }
+                    }
+                    fun byTag(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+                    fun action(node: SemanticsNode?) {
+                        val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    fun search(text: String) {
+                        val field = scene.findNode { SemanticsActions.SetText in it.config &&
+                            it.config.getOrNull(SemanticsProperties.TestTag) == "collection-filter" }
+                        check(checkNotNull(field).config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString(text)))
+                    }
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitFrame { s.favorites.size >= 5 && s.recent.size >= 5 && byLabel("我喜欢的音乐") != null }
+                        for (liked in listOf(true, false)) {
+                            val title = if (liked) "我喜欢的音乐" else "最近播放"
+                            val route = if (liked) "liked" else "recent"
+                            action(byLabel(title))
+                            val tracks = if (liked) s.favorites.toList() else s.recent
+                            scene.awaitFrame { byTag("collection-list") != null && byTag("track-row-${tracks.first().id}") != null }
+                            if (!liked) scene.awaitFrame { byTag("history-day") != null }
+                            val settled = System.nanoTime() + 550_000_000L
+                            scene.awaitFrame { System.nanoTime() >= settled }
+                            check(ImageIO.write(scene.capture(), "png", File(output, "collection-$route-$width.png")))
+                            val list = checkNotNull(byTag("collection-list"))
+                            check(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(tracks.lastIndex))
+                            scene.awaitFrame { byTag("track-row-${tracks.last().id}") != null }
+                            action(byLabel(if (liked) "收藏顺序" else "最近优先"))
+                            scene.awaitFrame { byLabel("按歌手") != null }
+                            action(byLabel("按歌手"))
+                            scene.awaitFrame { byTag("track-row-${tracks.sortedBy { it.artist.lowercase() }.first().id}") != null }
+                            action(scene.findNode { "在列表中查找" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+                            scene.awaitFrame { byTag("collection-filter") != null }
+                            search("IEY-QA-no-matching-tracks")
+                            scene.awaitFrame { byLabel("没有匹配的曲目") != null }
+                            action(byLabel("清除筛选"))
+                            val song = tracks[2]
+                            search(song.name)
+                            scene.awaitFrame { byTag("track-row-${song.id}") != null }
+                            action(byTag("track-row-${song.id}"))
+                            scene.awaitFrame { s.track?.id == song.id && s.queueSource?.startsWith(route) == true }
+                            assertTrue(s.upcoming.all { it.name.contains(song.name, true) || it.artist.contains(song.name, true) || it.album.contains(song.name, true) })
+                            s.pop()
+                            scene.awaitFrame { byTag("library-stats") != null }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountQueuePreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
