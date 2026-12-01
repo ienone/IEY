@@ -76,9 +76,7 @@ internal fun SharedTransitionScope.Pages(
             ),
     ) {
         if (compact && route in listOf(Tab.Home.name, Tab.Discover.name, Tab.Library.name))
-            SearchHeader(s, compact, Modifier.sharedBounds(
-                rememberSharedContentState("search-surface"), LocalNavAnimatedContentScope.current
-            ))
+            SearchHeader(s, compact, sharedArt("search-surface"))
         if (route in listOf(Tab.Discover.name, "new"))
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
@@ -447,6 +445,8 @@ internal fun SharedTransitionScope.sharedArt(key: String): Modifier {
         rememberSharedContentState(key),
         LocalNavAnimatedContentScope.current,
         boundsTransform = { _, _ -> motion.defaultSpatialSpec() },
+        enter = androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
+        exit = androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
     )
 }
 

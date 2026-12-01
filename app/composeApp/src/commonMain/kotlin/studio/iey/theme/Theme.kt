@@ -3,6 +3,9 @@
 package studio.iey.theme
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -124,9 +127,18 @@ private fun AmbientPalette.primaryColors(dark: Boolean): Pair<Color, Color> {
     return accent to if (dark) Color(0xff221c20) else Color.White
 }
 
+private object ReducedMotion : MotionScheme {
+    override fun <T> defaultSpatialSpec() = snap<T>()
+    override fun <T> fastSpatialSpec() = snap<T>()
+    override fun <T> slowSpatialSpec() = snap<T>()
+    override fun <T> defaultEffectsSpec() = tween<T>(90, easing = LinearEasing)
+    override fun <T> fastEffectsSpec() = defaultEffectsSpec<T>()
+    override fun <T> slowEffectsSpec() = defaultEffectsSpec<T>()
+}
+
 @Composable
-fun IeyTheme(raw: AmbientPalette, dark: Boolean, content: @Composable (AmbientPalette) -> Unit) {
-    val motion = remember { MotionScheme.expressive() }
+fun IeyTheme(raw: AmbientPalette, dark: Boolean, reducedMotion: Boolean = false, content: @Composable (AmbientPalette) -> Unit) {
+    val motion = remember(reducedMotion) { if (reducedMotion) ReducedMotion else MotionScheme.expressive() }
     @Composable
     fun smooth(color: Color) = animateColorAsState(color, motion.slowEffectsSpec()).value
     val p = AmbientPalette(smooth(raw.c0), smooth(raw.c1), smooth(raw.c2), smooth(raw.c3))

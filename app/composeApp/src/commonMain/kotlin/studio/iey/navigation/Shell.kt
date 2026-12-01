@@ -74,7 +74,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                 }
         }
     }
-    IeyTheme(s.appPalette.palette, s.dark) { palette ->
+    IeyTheme(s.appPalette.palette, s.dark, s.reduced) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
         val transport = rememberTransportMotion(s)
@@ -123,12 +123,12 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 ?.latestEvent
                                 ?.progress
                         val back = remember { Animatable(0f) }
-                        LaunchedEffect(active) {
+                        LaunchedEffect(active, scheme) {
                             if (active != null) back.snapTo(active)
                             else back.animateTo(0f, scheme.defaultSpatialSpec())
                         }
                         val gesture = (active ?: back.value).coerceIn(0f, 1f)
-                        LaunchedEffect(s.expansionTarget, finger == null) {
+                        LaunchedEffect(s.expansionTarget, finger == null, scheme) {
                             if (finger == null)
                                 slide.animateTo(s.expansionTarget, scheme.slowSpatialSpec())
                         }
@@ -138,7 +138,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val barScroll = key(s, compact, s.stack.last(), travel) {
                             BottomAppBarDefaults.exitAlwaysScrollBehavior(
                                 state = rememberBottomAppBarState(initialHeightOffsetLimit = -travel),
-                                snapAnimationSpec = if (s.reduced) snap() else scheme.defaultSpatialSpec(),
+                                snapAnimationSpec = scheme.defaultSpatialSpec(),
                                 flingAnimationSpec = null,
                             )
                         }
@@ -256,6 +256,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                                         .current
                                                 val corners by
                                                     visibility.transition.animateDp(
+                                                        transitionSpec = { scheme.defaultSpatialSpec() },
                                                         label = "详情圆角"
                                                     ) {
                                                         if (it == EnterExitState.Visible) 0.dp
@@ -305,6 +306,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             if (song != null && !typing) IeyTheme(
                                 if (s.style == BackgroundStyle.PureTheme) s.appPalette.palette else s.ambientPalette,
                                 s.dark,
+                                s.reduced,
                             ) { playerPalette ->
                                 NowPlayingStage(
                                     s,
@@ -342,7 +344,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val queueOpen by
                             animateFloatAsState(
                                 if (s.queue) 1f else 0f,
-                                if (s.reduced) snap() else scheme.defaultSpatialSpec(),
+                                scheme.defaultSpatialSpec(),
                             )
                         val queueBack by
                             animateFloatAsState(queueGesture ?: 0f, scheme.fastSpatialSpec())
