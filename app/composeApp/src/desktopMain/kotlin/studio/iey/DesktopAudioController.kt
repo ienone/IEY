@@ -1,5 +1,8 @@
 package studio.iey
 
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,15 +35,20 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
     )
 
     private val requests = MutableStateFlow<Request?>(null)
+    private val lifetime = ReentrantReadWriteLock()
+    private var closed = false
     @Volatile private var loadedSelection: Selection? = null
     private var generation = 0L
     private var outputVolume = 1f
 
-    @Synchronized
     override fun setVolume(volume: Float) {
-        outputVolume = volume
-        // The native setter updates an atomic gain. Opening an output device stays on the IO dispatcher.
-        if (device.isInitialized()) device.value.setVolume(volume)
+        lifetime.read {
+            if (closed) return
+            synchronized(this) {
+                outputVolume = volume
+                if (device.isInitialized()) device.value.setVolume(volume)
+            }
+        }
     }
 
     @Synchronized
@@ -56,11 +64,21 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
         requests.value = null
     }
 
-    override fun waveform(id: ULong): ByteArray? {
+    override fun waveform(id: ULong): ByteArray? = lifetime.read {
+        if (closed) return null
         val selection = requests.value?.selection ?: return null
         if (selection.id != id || selection != loadedSelection) return null
-        return device.value.waveform().takeIf { requests.value?.selection == selection }
+        device.value.waveform().takeIf { requests.value?.selection == selection }
     }
+
+    // A decoder operation may outlive cancellation while Rust opens or seeks a stream.
+    private suspend inline fun <T> withOpenDevice(crossinline use: () -> T): T =
+        withContext(Dispatchers.IO) {
+            lifetime.read {
+                if (closed) throw CancellationException("播放器已关闭")
+                use()
+            }
+        }
 
     override fun toggle(id: ULong) {
         val current = requests.value
@@ -93,7 +111,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                             else -> checkNotNull(stream.url) { "音源缺少播放地址" }
                         }
                     val duration =
-                        withContext(Dispatchers.IO) {
+                        withOpenDevice {
                             val engine = device.value
                             applyVolumeAfterOpen(engine)
                             engine.loadUrl(url)
@@ -125,7 +143,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
     }
 
     private suspend fun pausePrevious() =
-        withContext(Dispatchers.IO) {
+        withOpenDevice {
             if (device.isInitialized() && device.value.snapshot().state == PlaybackState.Playing)
                 device.value.pause()
         }
@@ -151,7 +169,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
         while (true) {
             val request = requests.value?.takeIf { it.selection == selection } ?: return
             val snapshot =
-                withContext(Dispatchers.IO) {
+                withOpenDevice {
                     val engine = device.value
                     if (request.seekVersion != seekVersion) {
                         val target = request.seekMs ?: trial?.startMs ?: 0L
@@ -163,13 +181,13 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                         seekVersion = request.seekVersion
                     }
                     val before = engine.snapshot()
-                    if (requests.value != request) return@withContext before
+                    if (requests.value != request) return@withOpenDevice before
                     when {
                         request.play &&
                             (before.state == PlaybackState.Paused ||
                                 before.state == PlaybackState.Ready) -> engine.play()
                         !request.play && before.state == PlaybackState.Playing -> engine.pause()
-                        else -> return@withContext before
+                        else -> return@withOpenDevice before
                     }
                     engine.snapshot()
                 }
@@ -191,6 +209,12 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
     }
 
     override fun close() {
-        if (device.isInitialized()) device.value.close()
+        lifetime.write {
+            if (closed) return
+            closed = true
+            requests.value = null
+            loadedSelection = null
+            if (device.isInitialized()) device.value.close()
+        }
     }
 }

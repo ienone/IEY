@@ -286,6 +286,47 @@ class DesktopBridgeTest {
     }
 
     @Test
+    fun closingDuringStreamResolutionCannotReopenTheOutputDevice() = runBlocking {
+        val requested = CompletableDeferred<Unit>()
+        val resolved = CompletableDeferred<Unit>()
+        val returned = CompletableDeferred<Unit>()
+        val calls = CopyOnWriteArrayList<String>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun streamInfo(id: ULong, quality: Quality): StreamResolution {
+                requested.complete(Unit)
+                withContext(NonCancellable) { resolved.await() }
+                returned.complete(Unit)
+                return LocalIeyRepository.streamInfo(id, quality).copy(url = "file:///music")
+            }
+        }
+        val engine = object : DesktopAudioEngine(NoHandle) {
+            override fun snapshot() = PlaybackSnapshot(PlaybackState.Idle, 0u, null)
+            override fun setVolume(volume: Float) { calls += "volume" }
+            override fun loadUrl(url: String) { calls += "load" }
+        }
+        val audio = DesktopAudioController(engine)
+        val s = PlayerState(repository = repo, audio = audio)
+        val sync = launch { audio.synchronize(s) }
+        try {
+            val songs = LocalIeyRepository.dailySongs()
+            s.play(songs.first(), songs)
+            withTimeout(5000) { requested.await() }
+            audio.close()
+            audio.setVolume(.4f)
+            resolved.complete(Unit)
+            withTimeout(5000) { returned.await() }
+            assertNull(audio.waveform(songs.first().id))
+            sync.cancelAndJoin()
+            assertTrue(calls.isEmpty(), calls.toString())
+            assertNull(s.playbackError)
+        } finally {
+            resolved.complete(Unit)
+            sync.cancelAndJoin()
+            audio.close()
+        }
+    }
+
+    @Test
     fun switchingAndPausingWhileDecoderIsLoadingUsesLatestRequest() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(2)
         val repo =
