@@ -11,7 +11,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -23,8 +22,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
@@ -51,6 +48,10 @@ internal fun SharedTransitionScope.Pages(
 ) {
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
+    if (route == Tab.Search.name) {
+        SearchPage(s, t, dockInset)
+        return
+    }
     if (route.startsWith("artist/")) {
         CatalogPage(s, t, route.substringAfter('/').toULong(), artist = true, dockInset = dockInset)
         return
@@ -71,7 +72,9 @@ internal fun SharedTransitionScope.Pages(
             ),
     ) {
         if (compact && route in listOf(Tab.Home.name, Tab.Discover.name, Tab.Library.name))
-            SearchHeader(s, compact)
+            SearchHeader(s, compact, Modifier.sharedBounds(
+                rememberSharedContentState("search-surface"), LocalNavAnimatedContentScope.current
+            ))
         if (route in listOf(Tab.Discover.name, "new"))
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
@@ -108,7 +111,6 @@ internal fun SharedTransitionScope.Pages(
                 SleeveGallery(s.playlists, s)
             }
             route == Tab.Library.name -> LibraryPage(s, t)
-            route == Tab.Search.name -> SearchPage(s, t)
             route == Tab.Profile.name -> ProfilePage(s)
             route.startsWith("settings/") -> ProfilePage(s, SettingsPane.entries.firstOrNull { it.route == route })
         }
@@ -251,7 +253,7 @@ internal val libraryLinks =
     )
 
 @Composable
-internal fun SearchHeader(s: PlayerState, compact: Boolean) {
+internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth(),
@@ -260,41 +262,14 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
     ) {
         Box(Modifier.weight(1f)) {
             if (!compact && s.stack.lastOrNull() == Tab.Search.name) {
-                val focus = remember { FocusRequester() }
-                val ink = cs.onSurface
-                Row(
-                    Modifier.widthIn(max = 480.dp).fillMaxWidth().height(44.dp)
-                        .testTag("search-pill").clip(CircleShape).background(cs.surfaceContainerHigh)
-                        .clickable { focus.requestFocus() }.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Symbol(Glyph.Search, Modifier.size(18.dp), cs.primary)
-                    BasicTextField(
-                        value = s.query, onValueChange = { s.query = it },
-                        modifier = Modifier.weight(1f).focusRequester(focus)
-                            .semantics { contentDescription = "搜索歌曲或创作者" },
-                        singleLine = true, cursorBrush = SolidColor(cs.primary),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
-                        decorationBox = { input ->
-                            Box {
-                                if (s.query.isEmpty()) Label("搜索歌曲或创作者", muted = true)
-                                input()
-                            }
-                        },
-                    )
-                }
-                LaunchedEffect(Unit) { focus.requestFocus() }
+                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().height(44.dp).testTag("search-pill"))
             } else {
                 Surface(
-                    onClick = {
-                        s.open(Tab.Search.name)
-                        if (compact) s.searchActive = true
-                    },
+                    onClick = s::openSearch,
                     modifier =
-                        Modifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
+                        pillModifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
                             .fillMaxWidth()
-                            .height(if (compact) 38.dp else 44.dp)
+                            .height(if (compact) 48.dp else 44.dp)
                             .testTag("search-pill"),
                     shape = CircleShape,
                     color = cs.surfaceContainerHigh.copy(alpha = .87f),
@@ -427,41 +402,6 @@ private fun PersonalPage(route: String, s: PlayerState, t: IeyDensityTokens) {
 }
 
 @Composable
-private fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityTokens) {
-    val cs = MaterialTheme.colorScheme
-    if (s.stack.size > 1) PageTitle("搜索", s)
-    else Label("搜索", MaterialTheme.typography.headlineLarge)
-    if (t.size != SizeClass.Compact) {
-        SearchResults(s, t)
-        return
-    }
-    AnimatedVisibility(!s.searchActive) {
-        val scope = this
-        Surface(
-            onClick = { s.searchActive = true },
-            modifier =
-                Modifier.sharedBounds(rememberSharedContentState("query"), scope).fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = cs.secondaryContainer.copy(alpha = 0.88f),
-        ) {
-            Row(
-                Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Symbol(Glyph.Search, Modifier.size(22.dp), cs.onSecondaryContainer)
-                Label(
-                    s.query.ifBlank { "搜索音乐或创作者" },
-                    MaterialTheme.typography.titleMedium,
-                    color = cs.onSecondaryContainer.copy(alpha = 0.78f),
-                )
-            }
-        }
-    }
-    if (!s.searchActive) SearchResults(s, t)
-}
-
-@Composable
 internal fun Facets(labels: List<String>, selected: Int, onClick: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -529,8 +469,9 @@ fun GroupedTracks(
     s: PlayerState,
     t: IeyDensityTokens,
     source: String? = null,
+    onChoose: (() -> Unit)? = null,
 ) {
-    TonalGroup(segmented = t.size != SizeClass.Compact) { TrackRows(songs, s, t, source = source) }
+    TonalGroup(segmented = t.size != SizeClass.Compact) { TrackRows(songs, s, t, source = source, onChoose = onChoose) }
 }
 
 @Composable
@@ -542,11 +483,12 @@ internal fun TrackRows(
     wideColumns: Boolean = false,
     source: String? = null,
     segmented: Boolean = t.size != SizeClass.Compact,
+    onChoose: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
         songs.forEachIndexed { index, song ->
             key(song.id) {
-                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented)
+                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
             }
         }
     }
@@ -563,6 +505,7 @@ internal fun TrackRow(
     last: Boolean,
     wideColumns: Boolean = false,
     segmented: Boolean = t.size != SizeClass.Compact,
+    onChoose: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == song.id
@@ -590,7 +533,10 @@ internal fun TrackRow(
         }
     }
     SegmentedListItem(
-        onClick = { s.play(song, sequence, source) },
+        onClick = {
+            onChoose?.invoke()
+            s.play(song, sequence, source)
+        },
         shapes = ListItemDefaults.shapes(shape = shape),
         modifier =
             Modifier.fillMaxWidth()
@@ -685,60 +631,6 @@ internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (
                     },
             ) {
                 Text(label)
-            }
-        }
-    }
-}
-
-@Composable
-fun SharedTransitionScope.SearchOverlay(s: PlayerState, t: IeyDensityTokens, back: Float) {
-    val motion = MaterialTheme.motionScheme
-    AnimatedVisibility(
-        s.searchActive,
-        enter = fadeIn(motion.defaultEffectsSpec()),
-        exit = fadeOut(motion.defaultEffectsSpec()),
-    ) {
-        val visibility = this
-        Box(
-            Modifier.fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1f - .09f * back
-                    scaleY = scaleX
-                    translationX = size.width * .12f * back
-                    shape = RoundedCornerShape((30 * back).dp)
-                    clip = true
-                }
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier.widthIn(max = t.maxContent)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(t.gutter),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Action(Glyph.Back, "关闭搜索", { s.searchActive = false }, tone = ActionTone.Tonal)
-                    Label("搜索", MaterialTheme.typography.headlineLarge)
-                }
-                val focus = remember { FocusRequester() }
-                OutlinedTextField(
-                    s.query,
-                    { s.query = it },
-                    Modifier.sharedBounds(rememberSharedContentState("query"), visibility)
-                        .fillMaxWidth()
-                        .focusRequester(focus),
-                    singleLine = true,
-                    leadingIcon = { Symbol(Glyph.Search) },
-                    placeholder = { Text("音乐或创作者") },
-                    shape = RoundedCornerShape(16.dp),
-                )
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                SearchResults(s, t)
             }
         }
     }

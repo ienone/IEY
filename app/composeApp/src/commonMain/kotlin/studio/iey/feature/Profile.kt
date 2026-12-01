@@ -20,7 +20,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
 import studio.iey.data.Quality
@@ -33,6 +32,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     Appearance("settings/appearance", "外观与动效", Glyph.Sun),
     Lyrics("settings/lyrics", "歌词显示", Glyph.Lyrics),
     Playback("settings/playback", "启动与播放", Glyph.Play),
+    Search("settings/search", "搜索记录", Glyph.History),
 }
 
 @Composable
@@ -79,6 +79,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                 Column(Modifier.weight(1f)) {
                     Label(pane.title, MaterialTheme.typography.titleMedium)
                     val summary = when (pane) {
+                        SettingsPane.Search -> if (s.searchHistory.enabled) "保存在本机" else "已关闭"
                         SettingsPane.Appearance -> (if (s.dark) "深色" else "浅色") + " · " + s.appPalette.label
                         SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
                         SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
@@ -131,6 +132,21 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                 SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
             }
         }
+        SettingsPane.Search -> {
+            SettingsGroup("本机记录") {
+                SwitchRow("保存最近搜索", s.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
+                    change = s::setSearchHistoryEnabled)
+                if (s.searchHistory.terms.isNotEmpty()) {
+                    RowDivider()
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = s::clearSearchHistory)
+                        .heightIn(min = 58.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Label("清空搜索记录", MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Label("${s.searchHistory.terms.size} 条", MaterialTheme.typography.bodyMedium, muted = true)
+                    }
+                }
+            }
+        }
         SettingsPane.Playback -> {
             SettingsGroup("启动") {
                 ChoiceRow("启动时打开", AppearanceSettings.startupTabs, s.startupTab,
@@ -148,29 +164,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
 private fun LyricPreviewHeadline(text: String, size: LyricSize) {
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = (26f * size.scale).sp,
         lineHeight = (34f * size.scale).sp, fontWeight = FontWeight.Bold))
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val fullWidth = constraints.maxWidth
-        val width = remember(text, style, fullWidth, measurer) {
-            fun layout(px: Int) = measurer.measure(text, style, constraints = Constraints(maxWidth = px))
-            val full = layout(fullWidth)
-            val count = full.lineCount
-            if (count < 2 || full.getLineRight(count - 1) - full.getLineLeft(count - 1) >= fullWidth * .55f) {
-                fullWidth
-            } else {
-                // Keep the chosen type size and line count while sharing the words across the lines.
-                var low = fullWidth / 2
-                var high = fullWidth
-                while (high - low > 2) {
-                    val middle = (high + low) / 2
-                    if (layout(middle).lineCount > count) low = middle else high = middle
-                }
-                high
-            }
-        }
-        Text(text, Modifier.width(with(LocalDensity.current) { width.toDp() }), style = style,
-            color = MaterialTheme.colorScheme.onTertiaryContainer)
-    }
+    BalancedText(text, style, MaterialTheme.colorScheme.onTertiaryContainer)
 }
 
 @Composable
@@ -212,10 +206,13 @@ private fun AccountRow(s: PlayerState) {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, switchModifier: Modifier = Modifier, change: (Boolean) -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, switchModifier: Modifier = Modifier, description: String? = null, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)
         .heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label(label, MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 2)
+        Column(Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 0.dp)) {
+            Label(label, MaterialTheme.typography.bodyLarge, maxLines = 2)
+            if (description != null) Label(description, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+        }
         Switch(checked, onCheckedChange = null, modifier = switchModifier)
     }
 }

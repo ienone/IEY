@@ -56,6 +56,34 @@ class AppearanceSettingsTest {
     }
 
     @Test
+    fun localSearchHistorySurvivesRestartAndCanBeDisabled() {
+        withTestPreferences { node ->
+            fun reopen() = PlayerState(searchHistoryStore = DesktopSearchHistory(node))
+            val s = reopen()
+            repeat(15) {
+                s.query = "artist $it"
+                s.rememberSearch()
+            }
+            s.query = "  Artist   3  "
+            s.rememberSearch()
+            s.query = "unfinished typing"
+            val history = reopen().searchHistory
+            assertEquals(12, history.terms.size)
+            assertEquals("Artist 3", history.terms.first())
+            assertFalse("artist 3" in history.terms)
+            assertFalse("unfinished typing" in history.terms)
+            s.setSearchHistoryEnabled(false)
+            s.rememberSearch()
+            assertFalse(reopen().searchHistory.enabled)
+            assertTrue(reopen().searchHistory.terms.isEmpty())
+            s.setSearchHistoryEnabled(true)
+            s.rememberSearch()
+            s.clearSearchHistory()
+            assertTrue(reopen().searchHistory.terms.isEmpty())
+        }
+    }
+
+    @Test
     fun restoresAllAppearanceChoicesWhenReopening() {
         withTestPreferences { node ->
             val initial = PlayerState(appearanceStore = DesktopAppearanceStore(node))

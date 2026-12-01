@@ -91,7 +91,7 @@ internal fun ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String
             load = { offset, limit -> s.repository.artistAlbums(detail.entry.id, offset, limit) },
             id = CatalogEntry::id,
             searching = false,
-        ) { releases -> ArtistReleases(releases) { s.open("album/${it.id}") } }
+        ) { releases -> AlbumGallery(releases) { s.open("album/${it.id}") } }
     } else if (detail.tracks.isEmpty()) {
         Label("暂无热门歌曲", muted = true)
     } else {
@@ -239,13 +239,20 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
 }
 
 @Composable
-private fun ArtistReleases(releases: List<CatalogEntry>, open: (CatalogEntry) -> Unit) {
+internal fun AlbumGallery(releases: List<CatalogEntry>, showArtists: Boolean = false, minTileWidth: Dp = 165.dp, open: (CatalogEntry) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 16.dp
-        val columns = ((maxWidth + gap) / (165.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + gap))
+        val columns = ((maxWidth + gap) / (minTileWidth * LocalDensity.current.fontScale.coerceAtLeast(1f) + gap))
             .toInt().coerceIn(if (maxWidth >= 296.dp) 2 else 1, 6)
+        val cellWidth = (maxWidth - gap * (columns - 1)) / columns
+        val titleStyle = MaterialTheme.typography.titleMedium
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        val labelWidth = with(LocalDensity.current) { (cellWidth - 8.dp).roundToPx().coerceAtLeast(1) }
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
             releases.chunked(columns).forEach { row ->
+                val lines = remember(row, labelWidth, titleStyle, measure) {
+                    if (row.any { measure.measure(it.name, titleStyle, constraints = androidx.compose.ui.unit.Constraints(maxWidth = labelWidth)).lineCount > 1 }) 2 else 1
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { release ->
                         Column(
@@ -255,15 +262,18 @@ private fun ArtistReleases(releases: List<CatalogEntry>, open: (CatalogEntry) ->
                             Artwork(Sleeve(release.id, release.coverUrl),
                                 Modifier.fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
                                 radius = 12.dp)
-                            Label(release.name, MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.padding(top = 8.dp), maxLines = 2)
+                            BalancedText(release.name, titleStyle, MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                                minLines = lines, maxLines = 2)
+                            if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
+                                MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
                             val metadata = remember(release.publishedMs, release.trackCount) {
                                 listOfNotNull(
                                     release.publishedMs?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).year.toString() },
                                     release.trackCount?.takeIf { it > 0 }?.let { "$it 首" },
                                 ).joinToString(" · ")
                             }
-                            if (metadata.isNotEmpty()) Label(metadata, MaterialTheme.typography.bodySmall, muted = true)
+                            if (metadata.isNotEmpty()) Label(metadata, MaterialTheme.typography.bodySmall, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
                         }
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }

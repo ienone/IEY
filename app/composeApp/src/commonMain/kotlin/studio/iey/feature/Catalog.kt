@@ -18,18 +18,52 @@ import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
 
-private val categories = listOf("单曲", "歌单", "歌手", "专辑")
-
 @Composable
 internal fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
-    ConnectedButtonGroup(categories, s.facet) { s.facet = it }
     val query = s.query.trim()
     if (query.isEmpty()) {
+        val terms = s.searchHistory.terms
+        if (terms.isNotEmpty()) {
+            Label("最近搜索", MaterialTheme.typography.titleLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                terms.forEach { term ->
+                    SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Label(term) },
+                        icon = { Symbol(Glyph.History, Modifier.size(16.dp)) })
+                }
+            }
+        }
+        val recent = s.recent
         when {
-            s.facet == 0 && s.daily.isNotEmpty() -> GroupedTracks(s.daily, s, t)
-            s.facet == 1 && s.playlists.isNotEmpty() ->
+            s.facet == 0 && recent.isNotEmpty() -> {
+                Label("最近播放", MaterialTheme.typography.titleLarge)
+                TonalGroup { TrackRows(recent.take(6), s, t, sequence = recent, source = "recent") }
+            }
+            s.facet == 1 && s.playlists.isNotEmpty() -> {
+                Label("推荐歌单", MaterialTheme.typography.titleLarge)
                 TonalGroup { PlaylistResults(s.playlists, s) }
-            else -> Label("输入关键词搜索" + categories[s.facet], muted = true)
+            }
+            s.facet == 2 && recent.any { it.artistRefs.isNotEmpty() } -> {
+                Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
+                val artists = remember(recent) { recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    artists.forEach { artist ->
+                        FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) {
+                            Text(artist.name)
+                            Spacer(Modifier.width(6.dp))
+                            Symbol(Glyph.Forward, Modifier.size(14.dp))
+                        }
+                    }
+                }
+            }
+            s.facet == 3 && recent.any { it.albumId != null && it.album.isNotBlank() } -> {
+                Label("最近听过的专辑", MaterialTheme.typography.titleLarge)
+                val albums = remember(recent) {
+                    recent.filter { it.albumId != null && it.album.isNotBlank() }.distinctBy { it.albumId }.take(6)
+                        .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
+                }
+                AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp) { s.open("album/${it.id}") }
+            }
+            terms.isEmpty() -> Label("输入关键词搜索" + searchFacets[s.facet], muted = true)
         }
         return
     }
@@ -40,7 +74,7 @@ internal fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
                     load = { offset, limit -> s.repository.searchTracks(query, offset, limit) },
                     id = TrackSummary::id,
                 ) { tracks ->
-                    GroupedTracks(tracks, s, t, "search/$query")
+                    GroupedTracks(tracks, s, t, "search/$query", onChoose = s::rememberSearch)
                 }
             1 ->
                 CatalogResults(
@@ -70,7 +104,7 @@ internal fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
 private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
     lists.forEach { list ->
         SearchResultRow(list.name, "${list.trackCount} 首", list.sleeve) {
-            s.searchActive = false
+            s.rememberSearch()
             s.open("list/${list.id}")
         }
     }
@@ -78,16 +112,35 @@ private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
 
 @Composable
 private fun CatalogEntries(entries: List<CatalogEntry>, artist: Boolean, s: PlayerState) {
-    TonalGroup {
-        entries.forEach { entry ->
-            SearchResultRow(
-                entry.name,
-                entry.artists.joinToString(" / "),
-                Sleeve(entry.id, entry.coverUrl),
-                round = artist,
-            ) {
-                s.searchActive = false
-                s.open(if (artist) "artist/${entry.id}" else "album/${entry.id}")
+    val open: (CatalogEntry) -> Unit = { entry ->
+        s.rememberSearch()
+        s.open(if (artist) "artist/${entry.id}" else "album/${entry.id}")
+    }
+    if (!artist) {
+        AlbumGallery(entries, showArtists = true, open = open)
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 600.dp) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            entries.chunked(columns).forEachIndexed { index, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { entry ->
+                        val last = index == (entries.size - 1) / columns
+                        val top = if (index == 0) 20.dp else 4.dp
+                        val bottom = if (last) 20.dp else 4.dp
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(top, top, bottom, bottom))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .clickable(role = Role.Button) { open(entry) }
+                            .heightIn(min = 72.dp).padding(horizontal = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Artwork(Sleeve(entry.id, entry.coverUrl), Modifier.size(48.dp), shape = CircleShape)
+                            Label(entry.name, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), maxLines = 2)
+                            Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (row.size < columns) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -268,7 +321,6 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
     val open: (ArtistRef) -> Unit = { artist ->
         choose = false
         state.expansionTarget = 0f
-        state.searchActive = false
         state.open("artist/${artist.id}")
     }
     Box {
