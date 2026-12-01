@@ -53,6 +53,11 @@ class PlayerInteractionTest {
         try {
             settle()
             assertTrue(hasText("译文 0"))
+            s.lyricTranslations = false
+            settle()
+            assertFalse(hasText("译文 0"))
+            s.lyricTranslations = true
+            settle()
             assertFalse(tagged("lyric-line-0").config[SemanticsProperties.Selected])
             click("lyric-line-1")
             assertEquals(2000L, s.positionMs)

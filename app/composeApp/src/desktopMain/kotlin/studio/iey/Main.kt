@@ -60,6 +60,10 @@ internal class DesktopAppearanceStore(
         style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
         appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
+        startupTab = AppearanceSettings.restoredStartup(preferences.get("startupTab", null)),
+        lyricSize = AppearanceSettings.restoredLyricSize(preferences.get("lyricSize", null)),
+        lyricTranslations = preferences.getBoolean("lyricTranslations", true),
+        lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
     override fun save(settings: AppearanceSettings) {
@@ -67,6 +71,10 @@ internal class DesktopAppearanceStore(
         preferences.put("style", settings.style.name)
         preferences.putBoolean("reducedMotion", settings.reducedMotion)
         preferences.put("palette", settings.appPalette.name)
+        preferences.put("startupTab", settings.startupTab.name)
+        preferences.put("lyricSize", settings.lyricSize.name)
+        preferences.putBoolean("lyricTranslations", settings.lyricTranslations)
+        preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)
     }
 }
 

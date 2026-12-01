@@ -19,37 +19,157 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
 import studio.iey.data.Quality
 import studio.iey.data.QrLoginRepository
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.Tab
 import studio.iey.theme.*
 
+internal enum class SettingsPane(val route: String, val title: String, val icon: Glyph) {
+    Appearance("settings/appearance", "外观与动效", Glyph.Sun),
+    Lyrics("settings/lyrics", "歌词显示", Glyph.Lyrics),
+    Playback("settings/playback", "启动与播放", Glyph.Play),
+}
+
 @Composable
-internal fun ProfilePage(s: PlayerState) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().testTag("settings-list")) {
-            Label("设置", MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Medium))
-            SettingsGroup("账号") { AccountRow(s) }
-            SettingsGroup("外观") {
+internal fun ProfilePage(s: PlayerState, pane: SettingsPane? = null) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        val split = maxWidth >= 720.dp
+        val current = pane ?: SettingsPane.Appearance
+        Column(Modifier.widthIn(max = if (split) 960.dp else 600.dp).fillMaxWidth().testTag("settings-list")) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!split && pane != null) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
+                Label(if (split || pane == null) "设置" else pane.title,
+                    MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Medium))
+            }
+            if (split) {
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(Modifier.weight(.36f)) { SettingsIndex(s, current) }
+                    Column(Modifier.weight(.64f).testTag("settings-detail")) { SettingsDetail(s, current) }
+                }
+            } else if (pane == null) SettingsIndex(s, null)
+            else SettingsDetail(s, pane)
+        }
+    }
+}
+
+@Composable
+private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
+    SettingsGroup("账号") { AccountRow(s) }
+    SettingsGroup("偏好设置") {
+        for ((index, pane) in SettingsPane.entries.withIndex()) {
+            if (index > 0) RowDivider()
+            val active = selected == pane
+            val cs = MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth()
+                .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
+                .clickable(role = Role.Button) {
+                    if (pane != selected) {
+                        if (selected != null && s.stack.last().startsWith("settings/")) s.pop()
+                        s.open(pane.route)
+                    }
+                }.semantics { this.selected = active }
+                .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Symbol(pane.icon, Modifier.size(23.dp), if (active) cs.onSecondaryContainer else cs.onSurfaceVariant)
+                Column(Modifier.weight(1f)) {
+                    Label(pane.title, MaterialTheme.typography.titleMedium)
+                    val summary = when (pane) {
+                        SettingsPane.Appearance -> (if (s.dark) "深色" else "浅色") + " · " + s.appPalette.label
+                        SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
+                        SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
+                            if (s.audio == null) "" else " · " + s.preferredQuality.label
+                    }
+                    Label(summary, MaterialTheme.typography.bodySmall, muted = true)
+                }
+                Symbol(Glyph.Forward, Modifier.size(16.dp), cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
+    when (pane) {
+        SettingsPane.Appearance -> {
+            SettingsGroup("主题") {
                 SwitchRow("深色模式", s.dark, Modifier.testTag("theme-switch")) { s.dark = it }
                 RowDivider()
                 PaletteRow(s)
-                RowDivider()
-                ChoiceRow("动态背景", BackgroundStyle.entries, s.style, { it.label }) { s.style = it }
-                if (s.style != BackgroundStyle.PureTheme) {
-                    RowDivider()
-                    SwitchRow("减弱背景动画", s.reduced) { s.reduced = it }
-                }
             }
-            if (s.audio != null) {
-                SettingsGroup("播放") {
-                    ChoiceRow("首选音质", Quality.entries, s.preferredQuality, { it.label },
-                        description = "从下一首歌开始生效", choose = s::preferQuality)
-                }
+            SettingsGroup("动效") {
+                ChoiceRow("动态背景", BackgroundStyle.entries, s.style, { it.label }) { s.style = it }
+                RowDivider()
+                SwitchRow("减少动态效果", s.reduced) { s.reduced = it }
             }
         }
+        SettingsPane.Lyrics -> {
+            val lines = s.verses?.lines.orEmpty()
+            val sample = remember(s.track?.id, lines) { lines.firstOrNull { !it.translation.isNullOrBlank() && it.translation != it.text }
+                ?: lines.firstOrNull { it.text.isNotBlank() } }
+            if (sample != null) {
+                SettingsGroup("歌词预览") {
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(20.dp)) {
+                        LyricPreviewHeadline(sample.text, s.lyricSize)
+                        val translation = sample.translation
+                        if (s.lyricTranslations && !translation.isNullOrBlank() && translation != sample.text) {
+                            Text(translation, Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                fontSize = (14f * s.lyricSize.scale).sp, lineHeight = (20f * s.lyricSize.scale).sp)
+                        }
+                    }
+                }
+            }
+            SettingsGroup("排版") {
+                ChoiceRow("歌词字号", LyricSize.entries, s.lyricSize, { it.label }) { s.lyricSize = it }
+                RowDivider()
+                SwitchRow("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
+                RowDivider()
+                SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
+            }
+        }
+        SettingsPane.Playback -> {
+            SettingsGroup("启动") {
+                ChoiceRow("启动时打开", AppearanceSettings.startupTabs, s.startupTab,
+                    { if (it == Tab.Library) "音乐库" else it.label }) { s.startupTab = it }
+            }
+            if (s.audio != null) SettingsGroup("播放") {
+                ChoiceRow("首选音质", Quality.entries, s.preferredQuality, { it.label },
+                    description = "从下一首歌开始生效", choose = s::preferQuality)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricPreviewHeadline(text: String, size: LyricSize) {
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = (26f * size.scale).sp,
+        lineHeight = (34f * size.scale).sp, fontWeight = FontWeight.Bold))
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fullWidth = constraints.maxWidth
+        val width = remember(text, style, fullWidth, measurer) {
+            fun layout(px: Int) = measurer.measure(text, style, constraints = Constraints(maxWidth = px))
+            val full = layout(fullWidth)
+            val count = full.lineCount
+            if (count < 2 || full.getLineRight(count - 1) - full.getLineLeft(count - 1) >= fullWidth * .55f) {
+                fullWidth
+            } else {
+                // Keep the chosen type size and line count while sharing the words across the lines.
+                var low = fullWidth / 2
+                var high = fullWidth
+                while (high - low > 2) {
+                    val middle = (high + low) / 2
+                    if (layout(middle).lineCount > count) low = middle else high = middle
+                }
+                high
+            }
+        }
+        Text(text, Modifier.width(with(LocalDensity.current) { width.toDp() }), style = style,
+            color = MaterialTheme.colorScheme.onTertiaryContainer)
     }
 }
 

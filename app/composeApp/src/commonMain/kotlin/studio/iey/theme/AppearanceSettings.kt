@@ -1,6 +1,11 @@
 package studio.iey.theme
 
 import androidx.compose.ui.graphics.Color
+import studio.iey.navigation.Tab
+
+enum class LyricSize(val label: String, val scale: Float) {
+    Small("小", .84f), Standard("标准", 1f), Large("大", 1.24f),
+}
 
 enum class AppPalette(val label: String, val palette: AmbientPalette) {
     Ocean("海蓝", AmbientPalette(Color(0xff5087c7), Color(0xff689bbf), Color(0xff8dc9c6), Color(0xff354765))),
@@ -14,8 +19,16 @@ data class AppearanceSettings(
     val style: BackgroundStyle = BackgroundStyle.PlayerStageOnly,
     val reducedMotion: Boolean = false,
     val appPalette: AppPalette = AppPalette.Ocean,
+    val startupTab: Tab = Tab.Home,
+    val lyricSize: LyricSize = LyricSize.Standard,
+    val lyricTranslations: Boolean = true,
+    val lyricWordTiming: Boolean = true,
 ) {
     companion object {
+        val startupTabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
+        internal fun restoredStartup(value: String?) = startupTabs.firstOrNull { it.name == value } ?: Tab.Home
+        internal fun restoredLyricSize(value: String?) = LyricSize.entries.firstOrNull { it.name == value } ?: LyricSize.Standard
+
         internal fun restoredStyle(value: String?) =
             BackgroundStyle.entries.firstOrNull { it.name == value } ?: BackgroundStyle.PlayerStageOnly
 

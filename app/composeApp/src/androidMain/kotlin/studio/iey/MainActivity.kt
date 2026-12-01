@@ -23,6 +23,10 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
         style = AppearanceSettings.restoredStyle(preferences.getString("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
         appPalette = AppearanceSettings.restoredPalette(preferences.getString("palette", null)),
+        startupTab = AppearanceSettings.restoredStartup(preferences.getString("startupTab", null)),
+        lyricSize = AppearanceSettings.restoredLyricSize(preferences.getString("lyricSize", null)),
+        lyricTranslations = preferences.getBoolean("lyricTranslations", true),
+        lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
     override fun save(settings: AppearanceSettings) {
@@ -31,6 +35,10 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
             .putString("style", settings.style.name)
             .putBoolean("reducedMotion", settings.reducedMotion)
             .putString("palette", settings.appPalette.name)
+            .putString("startupTab", settings.startupTab.name)
+            .putString("lyricSize", settings.lyricSize.name)
+            .putBoolean("lyricTranslations", settings.lyricTranslations)
+            .putBoolean("lyricWordTiming", settings.lyricWordTiming)
             .apply()
     }
 }

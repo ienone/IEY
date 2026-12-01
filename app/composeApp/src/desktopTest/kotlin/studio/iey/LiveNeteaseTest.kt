@@ -881,6 +881,61 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountSettingsPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                for ((width, height) in listOf(1280 to 850, 700 to 850, 390 to 844)) {
+                    val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
+                    s.signedIn(nickname)
+                    val scene = appScene(s, width, height)
+                    fun label(text: String) = scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+                    }
+                    fun click(text: String) {
+                        val item = generateSequence(checkNotNull(label(text))) { it.parent }
+                            .first { SemanticsActions.OnClick in it.config }
+                        check(item.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    fun save(page: String) {
+                        val settled = System.nanoTime() + 520_000_000L
+                        scene.awaitFrame { System.nanoTime() >= settled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "preferences-$width-$page.png")))
+                    }
+                    try {
+                        scene.awaitFrame { s.account?.avatarUrl != null && label("歌词显示") != null }
+                        val avatar = scene.artwork("account-avatar")
+                        val source = scene.cdnCover("account-avatar", checkNotNull(s.account?.avatarUrl))
+                        scene.awaitFrame { coverError(scene.capture(), avatar, source) < 18 }
+                        save("index")
+                        click("歌词显示")
+                        scene.awaitFrame { label("逐字高亮") != null && s.verses != null }
+                        click("显示译文")
+                        scene.awaitFrame { !s.lyricTranslations }
+                        click("显示译文")
+                        scene.awaitFrame { s.lyricTranslations }
+                        click("歌词字号")
+                        scene.awaitFrame { label("大") != null }
+                        click("大")
+                        scene.awaitFrame { s.lyricSize == studio.iey.theme.LyricSize.Large }
+                        save("lyrics")
+                        if (width < 1000) {
+                            s.pop()
+                            scene.awaitFrame { label("启动与播放") != null }
+                        }
+                        click("启动与播放")
+                        scene.awaitFrame { label("首选音质") != null }
+                        save("playback")
+                    } finally {
+                        scene.close()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountArtistPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

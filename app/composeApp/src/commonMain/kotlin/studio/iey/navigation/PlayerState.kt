@@ -18,6 +18,7 @@ import studio.iey.theme.AppPalette
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
+import studio.iey.theme.LyricSize
 
 enum class Tab(val label: String, val icon: Glyph) {
     Home("首页", Glyph.Home),
@@ -39,7 +40,7 @@ internal enum class Feed {
 class PlayerState(
     darkMode: Boolean = true,
     expanded: Float = 0f,
-    root: Tab = Tab.Home,
+    root: Tab? = null,
     val repository: IeyRepository = LocalIeyRepository,
     initialPositionSeconds: Int = 0,
     val audio: AudioController? = null,
@@ -47,8 +48,9 @@ class PlayerState(
     private val appearanceStore: AppearanceStore? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
 ) {
-    val stack = mutableStateListOf(root.name)
-    var tab by mutableStateOf(root)
+    private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
+    val stack = mutableStateListOf((root ?: appearance.startupTab).name)
+    var tab by mutableStateOf(root ?: appearance.startupTab)
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
 
@@ -355,7 +357,18 @@ class PlayerState(
         saveVolume()
     }
 
-    private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
+    var startupTab: Tab
+        get() = appearance.startupTab
+        set(value) = updateAppearance(appearance.copy(startupTab = value))
+    var lyricSize: LyricSize
+        get() = appearance.lyricSize
+        set(value) = updateAppearance(appearance.copy(lyricSize = value))
+    var lyricTranslations: Boolean
+        get() = appearance.lyricTranslations
+        set(value) = updateAppearance(appearance.copy(lyricTranslations = value))
+    var lyricWordTiming: Boolean
+        get() = appearance.lyricWordTiming
+        set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
     var dark: Boolean
         get() = appearance.dark
         set(value) = updateAppearance(appearance.copy(dark = value))
