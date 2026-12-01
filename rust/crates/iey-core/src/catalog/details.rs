@@ -116,7 +116,7 @@ impl IeyCore {
                 track_count: None,
                 id: artist.id,
                 name: artist.name,
-                cover_url: artist.cover_url.or(artist.portrait_url),
+                cover_url: artist.portrait_url.or(artist.cover_url),
                 artists: vec![],
             })
             .collect())

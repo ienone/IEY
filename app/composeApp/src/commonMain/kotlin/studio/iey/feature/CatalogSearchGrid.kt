@@ -1,11 +1,15 @@
 package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,13 +19,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import studio.iey.data.CatalogEntry
 import studio.iey.data.PlaylistSummary
+import studio.iey.data.artist
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.CatalogPage
+import studio.iey.navigation.CatalogSearch
+import studio.iey.navigation.request
 import studio.iey.theme.IeyDensityTokens
 
 @Composable
@@ -29,23 +38,41 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
     val album = s.facet == 3
     val artist = s.facet == 2
     val results = s.search
+    val exact = results.exactArtist
+    val artists = remember(results.artists.items, exact) {
+        if (exact == null) results.artists.items else listOf(exact) + results.artists.items.filter { it.id != exact.id }
+    }
     val page = when {
         album -> results.albums
         artist -> results.artists
         else -> results.playlists
-    }
-    val scroll = when {
-        album -> results.albumScroll
-        artist -> results.artistScroll
-        else -> results.playlistScroll
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val gap = if (album) 14.dp else 8.dp
         val columns = if (album) ((maxWidth + gap) / (160.dp * scale + gap)).toInt().coerceIn(1, 5)
             else if (maxWidth > 575.dp * scale) 2 else 1
-        LazyVerticalGrid(GridCells.Fixed(columns), state = scroll, modifier = Modifier.fillMaxSize().testTag("search-results"),
-            contentPadding = PaddingValues(top = 6.dp, bottom = dockInset + t.gutter),
+        val padding = PaddingValues(top = 6.dp, bottom = dockInset + t.gutter)
+        if (!artist && !album) {
+            LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(columns), state = results.playlistScroll,
+                modifier = Modifier.fillMaxSize().testTag("search-results"), contentPadding = padding,
+                horizontalArrangement = Arrangement.spacedBy(gap), verticalItemSpacing = 4.dp) {
+                items(results.playlists.items, key = { it.id.toString() }, contentType = { "playlist" }) { list ->
+                    PlaylistSearchResult(s, results, list, list.id in results.openSamples, show = { open ->
+                        if (open) results.openSamples.add(list.id) else results.openSamples.remove(list.id)
+                    }) {
+                        s.rememberSearch()
+                        s.openPlaylist(list)
+                    }
+                }
+                item(key = "footer-${page.offset}", span = StaggeredGridItemSpan.FullLine) {
+                    SearchPageFooter(results.playlists, "歌单")
+                }
+            }
+            return@BoxWithConstraints
+        }
+        LazyVerticalGrid(GridCells.Fixed(columns), state = if (album) results.albumScroll else results.artistScroll,
+            modifier = Modifier.fillMaxSize().testTag("search-results"), contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(if (album) 18.dp else 4.dp)) {
             when {
@@ -55,16 +82,18 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
                         s.openAlbum(it)
                     }
                 }
-                artist -> itemsIndexed(results.artists.items, key = { _, entry -> entry.id.toString() },
-                    span = { index, _ -> GridItemSpan(if (index == 0) maxLineSpan else 1) },
-                    contentType = { index, _ -> if (index == 0) "lead" else "artist" }) { index, entry ->
-                    ArtistSearchResult(entry, index == 0) {
+                artist -> items(artists, key = { it.id.toString() },
+                    span = { GridItemSpan(if (it.id == exact?.id) maxLineSpan else 1) },
+                    contentType = { if (it.id == exact?.id) "lead" else "artist" }) { entry ->
+                    val lead = entry.id == exact?.id
+                    if (lead) LaunchedEffect(results, entry.id) {
+                        if (results.exactArtistSongs == null) request({ s.repository.artistTopSongs(entry.id) },
+                            { result -> results.exactArtistSongs = result.tracks.take(2).map { it.name } }, {})
+                    }
+                    ArtistSearchResult(entry, lead, results.exactArtistSongs.orEmpty()) {
                         s.rememberSearch()
                         s.open("artist/${entry.id}")
                     }
-                }
-                else -> items(results.playlists.items, key = { it.id.toString() }, contentType = { "playlist" }) { list ->
-                    PlaylistSearchResult(list) { s.rememberSearch(); s.openPlaylist(list) }
                 }
             }
             item(key = "footer-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
@@ -93,34 +122,98 @@ internal fun <T> SearchPageFooter(page: CatalogPage<T>, name: String) {
 }
 
 @Composable
-private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, open: () -> Unit) {
+private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: List<String>, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(if (lead) 26.dp else 12.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(if (lead) cs.secondaryContainer else cs.surfaceContainer)
         .clickable(role = Role.Button, onClick = open).testTag("search-artist-result-${artist.id}")
         .padding(horizontal = if (lead) 16.dp else 12.dp, vertical = if (lead) 14.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (lead) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(Sleeve(artist.id, artist.coverUrl), Modifier.size(if (lead) 82.dp else 48.dp), shape = CircleShape)
-        Label(artist.name, if (lead) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f), color = if (lead) cs.onSecondaryContainer else cs.onSurface, maxLines = 2)
+        AccountAvatar(artist.coverUrl, Modifier.size(if (lead) 82.dp else 48.dp), if (lead) 38.dp else 24.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (lead) Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
+            Label(artist.name, if (lead) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                color = if (lead) cs.onSecondaryContainer else cs.onSurface, maxLines = 2)
+            if (lead && songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("matched-artist-songs"), color = cs.onSecondaryContainer, maxLines = 2)
+        }
         Symbol(Glyph.Forward, Modifier.size(18.dp), if (lead) cs.onSecondaryContainer else cs.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun PlaylistSearchResult(list: PlaylistSummary, open: () -> Unit) {
+private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: PlaylistSummary, expanded: Boolean,
+    show: (Boolean) -> Unit, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cs.surfaceContainer)
-        .clickable(role = Role.Button, onClick = open).testTag("search-playlist-result-${list.id}")
-        .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2)
-            val detail = listOfNotNull(list.trackCount.takeIf { it > 0 }?.let { "$it 首" }, list.creatorName?.takeIf(String::isNotBlank))
-                .joinToString(" · ")
-            if (detail.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
+    val shape = RoundedCornerShape(14.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(shape).clickable(role = Role.Button, onClickLabel = "打开歌单", onClick = open)
+                .testTag("search-playlist-result-${list.id}").padding(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+                        Symbol(Glyph.Forward, Modifier.size(14.dp), cs.onSurfaceVariant)
+                    }
+                    val detail = listOfNotNull(list.trackCount.takeIf { it > 0 }?.let { "$it 首" },
+                        list.creatorName?.takeIf(String::isNotBlank)).joinToString(" · ")
+                    if (detail.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
+                }
+            }
+            TextButton(onClick = { show(!expanded) }, contentPadding = PaddingValues(horizontal = 6.dp),
+                modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp)
+                    .testTag("preview-playlist-${list.id}").semantics {
+                        stateDescription = if (expanded) "已展开" else "已收起"
+                    }) {
+                Text(if (expanded) "收起" else "试听")
+                Spacer(Modifier.width(3.dp))
+                Symbol(if (expanded) Glyph.Close else Glyph.Down, Modifier.size(14.dp))
+            }
         }
-        Symbol(Glyph.Forward, Modifier.size(18.dp), cs.onSurfaceVariant)
+        AnimatedVisibility(expanded) {
+            Column {
+                HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = cs.outlineVariant)
+                PlaylistSamples(s, results, list)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: PlaylistSummary) {
+    val songs = results.playlistSamples[list.id]
+    var failed by remember(list.id) { mutableStateOf(false) }
+    var attempt by remember(list.id) { mutableIntStateOf(0) }
+    LaunchedEffect(results, list.id, attempt) {
+        if (songs == null) {
+            failed = false
+            request({ s.repository.playlistDetail(list.id, 0, 3) },
+                { results.playlistSamples[list.id] = it.tracks.take(3) }, { failed = true })
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+        when {
+            failed -> StatusLine("曲目加载失败") { attempt++ }
+            songs.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                Label(if (songs == null) "正在读取曲目" else "暂无曲目", muted = true)
+            }
+            else -> songs.forEach { track ->
+                val source = "playlist/${list.id}"
+                val active = s.track?.id == track.id && s.queueSource == source
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Button, onClickLabel = if (active && s.playing) "暂停" else "播放") {
+                        if (active) s.togglePlayback() else s.play(track, songs, source)
+                    }.testTag("playlist-sample-${track.id}").heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Symbol(if (active && s.playing) Glyph.Pause else Glyph.Play, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
+                    Column {
+                        Label(track.name, MaterialTheme.typography.titleSmall)
+                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
+                }
+            }
+        }
     }
 }
