@@ -116,6 +116,7 @@ data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSum
 
 data class LikedSongs(val ids: Set<ULong>, val tracks: List<TrackSummary>)
 
+@Serializable
 data class RecentPlay(val track: TrackSummary, val playedAtMs: Long? = null)
 
 data class ListeningRank(val track: TrackSummary, val plays: Long)

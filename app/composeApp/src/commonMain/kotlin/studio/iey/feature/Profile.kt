@@ -37,7 +37,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     Appearance("settings/appearance", "外观与动效", Glyph.Sun),
     Lyrics("settings/lyrics", "歌词显示", Glyph.Lyrics),
     Playback("settings/playback", "启动与播放", Glyph.Play),
-    Search("settings/search", "搜索记录", Glyph.History),
+    History("settings/search", "历史记录", Glyph.History),
     Storage("settings/storage", "存储空间", Glyph.Storage),
     Keyboard("settings/keyboard", "键盘快捷键", Glyph.Keyboard),
 }
@@ -103,7 +103,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                 Column(Modifier.weight(1f)) {
                     Label(pane.title, MaterialTheme.typography.titleMedium)
                     val summary = when (pane) {
-                        SettingsPane.Search -> if (s.searchHistory.enabled) "保存在本机" else "已关闭"
+                        SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
                         SettingsPane.Storage -> "封面与头像缓存"
                         SettingsPane.Keyboard -> "桌面播放与导航"
                         SettingsPane.Appearance -> s.themeMode.label + " · " + s.appPalette.label
@@ -174,8 +174,9 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                 SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
             }
         }
-        SettingsPane.Search -> {
-            SettingsGroup("本机记录") {
+        SettingsPane.History -> {
+            if (s.history.persistent) LocalHistorySettings(s)
+            SettingsGroup("搜索记录") {
                 SwitchRow("保存最近搜索", s.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
                     change = s::setSearchHistoryEnabled)
                 if (s.searchHistory.terms.isNotEmpty()) {
@@ -204,6 +205,33 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
             }
         }
     }
+}
+
+@Composable
+private fun LocalHistorySettings(s: PlayerState) {
+    val history = s.history
+    val count = history.value.plays.size
+    var confirm by remember(history) { mutableStateOf(false) }
+    SettingsGroup("播放记录") {
+        if (!history.ready) {
+            StatusLine(if (history.readFailed) "加载失败" else "正在读取本机记录") { history.retry++ }
+        } else {
+            SwitchRow("记录本机播放", history.value.enabled, "按账号保存最近听过的 100 首歌", change = history::enable)
+            if (count > 0) {
+                RowDivider()
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { confirm = true }
+                    .heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label("清空本机播放记录", MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Label("$count 首", MaterialTheme.typography.bodyMedium, muted = true)
+                }
+            }
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("清空本机播放记录？") },
+        text = { Text(if (s.nickname != null) "将清除本机为这个账号保存的 $count 首歌。网易云同步的记录仍会显示。"
+            else "将清除本机保存的 $count 首歌。") },
+        confirmButton = { TextButton(onClick = { history.clear(); confirm = false }) { Text("清空") } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
 }
 
 @Composable

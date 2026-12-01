@@ -1913,6 +1913,77 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountLocalHistoryPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        val dir = java.nio.file.Files.createTempDirectory("iey-signed-recent-").toFile()
+        try {
+            RustIeyRepository(IeyCore()).use { repo ->
+                val name = checkNotNull(restoreDesktopSession(repo))
+                var played: TrackSummary? = null
+                for (width in listOf(1280, 390)) {
+                    val audio = DesktopAudioController()
+                    val files = FilePlaybackSessions(dir.toOkioPath())
+                    val s = PlayerState(repository = repo, audio = audio, historyStore = files)
+                    s.signedIn(name)
+                    s.adjustVolume(0f)
+                    val scene = appScene(s, width, 850, ui)
+                    fun label(value: String) = scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                    }
+                    fun click(node: SemanticsNode?) {
+                        val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    AutoCloseable { scene.close(); audio.close() }.use {
+                        scene.awaitUiFrame { s.history.ready && s.daily.size > 2 && s.recent.isNotEmpty() }
+                        if (width == 1280) {
+                            assertTrue(s.history.value.plays.isEmpty())
+                            val song = s.daily[1]
+                            played = song
+                            s.open("daily")
+                            val tag = "track-row-${song.id}"
+                            scene.awaitUiFrame { scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag } != null }
+                            click(scene.artwork(tag))
+                            scene.awaitUiFrame { s.playing && s.history.value.plays.firstOrNull()?.track?.id == song.id }
+                            s.togglePlayback()
+                            scene.awaitUiFrame { !s.playing }
+                        } else {
+                            assertFalse(s.history.value.enabled)
+                            assertEquals(played?.id, s.history.value.plays.single().track.id)
+                            assertTrue(s.recent.any { it.id == played?.id })
+                        }
+                        s.selectTab(Tab.Profile)
+                        scene.awaitUiFrame { label("历史记录") != null }
+                        click(label("历史记录"))
+                        scene.awaitUiFrame { label("记录本机播放") != null && label("清空本机播放记录") != null }
+                        val settled = System.nanoTime() + 500_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= settled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "history-settings-$width.png")))
+                        if (width == 1280) {
+                            click(label("记录本机播放"))
+                            scene.awaitUiFrame { !s.history.value.enabled }
+                        } else {
+                            click(label("清空本机播放记录"))
+                            scene.awaitUiFrame { label("取消") != null }
+                            click(label("取消"))
+                            scene.awaitUiFrame { label("取消") == null }
+                            assertEquals(1, s.history.value.plays.size)
+                            click(label("清空本机播放记录"))
+                            scene.awaitUiFrame { label("清空") != null }
+                            click(label("清空"))
+                            scene.awaitUiFrame { s.history.value.plays.isEmpty() && label("清空本机播放记录") == null }
+                            assertTrue(s.recent.isNotEmpty())
+                        }
+                        s.savePlaybackOnExit()
+                        assertEquals(s.history.value, files.readHistory(checkNotNull(s.listenerOwner)))
+                        assertTrue(files.readHistory("guest").plays.isEmpty())
+                    }
+                }
+            }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun accountCompactHomeShelfPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

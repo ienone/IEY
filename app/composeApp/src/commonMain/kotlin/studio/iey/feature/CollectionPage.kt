@@ -95,7 +95,9 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
             }
             if (tracks.isNotEmpty()) {
                 val count = if (needle.isEmpty()) "${tracks.size} 首" else "找到 ${visible.size} 首"
-                val detail = listOfNotNull(if (!liked && !authenticated) "本次使用" else null, count,
+                val detail = listOfNotNull(if (!liked && !authenticated) {
+                    if (s.history.persistent) "本机记录" else "本次使用"
+                } else null, count,
                     if (duration > 0) listeningDuration(duration) else null).joinToString(" · ")
                 Label(detail, MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
