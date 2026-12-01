@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,12 +10,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -22,14 +31,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 import studio.iey.data.LyricLine
 import studio.iey.navigation.PlayerState
 
@@ -37,14 +43,19 @@ import studio.iey.navigation.PlayerState
 internal fun Lyrics(s: PlayerState, compact: Boolean) {
     val lines = s.verses?.lines
     if (lines.isNullOrEmpty()) {
-        Label(
-            when {
+        val scope = rememberCoroutineScope()
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Label(when {
                 lines != null -> "暂无歌词"
                 s.lyricsFailed -> "歌词加载失败"
                 else -> "正在加载歌词"
-            },
-            muted = true,
-        )
+            }, muted = true)
+            if (s.lyricsFailed && lines == null) {
+                TextButton(onClick = { s.track?.id?.let { scope.launch { s.loadLyrics(it) } } }) {
+                    Text("重新加载歌词")
+                }
+            }
+        }
         return
     }
     key(s.track?.id) { SyncedLyrics(s, lines, compact) }
@@ -74,7 +85,17 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
         Modifier.fillMaxWidth().heightIn(max = 540.dp).fillMaxHeight().clipToBounds().testTag("lyric-stack")
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().nestedScroll(browse),
+            modifier = Modifier.fillMaxSize().nestedScroll(browse)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithCache {
+                    val edge = (22.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(.14f)
+                    val mask = Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black,
+                        (1f - edge) to Color.Black, 1f to Color.Transparent)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(mask, blendMode = BlendMode.DstIn)
+                    }
+                },
             state = list,
             contentPadding = PaddingValues(top = maxHeight * .34f, bottom = maxHeight * .66f),
         ) {
@@ -94,35 +115,27 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                 ) {
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
-                    val size = s.lyricSize.scale * if (active) (if (compact) 26 else 36) else (if (compact) 18 else 24)
-                    val text =
-                        if (active && s.lyricWordTiming && line.words.isNotEmpty()) {
-                            val position = s.positionMs
-                            buildAnnotatedString {
-                                for (word in line.words) {
-                                    withStyle(SpanStyle(color = if (word.startMs <= position) accent else ink)) {
-                                        append(word.text)
-                                    }
-                                }
-                            }
-                        } else AnnotatedString(line.text)
-                    Text(
-                        text,
-                        Modifier.testTag("lyric-text-$index"),
-                        color = if (active) accent else ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha),
-                        fontSize = size.sp,
-                        lineHeight = (size * 1.28f).sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    )
-                    val translation = line.translation
-                    if (s.lyricTranslations && !translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
-                        Text(
-                            translation,
-                            Modifier.padding(top = 3.dp),
-                            fontSize = (s.lyricSize.scale * if (compact) 14 else 16).sp,
-                            lineHeight = (s.lyricSize.scale * if (compact) 19 else 23).sp,
-                            color = if (active) ink else ink.copy(alpha = .68f),
-                        )
+                    val size = s.lyricSize.scale * if (compact) 26 else 34
+                    val emphasis = animateFloatAsState(if (active) 1f else .82f, MaterialTheme.motionScheme.fastSpatialSpec())
+                    val style = MaterialTheme.typography.headlineMedium.copy(fontSize = size.sp,
+                        lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.graphicsLayer {
+                        scaleX = emphasis.value
+                        scaleY = emphasis.value
+                        transformOrigin = TransformOrigin(0f, .5f)
+                    }) {
+                        val paragraph = Modifier.testTag("lyric-text-$index")
+                        val timed = remember(line) { line.words.isNotEmpty() && line.words.joinToString("") { it.text } == line.text }
+                        if (active && s.lyricWordTiming && timed) {
+                            TimedLyricText(s, line, style, ink, accent, paragraph)
+                        } else Text(line.text, paragraph, style = style,
+                            color = if (active) accent else ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha))
+                        val translation = line.translation
+                        if (s.lyricTranslations && !translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
+                            Text(translation, Modifier.padding(top = 3.dp), fontSize = (s.lyricSize.scale * if (compact) 15 else 18).sp,
+                                lineHeight = (s.lyricSize.scale * if (compact) 20 else 24).sp,
+                                color = if (active) ink else ink.copy(alpha = .72f))
+                        }
                     }
                 }
             }

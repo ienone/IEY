@@ -5,11 +5,15 @@ package studio.iey
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -29,10 +33,44 @@ import studio.iey.feature.VolumeControl
 import studio.iey.feature.NowPlayingStage
 import studio.iey.feature.PlayerDockLayout
 import studio.iey.feature.TransportMotion
+import studio.iey.feature.TimedLyricText
 import studio.iey.theme.IeyTheme
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
+    @Test
+    fun wordHighlightAdvancesWithinAWrappedWordAndRewindsExactlyWhilePaused() {
+        val s = PlayerState()
+        val content = "海岸线跨过一行 بحار"
+        val line = LyricLine(1000, 2000, content, listOf(WordTiming(1000, 2000, content)), null)
+        s.syncPlayback(1000, false)
+        val scene = ImageComposeScene(170, 220, coroutineContext = Dispatchers.Unconfined) {
+            TimedLyricText(s, line, TextStyle(fontSize = 22.sp), Color.White, Color.Red, Modifier.width(115.dp))
+        }
+        var nanos = 0L
+        fun coloredAt(time: Long): Int {
+            s.syncPlayback(time, false)
+            repeat(3) { nanos += 16_666_667L; scene.render(nanos).close() }
+            val image = scene.render(nanos).use { frame ->
+                frame.encodeToData()!!.use { javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(it.bytes)) }
+            }
+            var count = 0
+            for (y in 0 until image.height) for (x in 0 until image.width) {
+                val color = image.getRGB(x, y)
+                if ((color ushr 16 and 255) > 150 && (color ushr 8 and 255) < 70 && (color and 255) < 70) count++
+            }
+            return count
+        }
+        AutoCloseable { scene.close() }.use {
+            val counts = listOf(1000L, 1500L, 2000L, 2500L, 3000L).map(::coloredAt)
+            assertEquals(0, counts.first())
+            assertTrue(counts.zipWithNext().all { (a, b) -> b > a }, counts.toString())
+            assertEquals(counts[1], coloredAt(1500))
+            s.reduced = true
+            assertEquals(counts.last(), coloredAt(1500))
+        }
+    }
+
     @Test
     @OptIn(InternalComposeTracingApi::class)
     fun playbackMotionRedrawsWithoutRecomposingTheStage() = runBlocking {

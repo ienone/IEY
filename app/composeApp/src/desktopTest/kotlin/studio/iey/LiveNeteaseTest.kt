@@ -37,6 +37,8 @@ import studio.iey.theme.ambientScheme
 
 // Run with :composeApp:liveNeteaseTest. The default desktopTest is completely offline.
 class LiveNeteaseTest {
+    private val ui = java.util.concurrent.Executor(javax.swing.SwingUtilities::invokeLater).asCoroutineDispatcher()
+
     @Test
     fun catalogAndLyrics() = runBlocking {
         RustIeyRepository(IeyCore()).use { repo ->
@@ -1075,6 +1077,73 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountTimedLyricsPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = repo.restoreSession(checkNotNull(withContext(Dispatchers.IO) { MacSessionKeychain.read() }))
+            val (song, index, word) = run {
+                repo.searchTracks("あたらよ", limit = 12).firstNotNullOf { song ->
+                    if (repo.streamInfo(song.id).availability != Availability.Playable) return@firstNotNullOf null
+                    val lines = repo.lyrics(song.id).lines
+                    (2 until lines.lastIndex).firstNotNullOfOrNull { index ->
+                        val line = lines[index]
+                        if (line.words.joinToString("") { it.text } != line.text) return@firstNotNullOfOrNull null
+                        val middle = line.startMs + (lines[index + 1].startMs - line.startMs) / 2
+                        line.words.dropLast(1).filter { it.text.isNotBlank() && it.durationMs >= 350L &&
+                            it.startMs + it.durationMs <= lines[index + 1].startMs }
+                            .minByOrNull { abs(it.startMs - middle) }?.let { Triple(song, index, it) }
+                    }
+                }
+            }
+            for ((width, height) in listOf(390 to 844, 700 to 850, 1440 to 900)) {
+                DesktopAudioController().use { audio ->
+                    val s = PlayerState(repository = repo, audio = audio, darkMode = width != 700)
+                    s.signedIn(name)
+                    s.adjustVolume(0f)
+                    val scene = appScene(s, width, height, ui)
+                    fun tag(label: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == label }
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitUiFrame { s.daily.isNotEmpty() }
+                        s.play(song, listOf(song))
+                        s.expansionTarget = 1f
+                        scene.awaitUiFrame { s.playing && s.verses != null && tag("stage-title") != null }
+                        s.togglePlayback()
+                        scene.awaitUiFrame { !s.playing }
+                        if (width < 780) {
+                            val toggle = checkNotNull(scene.findNode {
+                                "切换歌词" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                            })
+                            val button = generateSequence(toggle) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                            check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                        }
+                        var firstFrame: BufferedImage? = null
+                        for ((phase, fraction) in listOf("begin" to .04, "end" to .96, "middle" to .50)) {
+                            val time = word.startMs + (fraction * word.durationMs).toLong()
+                            s.seekMs(time)
+                            scene.awaitUiFrame { !s.playing && abs(s.positionMs - time) < 100 &&
+                                tag("lyric-line-$index")?.config?.getOrNull(SemanticsProperties.Selected) == true }
+                            val settle = System.nanoTime() + 750_000_000L
+                            scene.awaitUiFrame { System.nanoTime() >= settle }
+                            val text = checkNotNull(tag("lyric-text-$index")).boundsInRoot
+                            val frame = scene.capture()
+                            firstFrame?.let { first ->
+                                val changed = (text.top.toInt() until text.bottom.toInt()).sumOf { y ->
+                                    (text.left.toInt() until text.right.toInt()).count { x ->
+                                        abs((frame.getRGB(x, y) and 255) - (first.getRGB(x, y) and 255)) > 12 ||
+                                            abs((frame.getRGB(x, y) shr 16 and 255) - (first.getRGB(x, y) shr 16 and 255)) > 12
+                                    }
+                                }
+                                assertTrue(changed >= 4, "拖动后当前歌词应有可见的逐字变化，实际 $changed 像素")
+                            } ?: run { firstFrame = frame }
+                            check(ImageIO.write(frame, "png", File(output, "lyrics-timing-$width-$phase.png")))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountAlbumPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
@@ -1582,10 +1651,12 @@ class LiveNeteaseTest {
         assertEquals(title, artwork("artist-title").boundsInRoot)
     }
 
-    private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900) =
+    private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900,
+        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext) =
         ImageComposeScene(
             width,
             height,
+            coroutineContext = context,
             content = {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
@@ -1618,6 +1689,17 @@ class LiveNeteaseTest {
         render(System.nanoTime()).use { image ->
             image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
         }
+
+    // Keep scene traversal, disposal and Compose effects on the Swing UI thread.
+    private suspend fun ImageComposeScene.awaitUiFrame(ready: () -> Boolean) {
+        withTimeout(45_000) {
+            do {
+                render(System.nanoTime()).close()
+                if (ready()) break
+                delay(40)
+            } while (true)
+        }
+    }
 
     private fun ImageComposeScene.awaitFrame(ready: () -> Boolean) {
         val deadline = System.nanoTime() + 45_000_000_000L

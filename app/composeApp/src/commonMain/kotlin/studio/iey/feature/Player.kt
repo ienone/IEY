@@ -439,14 +439,16 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                             filled = liked,
                         )
                     }
-                    Action(
-                        if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
-                        if (s.lyrics) "返回封面" else "切换歌词",
-                        { s.lyrics = !s.lyrics },
-                        tone = ActionTone.Ghost,
-                        size = 48.dp,
-                        iconSize = 26.dp,
-                    )
+                    if (s.lyrics) {
+                        FilledTonalButton(onClick = { s.lyrics = false },
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "返回封面" },
+                            contentPadding = PaddingValues(horizontal = 14.dp)) {
+                            Symbol(Glyph.Cover, Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("封面")
+                        }
+                    } else Action(Glyph.Lyrics, "切换歌词", { s.lyrics = true },
+                        tone = ActionTone.Ghost, size = 48.dp, iconSize = 26.dp)
                     Action(
                         Glyph.Info,
                         "音频信息",
@@ -526,7 +528,15 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     onPalette = { s.acceptPalette(current.sleeve, it) },
                 )
             }
-            if (focusLyrics) Lyrics(s, true)
+        }
+        if (focusLyrics) {
+            val readingWidth = minOf(width - 24.dp, 568.dp)
+            val readingTop = 56.dp
+            Box(Modifier.offset((width - readingWidth) / 2, readingTop)
+                .size(readingWidth, (sleeveTop + sleeve - readingTop).coerceAtLeast(0.dp))
+                .alpha(expandedAlpha), contentAlignment = Alignment.Center) {
+                Lyrics(s, true)
+            }
         }
         val dockAlpha = (1f - p / .16f).coerceIn(0f, 1f)
         if (dockAlpha > 0f) {
