@@ -1091,6 +1091,7 @@ class LiveNeteaseTest {
                         scene.awaitFrame { tag("chart-open-${chart.id}") != null }
                         click(tag("chart-open-${chart.id}"))
                         scene.awaitFrame { tag("playlist-description") != null && tag("track-row-${first.tracks.first().id}") != null }
+                        assertNotNull(tag("save-playlist"))
                         val cover = scene.cdnCover("playlist-cover", checkNotNull(first.coverUrl))
                         scene.awaitFrame { coverError(scene.capture(), scene.artwork("playlist-cover"), cover) < 18 }
                         check(ImageIO.write(scene.capture(), "png", File(output, "playlist-detail-$width.png")))
@@ -1825,6 +1826,10 @@ class LiveNeteaseTest {
                         .none { tag("saved-playlist-${it.id}") != null } }
                     click(tag("saved-playlist-${first.id}"))
                     scene.awaitUiFrame { s.stack.last() == "list/${first.id}" && tag("saved-playlist-grid") == null }
+                    if (first.libraryKind == PlaylistKind.Created && first.trackCount > 0) {
+                        scene.awaitUiFrame { label("播放歌单") != null || label("暂停歌单") != null }
+                        assertNull(tag("save-playlist"))
+                    }
                     s.pop()
                     scene.awaitUiFrame { tag("saved-playlist-${first.id}") != null && tag("playlist-filter") != null }
                     assertEquals(first.name, scene.artwork("playlist-filter").config[SemanticsProperties.EditableText].text)

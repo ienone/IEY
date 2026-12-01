@@ -57,7 +57,7 @@ class RustIeyRepository(
         withContext(Dispatchers.IO) {
             core
                 .profile()
-                ?.let { user -> core.userPlaylists(user.userId).map { it.toPlaylist(user.userId) } }
+                ?.let { user -> core.userPlaylists(user.userId).map { it.toPlaylist(user.userId, inLibrary = true) } }
                 .orEmpty()
         }
 
@@ -96,6 +96,9 @@ class RustIeyRepository(
 
     override suspend fun setLiked(id: ULong, liked: Boolean) =
         withContext(Dispatchers.IO) { core.likeTrack(id, liked) }
+
+    override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) =
+        withContext(Dispatchers.IO) { core.setPlaylistSaved(id, saved) }
 
     override suspend fun playStats() =
         withContext(Dispatchers.IO) {
@@ -152,7 +155,7 @@ class RustIeyRepository(
         withContext(Dispatchers.IO) {
             val page = core.playlistDetail(id, offset.pageValue(), limit.pageValue())
             PlaylistDetail(
-                page.summary.toPlaylist(),
+                page.summary.toPlaylist(core.profile()?.userId),
                 cover(page.coverUrl),
                 page.totalTracks.toInt(),
                 page.offset.toInt(),
@@ -336,12 +339,12 @@ private fun studio.iey.bindings.SongComments.toPage() = CommentPage(
 private fun RustTrack.toTrack() =
     TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl), artistRefs.map { ArtistRef(it.id, it.name) }, albumId)
 
-private fun RustPlaylist.toPlaylist(listenerId: ULong? = null): PlaylistSummary {
+private fun RustPlaylist.toPlaylist(listenerId: ULong? = null, inLibrary: Boolean = false): PlaylistSummary {
     val kind = when {
         listenerId == null -> null
-        creatorId != null -> if (creatorId == listenerId) PlaylistKind.Created else PlaylistKind.Saved
-        subscribed == true -> PlaylistKind.Saved
-        subscribed == false -> PlaylistKind.Created
+        creatorId == listenerId -> PlaylistKind.Created
+        subscribed == true || inLibrary && creatorId != null -> PlaylistKind.Saved
+        inLibrary && subscribed == false -> PlaylistKind.Created
         else -> null
     }
     return PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl), specialType == 5u, creatorName, kind)

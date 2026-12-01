@@ -15,10 +15,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.request
@@ -141,6 +143,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
     var sampled by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
     val colors = sampled?.let { remember(it, s.dark) { ambientScheme(it, s.dark) } } ?: MaterialTheme.colorScheme
     val paper = lerp(colors.surfaceContainer, colors.secondaryContainer, .38f)
+    val scope = rememberCoroutineScope()
     val gutter = t.gutter
     Box(Modifier.fillMaxWidth().background(paper), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = gutter)) {
@@ -161,21 +164,37 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                 }
             }
             val actions: @Composable () -> Unit = {
-                if (list?.tracks?.isNotEmpty() == true) Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = play, modifier = Modifier.heightIn(min = 48.dp)
-                        .semantics { contentDescription = if (playing) "暂停歌单" else "播放歌单" },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
-                        Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(22.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (playing) "暂停" else if (resume) "继续播放" else "播放全部")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (list?.tracks?.isNotEmpty() == true) {
+                        Button(onClick = play, modifier = Modifier.heightIn(min = 48.dp)
+                            .semantics { contentDescription = if (playing) "暂停歌单" else "播放歌单" },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
+                            Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (playing) "暂停" else if (resume) "继续播放" else "播放全部")
+                        }
+                        FilledTonalIconButton(onClick = shuffle, enabled = !shuffleBusy, modifier = Modifier.size(48.dp)
+                            .semantics { contentDescription = "随机播放" },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.tertiaryContainer,
+                                contentColor = colors.onTertiaryContainer)) {
+                            if (shuffleBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Symbol(Glyph.Shuffle, Modifier.size(22.dp))
+                        }
                     }
-                    FilledTonalIconButton(onClick = shuffle, enabled = !shuffleBusy, modifier = Modifier.size(48.dp)
-                        .semantics { contentDescription = "随机播放" },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.tertiaryContainer,
-                            contentColor = colors.onTertiaryContainer)) {
-                        if (shuffleBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        else Symbol(Glyph.Shuffle, Modifier.size(22.dp))
+                    if (list != null && !s.ownsPlaylist(entry)) {
+                        val saved = s.isPlaylistSaved(entry)
+                        val busy = s.changingPlaylist == entry.id
+                        OutlinedButton(onClick = { scope.launch { s.savePlaylist(entry, !saved) } }, enabled = !busy,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("save-playlist").semantics {
+                                contentDescription = if (saved) "取消收藏歌单" else "收藏歌单"
+                                stateDescription = if (saved) "已收藏" else "未收藏"
+                            }, colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)) {
+                            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Symbol(Glyph.Bookmark, Modifier.size(18.dp), filled = saved)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (saved) "已收藏" else "收藏歌单")
+                        }
                     }
                 }
             }

@@ -159,7 +159,20 @@ class PlayerState(
     var userLists by mutableStateOf(emptyList<PlaylistSummary>())
         private set
     val libraryPlaylists get() = userLists.filterNot { it.isLikedPlaylist }
+    private val playlistLock = Mutex()
+    private val playlistEdits = mutableStateMapOf<ULong, PlaylistSummary?>()
+    private var libraryListsReady by mutableStateOf(false)
+    internal var changingPlaylist by mutableStateOf<ULong?>(null)
+        private set
 
+    internal fun ownsPlaylist(list: PlaylistSummary) = list.isLikedPlaylist || list.libraryKind == PlaylistKind.Created ||
+        userLists.any { it.id == list.id && (it.isLikedPlaylist || it.libraryKind == PlaylistKind.Created) }
+
+    internal fun isPlaylistSaved(list: PlaylistSummary): Boolean = when {
+        list.id in playlistEdits -> playlistEdits[list.id] != null
+        libraryListsReady -> userLists.any { it.id == list.id }
+        else -> list.libraryKind == PlaylistKind.Saved
+    }
 
     var charts by mutableStateOf(emptyList<ChartPreview>())
         private set
@@ -263,7 +276,14 @@ class PlayerState(
         }
         launch { load(Feed.Recent, repository::recentHistory) { recorded = it } }
         launch {
-            load(Feed.Lists, repository::userPlaylists) { userLists = it }
+            playlistLock.withLock {
+                if (generation != accountGeneration) return@launch
+                load(Feed.Lists, repository::userPlaylists) { fetched ->
+                    if (repository is QrLoginRepository) playlistEdits.clear()
+                    userLists = fetched.filterNot { it.id in playlistEdits } + playlistEdits.values.filterNotNull()
+                    libraryListsReady = true
+                }
+            }
             likesLock.withLock {
                 if (generation != accountGeneration) return@withLock
                 load(Feed.Likes, { repository.likedSongs(userLists) }) { collection ->
@@ -950,6 +970,8 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        playlistEdits.clear()
+        libraryListsReady = false
         songSearch = SongSearch(query.trim())
         dismissLogin()
         fmLoading = false
@@ -976,6 +998,9 @@ class PlayerState(
             nickname = null
             account = null
             userLists = emptyList()
+            playlistEdits.clear()
+            libraryListsReady = false
+            changingPlaylist = null
             likedIds = emptySet()
             favorites.clear()
             favoriteEdits.clear()
@@ -1035,6 +1060,30 @@ class PlayerState(
             playing = false
             finishTrack()
         } else positionMs += 1000
+    }
+
+    internal suspend fun savePlaylist(list: PlaylistSummary, saved: Boolean) {
+        if (nickname == null && repository is QrLoginRepository) {
+            requestLogin()
+            return
+        }
+        val generation = accountGeneration
+        playlistLock.withLock {
+            if (generation != accountGeneration || ownsPlaylist(list) || isPlaylistSaved(list) == saved) return
+            changingPlaylist = list.id
+            try {
+                withContext(NonCancellable) {
+                    sessionRequest({ repository.setPlaylistSaved(list.id, saved) }, {
+                        val added = list.takeIf { saved }?.copy(libraryKind = PlaylistKind.Saved)
+                        playlistEdits[list.id] = added
+                        userLists = userLists.filterNot { it.id == list.id } + listOfNotNull(added)
+                        notice = PlayerNotice(if (saved) "已收藏《${list.name}》" else "已取消收藏《${list.name}》")
+                    }, { notice = PlayerNotice(if (saved) "收藏歌单失败，请重试" else "取消收藏失败，请重试") })
+                }
+            } finally {
+                if (generation == accountGeneration) changingPlaylist = null
+            }
+        }
     }
 
     suspend fun favorite(song: TrackSummary? = track) {
