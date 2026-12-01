@@ -1127,7 +1127,7 @@ class VisualAcceptanceTest {
             settle()
             press("听歌统计")
             assertEquals("stats", state.stack.last())
-            waitForText("本周常听")
+            waitForText("本周播放次数排行")
             press("首页")
             for ((title, route) in
                 listOf("今日推荐" to "daily", "最近听过" to "recent", "推荐歌单" to "playlists")) {

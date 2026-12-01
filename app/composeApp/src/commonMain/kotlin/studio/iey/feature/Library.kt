@@ -29,10 +29,13 @@ internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToke
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Label(if (t.size == SizeClass.Compact) "曲库" else "音乐库", MaterialTheme.typography.headlineLarge,
             modifier = Modifier.weight(1f))
-        TextButton(onClick = { s.open("stats") }) {
-            Symbol(Glyph.Stats, Modifier.size(17.dp), colors.primary)
+        val weekMinutes by remember(s) { derivedStateOf { s.stats.totalSeconds / 60 } }
+        FilledTonalButton(onClick = { s.open("stats") }, modifier = Modifier.testTag("library-stats"),
+            colors = ButtonDefaults.filledTonalButtonColors(containerColor = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer)) {
+            Symbol(Glyph.Stats, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("听歌统计")
+            Text(if (weekMinutes > 0) "本周 " + listeningDuration(weekMinutes * 60) else "听歌统计")
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -126,7 +129,8 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { list ->
                             Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { s.open("list/${list.id}") }.padding(vertical = 4.dp),
+                                .clickable(role = Role.Button) { s.open("list/${list.id}") }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp)
                                 Column(Modifier.weight(1f)) {

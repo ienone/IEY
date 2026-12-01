@@ -39,7 +39,7 @@ internal fun configureRustLibrary(): File? {
     return directory.resolve(name)
 }
 
-private class DesktopListeningTime : ListeningTimeStore {
+internal class DesktopListeningTime : ListeningTimeStore {
     private val preferences = Preferences.userRoot().node("studio/iey/listening")
 
     override fun seconds(day: LocalDate): Long {
