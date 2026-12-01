@@ -32,6 +32,8 @@ import javax.imageio.ImageIO
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.test.*
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -1144,6 +1146,57 @@ class VisualAcceptanceTest {
         } finally {
             scene.close()
             dispatcher.dispose()
+        }
+    }
+
+    @Test
+    fun revisitEarlierListeningWeeksAndKeepTheirWeekdaysSeparate() {
+        val preferences = java.util.prefs.Preferences.userRoot().node("studio/iey/test/" + java.util.UUID.randomUUID())
+        try {
+            val store = DesktopListeningTime(preferences)
+            val date = today()
+            val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
+            val previous = monday.minus(7, DateTimeUnit.DAY)
+            val oldest = previous.minus(7, DateTimeUnit.DAY)
+            preferences.put("MONDAY", "$oldest/180")
+            store.save(previous, 320)
+            store.save(monday, 40)
+            store.save(monday, 48)
+            val reopened = DesktopListeningTime(preferences)
+            assertEquals(oldest, reopened.firstRecordedDay())
+            assertEquals(listOf(180L, 320L, 48L), listOf(oldest, previous, monday).map(reopened::seconds))
+            assertEquals(0L, reopened.seconds(oldest.minus(7, DateTimeUnit.DAY)))
+            val state = PlayerState(listeningTime = reopened)
+            state.open("stats")
+            val surface = scene(390, 844, Gesture()) { IeyApp(state, runClock = false) }
+            AutoCloseable { surface.close() }.use {
+                var time = 0L
+                fun settle() = repeat(5) { time += 250_000_000L; surface.render(time).close() }
+                fun arrow(label: String) = surface.nodes().single {
+                    label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                }
+                fun step(label: String) {
+                    assertTrue(arrow(label).config[SemanticsActions.OnClick].action!!.invoke())
+                    settle()
+                }
+                settle()
+                assertTrue(SemanticsProperties.Disabled in arrow("下一周").config)
+                step("上一周")
+                assertTrue(surface.hasText("5 分钟"))
+                val day = surface.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "stats-day-0" }
+                assertTrue(day.config[SemanticsActions.OnClick].action!!.invoke())
+                settle()
+                assertTrue(surface.hasText("当周合计"))
+                step("上一周")
+                assertTrue(surface.hasText("3 分钟"))
+                assertFalse(surface.hasText("当周合计"))
+                assertTrue(SemanticsProperties.Disabled in arrow("上一周").config)
+                step("下一周")
+                step("下一周")
+                assertTrue(surface.hasText("本周 · 本机播放时长"))
+            }
+        } finally {
+            preferences.removeNode()
         }
     }
 

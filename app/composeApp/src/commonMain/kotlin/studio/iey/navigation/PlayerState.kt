@@ -202,8 +202,9 @@ class PlayerState(
     internal var allTimeRanking by mutableStateOf<List<ListeningRank>?>(null)
         private set
 
-    private fun storedWeek(): List<Long> {
-        val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    internal fun firstListeningDay() = listeningTime?.firstRecordedDay()
+
+    internal fun storedWeek(monday: kotlinx.datetime.LocalDate = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)): List<Long> {
         return List(7) { index ->
             listeningTime?.seconds(monday.plus(index, DateTimeUnit.DAY)) ?: 0L
         }
