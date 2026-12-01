@@ -1996,6 +1996,70 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountArtistDiscographyNavigationPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val artist = repo.searchArtists("aiko").first { it.name.equals("aiko", ignoreCase = true) }
+            for (width in listOf(390, 1440)) {
+                val audio = DesktopAudioController()
+                val s = PlayerState(repository = repo, audio = audio)
+                s.signedIn(name)
+                s.adjustVolume(0f)
+                s.open("artist/${artist.id}")
+                val browser = s.artistBrowse(artist.id)
+                val scene = appScene(s, width, 900, ui)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun click(node: SemanticsNode?) {
+                    val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                val scroll = if (width == 390) "artist-scroll" else "artist-wide-scroll"
+                fun go(index: Int) = check(scene.artwork(scroll).config[SemanticsActions.ScrollToIndex].action!!.invoke(index))
+                AutoCloseable { scene.close(); audio.close() }.use {
+                    scene.awaitUiFrame { tag("artist-releases-tab") != null }
+                    click(tag("artist-releases-tab"))
+                    scene.awaitUiFrame { browser.releases.items.size >= 24 && browser.list.layoutInfo.totalItemsCount > 4 }
+                    val page = browser.releases
+                    assertNull(tag("release-art-${page.items[23].id}"), "屏幕外的封面不应提前创建")
+                    val firstCount = browser.list.layoutInfo.totalItemsCount
+                    go(firstCount - 1)
+                    scene.awaitUiFrame { page.items.size >= 36 && browser.list.layoutInfo.totalItemsCount > firstCount + 2 }
+                    go(browser.list.layoutInfo.totalItemsCount - 3)
+                    val done = System.nanoTime() + 600_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= done }
+                    val row = browser.list.layoutInfo.visibleItemsInfo.first { it.offset > 60 && it.key.toString().startsWith("album/") }
+                    val id = row.key.toString().substringAfter('/').toULong()
+                    assertTrue(page.items.indexOfFirst { it.id == id } >= 24)
+                    val tile = "release-art-$id"
+                    val y = checkNotNull(tag(tile)).boundsInRoot.top
+                    val offset = browser.list.firstVisibleItemScrollOffset
+                    val index = browser.list.firstVisibleItemIndex
+                    click(tag(tile))
+                    scene.awaitUiFrame { tag("album-cover") != null && tag(scroll) == null }
+                    s.pop()
+                    scene.awaitUiFrame { tag("album-cover") == null && tag(tile)?.boundsInRoot?.top?.let { kotlin.math.abs(it - y) <= 2f } == true }
+                    assertEquals(index, browser.list.firstVisibleItemIndex)
+                    assertEquals(offset, browser.list.firstVisibleItemScrollOffset)
+                    assertSame(page, s.artistBrowse(artist.id).releases)
+                    val settled = System.nanoTime() + 700_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled && tag("artist-section-menu") != null }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "artist-discography-return-$width.png")))
+                    click(tag("artist-section-menu"))
+                    scene.awaitUiFrame { tag("artist-jump-0") != null }
+                    click(tag("artist-jump-0"))
+                    scene.awaitUiFrame { !browser.showReleases }
+                    go(browser.list.layoutInfo.totalItemsCount - 1)
+                    val last = checkNotNull(browser.detail).tracks.last()
+                    scene.awaitUiFrame { scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == last.name }
+                    } != null }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountCatalogMembershipPreview() = runBlocking {
         RustIeyRepository(IeyCore()).use { repo ->
             checkNotNull(restoreDesktopSession(repo))

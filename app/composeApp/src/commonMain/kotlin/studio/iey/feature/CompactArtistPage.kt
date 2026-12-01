@@ -2,16 +2,13 @@ package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,17 +27,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.launch
 import studio.iey.data.CatalogDetail
+import studio.iey.navigation.ArtistBrowse
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.ArtworkFade
+import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.artworkFade
 
 internal val LocalPhotoStatusBar = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
-internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: CatalogDetail, photoUrl: String?, gutter: Dp, dockInset: Dp) {
-    val scroll = rememberScrollState()
-    val source = "artist/${detail.entry.id}"
+internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: CatalogDetail, browser: ArtistBrowse,
+    photoUrl: String?, tokens: IeyDensityTokens, dockInset: Dp) {
     val density = LocalDensity.current
     val status = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -50,32 +49,27 @@ internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: Cat
             (maxWidth * .72f).coerceAtMost(maxHeight * .46f).coerceIn(118.dp, 328.dp)
         } else 108.dp
         val expanded = photo + with(density) { 44.sp.toDp() } - 20.dp
-        val minimumBody = (maxHeight - toolbar).coerceAtLeast(0.dp)
-        Column(Modifier.fillMaxSize().testTag("artist-scroll").verticalScroll(scroll)) {
+        ArtistContent(s, detail, browser, tokens, dockInset, stacked = true) {
             Spacer(Modifier.height(expanded))
-            Column(
-                Modifier.fillMaxWidth().heightIn(min = minimumBody)
-                    .padding(start = gutter, end = gutter, bottom = gutter + dockInset),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (!detail.biography.isNullOrBlank()) Column { ArtistBiography(detail.biography) }
-                ArtistActions(s, detail, source)
-                ArtistCatalog(s, detail, source)
-            }
         }
-        ArtistToolbar(detail, photoUrl, scroll, maxWidth, photo, expanded, toolbar, status, gutter, s::pop)
+        ArtistToolbar(detail, photoUrl, browser, maxWidth, photo, expanded, toolbar, status, tokens.gutter, s::pop)
     }
 }
 
 @Composable
 private fun ArtistToolbar(
-    detail: CatalogDetail, photoUrl: String?, scroll: ScrollState, width: Dp, photo: Dp, expanded: Dp,
+    detail: CatalogDetail, photoUrl: String?, browser: ArtistBrowse, width: Dp, photo: Dp, expanded: Dp,
     toolbar: Dp, status: Dp, gutter: Dp, back: () -> Unit,
 ) {
     val density = LocalDensity.current
+    val scroll = browser.list
+    val scope = rememberCoroutineScope()
     val distance = with(density) { (expanded - toolbar).toPx().coerceAtLeast(1f) }
     val progress by remember(scroll, distance) {
-        derivedStateOf { (scroll.value / distance).coerceIn(0f, 1f) }
+        derivedStateOf {
+            if (scroll.firstVisibleItemIndex > 0) 1f
+            else (scroll.firstVisibleItemScrollOffset / distance).coerceIn(0f, 1f)
+        }
     }
     val p = progress
     val height = lerp(expanded, toolbar, p)
@@ -94,6 +88,7 @@ private fun ArtistToolbar(
     val imageBottom = lerp(titleTop + overlap, status + (bar + avatar) / 2, dock)
     val imageHeight = imageBottom - imageTop
     val titleX = lerp(gutter, 104.dp, smoothFraction(p, .26f, .84f))
+    val menuWidth = with(density) { 56.sp.toDp() } + 40.dp
     val statusBar = LocalPhotoStatusBar.current
     val underIcons = status > 0.dp && !photoUrl.isNullOrBlank() && p < .20f
     DisposableEffect(statusBar, underIcons) {
@@ -130,13 +125,22 @@ private fun ArtistToolbar(
         ))
         Box(
             Modifier.offset(x = titleX, y = titleTop)
-                .width((width - titleX - gutter).coerceAtLeast(0.dp)).height(titleHeight),
+                .width((width - titleX - gutter - menuWidth * dock).coerceAtLeast(0.dp)).height(titleHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(entry.name, Modifier.testTag("artist-title"), maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = colors.onSurface, style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = lerp(34.sp, 20.sp, shrink), lineHeight = lerp(44.sp, 26.sp, shrink),
                     fontWeight = FontWeight.SemiBold))
+        }
+        if (dock >= .99f) {
+            Spacer(Modifier.offset(x = 52.dp, y = status).width((width - 52.dp - menuWidth).coerceAtLeast(0.dp))
+                .height(bar).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "回到页首") {
+                    scope.launch { scroll.animateScrollToItem(0) }
+                }.semantics { contentDescription = "${entry.name}，回到页首" })
+            Box(Modifier.align(Alignment.TopEnd).offset(y = status + (bar - 48.dp) / 2)) {
+                ArtistSectionMenu(browser, contentIndex = 3, barHeight = toolbar)
+            }
         }
         Box(
             Modifier.offset(x = 4.dp, y = status + (bar - 48.dp) / 2).size(48.dp).clip(CircleShape)
