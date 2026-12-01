@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -101,6 +102,10 @@ internal fun SharedTransitionScope.Pages(
                 if (s.newSongs.isEmpty())
                     StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
                 else GroupedTracks(s.newSongs, s, t, "new")
+            }
+            route == "userplaylists" -> {
+                PageTitle("自建与收藏歌单", s)
+                SleeveGallery(s.userLists, s, all = true)
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)
@@ -250,26 +255,54 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(Modifier.weight(1f)) {
-            Surface(
-                onClick = {
-                    s.open(Tab.Search.name)
-                    if (compact) s.searchActive = true
-                },
-                modifier =
-                    Modifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
-                        .fillMaxWidth()
-                        .height(if (compact) 38.dp else 44.dp)
-                        .testTag("search-pill"),
-                shape = CircleShape,
-                color = cs.surfaceContainerHigh.copy(alpha = .87f),
-            ) {
+            if (!compact && s.stack.lastOrNull() == Tab.Search.name) {
+                val focus = remember { FocusRequester() }
+                val ink = cs.onSurface
                 Row(
-                    Modifier.padding(horizontal = 15.dp),
+                    Modifier.widthIn(max = 480.dp).fillMaxWidth().height(44.dp)
+                        .testTag("search-pill").clip(CircleShape).background(cs.surfaceContainerHigh)
+                        .clickable { focus.requestFocus() }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Symbol(Glyph.Search, Modifier.size(17.dp), cs.onSurfaceVariant)
-                    Label("搜索歌曲或歌手", MaterialTheme.typography.bodyMedium, muted = true)
+                    Symbol(Glyph.Search, Modifier.size(18.dp), cs.primary)
+                    BasicTextField(
+                        value = s.query, onValueChange = { s.query = it },
+                        modifier = Modifier.weight(1f).focusRequester(focus)
+                            .semantics { contentDescription = "搜索歌曲或创作者" },
+                        singleLine = true, cursorBrush = SolidColor(cs.primary),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
+                        decorationBox = { input ->
+                            Box {
+                                if (s.query.isEmpty()) Label("搜索歌曲或创作者", muted = true)
+                                input()
+                            }
+                        },
+                    )
+                }
+                LaunchedEffect(Unit) { focus.requestFocus() }
+            } else {
+                Surface(
+                    onClick = {
+                        s.open(Tab.Search.name)
+                        if (compact) s.searchActive = true
+                    },
+                    modifier =
+                        Modifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
+                            .fillMaxWidth()
+                            .height(if (compact) 38.dp else 44.dp)
+                            .testTag("search-pill"),
+                    shape = CircleShape,
+                    color = cs.surfaceContainerHigh.copy(alpha = .87f),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Symbol(Glyph.Search, Modifier.size(17.dp), cs.onSurfaceVariant)
+                        Label("搜索歌曲或歌手", MaterialTheme.typography.bodyMedium, muted = true)
+                    }
                 }
             }
         }
@@ -331,37 +364,72 @@ private fun PageTitle(title: String, s: PlayerState) {
 @Composable
 private fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityTokens) {
     Label(if (t.size == SizeClass.Compact) "曲库" else "音乐库", MaterialTheme.typography.headlineLarge)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        libraryLinks.forEach { item ->
+    val cs = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 550.dp
+        val showDetail = maxWidth >= 820.dp
+        val liked = libraryLinks.first()
+        val quickLink: @Composable (LibraryLink, Modifier) -> Unit = { item, modifier ->
+            val recent = item.route == "recent"
+            val bg = if (recent) cs.secondaryContainer else cs.tertiaryContainer
+            val ink = if (recent) cs.onSecondaryContainer else cs.onTertiaryContainer
             Surface(
-                onClick = { s.open(item.route) },
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(14.dp),
+                onClick = { s.open(item.route) }, modifier = modifier, color = bg,
+                contentColor = ink, shape = RoundedCornerShape(20.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Symbol(item.icon, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
-                    Label(
-                        item.title,
-                        MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Label(
-                        when (item.route) {
-                            "liked" -> "${s.likedCount} 首"
-                            "recent" -> "${s.recent.size} 首"
-                            else -> "${s.stats.totalSeconds / 60} 分钟"
-                        },
-                        MaterialTheme.typography.bodySmall,
-                        muted = true,
-                    )
-                    Symbol(Glyph.Forward, Modifier.size(16.dp))
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Symbol(item.icon, Modifier.size(19.dp), ink)
+                    Column(Modifier.weight(1f)) {
+                        Label(item.title, MaterialTheme.typography.labelLarge)
+                        Label(if (recent) "${s.recent.size} 首" else "${s.stats.totalSeconds / 60} 分钟",
+                            if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+                    }
+                    if (showDetail && recent && s.recent.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
+                            s.recent.take(3).forEach { track ->
+                                Artwork(track.sleeve, Modifier.size(36.dp).border(2.dp, bg, CircleShape),
+                                    shape = CircleShape)
+                            }
+                        }
+                    } else if (showDetail && !recent) {
+                        Box(Modifier.width(86.dp)) {
+                            WeekBars(s.stats, s.date.dayOfWeek.ordinal)
+                        }
+                    }
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(
+                onClick = { s.open(liked.route) },
+                modifier = Modifier.weight(if (narrow) 1.12f else 1.2f).fillMaxHeight(),
+                color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
+                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp),
+            ) {
+                Box(Modifier.fillMaxSize().padding(16.dp)) {
+                    Symbol(Glyph.Heart, Modifier.align(Alignment.TopEnd).size(if (narrow) 34.dp else 46.dp),
+                        cs.primary, filled = true)
+                    Column(Modifier.align(Alignment.BottomStart)) {
+                        Label("${s.likedCount}", MaterialTheme.typography.displayMedium.copy(
+                            fontSize = if (narrow) 38.sp else 44.sp, fontWeight = FontWeight.Black))
+                        Label(liked.title, MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            if (narrow) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    libraryLinks.drop(1).forEach { quickLink(it, Modifier.fillMaxWidth()) }
+                }
+            } else libraryLinks.drop(1).forEach {
+                quickLink(it, Modifier.weight(1f).heightIn(min = 112.dp).fillMaxHeight())
+            }
+        }
+    }
+    if (s.userLists.isNotEmpty() && t.size == SizeClass.Expanded) {
+        PlaylistPreview(s, t, library = true)
+        return
     }
     Label("自建与收藏歌单", MaterialTheme.typography.titleLarge)
     if (s.userLists.isNotEmpty()) SleeveGallery(s.userLists, s, all = true)
@@ -437,17 +505,6 @@ private fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityTokens
     if (s.stack.size > 1) PageTitle("搜索", s)
     else Label("搜索", MaterialTheme.typography.headlineLarge)
     if (t.size != SizeClass.Compact) {
-        val focus = remember { FocusRequester() }
-        OutlinedTextField(
-            s.query,
-            { s.query = it },
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            singleLine = true,
-            shape = CircleShape,
-            leadingIcon = { Symbol(Glyph.Search) },
-            placeholder = { Text("搜索歌曲或创作者") },
-        )
-        LaunchedEffect(Unit) { focus.requestFocus() }
         SearchResults(s, t)
         return
     }

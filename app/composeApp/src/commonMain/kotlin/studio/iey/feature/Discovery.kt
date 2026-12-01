@@ -14,6 +14,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import studio.iey.data.*
 import studio.iey.navigation.*
@@ -127,10 +128,14 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                     s.charts.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { chart ->
+                                val sleeve = chart.playlist.sleeve
+                                val palette = s.trackPalette(sleeve) ?: sleeve.palette
+                                val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
                                 Surface(
                                     onClick = { s.open("list/${chart.playlist.id}") },
                                     modifier = Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    color = tones.surfaceContainerLow,
+                                    contentColor = tones.onSurface,
                                     shape = RoundedCornerShape(20.dp),
                                 ) {
                                     Row(
@@ -142,6 +147,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                                             chart.playlist.sleeve,
                                             Modifier.size(78.dp)
                                                 .testTag("chart-art-${chart.playlist.id}"),
+                                            onPalette = { s.cacheTrackPalette(sleeve, it) },
                                         )
                                         Column(
                                             Modifier.weight(1f),
@@ -149,14 +155,16 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                                         ) {
                                             Label(
                                                 chart.playlist.name,
-                                                MaterialTheme.typography.titleMedium,
+                                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                             )
                                             chart.tracks.take(3).forEachIndexed { index, song ->
-                                                Label(
-                                                    "${index + 1}   ${song.name}",
-                                                    MaterialTheme.typography.bodySmall,
-                                                    muted = true,
-                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Label("${index + 1}", MaterialTheme.typography.labelMedium,
+                                                        color = tones.primary)
+                                                    Label(song.name, MaterialTheme.typography.bodySmall,
+                                                        color = tones.onSurface)
+                                                }
                                             }
                                         }
                                     }

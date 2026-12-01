@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.*
@@ -1083,6 +1084,11 @@ class VisualAcceptanceTest {
             assertEquals("list/3779629", state.stack.last())
             press("音乐库")
             assertTrue(scene.hasText("自建与收藏歌单"))
+            press("自建与收藏歌单")
+            assertEquals("userplaylists", state.stack.last())
+            assertTrue(scene.hasText(state.userLists.first().name))
+            state.pop()
+            settle()
             press("听歌统计")
             assertTrue(scene.hasText("本周常听"))
             press("首页")
@@ -1106,6 +1112,14 @@ class VisualAcceptanceTest {
             }
             press("搜索歌曲或歌手")
             assertEquals(Tab.Search.name, state.stack.last())
+            fun enterSearch(value: String) {
+                val input = scene.nodes().single { SemanticsActions.SetText in it.config }
+                assertTrue(input.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value)))
+                settle()
+                assertEquals(value, state.query)
+            }
+            enterSearch("春日")
+            enterSearch("")
             press("歌手")
             assertTrue(scene.hasText("青苔与石"))
             press("专辑")

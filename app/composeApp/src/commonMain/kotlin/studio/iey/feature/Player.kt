@@ -258,13 +258,18 @@ private fun Lyrics(s: PlayerState, compact: Boolean) {
                             }
                     } else append(line.text)
                 },
-                fontSize = (if (compact) 23 else 32).sp,
+                fontSize = when {
+                    delta == 0 && compact -> 28.sp
+                    delta == 0 -> 40.sp
+                    compact -> 18.sp
+                    else -> 25.sp
+                },
                 fontWeight = if (delta == 0) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier.fillMaxWidth().height(lineHeight),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
+                modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),
+                textAlign = TextAlign.Start,
+                maxLines = if (delta == 0) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
-                lineHeight = lineHeight.value.sp,
+                lineHeight = if (delta == 0) (if (compact) 34 else 48).sp else (if (compact) 26 else 36).sp,
                 color =
                     ink.copy(
                         alpha =
@@ -327,7 +332,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     val dockColor =
         if (compact)
             androidx.compose.ui.graphics.lerp(cs.surfaceContainerHigh, cs.primaryContainer, .56f)
-        else cs.primary
+        else cs.surfaceContainerHigh
     val travel = with(LocalDensity.current) { dockY.toPx().coerceAtLeast(1f) }
     val drag = rememberDraggableState { delta -> onDrag(-delta / travel) }
     val current = s.track ?: return
@@ -413,13 +418,13 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     s.playing,
                     Modifier.fillMaxWidth().testTag("stage-title"),
                     style =
-                        MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Center),
+                        MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
                 )
                 Label(
                     current.artist,
                     MaterialTheme.typography.bodySmall,
                     muted = true,
-                    modifier = Modifier.testTag("stage-artist"),
+                    modifier = Modifier.fillMaxWidth().testTag("stage-artist"),
                 )
                 Spacer(Modifier.height(if (short) 2.dp else 10.dp))
                 Wave(fraction, morph.coerceIn(0f, 1f), phase, Modifier.fillMaxWidth()) {
@@ -431,14 +436,15 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Action(
                         Glyph.Previous,
                         "上一首",
                         { s.skip(-1) },
-                        tone = ActionTone.Tonal,
+                        tone = ActionTone.Primary,
+                        shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
                         size = 56.dp,
                         iconSize = 28.dp,
                     )
@@ -449,7 +455,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                         Glyph.Next,
                         "下一首",
                         { s.skip(1) },
-                        tone = ActionTone.Tonal,
+                        tone = ActionTone.Primary,
+                        shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
                         size = 56.dp,
                         iconSize = 28.dp,
                     )
@@ -535,12 +542,28 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
-            Artwork(
-                current.sleeve,
-                Modifier.fillMaxSize().alpha(if (focusLyrics) 0f else 1f),
-                lerp(start / 2, 20.dp, artTravel),
-                onPalette = { s.acceptPalette(current.sleeve, it) },
-            )
+            if (!focusLyrics) {
+                // A little of the record slips out of its sleeve as the stage opens.
+                val reveal = artTravel * (.10f + .09f * morph.coerceIn(0f, 1f))
+                val recordSize = sleeve * (1f - reveal)
+                if (artTravel > 0f) {
+                    Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize)) {
+                        val r = size.minDimension / 2f
+                        drawCircle(Color(0xff252328), r)
+                        for (groove in 1..9) {
+                            drawCircle(cs.primary.copy(alpha = .24f), r * (.48f + groove * .05f),
+                                style = Stroke(width = 1.dp.toPx()))
+                        }
+                        drawCircle(cs.primaryContainer, r * .37f)
+                    }
+                }
+                Artwork(
+                    current.sleeve,
+                    Modifier.align(Alignment.CenterStart).size(recordSize),
+                    lerp(start / 2, lerp(28.dp, 12.dp, morph.coerceIn(0f, 1f)), artTravel),
+                    onPalette = { s.acceptPalette(current.sleeve, it) },
+                )
+            }
             if (focusLyrics) Lyrics(s, true)
         }
         val dockAlpha = (1f - p / .16f).coerceIn(0f, 1f)
@@ -627,15 +650,15 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                 Label(
                     timestamp(s.seconds),
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onPrimary,
+                    color = cs.onSurface,
                 )
             Wave(
                 (s.positionMs.toFloat() / song.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
                 morph.coerceIn(0f, 1f),
                 phase,
                 Modifier.weight(if (roomy) 1.35f else .6f),
-                accent = cs.onPrimary,
-                remaining = cs.onPrimary.copy(alpha = .42f),
+                accent = cs.primary,
+                remaining = cs.onSurfaceVariant.copy(alpha = .65f),
                 amplitudeDp = 2.5.dp,
             ) {
                 s.seekMs((it * song.durationMs).toLong())
@@ -644,7 +667,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                 Label(
                     timestamp(song.seconds),
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onPrimary,
+                    color = cs.onSurface,
                 )
             DockAction(Glyph.Previous, "上一首") { s.skip(-1) }
             Transport(
@@ -652,8 +675,8 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                 morph.coerceIn(0f, 1f),
                 phase,
                 44.dp,
-                fill = cs.onPrimary,
-                ink = cs.primary,
+                fill = cs.primary,
+                ink = cs.onPrimary,
             ) {
                 s.togglePlayback()
             }
@@ -676,7 +699,7 @@ private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, click
             .semantics { contentDescription = label },
         Alignment.Center,
     ) {
-        Symbol(icon, Modifier.size(19.dp), MaterialTheme.colorScheme.onPrimary, filled)
+        Symbol(icon, Modifier.size(19.dp), MaterialTheme.colorScheme.onSurface, filled)
     }
 }
 
@@ -686,12 +709,12 @@ private fun RowScope.DockTitle(s: PlayerState) {
         Label(
             s.track?.name.orEmpty(),
             MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Label(
             s.track?.artist.orEmpty(),
             MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
