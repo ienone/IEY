@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import androidx.navigationevent.*
 import androidx.navigationevent.compose.*
 import com.sun.net.httpserver.HttpServer
@@ -882,14 +883,14 @@ class VisualAcceptanceTest {
                     }
                 try {
                     repeat(5) { scene.render(System.nanoTime()).close() }
-                    val frame =
+                    val leadCover =
                         scene
                             .nodes()
                             .single {
                                 it.config.getOrNull(SemanticsProperties.TestTag) ==
                                     "playlist-art-9007"
                             }
-                            .boundsInRoot
+                    val frame = Rect(leadCover.positionInRoot, leadCover.size.toSize())
                     val startTime = System.nanoTime()
                     assertTrue(frame.width > frame.height, "The lead playlist should have landscape artwork")
                     var matches = false

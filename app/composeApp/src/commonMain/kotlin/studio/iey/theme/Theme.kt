@@ -120,7 +120,7 @@ private fun AmbientPalette.primaryColors(dark: Boolean): Pair<Color, Color> {
     if (coolNeutral)
         return if (dark) Color(0xff90caf9) to Color(0xff06243d)
         else Color(0xff15578a) to Color.White
-    val accent = lerp(c0, c1, .22f).tone(if (dark) .82f else .47f, .15f)
+    val accent = c0.tone(if (dark) .82f else .47f, .15f)
     return accent to if (dark) Color(0xff221c20) else Color.White
 }
 
@@ -149,15 +149,12 @@ internal fun ambientScheme(
     action: Pair<Color, Color> = p.primaryColors(dark),
 ): ColorScheme {
     val paper = lerp(p.c3, p.c1, .28f)
-    val accent = lerp(p.c0, p.c1, .22f)
-    val secondary = lerp(p.c2, paper, .55f)
     fun tone(seed: Color, day: Float, night: Float, chroma: Float) =
         seed.tone(if (dark) night else day, chroma)
     val backdrop = lerp(paper, p.c0, .70f)
     val surface = tone(backdrop, .975f, .18f, .012f)
     val ink = tone(paper, .22f, .96f, .014f)
     val container = tone(action.first, .90f, .39f, .115f)
-    val mint = lerp(Color(0xff15b69e), action.first, .16f)
     val onAccent = if (dark) Color(0xff221c20) else Color.White
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
@@ -165,23 +162,32 @@ internal fun ambientScheme(
         onPrimary = action.second,
         primaryContainer = container,
         onPrimaryContainer = ink,
-        secondary = tone(secondary, .45f, .78f, .075f),
+        inversePrimary = tone(p.c0, .82f, .47f, .15f),
+        secondary = tone(p.c1, .45f, .81f, .13f),
         onSecondary = onAccent,
-        secondaryContainer = tone(secondary, .91f, .32f, .048f),
+        secondaryContainer = tone(p.c1, .90f, .35f, .09f),
         onSecondaryContainer = ink,
-        tertiary = tone(mint, .44f, .86f, .14f),
+        tertiary = tone(p.c2, .44f, .85f, .15f),
         onTertiary = onAccent,
-        tertiaryContainer = tone(mint, .91f, .345f, .095f),
+        tertiaryContainer = tone(p.c2, .91f, .38f, .115f),
         onTertiaryContainer = ink,
         surface = surface,
         background = surface,
         onBackground = ink,
         onSurface = ink,
+        inverseSurface = tone(backdrop, .25f, .92f, .018f),
+        inverseOnSurface = tone(paper, .96f, .20f, .014f),
+        surfaceTint = action.first,
+        surfaceVariant = tone(paper, .90f, .30f, .03f),
         onSurfaceVariant = tone(paper, .43f, .79f, .024f),
+        surfaceDim = tone(backdrop, .90f, .16f, .015f),
+        surfaceBright = tone(backdrop, .99f, .34f, .018f),
+        surfaceContainerLowest = tone(backdrop, .99f, .14f, .012f),
         surfaceContainerLow = tone(backdrop, .94f, .235f, .021f),
         surfaceContainer = tone(paper, .94f, .245f, .026f),
         surfaceContainerHigh = tone(paper, .925f, .27f, .03f),
         surfaceContainerHighest = tone(paper, .905f, .30f, .032f),
         outlineVariant = tone(paper, .80f, .41f, .032f),
+        outline = tone(paper, .54f, .65f, .032f),
     )
 }

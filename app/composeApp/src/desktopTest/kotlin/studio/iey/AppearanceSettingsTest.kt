@@ -46,6 +46,11 @@ class AppearanceSettingsTest {
                 assertTrue(contrast(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5f)
                 assertTrue(contrast(scheme.onPrimary, scheme.primary) >= 4.5f)
                 assertTrue(contrast(scheme.onSurface, scheme.surfaceContainerHigh) >= 4.5f)
+                assertTrue(contrast(scheme.onSecondary, scheme.secondary) >= 4.5f)
+                assertTrue(contrast(scheme.onTertiary, scheme.tertiary) >= 4.5f)
+                assertTrue(contrast(scheme.onSecondaryContainer, scheme.secondaryContainer) >= 4.5f)
+                assertTrue(contrast(scheme.onTertiaryContainer, scheme.tertiaryContainer) >= 4.5f)
+                assertTrue(contrast(scheme.inverseOnSurface, scheme.inverseSurface) >= 4.5f)
             }
         }
     }
