@@ -487,7 +487,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         ) {
             if (!focusLyrics) {
                 // The sleeve closes over the record when playback resumes.
-                val reveal = artTravel * .19f * (1f - morph.coerceIn(0f, 1f))
+                val reveal = (.16f + .03f * artTravel) * (1f - morph.coerceIn(0f, 1f))
                 val recordSize = sleeve * (1f - reveal)
                 if (reveal > 0f) {
                     Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize).testTag("paused-record")) {
@@ -503,7 +503,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 Artwork(
                     current.sleeve,
                     Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
-                    lerp(start / 2, 10.dp, artTravel),
+                    lerp(5.dp, 10.dp, artTravel),
                     decodePixels = coverPixels,
                     onPalette = { s.acceptPalette(current.sleeve, it) },
                 )
@@ -517,8 +517,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     Modifier.fillMaxSize()
                         .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
                         .padding(start = start + if (compact) 17.dp else 22.dp, end = if (compact) 7.dp else 12.dp)
-                if (compact) MiniPlayer(s, morph, phase, fraction, controls)
-                else FloatingPlayerDock(s, morph, phase, controls)
+                if (compact) MiniPlayer(s, morph, phase, fraction, controls, showVolume = dockW >= 432.dp)
+                else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
         }
     }
@@ -531,6 +531,7 @@ private fun MiniPlayer(
     phase: Float,
     fraction: Float,
     modifier: Modifier,
+    showVolume: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -567,12 +568,12 @@ private fun MiniPlayer(
             s.togglePlayback()
         }
         Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 48.dp)
-        VolumeControl(s, inDock = true)
+        if (showVolume) VolumeControl(s, inDock = true)
     }
 }
 
 @Composable
-private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modifier: Modifier) {
+private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, fraction: Float, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val song = s.track ?: return
     val scope = rememberCoroutineScope()
@@ -583,7 +584,25 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 2.dp),
         ) {
-            DockTitle(s)
+            if (roomy) DockTitle(s) else {
+                Column(Modifier.weight(1f).padding(end = 6.dp).testTag("dock-title")) {
+                    Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val artistWidth = maxWidth * .42f
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.widthIn(max = artistWidth)) {
+                                PlayerArtistLink(s, song, MaterialTheme.typography.bodySmall, inMiniPlayer = true)
+                            }
+                            Wave(fraction = fraction,
+                                morph = morph.coerceIn(0f, 1f), phase = phase, modifier = Modifier.weight(1f).testTag("dock-seek"),
+                                remaining = cs.onSurfaceVariant.copy(alpha = .65f), amplitudeDp = 2.dp, strokeDp = 3.dp) {
+                                s.seekMs((it * song.durationMs).toLong())
+                            }
+                        }
+                    }
+                }
+            }
             val liked = s.isLiked(song.id)
             if (roomy) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked) {
                 scope.launch { s.favorite() }
@@ -594,11 +613,11 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurface,
                 )
-            Wave(
-                (s.positionMs.toFloat() / song.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f),
+            if (roomy) Wave(
+                fraction,
                 morph.coerceIn(0f, 1f),
                 phase,
-                Modifier.weight(if (roomy) 1.35f else .6f),
+                Modifier.weight(1.15f).testTag("dock-seek"),
                 accent = cs.primary,
                 remaining = cs.onSurfaceVariant.copy(alpha = .65f),
                 amplitudeDp = 2.5.dp,
@@ -611,12 +630,12 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurface,
                 )
-            DockAction(Glyph.Previous, "上一首") { s.skip(-1) }
+            if (roomy) DockAction(Glyph.Previous, "上一首") { s.skip(-1) }
             Transport(
                 s.playing,
                 morph.coerceIn(0f, 1f),
                 phase,
-                44.dp,
+                48.dp,
                 fill = cs.primary,
                 ink = cs.onPrimary,
             ) {
@@ -635,6 +654,8 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                 Box {
                     DockAction(Glyph.Menu, "更多播放操作") { menu = true }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("上一首") }, leadingIcon = { Symbol(Glyph.Previous) },
+                            onClick = { menu = false; s.skip(-1) })
                         DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
                             leadingIcon = { Symbol(Glyph.Heart, filled = liked) },
                             onClick = { menu = false; scope.launch { s.favorite() } })
