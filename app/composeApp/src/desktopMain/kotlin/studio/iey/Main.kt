@@ -1,0 +1,82 @@
+package studio.iey
+
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.*
+import java.io.File
+import java.util.prefs.Preferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
+import studio.iey.bindings.IeyCore
+import studio.iey.data.ListeningTimeStore
+import studio.iey.data.RustIeyRepository
+import studio.iey.navigation.IeyApp
+import studio.iey.navigation.PlayerState
+
+internal fun configureRustLibrary(): File? {
+    val name = System.mapLibraryName("iey_ffi")
+    val configured =
+        System.getProperty("jna.library.path")
+            .orEmpty()
+            .split(File.pathSeparatorChar)
+            .filter { it.isNotBlank() }
+            .map(::File)
+    val workspace =
+        generateSequence(File("").canonicalFile) { it.parentFile }
+            .map { it.resolve("rust/target/release") }
+    val directory =
+        (configured.asSequence() + workspace).firstOrNull { it.resolve(name).isFile } ?: return null
+    System.setProperty(
+        "jna.library.path",
+        (listOf(directory) + configured).distinct().joinToString(File.pathSeparator),
+    )
+    return directory.resolve(name)
+}
+
+private class DesktopListeningTime : ListeningTimeStore {
+    private val preferences = Preferences.userRoot().node("studio/iey/listening")
+
+    override fun seconds(day: LocalDate): Long {
+        val slot = preferences.get(day.dayOfWeek.name, "").split('/')
+        return if (slot.first() == day.toString()) slot.getOrNull(1)?.toLongOrNull() ?: 0L else 0L
+    }
+
+    override fun save(day: LocalDate, seconds: Long) {
+        preferences.put(day.dayOfWeek.name, "$day/$seconds")
+    }
+}
+
+fun main() = runBlocking {
+    val library = configureRustLibrary()
+    val repository = library?.let { withContext(Dispatchers.IO) { RustIeyRepository(IeyCore()) } }
+    val audio = repository?.let { DesktopAudioController() }
+    val state =
+        if (repository == null) {
+            System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
+            PlayerState()
+        } else {
+            println("IEY 网易云桌面模式 $library")
+            PlayerState(
+                repository = repository,
+                audio = audio,
+                listeningTime = DesktopListeningTime(),
+            )
+        }
+    try {
+        awaitApplication {
+            Window(
+                onCloseRequest = ::exitApplication,
+                title = "IEY 音乐",
+                state = rememberWindowState(width = 1280.dp, height = 850.dp),
+            ) {
+                IeyApp(state)
+            }
+        }
+    } finally {
+        withContext(Dispatchers.IO) {
+            audio?.close()
+            repository?.close()
+        }
+    }
+}

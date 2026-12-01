@@ -1,0 +1,167 @@
+package studio.iey
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import studio.iey.bindings.DesktopAudioEngine
+import studio.iey.bindings.PlaybackState
+import studio.iey.data.Availability
+import studio.iey.data.StreamResolution
+import studio.iey.navigation.AudioController
+import studio.iey.navigation.PlayerState
+
+class DesktopAudioController private constructor(private val device: Lazy<DesktopAudioEngine>) :
+    AudioController, AutoCloseable {
+    constructor() : this(lazy { DesktopAudioEngine() })
+
+    constructor(engine: DesktopAudioEngine) : this(lazyOf(engine))
+
+    private data class Selection(val id: ULong, val generation: Long)
+
+    private data class Request(
+        val selection: Selection,
+        val play: Boolean,
+        val seekMs: Long? = null,
+        val seekVersion: Long = 0,
+    )
+
+    private val requests = MutableStateFlow<Request?>(null)
+    private var generation = 0L
+
+    override fun play(id: ULong) {
+        requests.value = Request(Selection(id, ++generation), play = true)
+    }
+
+    override fun toggle(id: ULong) {
+        val current = requests.value
+        if (current == null || current.selection.id != id) play(id)
+        else requests.value = current.copy(play = !current.play)
+    }
+
+    override fun seek(id: ULong, positionMs: Long) {
+        val current =
+            requests.value?.takeIf { it.selection.id == id }
+                ?: Request(Selection(id, ++generation), play = false)
+        requests.value = current.copy(seekMs = positionMs, seekVersion = current.seekVersion + 1)
+    }
+
+    override suspend fun synchronize(player: PlayerState) {
+        requests
+            .map { it?.selection }
+            .distinctUntilChanged()
+            .collectLatest { selection ->
+                if (selection == null) return@collectLatest
+                try {
+                    pausePrevious()
+                    val stream = player.repository.streamInfo(selection.id)
+                    if (requests.value?.selection != selection) return@collectLatest
+                    player.resolved(stream)
+                    val url =
+                        when (stream.availability) {
+                            Availability.Expired -> error("播放链接已过期")
+                            Availability.Unavailable -> error("该曲目暂不可播")
+                            else -> checkNotNull(stream.url) { "音源缺少播放地址" }
+                        }
+                    val duration =
+                        withContext(Dispatchers.IO) {
+                            device.value.loadUrl(url)
+                            device.value.snapshot().durationMs?.toLong()
+                        }
+                    follow(player, selection, stream, duration)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    try {
+                        pausePrevious()
+                    } catch (pauseError: Exception) {
+                        if (pauseError is CancellationException) throw pauseError
+                        error.addSuppressed(pauseError)
+                    }
+                    error.printStackTrace()
+                    if (requests.value?.selection == selection) {
+                        requests.value = null
+                        player.playbackFailed(
+                            "播放失败：" +
+                                error.message.orEmpty().ifBlank { error.javaClass.simpleName }
+                        )
+                    }
+                }
+            }
+    }
+
+    private suspend fun pausePrevious() =
+        withContext(Dispatchers.IO) {
+            if (device.isInitialized() && device.value.snapshot().state == PlaybackState.Playing)
+                device.value.pause()
+        }
+
+    private suspend fun follow(
+        player: PlayerState,
+        selection: Selection,
+        stream: StreamResolution,
+        durationMs: Long?,
+    ) {
+        val trial = stream.trialRange
+        // Some preview URLs contain just the excerpt. Their decoder clock starts at zero.
+        val origin =
+            if (
+                trial != null &&
+                    durationMs != null &&
+                    durationMs < trial.endMs &&
+                    durationMs <= trial.endMs - trial.startMs + 1000
+            )
+                trial.startMs
+            else 0L
+        var seekVersion = -1L
+        while (true) {
+            val request = requests.value?.takeIf { it.selection == selection } ?: return
+            val snapshot =
+                withContext(Dispatchers.IO) {
+                    val engine = device.value
+                    if (request.seekVersion != seekVersion) {
+                        val target = request.seekMs ?: trial?.startMs ?: 0L
+                        val absolute =
+                            target.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: Long.MAX_VALUE)
+                        val relative = (absolute - origin).coerceIn(0, durationMs ?: Long.MAX_VALUE)
+                        if (relative != 0L || request.seekMs != null)
+                            engine.seekMs(relative.toULong())
+                        seekVersion = request.seekVersion
+                    }
+                    val before = engine.snapshot()
+                    if (requests.value != request) return@withContext before
+                    when {
+                        request.play &&
+                            (before.state == PlaybackState.Paused ||
+                                before.state == PlaybackState.Ready) -> engine.play()
+                        !request.play && before.state == PlaybackState.Playing -> engine.pause()
+                        else -> return@withContext before
+                    }
+                    engine.snapshot()
+                }
+            if (requests.value != request) continue
+            val status = snapshot.state
+            if (status is PlaybackState.Failed) error(status.message)
+            val position = origin + snapshot.positionMs.toLong()
+            player.syncPlayback(position, status == PlaybackState.Playing)
+            if (
+                request.play &&
+                    (status == PlaybackState.Ended || trial != null && position >= trial.endMs)
+            ) {
+                player.skip(1)
+                return
+            }
+            // Wake immediately for controls, otherwise sample the device at 5 Hz.
+            withTimeoutOrNull(200) { requests.first { it != request } }
+        }
+    }
+
+    override fun close() {
+        if (device.isInitialized()) device.value.close()
+    }
+}

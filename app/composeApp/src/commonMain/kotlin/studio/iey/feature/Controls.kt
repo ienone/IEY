@@ -1,0 +1,449 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
+package studio.iey.feature
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import studio.iey.data.timestamp
+
+@Composable
+fun Label(
+    value: String,
+    style: TextStyle = MaterialTheme.typography.bodyMedium,
+    muted: Boolean = false,
+    color: Color? = null,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+) {
+    Text(
+        value,
+        modifier,
+        style = style,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        color =
+            color
+                ?: if (muted) MaterialTheme.colorScheme.onSurfaceVariant
+                else LocalContentColor.current,
+    )
+}
+
+@Composable
+internal fun TrackTitle(
+    name: String,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.titleMedium,
+) {
+    Label(
+        name,
+        style.copy(fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium),
+        color =
+            if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun TimeLabel(seconds: Int, modifier: Modifier = Modifier) {
+    Text(
+        timestamp(seconds),
+        modifier,
+        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+        maxLines = 1,
+        textAlign = TextAlign.End,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+enum class Glyph {
+    Home,
+    History,
+    Stats,
+    Settings,
+    Moon,
+    Discover,
+    Library,
+    Search,
+    Profile,
+    Play,
+    Pause,
+    Next,
+    Previous,
+    Queue,
+    Down,
+    Back,
+    Forward,
+    Lyrics,
+    Info,
+    Cover,
+    Menu,
+    Radio,
+    Sun,
+    Heart,
+    Discard,
+    Shuffle,
+    Sparkle,
+}
+
+enum class ActionTone {
+    Tonal,
+    Primary,
+    Tertiary,
+    Surface,
+    Ghost,
+}
+
+/**
+ * Expressive chunky M3E glyphs: bold rounded strokes & solid silhouettes, never skinny wireframes.
+ */
+@Composable
+fun Symbol(
+    icon: Glyph,
+    modifier: Modifier = Modifier.size(22.dp),
+    color: Color = LocalContentColor.current,
+    filled: Boolean = true,
+) {
+    Canvas(modifier) {
+        val bold = Stroke(2.45f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val medium = Stroke(2.15f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        fun poly(vararg pts: Float, fill: Boolean = false, stroke: Stroke = bold) {
+            val p = Path()
+            p.moveTo(pts[0], pts[1])
+            for (i in 2 until pts.size step 2) p.lineTo(pts[i], pts[i + 1])
+            if (fill) {
+                p.close()
+                drawPath(p, color)
+            } else drawPath(p, color, style = stroke)
+        }
+        scale(size.width / 24f, size.height / 24f, Offset.Zero) {
+            when (icon) {
+                Glyph.Discard -> {
+                    drawRoundRect(
+                        color,
+                        Offset(5f, 5f),
+                        Size(14f, 14f),
+                        androidx.compose.ui.geometry.CornerRadius(4f),
+                        style = medium,
+                    )
+                    poly(9f, 12f, 15f, 12f, stroke = medium)
+                }
+                Glyph.Home -> {
+                    poly(
+                        3f,
+                        10f,
+                        12f,
+                        3f,
+                        21f,
+                        10f,
+                        21f,
+                        21f,
+                        14.5f,
+                        21f,
+                        14.5f,
+                        14f,
+                        9.5f,
+                        14f,
+                        9.5f,
+                        21f,
+                        3f,
+                        21f,
+                        3f,
+                        10f,
+                        fill = filled,
+                    )
+                }
+                Glyph.History -> {
+                    drawArc(
+                        color,
+                        -150f,
+                        294f,
+                        false,
+                        Offset(3f, 3f),
+                        Size(18f, 18f),
+                        style = medium,
+                    )
+                    poly(2f, 4f, 2f, 9f, 7f, 9f, stroke = medium)
+                    poly(12f, 7f, 12f, 12f, 16f, 14f, stroke = medium)
+                }
+                Glyph.Stats ->
+                    listOf(9f, 17f, 12f).forEachIndexed { i, height ->
+                        drawRoundRect(
+                            color,
+                            Offset(3f + i * 7, 21f - height),
+                            Size(4f, height),
+                            CornerRadius(2f),
+                        )
+                    }
+                Glyph.Settings -> {
+                    drawCircle(color, 6.6f, Offset(12f, 12f), style = bold)
+                    drawCircle(color, 2.4f, Offset(12f, 12f), style = medium)
+                    repeat(8) {
+                        rotate(it * 45f, Offset(12f, 12f)) {
+                            poly(12f, 3f, 12f, 5.4f, stroke = bold)
+                        }
+                    }
+                }
+                Glyph.Moon -> {
+                    val crescent =
+                        Path().apply {
+                            moveTo(14f, 2.5f)
+                            cubicTo(1f, 1f, -2f, 20f, 12f, 21f)
+                            quadraticTo(18.5f, 22f, 21.5f, 15.3f)
+                            cubicTo(12f, 18.5f, 7f, 8f, 14f, 2.5f)
+                            close()
+                        }
+                    drawPath(crescent, color)
+                }
+                Glyph.Discover -> {
+                    if (filled) {
+                        drawCircle(color.copy(alpha = 0.20f), 9.5f, Offset(12f, 12f))
+                        drawCircle(color, 9.2f, Offset(12f, 12f), style = bold)
+                        poly(16.6f, 7.4f, 14.3f, 14.3f, 7.4f, 16.6f, 9.7f, 9.7f, fill = true)
+                    } else {
+                        drawCircle(color, 9.2f, Offset(12f, 12f), style = bold)
+                        poly(16.2f, 7.8f, 14.1f, 14.1f, 7.8f, 16.2f, 9.9f, 9.9f, fill = true)
+                    }
+                }
+                Glyph.Library -> {
+                    drawRoundRect(color, Offset(3.5f, 4.5f), Size(3.6f, 15.5f), CornerRadius(1.8f))
+                    drawRoundRect(color, Offset(9.2f, 4.5f), Size(3.6f, 15.5f), CornerRadius(1.8f))
+                    rotate(-14f, Offset(17.5f, 12.5f)) {
+                        drawRoundRect(
+                            color,
+                            Offset(15.2f, 4.8f),
+                            Size(4.2f, 15.4f),
+                            CornerRadius(2.0f),
+                        )
+                    }
+                }
+                Glyph.Search -> {
+                    if (filled) drawCircle(color.copy(alpha = 0.18f), 6.8f, Offset(10.5f, 10.5f))
+                    drawCircle(color, 6.8f, Offset(10.5f, 10.5f), style = Stroke(2.7f))
+                    drawLine(
+                        color,
+                        Offset(15.6f, 15.6f),
+                        Offset(20.6f, 20.6f),
+                        strokeWidth = 3.1f,
+                        cap = StrokeCap.Round,
+                    )
+                }
+                Glyph.Profile -> {
+                    drawCircle(color, 4.3f, Offset(12f, 7.4f))
+                    drawRoundRect(
+                        color,
+                        Offset(4.2f, 13.6f),
+                        Size(15.6f, 7.2f),
+                        CornerRadius(7.2f, 7.2f),
+                    )
+                }
+                Glyph.Play -> {
+                    val tri =
+                        Path().apply {
+                            moveTo(7.2f, 4.6f)
+                            lineTo(19.8f, 11.4f)
+                            quadraticTo(20.8f, 12f, 19.8f, 12.6f)
+                            lineTo(7.2f, 19.4f)
+                            quadraticTo(6f, 20f, 6f, 18.6f)
+                            lineTo(6f, 5.4f)
+                            quadraticTo(6f, 4f, 7.2f, 4.6f)
+                            close()
+                        }
+                    drawPath(tri, color)
+                }
+                Glyph.Pause -> {
+                    drawRoundRect(color, Offset(5.2f, 3.8f), Size(5.2f, 16.4f), CornerRadius(2.6f))
+                    drawRoundRect(color, Offset(13.6f, 3.8f), Size(5.2f, 16.4f), CornerRadius(2.6f))
+                }
+                Glyph.Next -> {
+                    poly(4.5f, 5.2f, 15.2f, 12f, 4.5f, 18.8f, fill = true)
+                    drawRoundRect(color, Offset(16.8f, 5.2f), Size(3.2f, 13.6f), CornerRadius(1.6f))
+                }
+                Glyph.Previous -> {
+                    poly(19.5f, 5.2f, 8.8f, 12f, 19.5f, 18.8f, fill = true)
+                    drawRoundRect(color, Offset(4.0f, 5.2f), Size(3.2f, 13.6f), CornerRadius(1.6f))
+                }
+                Glyph.Queue -> {
+                    drawRoundRect(color, Offset(3f, 5f), Size(18f, 2.8f), CornerRadius(1.4f))
+                    drawRoundRect(color, Offset(3f, 10.6f), Size(14f, 2.8f), CornerRadius(1.4f))
+                    drawRoundRect(color, Offset(3f, 16.2f), Size(10f, 2.8f), CornerRadius(1.4f))
+                    drawCircle(color, 2.6f, Offset(18.5f, 17.5f))
+                }
+                Glyph.Down ->
+                    poly(
+                        4.5f,
+                        8.8f,
+                        12f,
+                        16.2f,
+                        19.5f,
+                        8.8f,
+                        stroke = Stroke(2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                Glyph.Forward -> {
+                    poly(4f, 12f, 20f, 12f, stroke = medium)
+                    poly(14f, 6f, 20f, 12f, 14f, 18f, stroke = medium)
+                }
+                Glyph.Lyrics -> {
+                    val bubble =
+                        Path().apply {
+                            moveTo(6f, 4f)
+                            lineTo(18f, 4f)
+                            quadraticTo(21f, 4f, 21f, 7f)
+                            lineTo(21f, 14f)
+                            quadraticTo(21f, 17f, 18f, 17f)
+                            lineTo(10f, 17f)
+                            lineTo(5f, 21f)
+                            lineTo(5f, 17f)
+                            quadraticTo(3f, 17f, 3f, 14f)
+                            lineTo(3f, 7f)
+                            quadraticTo(3f, 4f, 6f, 4f)
+                            close()
+                        }
+                    drawPath(bubble, color, style = medium)
+                    poly(8f, 9f, 8f, 12f, 10f, 10f, stroke = medium)
+                    poly(14f, 9f, 14f, 12f, 16f, 10f, stroke = medium)
+                }
+                Glyph.Cover -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = medium)
+                    drawCircle(color, 2.6f, Offset(12f, 12f), style = medium)
+                }
+                Glyph.Info -> {
+                    drawCircle(color, 9f, Offset(12f, 12f), style = medium)
+                    drawCircle(color, 1.25f, Offset(12f, 8f))
+                    poly(12f, 12f, 12f, 16f, stroke = medium)
+                }
+                Glyph.Back ->
+                    poly(
+                        15.2f,
+                        4.6f,
+                        7.8f,
+                        12f,
+                        15.2f,
+                        19.4f,
+                        stroke = Stroke(2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                Glyph.Menu -> {
+                    drawRoundRect(color, Offset(3f, 5.2f), Size(18f, 2.8f), CornerRadius(1.4f))
+                    drawRoundRect(color, Offset(3f, 10.6f), Size(13f, 2.8f), CornerRadius(1.4f))
+                    drawRoundRect(color, Offset(3f, 16f), Size(16f, 2.8f), CornerRadius(1.4f))
+                }
+                Glyph.Radio -> {
+                    for (r in listOf(5.4f, 9.2f)) {
+                        drawArc(
+                            color,
+                            -46f,
+                            92f,
+                            false,
+                            Offset(12 - r, 12 - r),
+                            Size(2 * r, 2 * r),
+                            style = medium,
+                        )
+                        drawArc(
+                            color,
+                            134f,
+                            92f,
+                            false,
+                            Offset(12 - r, 12 - r),
+                            Size(2 * r, 2 * r),
+                            style = medium,
+                        )
+                    }
+                    drawCircle(color, 2.8f, Offset(12f, 12f))
+                }
+                Glyph.Sun -> {
+                    drawCircle(color, 4.8f, Offset(12f, 12f))
+                    repeat(8) {
+                        rotate(it * 45f, Offset(12f, 12f)) {
+                            drawRoundRect(
+                                color,
+                                Offset(10.8f, 1.8f),
+                                Size(2.4f, 3.6f),
+                                CornerRadius(1.2f),
+                            )
+                        }
+                    }
+                }
+                Glyph.Heart -> {
+                    val heart =
+                        Path().apply {
+                            moveTo(12f, 20.4f)
+                            cubicTo(-4.5f, 9.4f, 5.2f, -0.8f, 12f, 7.2f)
+                            cubicTo(18.8f, -0.8f, 28.5f, 9.4f, 12f, 20.4f)
+                            close()
+                        }
+                    if (filled) drawPath(heart, color) else drawPath(heart, color, style = bold)
+                }
+                Glyph.Shuffle -> {
+                    poly(3.5f, 7.5f, 9f, 7.5f, 15.5f, 16.5f, 20f, 16.5f, stroke = bold)
+                    poly(3.5f, 16.5f, 9f, 16.5f, 15.5f, 7.5f, 20f, 7.5f, stroke = bold)
+                    poly(17.5f, 5f, 20.5f, 7.5f, 17.5f, 10f, stroke = bold)
+                    poly(17.5f, 14f, 20.5f, 16.5f, 17.5f, 19f, stroke = bold)
+                }
+                Glyph.Sparkle -> {
+                    val star =
+                        Path().apply {
+                            moveTo(12f, 2f)
+                            quadraticTo(13.2f, 10.8f, 22f, 12f)
+                            quadraticTo(13.2f, 13.2f, 12f, 22f)
+                            quadraticTo(10.8f, 13.2f, 2f, 12f)
+                            quadraticTo(10.8f, 10.8f, 12f, 2f)
+                            close()
+                        }
+                    drawPath(star, color)
+                }
+            }
+        }
+    }
+}
+
+/** Tactile M3E color-blocked icon button with expressive shape & tonal contrast. */
+@Composable
+fun Action(
+    icon: Glyph,
+    name: String,
+    click: () -> Unit,
+    tone: ActionTone = ActionTone.Tonal,
+    size: Dp = 44.dp,
+    shape: Shape = CircleShape,
+    iconSize: Dp = size * .48f,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (bg, fg) =
+        when (tone) {
+            ActionTone.Tonal -> cs.secondaryContainer.copy(alpha = 0.88f) to cs.onSecondaryContainer
+            ActionTone.Primary -> cs.primaryContainer to cs.onPrimaryContainer
+            ActionTone.Tertiary -> cs.tertiaryContainer to cs.onTertiaryContainer
+            ActionTone.Surface -> cs.surfaceContainerHighest.copy(alpha = 0.84f) to cs.onSurface
+            ActionTone.Ghost -> Color.Transparent to cs.onSurface
+        }
+    val animBg by animateColorAsState(bg, MaterialTheme.motionScheme.fastEffectsSpec())
+    val animFg by animateColorAsState(fg, MaterialTheme.motionScheme.fastEffectsSpec())
+    Box(
+        Modifier.size(size)
+            .clip(shape)
+            .background(animBg)
+            .clickable(role = Role.Button, onClick = click)
+            .semantics { contentDescription = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        Symbol(icon, Modifier.size(iconSize), animFg)
+    }
+}
