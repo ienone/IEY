@@ -165,11 +165,13 @@ class AppearanceSettingsTest {
         val initial = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
         initial.preferQuality(Quality.Hires)
         initial.changePlaybackMode(PlaybackMode.RepeatTrack)
+        initial.rememberPlayback(false)
         initial.adjustVolume(.42f)
         initial.saveVolume()
         val reopened = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
         assertEquals(.42f, reopened.volume)
         assertEquals(PlaybackMode.RepeatTrack, reopened.playbackMode)
+        assertFalse(reopened.rememberPosition)
         runBlocking { reopened.loadStream(LocalIeyRepository.dailySongs().first().id) }
         assertEquals(Quality.Hires, requested)
         reopened.toggleMute()

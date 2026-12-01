@@ -17,6 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import okio.Path.Companion.toOkioPath
+import studio.iey.data.FilePlaybackSessions
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.data.PlaybackMode
@@ -66,6 +70,9 @@ private class AndroidSearchHistory(private val preferences: SharedPreferences) :
 }
 
 private class AndroidPlaybackPreferences(private val preferences: SharedPreferences) : PlaybackPreferences {
+    override var rememberPosition: Boolean
+        get() = preferences.getBoolean("rememberPosition", true)
+        set(value) = preferences.edit().putBoolean("rememberPosition", value).apply()
     override var mode: PlaybackMode
         get() = PlaybackMode.restore(preferences.getString("mode", null))
         set(value) = preferences.edit().putString("mode", value.name).apply()
@@ -86,15 +93,24 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         appearanceStore = AndroidAppearanceStore(app.getSharedPreferences("appearance", Context.MODE_PRIVATE)),
         playbackPreferences = AndroidPlaybackPreferences(app.getSharedPreferences("playback", Context.MODE_PRIVATE)),
         searchHistoryStore = AndroidSearchHistory(app.getSharedPreferences("search", Context.MODE_PRIVATE)),
+        sessionStore = FilePlaybackSessions(app.noBackupFilesDir.resolve("playback").toOkioPath()),
     )
+    fun savePlayback() { viewModelScope.launch { state.savePlaybackOnExit() } }
 }
 
 class MainActivity : ComponentActivity() {
+    private val player by lazy { ViewModelProvider(this)[PlayerViewModel::class.java] }
+
+    override fun onStop() {
+        super.onStop()
+        player.savePlayback()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         studio.iey.feature.configureArtworkCache()
         enableEdgeToEdge()
-        val player = ViewModelProvider(this)[PlayerViewModel::class.java].state
+        val player = this.player.state
         setContent {
             val systemDark = isSystemInDarkTheme()
             val dark = player.dark

@@ -2,9 +2,12 @@ package studio.iey.data
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class ArtistRef(val id: ULong, val name: String)
 
+@Serializable
 data class TrackSummary(
     val id: ULong,
     val name: String,
@@ -62,6 +65,7 @@ enum class PlaybackMode(val label: String) {
 
 interface PlaybackPreferences {
     var mode: PlaybackMode
+    var rememberPosition: Boolean
     var quality: Quality?
     var volume: Float
     var muted: Boolean

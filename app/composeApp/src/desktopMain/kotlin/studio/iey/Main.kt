@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
 import java.util.prefs.Preferences
+import okio.Path.Companion.toOkioPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -19,6 +20,7 @@ import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.data.PlaybackPreferences
 import studio.iey.data.PlaybackMode
+import studio.iey.data.FilePlaybackSessions
 import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
@@ -102,6 +104,9 @@ internal class DesktopSearchHistory(
 internal class DesktopPlaybackPreferences(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/playback"),
 ) : PlaybackPreferences {
+    override var rememberPosition: Boolean
+        get() = preferences.getBoolean("rememberPosition", true)
+        set(value) = preferences.putBoolean("rememberPosition", value)
     override var mode: PlaybackMode
         get() = PlaybackMode.restore(preferences.get("mode", null))
         set(value) = preferences.put("mode", value.name)
@@ -125,6 +130,16 @@ internal suspend fun restoreDesktopSession(repository: RustIeyRepository): Strin
     return stored?.let { repository.restoreSession(it) }
 }
 
+private fun desktopPlaybackSessions(): FilePlaybackSessions {
+    val user = File(System.getProperty("user.home"))
+    val root = when {
+        com.sun.jna.Platform.isMac() -> user.resolve("Library/Application Support")
+        com.sun.jna.Platform.isWindows() -> System.getenv("LOCALAPPDATA")?.let(::File) ?: user.resolve("AppData/Local")
+        else -> System.getenv("XDG_STATE_HOME")?.let(::File)?.takeIf(File::isAbsolute) ?: user.resolve(".local/state")
+    }
+    return FilePlaybackSessions(root.resolve("studio.iey/playback").toOkioPath())
+}
+
 fun main(args: Array<String>) = runBlocking {
     studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
@@ -137,10 +152,12 @@ fun main(args: Array<String>) = runBlocking {
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
     val searches = DesktopSearchHistory()
+    val sessions = desktopPlaybackSessions()
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
-            PlayerState(appearanceStore = appearance, playbackPreferences = DesktopPlaybackPreferences(), searchHistoryStore = searches)
+            PlayerState(appearanceStore = appearance, playbackPreferences = DesktopPlaybackPreferences(),
+                searchHistoryStore = searches, sessionStore = sessions)
         } else {
             println("IEY 网易云桌面模式 $library")
             PlayerState(
@@ -150,6 +167,7 @@ fun main(args: Array<String>) = runBlocking {
                 appearanceStore = appearance,
                 playbackPreferences = DesktopPlaybackPreferences(),
                 searchHistoryStore = searches,
+                sessionStore = sessions,
             )
         }
     val loginRequested = "--login" in args
@@ -177,6 +195,7 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
     } finally {
+        state.savePlaybackOnExit()
         withContext(Dispatchers.IO) {
             audio?.close()
             repository?.close()

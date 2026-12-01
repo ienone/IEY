@@ -193,6 +193,10 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
             SettingsGroup("启动") {
                 ChoiceRow("启动时打开", AppearanceSettings.startupTabs, s.startupTab,
                     { if (it == Tab.Library) "音乐库" else it.label }) { s.startupTab = it }
+                if (s.canRememberPlayback) {
+                    RowDivider()
+                    SwitchRow("记住上次播放", s.rememberPosition, "下次打开时恢复队列与进度，点播放继续", s::rememberPlayback)
+                }
             }
             if (s.audio != null) SettingsGroup("播放") {
                 ChoiceRow("首选音质", Quality.entries, s.preferredQuality, { it.label },
