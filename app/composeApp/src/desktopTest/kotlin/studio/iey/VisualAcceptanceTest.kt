@@ -845,7 +845,7 @@ class VisualAcceptanceTest {
                         .map { it.copy(coverUrl = replay(it.coverUrl)) }
 
                 override suspend fun personalizedPlaylists(limit: Int) =
-                    LocalIeyRepository.personalizedPlaylists(limit).map {
+                    LocalIeyRepository.personalizedPlaylists(limit).sortedBy { it.coverUrl == null }.map {
                         it.copy(coverUrl = replay(it.coverUrl))
                     }
             }
@@ -878,36 +878,25 @@ class VisualAcceptanceTest {
                             }
                             .boundsInRoot
                     val startTime = System.nanoTime()
-                    val tile = frame.height
-                    if (width == 390) {
-                        assertEquals(138f, tile, 1f)
-                        assertEquals(1f / 3f, frame.width / tile, .02f)
-                    } else assertEquals(tile, frame.width, 1f)
+                    assertTrue(frame.width > frame.height, "The lead playlist should have landscape artwork")
                     var matches = false
                     while (!matches && System.nanoTime() - startTime < 8_000_000_000L) {
                         Thread.sleep(35)
                         val capture =
                             scene.render(System.nanoTime()).use { image ->
-                                image.encodeToData()!!.use {
-                                    ImageIO.read(ByteArrayInputStream(it.bytes))
-                                }
+                                image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
                             }
-                        val scale = maxOf(tile / reference.width, frame.height / reference.height)
+                        val scale = maxOf(frame.width / reference.width, frame.height / reference.height)
                         var error = 0
                         for (dx in -2..2) for (dy in -2..2) {
-                            // On compact screens only the leading third of this JPEG is visible.
-                            val offsetX = frame.width * (.5f + dx / 8f) - tile / 2
-                            val offsetY = frame.height * dy / 8f
-                            val actual =
-                                capture.getRGB(
-                                    (frame.left + tile / 2 + offsetX).toInt(),
-                                    (frame.center.y + offsetY).toInt(),
-                                )
-                            val expected =
-                                reference.getRGB(
-                                    (reference.width / 2 + offsetX / scale).toInt(),
-                                    (reference.height / 2 + offsetY / scale).toInt(),
-                                )
+                            // Compare the unshaded top of the lead photograph in the carousel.
+                            val offsetX = frame.width * dx / 9f
+                            val offsetY = frame.height * (-.34f + dy * .035f)
+                            val actual = capture.getRGB((frame.center.x + offsetX).toInt(), (frame.center.y + offsetY).toInt())
+                            val expected = reference.getRGB(
+                                (reference.width / 2 + offsetX / scale).toInt(),
+                                (reference.height / 2 + offsetY / scale).toInt(),
+                            )
                             for (shift in listOf(0, 8, 16)) error +=
                                 abs((actual shr shift and 255) - (expected shr shift and 255))
                         }
@@ -1112,6 +1101,8 @@ class VisualAcceptanceTest {
             press("发现")
             assertTrue(scene.hasText("原创榜"))
             press("新歌榜")
+            assertEquals(Tab.Discover.name, state.stack.last())
+            press("完整榜单")
             assertEquals("list/3779629", state.stack.last())
             press("音乐库")
             assertTrue(scene.hasText("自建与收藏歌单"))

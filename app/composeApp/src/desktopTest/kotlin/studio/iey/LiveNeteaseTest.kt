@@ -704,6 +704,30 @@ class LiveNeteaseTest {
                         val chart = player.charts[if (width < 600) 1 else 0]
                         scene.awaitFrame { tagged("chart-open-${chart.playlist.id}") != null }
                         save("discover")
+                        if (width == 390 && player.playlists.size >= 3) {
+                            val shelf = scene.artwork("discover-sleeves").boundsInRoot
+                            val start = Offset(shelf.right - 14f, shelf.center.y)
+                            val end = Offset(shelf.left + 34f, shelf.center.y)
+                            fun touch(type: PointerEventType, point: Offset) {
+                                scene.sendPointerEvent(type, point, type = PointerType.Touch)
+                                scene.render(System.nanoTime()).close()
+                            }
+                            repeat(2) {
+                                touch(PointerEventType.Press, start)
+                                for (step in 1..10) touch(PointerEventType.Move, start + (end - start) * (step / 10f))
+                                Thread.sleep(140)
+                                touch(PointerEventType.Release, end)
+                                val finish = System.nanoTime() + 470_000_000L
+                                scene.awaitFrame { System.nanoTime() >= finish }
+                            }
+                            save("discover-swiped")
+                            touch(PointerEventType.Press, end)
+                            touch(PointerEventType.Release, end)
+                            scene.awaitFrame { player.stack.last().startsWith("list/") }
+                            assertEquals("list/${player.playlists[2].id}", player.stack.last())
+                            player.pop()
+                            scene.awaitFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                        }
                         val song = chart.tracks[1]
                         click(scene.artwork("chart-song-${chart.playlist.id}-${song.id}"))
                         assertEquals(song.id, player.track?.id)
