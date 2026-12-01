@@ -482,7 +482,7 @@ class VisualAcceptanceTest {
                         Modifier.fillMaxSize().background(Color.Black),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Transport(false, 0f, 0f, 80.dp) { clicks++ }
+                        Transport(false, 0f, { 0f }, 80.dp) { clicks++ }
                     }
                 }
             }
@@ -885,8 +885,8 @@ class VisualAcceptanceTest {
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceEvenly,
                             ) {
-                                Transport(value > .5f, value, value * 2, 80.dp) {}
-                                Wave(.69f, value, value * 2, Modifier.fillMaxWidth()) {}
+                                Transport(value > .5f, value, { value * 2 }, 80.dp) {}
+                                Wave({ .69f }, value, { value * 2 }, Modifier.fillMaxWidth()) {}
                             }
                         }
                     }
@@ -1708,7 +1708,7 @@ class VisualAcceptanceTest {
             scene(300, 48, Gesture()) {
                 IeyTheme(Sleeve(6000u, null).palette, true) {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
-                        Wave(fraction, 1f, 0f, Modifier.fillMaxWidth(), accent = Color.White) {
+                        Wave({ fraction }, 1f, { 0f }, Modifier.fillMaxWidth(), accent = Color.White) {
                             fraction = it
                         }
                     }

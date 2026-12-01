@@ -35,7 +35,7 @@ import studio.iey.theme.*
 internal fun Transport(
     playing: Boolean,
     morph: Float,
-    phase: Float,
+    phase: () -> Float,
     size: Dp,
     description: String = if (playing) "暂停" else "播放",
     radio: Boolean = false,
@@ -62,7 +62,7 @@ internal fun Transport(
             addPath(path)
         }
     }
-    val angle = sin(phase * .3f) * 9 * morph
+    val angle = { sin(phase() * .3f) * 9 * morph }
     Box(
         modifier
             .size(size)
@@ -78,7 +78,7 @@ internal fun Transport(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                rotationZ = angle
+                rotationZ = angle()
             }
             .clip(outline)
             .background(fill)
@@ -87,7 +87,7 @@ internal fun Transport(
     ) {
         Symbol(
             if (playing) Glyph.Pause else Glyph.Play,
-            Modifier.size(size * .42f).rotate(-angle),
+            Modifier.size(size * .42f).graphicsLayer { rotationZ = -angle() },
             ink,
         )
     }
@@ -95,9 +95,9 @@ internal fun Transport(
 
 @Composable
 internal fun Wave(
-    fraction: Float,
+    fraction: () -> Float,
     morph: Float,
-    phase: Float,
+    phase: () -> Float,
     modifier: Modifier,
     accent: Color = MaterialTheme.colorScheme.primary,
     remaining: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = RemainingTrackAlpha),
@@ -130,15 +130,16 @@ internal fun Wave(
                     }
                 }
                 .semantics {
-                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction(), 0f..1f)
                     setProgress {
                         onSeek?.invoke(it.coerceIn(0f, 1f))
                         true
                     }
                 }
+    val wave = remember { Path() }
     Canvas(modifier.height(if (showThumb) 48.dp else 10.dp).then(scrub)) {
         val width = (size.width - 2 * inset).coerceAtLeast(0f)
-        val end = width * fraction.coerceIn(0f, 1f)
+        val end = width * fraction().coerceIn(0f, 1f)
         val y = center.y
         drawLine(
             remaining,
@@ -157,11 +158,26 @@ internal fun Wave(
                 StrokeCap.Round,
             )
         } else {
-            val wave = Path()
+            wave.reset()
             val period = 3.8.dp.toPx()
-            for (x in 0..end.toInt()) {
-                val py = y + sin(x / period - phase * 2) * amplitude
-                if (x == 0) wave.moveTo(inset, py) else wave.lineTo(inset + x, py)
+            val angle = phase() * 2
+            val step = (PI.toFloat() / 2) * period
+            var x = 0f
+            var height = y + sin(-angle) * amplitude
+            var slope = cos(-angle) * amplitude / period
+            wave.moveTo(inset, height)
+            // Match the position and slope at both ends of each quarter-wave.
+            while (x < end) {
+                val next = minOf(x + step, end)
+                val theta = next / period - angle
+                val nextHeight = y + sin(theta) * amplitude
+                val nextSlope = cos(theta) * amplitude / period
+                val third = (next - x) / 3f
+                wave.cubicTo(inset + x + third, height + third * slope,
+                    inset + next - third, nextHeight - third * nextSlope, inset + next, nextHeight)
+                x = next
+                height = nextHeight
+                slope = nextSlope
             }
             drawPath(wave, accent, style = Stroke(strokeDp.toPx(), cap = StrokeCap.Round))
         }
@@ -188,7 +204,7 @@ internal fun rememberMotionPhase(active: Boolean): State<Float> {
 
 internal class TransportMotion(morph: State<Float>, phase: State<Float>) {
     val morph by morph
-    val phase by phase
+    val phase = { phase.value }
 }
 
 @Composable
@@ -198,7 +214,7 @@ internal fun rememberTransportMotion(s: PlayerState): TransportMotion {
             if (s.playing) 1f else 0f,
             MaterialTheme.motionScheme.defaultSpatialSpec(),
         )
-    val phase = rememberMotionPhase(s.playing && !s.reduced)
+    val phase = rememberMotionPhase(s.track != null && s.playing && !s.reduced)
     return remember(morph, phase) { TransportMotion(morph, phase) }
 }
 
@@ -258,7 +274,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     val travel = with(LocalDensity.current) { dockY.toPx().coerceAtLeast(1f) }
     val drag = rememberDraggableState { delta -> onDrag(-delta / travel) }
     val current = s.track ?: return
-    val fraction = (s.positionMs.toFloat() / current.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val fraction = remember(s, current.durationMs) {
+        { (s.positionMs.toFloat() / current.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) }
+    }
 
     Box(
         Modifier.offset(x, y)
@@ -373,7 +391,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     s.seekMs((it * current.durationMs).toLong())
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TimeLabel(s.seconds)
+                    ElapsedTime(s)
                     TimeLabel(current.seconds)
                 }
                 Row(
@@ -525,11 +543,18 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
 }
 
 @Composable
+private fun ElapsedTime(s: PlayerState, inDock: Boolean = false) {
+    val seconds by remember(s) { derivedStateOf { s.seconds } }
+    if (inDock) Label(timestamp(seconds), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+    else TimeLabel(seconds)
+}
+
+@Composable
 private fun MiniPlayer(
     s: PlayerState,
     morph: Float,
-    phase: Float,
-    fraction: Float,
+    phase: () -> Float,
+    fraction: () -> Float,
     modifier: Modifier,
     showVolume: Boolean,
 ) {
@@ -573,7 +598,7 @@ private fun MiniPlayer(
 }
 
 @Composable
-private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, fraction: Float, modifier: Modifier) {
+private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float, fraction: () -> Float, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val song = s.track ?: return
     val scope = rememberCoroutineScope()
@@ -607,12 +632,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, fract
             if (roomy) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked) {
                 scope.launch { s.favorite() }
             }
-            if (roomy)
-                Label(
-                    timestamp(s.seconds),
-                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = cs.onSurface,
-                )
+            if (roomy) ElapsedTime(s, inDock = true)
             if (roomy) Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),

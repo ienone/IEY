@@ -83,7 +83,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                         Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer, maxLines = 2)
                         Label(song.artist, MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .8f))
                     }
-                    Transport(s.playing, morph, 0f, 48.dp, description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
+                    Transport(s.playing, morph, { 0f }, 48.dp, description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
                         s.togglePlayback()
                     }
                 }
