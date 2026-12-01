@@ -1,0 +1,540 @@
+package studio.iey.navigation
+
+import androidx.compose.runtime.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
+import studio.iey.data.*
+import studio.iey.feature.Glyph
+import studio.iey.feature.Sleeve
+import studio.iey.feature.sleeve
+import studio.iey.theme.AmbientPalette
+import studio.iey.theme.BackgroundStyle
+
+enum class Tab(val label: String, val icon: Glyph) {
+    Home("首页", Glyph.Home),
+    Discover("发现", Glyph.Discover),
+    Library("曲库", Glyph.Library),
+    Search("搜索", Glyph.Search),
+    Profile("我的", Glyph.Profile),
+}
+
+internal enum class Feed {
+    Likes,
+    Recent,
+    Stats,
+    Lists,
+    Charts,
+    NewSongs,
+}
+
+class PlayerState(
+    darkMode: Boolean = true,
+    expanded: Float = 0f,
+    root: Tab = Tab.Home,
+    val repository: IeyRepository = LocalIeyRepository,
+    initialPositionSeconds: Int = 0,
+    val audio: AudioController? = null,
+    private val listeningTime: ListeningTimeStore? = null,
+) {
+    val stack = mutableStateListOf(root.name)
+    var tab by mutableStateOf(root)
+    var daily by mutableStateOf(emptyList<TrackSummary>())
+        private set
+
+    var playlists by mutableStateOf(emptyList<PlaylistSummary>())
+        private set
+
+    var upcoming by mutableStateOf(emptyList<TrackSummary>())
+        private set
+
+    var track by mutableStateOf<TrackSummary?>(null)
+        private set
+
+    internal val trackPalettes = mutableStateMapOf<ULong, Pair<Sleeve, AmbientPalette>>()
+
+    internal fun trackPalette(sleeve: Sleeve) =
+        trackPalettes[sleeve.id]?.takeIf { it.first == sleeve.sampleKey }?.second
+
+    internal fun cacheTrackPalette(sleeve: Sleeve, palette: AmbientPalette) {
+        trackPalettes[sleeve.id] = sleeve.sampleKey to palette
+    }
+
+    private var sampledCover by mutableStateOf<Pair<Sleeve, AmbientPalette>?>(null)
+
+    internal val sampledPalette
+        get() = sampledCover?.takeIf { it.first == track?.sleeve }?.second
+
+    // Hold the displayed palette until the next cover is decoded.
+    internal val ambientPalette
+        get() = sampledCover?.second ?: (track?.sleeve ?: Sleeve(0u, null)).palette
+
+    internal fun acceptPalette(sleeve: Sleeve, palette: AmbientPalette) {
+        cacheTrackPalette(sleeve, palette)
+        if (track?.sleeve == sleeve) sampledCover = sleeve to palette
+    }
+
+    var stream by mutableStateOf<StreamResolution?>(null)
+        private set
+
+    var verses by mutableStateOf<LyricDocument?>(null)
+        private set
+
+    var lyricsFailed by mutableStateOf(false)
+        private set
+
+    var retry by mutableIntStateOf(0)
+    var songsStatus by mutableStateOf("正在加载曲目")
+        private set
+
+    var playlistsStatus by mutableStateOf("正在加载歌单")
+        private set
+
+    var positionMs by mutableLongStateOf(initialPositionSeconds * 1000L)
+        private set
+
+    val seconds
+        get() = (positionMs / 1000).toInt()
+
+    var playbackError by mutableStateOf<String?>(null)
+        private set
+
+    var nickname by mutableStateOf<String?>(null)
+        private set
+
+    var account by mutableStateOf<Listener?>(null)
+        private set
+
+    var userLists by mutableStateOf(emptyList<PlaylistSummary>())
+        private set
+
+    var charts by mutableStateOf(emptyList<ChartPreview>())
+        private set
+
+    var newSongs by mutableStateOf(emptyList<TrackSummary>())
+        private set
+
+    private var recorded by mutableStateOf(emptyList<TrackSummary>())
+    private val sessionRecent = mutableStateListOf<TrackSummary>()
+    val recent
+        get() = (sessionRecent + recorded).distinctBy { it.id }
+
+    var date by mutableStateOf(today())
+        private set
+
+    private var weekly by mutableStateOf<PlayStats?>(null)
+
+    private fun storedWeek(): List<Long> {
+        val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
+        return List(7) { index ->
+            listeningTime?.seconds(monday.plus(index, DateTimeUnit.DAY)) ?: 0L
+        }
+    }
+
+    private var deviceSeconds by mutableStateOf(storedWeek())
+    val stats: PlayStats
+        get() =
+            PlayStats(
+                List(7) { index ->
+                    (weekly?.secondsByDay?.get(index) ?: 0L) + deviceSeconds[index]
+                },
+                weekly?.ranking.orEmpty(),
+            )
+
+    internal fun refreshDate() {
+        val now = today()
+        if (now == date) return
+        val monday = now.minus(now.dayOfWeek.ordinal, DateTimeUnit.DAY)
+        val changedWeek = date !in monday..monday.plus(6, DateTimeUnit.DAY)
+        date = now
+        if (changedWeek) {
+            deviceSeconds = storedWeek()
+            weekly = null
+        }
+    }
+
+    internal val feedStatus = mutableStateMapOf<Feed, String>()
+    private val favoriteEdits = mutableMapOf<ULong, Boolean>()
+    private val likesLock = Mutex()
+    private var likedIds by mutableStateOf(emptySet<ULong>())
+    val likedCount
+        get() = likedIds.size
+
+    fun isLiked(id: ULong) = id in likedIds
+
+    var favoriteNotice by mutableStateOf<String?>(null)
+        internal set
+
+    var fmActive by mutableStateOf(false)
+        private set
+
+    var fmLoading by mutableStateOf(false)
+        private set
+
+    private var selectionVersion = 0
+
+    private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
+        feedStatus[feed] = "正在加载"
+        request(
+            loader,
+            {
+                accept(it)
+                feedStatus.remove(feed)
+            },
+            { feedStatus[feed] = "加载失败" },
+        )
+    }
+
+    internal suspend fun loadLibrary() = coroutineScope {
+        launch {
+            request(
+                repository::listener,
+                {
+                    account = it
+                    nickname = it?.nickname ?: nickname
+                },
+                {},
+            )
+        }
+        launch { load(Feed.Recent, repository::recentSongs) { recorded = it } }
+        launch {
+            load(Feed.Lists, repository::userPlaylists) { userLists = it }
+            likesLock.withLock {
+                load(Feed.Likes, { repository.likedSongs(userLists) }) { collection ->
+                    val offline = repository !is QrLoginRepository
+                    val merged =
+                        if (offline)
+                            (favorites + collection.tracks)
+                                .distinctBy { it.id }
+                                .filter { favoriteEdits[it.id] != false }
+                        else collection.tracks
+                    favorites.clear()
+                    favorites.addAll(merged)
+                    likedIds =
+                        if (offline) merged.mapTo(mutableSetOf()) { it.id } else collection.ids
+                }
+            }
+        }
+    }
+
+    internal suspend fun loadStats() = load(Feed.Stats, repository::playStats) { weekly = it }
+
+    internal suspend fun loadCharts() = load(Feed.Charts, repository::toplists) { charts = it }
+
+    internal suspend fun loadNewSongs() =
+        load(Feed.NewSongs, repository::newSongs) { newSongs = it }
+
+    internal fun listened(song: TrackSummary) {
+        sessionRecent.removeAll { it.id == song.id }
+        sessionRecent.add(0, song)
+    }
+
+    internal fun countSecond() {
+        refreshDate()
+        val index = date.dayOfWeek.ordinal
+        val next = deviceSeconds[index] + 1
+        deviceSeconds = deviceSeconds.toMutableList().apply { this[index] = next }
+        listeningTime?.save(date, next)
+    }
+
+    private var fmSongs by mutableStateOf(emptyList<TrackSummary>())
+    private val discardedFm = mutableSetOf<ULong>()
+    private val fmLock = Mutex()
+    private var fmIndex by mutableIntStateOf(0)
+    internal val fmTrack
+        get() = if (fmActive) track else fmSongs.getOrNull(fmIndex)
+
+    internal var fmStatus by mutableStateOf("")
+        private set
+
+    internal suspend fun prepareFm() =
+        fmLock.withLock {
+            if (fmSongs.isNotEmpty()) return@withLock
+            fmLoading = true
+            try {
+                request(
+                    repository::personalFm,
+                    { batch ->
+                        fmSongs = batch.filterNot { it.id in discardedFm }
+                        fmIndex = 0
+                        fmStatus = if (fmSongs.isEmpty()) "暂无 FM 曲目" else ""
+                    },
+                    { fmStatus = "私人 FM 加载失败" },
+                )
+            } finally {
+                fmLoading = false
+            }
+        }
+
+    internal suspend fun toggleFm() {
+        if (fmActive) {
+            togglePlayback()
+            return
+        }
+        val version = selectionVersion
+        prepareFm()
+        if (version != selectionVersion) return
+        val song = fmTrack
+        if (song == null) playbackError = fmStatus else play(song, fmSongs, "fm")
+    }
+
+    internal suspend fun advanceFm(discard: Boolean) {
+        val current = fmTrack ?: return
+        val index = fmSongs.indexOfFirst { it.id == current.id }
+        if (discard) {
+            discardedFm += current.id
+            fmSongs = fmSongs.filterNot { it.id == current.id }
+        }
+        fmIndex = if (fmSongs.isEmpty()) 0 else (index + if (discard) 0 else 1).mod(fmSongs.size)
+        val version = selectionVersion
+        if (fmSongs.isEmpty()) {
+            if (fmActive) {
+                if (playing) togglePlayback()
+                fmActive = false
+                upcoming = emptyList()
+            }
+            prepareFm()
+        }
+        if (version == selectionVersion) fmSongs.getOrNull(fmIndex)?.let { play(it, fmSongs, "fm") }
+    }
+
+    internal var queueSource by mutableStateOf<String?>("daily")
+        private set
+
+    val recommendationTitle
+        get() = if (repository is QrLoginRepository && nickname == null) "推荐新歌" else "每日推荐"
+
+    var playing by mutableStateOf(audio == null)
+        private set
+
+    var dark by mutableStateOf(darkMode)
+    var reduced by mutableStateOf(false)
+    var style by mutableStateOf(BackgroundStyle.PlayerStageOnly)
+    var expansionTarget by mutableFloatStateOf(expanded)
+    var queue by mutableStateOf(false)
+    var lyrics by mutableStateOf(false)
+    var audioInfo by mutableStateOf(false)
+    var query by mutableStateOf("")
+    var searchActive by mutableStateOf(false)
+    var facet by mutableIntStateOf(0)
+    val favorites = mutableStateListOf<TrackSummary>()
+
+    suspend fun loadDaily() {
+        songsStatus = "正在加载曲目"
+        request(
+            { repository.dailySongs() },
+            {
+                daily = it
+                songsStatus = if (it.isEmpty()) "暂无推荐曲目" else ""
+                if (track == null && it.isNotEmpty()) {
+                    upcoming = it
+                    track = it.first()
+                    positionMs = positionMs.coerceAtMost(it.first().durationMs)
+                }
+            },
+            { songsStatus = "曲目加载失败" },
+        )
+    }
+
+    suspend fun loadPlaylists() {
+        playlistsStatus = "正在加载歌单"
+        request(
+            { repository.personalizedPlaylists() },
+            {
+                playlists = it
+                playlistsStatus = if (it.isEmpty()) "暂无推荐歌单" else ""
+            },
+            { playlistsStatus = "歌单加载失败" },
+        )
+    }
+
+    suspend fun loadLyrics(id: ULong) =
+        request(
+            { repository.lyrics(id) },
+            { if (track?.id == id) verses = it },
+            { if (track?.id == id) lyricsFailed = true },
+        )
+
+    suspend fun loadStream(id: ULong) =
+        request(
+            { repository.streamInfo(id) },
+            {
+                if (track?.id == id) {
+                    stream = it
+                    if (
+                        it.availability == Availability.Playable ||
+                            it.availability == Availability.TrialOnly
+                    )
+                        seek(seconds)
+                    else playing = false
+                }
+            },
+            { if (track?.id == id) playing = false },
+        )
+
+    fun selectTab(next: Tab) {
+        tab = next
+        stack.clear()
+        stack.add(next.name)
+    }
+
+    fun open(route: String) {
+        if (stack.last() != route) stack.add(route)
+    }
+
+    fun pop() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+
+    fun play(song: TrackSummary, sequence: List<TrackSummary>, source: String? = null) {
+        selectionVersion++
+        val retainPlaylist =
+            source != null &&
+                source.startsWith("playlist/") &&
+                source == queueSource &&
+                upcoming.size > sequence.size
+        queueSource = source
+        fmActive = source == "fm"
+        if (fmActive) fmIndex = sequence.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        if (!retainPlaylist) upcoming = sequence
+        if (track?.id != song.id) {
+            verses = null
+            lyricsFailed = false
+            stream = null
+        }
+        track = song
+        positionMs = stream?.trialRange?.startMs ?: 0
+        playbackError = null
+        if (audio == null) playing = stream == null || canPlay()
+        else {
+            stream = null
+            playing = false
+            audio.play(song.id)
+        }
+    }
+
+    internal suspend fun completePreviewQueue(id: ULong) {
+        val source = "playlist/$id"
+        while (queueSource == source) {
+            val offset = upcoming.size
+            var page: PlaylistDetail? = null
+            request(
+                { repository.playlistDetail(id, offset, 100) },
+                { page = it },
+                { if (queueSource == source) playbackError = "歌单后续曲目加载失败" },
+            )
+            val next = page ?: return
+            if (queueSource != source || offset != upcoming.size || next.tracks.isEmpty()) return
+            upcoming += next.tracks
+            if (upcoming.size >= next.totalTracks) return
+        }
+    }
+
+    private fun canPlay() =
+        stream?.availability.let { it == Availability.Playable || it == Availability.TrialOnly }
+
+    fun togglePlayback() {
+        if (audio == null) {
+            if (playing || canPlay()) playing = !playing
+        } else
+            track?.let {
+                playbackError = null
+                audio.toggle(it.id)
+            }
+    }
+
+    fun skip(delta: Int) {
+        if (upcoming.isEmpty()) return
+        val position = upcoming.indexOfFirst { it.id == track?.id }
+        play(upcoming[(position + delta).mod(upcoming.size)], upcoming, queueSource)
+    }
+
+    fun seek(time: Int) = seekMs(time * 1000L)
+
+    fun seekMs(time: Long) {
+        val song = track ?: return
+        val trial = stream?.trialRange
+        val target = time.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: song.durationMs)
+        if (audio == null) positionMs = target else audio.seek(song.id, target)
+    }
+
+    internal fun resolved(value: StreamResolution) {
+        stream = value
+    }
+
+    internal fun syncPlayback(position: Long, isPlaying: Boolean) {
+        positionMs = position
+        playing = isPlaying
+    }
+
+    internal fun playbackFailed(message: String) {
+        playing = false
+        playbackError = message
+    }
+
+    fun signedIn(name: String) {
+        if (!fmActive) {
+            fmSongs = emptyList()
+            fmIndex = 0
+        }
+        discardedFm.clear()
+        nickname = name
+        retry++
+    }
+
+    fun tick() {
+        val resolution = stream ?: return
+        if (resolution.availability !in listOf(Availability.Playable, Availability.TrialOnly))
+            return
+        if (
+            seconds >=
+                (resolution.trialRange?.let { (it.endMs / 1000).toInt() }
+                    ?: track?.seconds
+                    ?: return)
+        )
+            skip(1)
+        else positionMs += 1000
+    }
+
+    suspend fun favorite(song: TrackSummary? = track) {
+        song ?: return
+        if (repository is QrLoginRepository && nickname == null) {
+            expansionTarget = 0f
+            open("login")
+            return
+        }
+        likesLock.withLock {
+            val added = !isLiked(song.id)
+            request(
+                { repository.setLiked(song.id, added) },
+                {
+                    likedIds = if (added) likedIds + song.id else likedIds - song.id
+                    favorites.removeAll { it.id == song.id }
+                    if (added) favorites.add(0, song)
+                    if (repository !is QrLoginRepository) favoriteEdits[song.id] = added
+                    favoriteNotice = if (added) "已加入我喜欢的音乐" else "已移出我喜欢的音乐"
+                },
+                { favoriteNotice = "收藏更新失败，请重试" },
+            )
+        }
+    }
+}
+
+internal suspend fun <T> request(load: suspend () -> T, success: (T) -> Unit, failure: () -> Unit) {
+    val result =
+        try {
+            load()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            error.printStackTrace()
+            failure()
+            return
+        }
+    success(result)
+}

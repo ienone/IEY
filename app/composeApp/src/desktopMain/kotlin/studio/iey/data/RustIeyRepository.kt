@@ -1,0 +1,212 @@
+package studio.iey.data
+
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import studio.iey.bindings.Availability as RustAvailability
+import studio.iey.bindings.IeyCore
+import studio.iey.bindings.PlaylistSummary as RustPlaylist
+import studio.iey.bindings.QrChallenge
+import studio.iey.bindings.QrLoginState
+import studio.iey.bindings.Quality as RustQuality
+import studio.iey.bindings.TrackSummary as RustTrack
+
+class RustIeyRepository(private val core: IeyCore) :
+    IeyRepository, QrLoginRepository, AutoCloseable {
+    private val qrLock = Mutex()
+    private var challenge: QrChallenge? = null
+
+    override suspend fun personalizedPlaylists(limit: Int) =
+        withContext(Dispatchers.IO) {
+            core.personalizedPlaylists(limit.pageValue()).map { it.toPlaylist() }
+        }
+
+    override suspend fun dailySongs() =
+        withContext(Dispatchers.IO) {
+            val songs =
+                if (core.profile() == null) core.personalizedNewSongs(18u)
+                else core.dailyRecommendSongs()
+            songs.map { it.toTrack() }
+        }
+
+    override suspend fun newSongs() =
+        withContext(Dispatchers.IO) { core.personalizedNewSongs(18u).map { it.toTrack() } }
+
+    override suspend fun personalFm() =
+        withContext(Dispatchers.IO) { core.personalFm().map { it.toTrack() } }
+
+    override suspend fun listener() =
+        withContext(Dispatchers.IO) {
+            core.profile()?.let { Listener(it.userId, it.nickname, cover(it.avatarUrl)) }
+        }
+
+    override suspend fun userPlaylists() =
+        withContext(Dispatchers.IO) {
+            core
+                .profile()
+                ?.let { user -> core.userPlaylists(user.userId).map { it.toPlaylist() } }
+                .orEmpty()
+        }
+
+    override suspend fun toplists() =
+        withContext(Dispatchers.IO) {
+            val catalog = core.toplists().associateBy { it.id }
+            listOf(19723756uL, 3779629uL, 3778678uL, 2884035uL)
+                .mapNotNull(catalog::get)
+                .map { chart ->
+                    async {
+                        val page = playlistDetail(chart.id, 0, 3)
+                        ChartPreview(chart.toPlaylist(), page.tracks)
+                    }
+                }
+                .awaitAll()
+        }
+
+    override suspend fun recentSongs() =
+        withContext(Dispatchers.IO) {
+            if (core.profile() == null) emptyList() else core.recentSongs(100u).map { it.toTrack() }
+        }
+
+    override suspend fun likedSongs(playlists: List<PlaylistSummary>) =
+        withContext(Dispatchers.IO) {
+            val ids = core.profile()?.let { core.likelist(it.userId) }.orEmpty()
+            // NetEase puts the user's default liked playlist first. The likelist supplies
+            // authoritative membership/order even for songs without playable metadata.
+            val defaultList = playlists.firstOrNull()
+            val tracks =
+                if (ids.isEmpty() || defaultList == null) emptyMap()
+                else playlistDetail(defaultList.id, 0, Int.MAX_VALUE).tracks.associateBy { it.id }
+            LikedSongs(ids.toSet(), ids.mapNotNull(tracks::get))
+        }
+
+    override suspend fun setLiked(id: ULong, liked: Boolean) =
+        withContext(Dispatchers.IO) { core.likeTrack(id, liked) }
+
+    override suspend fun playStats() =
+        withContext(Dispatchers.IO) {
+            core.profile()?.let { account ->
+                val ranking =
+                    core.userPlayRecord(account.userId, true).map {
+                        ListeningRank(it.track.toTrack(), it.playCount.toLong())
+                    }
+                PlayStats(List(7) { 0L }, ranking)
+            }
+        }
+
+    override suspend fun search(keywords: String, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) {
+            val tracks = async {
+                core.searchTracks(keywords, offset.pageValue(), limit.pageValue())
+            }
+            val lists = core.searchPlaylists(keywords, offset.pageValue(), limit.pageValue())
+            SearchResult(tracks.await().map { it.toTrack() }, lists.map { it.toPlaylist() })
+        }
+
+    override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) {
+            val page = core.playlistDetail(id, offset.pageValue(), limit.pageValue())
+            PlaylistDetail(
+                page.summary.toPlaylist(),
+                cover(page.coverUrl),
+                page.totalTracks.toInt(),
+                page.offset.toInt(),
+                page.tracks.map { it.toTrack() },
+            )
+        }
+
+    override suspend fun lyrics(id: ULong) =
+        withContext(Dispatchers.IO) {
+            LyricDocument(
+                core.lyrics(id).lines.map { line ->
+                    LyricLine(
+                        line.startMs.toLong(),
+                        line.durationMs?.toLong(),
+                        line.text,
+                        line.words.map {
+                            WordTiming(it.startMs.toLong(), it.durationMs.toLong(), it.text)
+                        },
+                        line.translation,
+                    )
+                }
+            )
+        }
+
+    override suspend fun streamInfo(id: ULong, quality: Quality) =
+        withContext(Dispatchers.IO) {
+            val stream = core.resolveStream(id, RustQuality.valueOf(quality.name.uppercase()))
+            StreamResolution(
+                stream.songId,
+                stream.url,
+                stream.actualQuality?.let {
+                    Quality.entries.first { q -> q.name.equals(it.name, ignoreCase = true) }
+                },
+                stream.expiresAtEpochMs?.toLong(),
+                stream.trialRange?.let { TrialRange(it.startMs.toLong(), it.endMs.toLong()) },
+                when (stream.availability) {
+                    RustAvailability.PLAYABLE -> Availability.Playable
+                    RustAvailability.TRIAL_ONLY -> Availability.TrialOnly
+                    RustAvailability.EXPIRED -> Availability.Expired
+                    RustAvailability.UNAVAILABLE -> Availability.Unavailable
+                },
+            )
+        }
+
+    override suspend fun startQrLogin(): LoginQrCode =
+        withContext(Dispatchers.IO) {
+            qrLock.withLock {
+                val next = core.startQrLogin()
+                challenge?.close()
+                challenge = next
+                val url = next.url()
+                val matrix = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 0, 0)
+                LoginQrCode(
+                    url,
+                    List(matrix.height) { y -> BooleanArray(matrix.width) { x -> matrix[x, y] } },
+                )
+            }
+        }
+
+    override suspend fun pollQrLogin(): LoginStatus =
+        withContext(Dispatchers.IO) {
+            qrLock.withLock {
+                val current = checkNotNull(challenge) { "请先获取登录二维码" }
+                val status =
+                    when (val result = core.pollQrLogin(current)) {
+                        QrLoginState.WaitingScan -> LoginStatus.WaitingScan
+                        QrLoginState.WaitingConfirm -> LoginStatus.WaitingConfirm
+                        QrLoginState.Expired -> LoginStatus.Expired
+                        is QrLoginState.Authorized ->
+                            LoginStatus.Authorized(result.profile.nickname)
+                    }
+                if (status is LoginStatus.Authorized || status == LoginStatus.Expired) {
+                    current.close()
+                    challenge = null
+                }
+                status
+            }
+        }
+
+    override fun close() {
+        challenge?.close()
+        core.close()
+    }
+}
+
+private fun cover(url: String?) =
+    url?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+
+private fun RustTrack.toTrack() =
+    TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl))
+
+private fun RustPlaylist.toPlaylist() =
+    PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl))
+
+private fun Int.pageValue(): UInt {
+    require(this >= 0) { "分页参数不能为负数" }
+    return toUInt()
+}
