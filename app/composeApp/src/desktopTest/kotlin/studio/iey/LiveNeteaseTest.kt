@@ -1462,8 +1462,8 @@ class LiveNeteaseTest {
                 scene.sendPointerEvent(PointerEventType.Release, center, type = PointerType.Mouse)
             }
             AutoCloseable { scene.close() }.use {
-                scene.awaitUiFrame { s.songSearch.tracks.size >= 24 && s.daily.isNotEmpty() }
-                val first = s.songSearch.tracks.first()
+                scene.awaitUiFrame { s.search.songs.items.size >= 24 && s.daily.isNotEmpty() }
+                val first = s.search.songs.items.first()
                 scene.awaitUiFrame { tag("search-album-${first.id}") != null && s.trackPalette(first.sleeve) != null }
                 val current = s.track?.id
                 scene.sendPointerEvent(PointerEventType.Move, scene.artwork("track-row-${first.id}").boundsInRoot.centerLeft + Offset(75f, 0f),
@@ -1471,14 +1471,14 @@ class LiveNeteaseTest {
                 val settled = System.nanoTime() + 400_000_000L
                 scene.awaitUiFrame { tag("track-preview-${first.id}") != null && System.nanoTime() >= settled }
                 check(ImageIO.write(scene.capture(), "png", File(output, "search-songs-1440.png")))
-                assertNull(tag("track-row-${s.songSearch.tracks[20].id}"))
+                assertNull(tag("track-row-${s.search.songs.items[20].id}"))
                 scroll(23)
-                scene.awaitUiFrame { s.songSearch.tracks.size > 28 }
-                val index = (25 until s.songSearch.tracks.size).first {
-                    val song = s.songSearch.tracks[it]
+                scene.awaitUiFrame { s.search.songs.items.size > 28 }
+                val index = (25 until s.search.songs.items.size).first {
+                    val song = s.search.songs.items[it]
                     song.artistRefs.size == 1 && song.albumId != null
                 }
-                val song = s.songSearch.tracks[index]
+                val song = s.search.songs.items[index]
                 val row = "track-row-${song.id}"
                 scroll(index)
                 scene.awaitUiFrame { tag("search-album-${song.id}")?.boundsInRoot?.height?.let { it >= 45f } == true }
@@ -1492,6 +1492,65 @@ class LiveNeteaseTest {
                 press("search-artist-${song.id}")
                 scene.awaitUiFrame { s.stack.last() == "artist/${song.artistRefs.single().id}" && tag("catalog-portrait") != null }
                 assertEquals(current, s.track?.id)
+            }
+        }
+    }
+
+    @Test
+    fun accountCatalogResultsNavigationPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = checkNotNull(restoreDesktopSession(repo))
+            for (width in listOf(390, 1280)) {
+                val s = PlayerState(repository = repo, root = Tab.Search, darkMode = width == 390)
+                s.signedIn(nickname)
+                s.query = "夜"
+                s.facet = 2
+                val scene = appScene(s, width, 850, ui)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun click(node: SemanticsNode) {
+                    val link = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(link.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                fun scroll(to: Int) = check(scene.artwork("search-results").config[SemanticsActions.ScrollToIndex].action!!.invoke(to))
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.search.artists.items.size >= 24 }
+                    val lead = s.search.artists.items.first()
+                    scene.awaitUiFrame { (tag("search-artist-result-${lead.id}")?.boundsInRoot?.height ?: 0f) > 100f }
+                    val settle = System.nanoTime() + 700_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settle }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "search-artists-$width.png")))
+                    scroll(23)
+                    scene.awaitUiFrame { s.search.artists.items.size > 26 }
+                    val artist = s.search.artists.items[25]
+                    scroll(25)
+                    val key = "search-artist-result-${artist.id}"
+                    scene.awaitUiFrame { (tag(key)?.boundsInRoot?.height ?: 0f) >= 48f }
+                    val top = scene.artwork(key).boundsInRoot.top
+                    s.facet = 1
+                    scene.awaitUiFrame { s.search.playlists.items.size >= 24 }
+                    val first = s.search.playlists.items.first()
+                    scene.awaitUiFrame { (tag("search-playlist-result-${first.id}")?.boundsInRoot?.height ?: 0f) >= 64f }
+                    val settled = System.nanoTime() + 500_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "search-playlists-$width.png")))
+                    scroll(23)
+                    scene.awaitUiFrame { s.search.playlists.items.size > 26 }
+                    val playlist = s.search.playlists.items[25]
+                    scroll(25)
+                    val playlistKey = "search-playlist-result-${playlist.id}"
+                    scene.awaitUiFrame { (tag(playlistKey)?.boundsInRoot?.height ?: 0f) >= 64f }
+                    click(scene.artwork(playlistKey))
+                    scene.awaitUiFrame { s.stack.last() == "list/${playlist.id}" && tag(playlistKey) == null }
+                    s.pop()
+                    scene.awaitUiFrame { (tag(playlistKey)?.boundsInRoot?.height ?: 0f) >= 64f }
+                    s.facet = 2
+                    scene.awaitUiFrame { tag(key)?.boundsInRoot?.top?.let { abs(it - top) < 2f } == true }
+                    click(scene.artwork(key))
+                    scene.awaitUiFrame { s.stack.last() == "artist/${artist.id}" && tag("catalog-portrait") != null }
+                    s.pop()
+                    scene.awaitUiFrame { tag(key)?.boundsInRoot?.top?.let { abs(it - top) < 2f } == true }
+                }
             }
         }
     }

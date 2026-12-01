@@ -91,8 +91,11 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
         if (compact) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             ConnectedButtonGroup(searchFacets, s.facet) { s.facet = it }
         }
-        if (s.facet == 0 && s.query.isNotBlank()) {
-            key(s.songSearch.query) { SearchSongList(s, t, dockInset) }
+        if (s.query.isNotBlank()) {
+            key(s.search, s.facet) {
+                if (s.facet == 0) SearchSongList(s, t, dockInset)
+                else CatalogSearchGrid(s, t, dockInset)
+            }
             return@Column
         }
         val scroll = key(s.facet, s.query.trim()) { rememberScrollState() }

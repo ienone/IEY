@@ -612,14 +612,14 @@ class PlayerState(
 
     var audioInfo by mutableStateOf(false)
     private var searchInput by mutableStateOf("")
-    internal var songSearch by mutableStateOf(SongSearch(""))
+    internal var search by mutableStateOf(CatalogSearch("", repository))
         private set
     var query: String
         get() = searchInput
         set(value) {
             searchInput = value
             val term = value.trim()
-            if (songSearch.query != term) songSearch = SongSearch(term)
+            if (search.query != term) search = CatalogSearch(term, repository)
         }
     var searchHistory by mutableStateOf(searchHistoryStore?.read() ?: SearchHistory())
         private set
@@ -984,7 +984,7 @@ class PlayerState(
         accountGeneration++
         playlistEdits.clear()
         libraryListsReady = false
-        songSearch = SongSearch(query.trim())
+        search = CatalogSearch(query.trim(), repository)
         dismissLogin()
         fmLoading = false
         if (!fmActive) {
@@ -1004,7 +1004,7 @@ class PlayerState(
             val previousOwner = resumeOwner
             resumeReadyOwner = null
             accountGeneration++
-            songSearch = SongSearch(query.trim())
+            search = CatalogSearch(query.trim(), repository)
             selectionVersion++
             audio?.stop()
             nickname = null
