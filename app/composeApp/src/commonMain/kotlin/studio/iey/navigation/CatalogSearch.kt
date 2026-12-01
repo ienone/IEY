@@ -2,17 +2,27 @@ package studio.iey.navigation
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
 import studio.iey.data.*
 
 internal class CatalogSearch(val query: String, repository: IeyRepository) {
     val songScroll = LazyListState()
-    val playlistScroll = LazyGridState()
+    val playlistScroll = LazyStaggeredGridState()
     val artistScroll = LazyGridState()
     val albumScroll = LazyGridState()
     val songs = CatalogPage(TrackSummary::id) { offset, limit -> repository.searchTracks(query, offset, limit) }
     val playlists = CatalogPage(PlaylistSummary::id) { offset, limit -> repository.searchPlaylists(query, offset, limit) }
-    val artists = CatalogPage(CatalogEntry::id) { offset, limit -> repository.searchArtists(query, offset, limit) }
+    var exactArtist by mutableStateOf<CatalogEntry?>(null)
+        private set
+    var exactArtistSongs by mutableStateOf<List<String>?>(null)
+    val playlistSamples = mutableStateMapOf<ULong, List<TrackSummary>>()
+    val openSamples = mutableStateListOf<ULong>()
+    val artists = CatalogPage(CatalogEntry::id) { offset, limit ->
+        repository.searchArtists(query, offset, limit).also { rows ->
+            if (offset == 0) exactArtist = rows.singleOrNull { it.name.trim().equals(query, ignoreCase = true) }
+        }
+    }
     val albums = CatalogPage(CatalogEntry::id) { offset, limit -> repository.searchAlbums(query, offset, limit) }
 }
 

@@ -1521,8 +1521,10 @@ class LiveNeteaseTest {
         RustIeyRepository(IeyCore()).use { repo ->
             val nickname = checkNotNull(restoreDesktopSession(repo))
             for (width in listOf(390, 1280)) {
-                val s = PlayerState(repository = repo, root = Tab.Search, darkMode = width == 390)
+                val audio = DesktopAudioController()
+                val s = PlayerState(repository = repo, audio = audio, root = Tab.Search, darkMode = width == 390)
                 s.signedIn(nickname)
+                s.adjustVolume(0f)
                 s.query = "夜"
                 s.facet = 2
                 val scene = appScene(s, width, 850, ui)
@@ -1532,10 +1534,12 @@ class LiveNeteaseTest {
                     check(link.config[SemanticsActions.OnClick].action!!.invoke())
                 }
                 fun scroll(to: Int) = check(scene.artwork("search-results").config[SemanticsActions.ScrollToIndex].action!!.invoke(to))
-                AutoCloseable { scene.close() }.use {
+                AutoCloseable { scene.close(); audio.close() }.use {
                     scene.awaitUiFrame { s.search.artists.items.size >= 24 }
-                    val lead = s.search.artists.items.first()
-                    scene.awaitUiFrame { (tag("search-artist-result-${lead.id}")?.boundsInRoot?.height ?: 0f) > 100f }
+                    val lead = assertNotNull(s.search.exactArtist)
+                    assertEquals(s.query, lead.name.trim())
+                    scene.awaitUiFrame { (tag("search-artist-result-${lead.id}")?.boundsInRoot?.height ?: 0f) > 100f &&
+                        tag("matched-artist-songs") != null }
                     val settle = System.nanoTime() + 700_000_000L
                     scene.awaitUiFrame { System.nanoTime() >= settle }
                     check(ImageIO.write(scene.capture(), "png", File(output, "search-artists-$width.png")))
@@ -1550,9 +1554,26 @@ class LiveNeteaseTest {
                     scene.awaitUiFrame { s.search.playlists.items.size >= 24 }
                     val first = s.search.playlists.items.first()
                     scene.awaitUiFrame { (tag("search-playlist-result-${first.id}")?.boundsInRoot?.height ?: 0f) >= 64f }
+                    val preview = "preview-playlist-${first.id}"
+                    click(scene.artwork(preview))
+                    scene.awaitUiFrame { s.search.playlistSamples[first.id]?.isNotEmpty() == true }
+                    val sample = s.search.playlistSamples.getValue(first.id).first()
+                    scene.awaitUiFrame { (tag("playlist-sample-${sample.id}")?.boundsInRoot?.height ?: 0f) >= 48f }
                     val settled = System.nanoTime() + 500_000_000L
                     scene.awaitUiFrame { System.nanoTime() >= settled }
                     check(ImageIO.write(scene.capture(), "png", File(output, "search-playlists-$width.png")))
+                    val neighbor = s.search.playlists.items[1]
+                    val secondPreview = "preview-playlist-${neighbor.id}"
+                    click(scene.artwork(secondPreview))
+                    scene.awaitUiFrame { s.search.playlistSamples[neighbor.id]?.isNotEmpty() == true &&
+                        tag("playlist-sample-${sample.id}") != null }
+                    click(scene.artwork(secondPreview))
+                    click(scene.artwork("playlist-sample-${sample.id}"))
+                    scene.awaitUiFrame { s.track?.id == sample.id && s.queueSource == "playlist/${first.id}" && s.playing }
+                    click(scene.artwork("playlist-sample-${sample.id}"))
+                    scene.awaitUiFrame { !s.playing }
+                    click(scene.artwork(preview))
+                    scene.awaitUiFrame { tag("playlist-sample-${sample.id}") == null }
                     scroll(23)
                     scene.awaitUiFrame { s.search.playlists.items.size > 26 }
                     val playlist = s.search.playlists.items[25]
