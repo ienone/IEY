@@ -187,7 +187,7 @@ private fun FmAction(
     }
     val selected = icon == Glyph.Heart && filled
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(title) } },
         state = rememberTooltipState(),
     ) {
