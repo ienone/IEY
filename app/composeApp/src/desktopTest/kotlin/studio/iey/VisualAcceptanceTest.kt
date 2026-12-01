@@ -1,0 +1,1562 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package studio.iey
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.navigationevent.*
+import androidx.navigationevent.compose.*
+import com.sun.net.httpserver.HttpServer
+import java.awt.image.BufferedImage
+import java.io.*
+import java.net.InetSocketAddress
+import javax.imageio.ImageIO
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
+import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import studio.iey.data.*
+import studio.iey.feature.*
+import studio.iey.navigation.*
+import studio.iey.theme.*
+
+internal fun SemanticsNode.subtree(): List<SemanticsNode> =
+    listOf(this) + children.flatMap { it.subtree() }
+
+class VisualAcceptanceTest {
+    private val directory = File(System.getProperty("iey.qa"))
+
+    private class Gesture : NavigationEventInput() {
+        fun start() = dispatchOnBackStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+
+        fun progress(p: Float) =
+            dispatchOnBackProgressed(
+                NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT, progress = p)
+            )
+
+        fun finish() = dispatchOnBackCompleted()
+
+        fun cancel() = dispatchOnBackCancelled()
+    }
+
+    private fun scene(
+        w: Int,
+        h: Int,
+        gesture: Gesture,
+        remoteArtwork: Boolean = false,
+        context: CoroutineContext = Dispatchers.Unconfined,
+        content: @Composable () -> Unit,
+    ) =
+        ImageComposeScene(
+            w,
+            h,
+            coroutineContext = context,
+            content = {
+                val owner = rememberNavigationEventDispatcherOwner(parent = null)
+                DisposableEffect(owner) {
+                    owner.navigationEventDispatcher.addInput(gesture)
+                    onDispose { owner.navigationEventDispatcher.removeInput(gesture) }
+                }
+                CompositionLocalProvider(
+                    LocalRemoteArtwork provides remoteArtwork,
+                    LocalNavigationEventDispatcherOwner provides owner,
+                ) {
+                    content()
+                }
+            },
+        )
+
+    private fun frame(
+        w: Int,
+        h: Int,
+        gesture: Gesture = Gesture(),
+        afterLayout: ImageComposeScene.() -> Unit = {},
+        settleFrames: Int = 2,
+        verify: ImageComposeScene.() -> Unit = {},
+        content: @Composable () -> Unit,
+    ): BufferedImage {
+        val scene = scene(w, h, gesture, content = content)
+        return try {
+            repeat(3) { scene.render(it * 16_666_667L).close() }
+            scene.afterLayout()
+            repeat(settleFrames - 1) { scene.render((3 + it) * 16_666_667L).close() }
+            // Settle both the sleeve theme and any component color animation it starts.
+            scene.render((2 + settleFrames) * 16_666_667L + 1_000_000_000L).close()
+            scene.render((2 + settleFrames) * 16_666_667L + 2_000_000_000L).use { image ->
+                scene.verify()
+                image.encodeToData()!!.use { data ->
+                    ImageIO.read(ByteArrayInputStream(data.bytes))
+                }
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun ImageComposeScene.nodes(): List<SemanticsNode> = semanticsOwners.flatMap {
+        it.unmergedRootSemanticsNode.subtree()
+    }
+
+    private fun ImageComposeScene.tap(description: String) {
+        val node =
+            nodes().single {
+                description in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            }
+        val point = node.boundsInRoot.center
+        sendPointerEvent(PointerEventType.Press, point)
+        sendPointerEvent(PointerEventType.Release, point)
+    }
+
+    private fun ImageComposeScene.hasText(value: String) =
+        nodes().any { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+        }
+
+    private fun page(
+        w: Int,
+        h: Int,
+        dark: Boolean = true,
+        p: Float = 0f,
+        detail: Boolean = false,
+        tab: Tab = Tab.Home,
+        trackIndex: Int = 0,
+        stageAction: String? = null,
+        checkLayout: Boolean = false,
+    ): BufferedImage {
+        val state = PlayerState(dark, p, tab, initialPositionSeconds = 94)
+        if (trackIndex != 0)
+            runBlocking {
+                state.loadDaily()
+                state.play(state.daily[trackIndex], state.daily)
+            }
+        if (detail) state.open("list/9000")
+        val gesture = Gesture()
+        var slider: Rect? = null
+        var outerLines = emptyList<Rect>()
+        val rendered =
+            frame(
+                w,
+                h,
+                gesture,
+                {
+                    if (stageAction != null) {
+                        assertFalse(hasText("SQ 无损"))
+                        assertFalse(hasText("完整曲目"))
+                        tap(stageAction)
+                    }
+                },
+                settleFrames = if (stageAction != null) 32 else 2,
+                verify = {
+                    if (stageAction == "音频信息") {
+                        assertTrue(state.audioInfo)
+                        assertTrue(hasText("SQ 无损"))
+                        assertTrue(
+                            hasText(
+                                if (state.stream?.trialRange == null) "完整曲目" else "试听 0:30–1:00"
+                            )
+                        )
+                    }
+                    if (stageAction == "点按封面查看歌词") assertTrue(state.lyrics)
+                    if (p == 1f && !state.audioInfo) {
+                        slider =
+                            nodes()
+                                .single {
+                                    it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) !=
+                                        null
+                                }
+                                .boundsInRoot
+                        val stack =
+                            nodes().singleOrNull {
+                                it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-stack"
+                            }
+                        val lines =
+                            stack?.children.orEmpty().filter {
+                                it.config.getOrNull(SemanticsProperties.Text) != null
+                            }
+                        if (lines.size == 5)
+                            outerLines = listOf(lines.first(), lines.last()).map { it.boundsInRoot }
+                    }
+                    if (checkLayout) {
+                        verifyPlayerGeometry()
+                        val tagged =
+                            nodes().associateBy { it.config.getOrNull(SemanticsProperties.TestTag) }
+                        val cover = tagged.getValue("travel-sleeve").boundsInRoot
+                        assertTrue(
+                            abs(
+                                cover.center.x -
+                                    tagged.getValue("stage-artist").boundsInRoot.center.x
+                            ) < 2f
+                        )
+                        if (w >= 780) {
+                            val lyrics = tagged.getValue("lyric-stack").boundsInRoot
+                            val column = (minOf(w, 1120) - 64) / 2f
+                            assertEquals(column, lyrics.width, 1f)
+                            assertEquals(w / 2f + 32f + column / 2f, lyrics.center.x, 1f)
+                            assertEquals(w - lyrics.center.x, cover.center.x, 1f)
+                            assertEquals(h / 2f, lyrics.center.y, 1f)
+                        }
+                        for ((name, expected) in
+                            mapOf(
+                                "上一首" to 56,
+                                "下一首" to 56,
+                                "暂停" to 80,
+                                "喜欢这首歌" to 48,
+                                "音频信息" to 48,
+                                "切换歌词" to 48,
+                                "待播队列" to 48,
+                            )) {
+                            val bounds =
+                                nodes()
+                                    .single {
+                                        name in
+                                            it.config
+                                                .getOrNull(SemanticsProperties.ContentDescription)
+                                                .orEmpty()
+                                    }
+                                    .boundsInRoot
+                            assertTrue(
+                                abs(bounds.width - expected) <= 1f &&
+                                    abs(bounds.height - expected) <= 1f,
+                                "$name: $bounds",
+                            )
+                        }
+                    }
+                    if (p == 0f && tab == Tab.Home && !detail) {
+                        val card =
+                            nodes().single {
+                                it.config.getOrNull(SemanticsProperties.TestTag) == "daily-card-0"
+                            }
+                        assertEquals(if (w < 600) 168f else 244f, card.boundsInRoot.height)
+                        if (w == 390) {
+                            val tagged =
+                                nodes().associateBy {
+                                    it.config.getOrNull(SemanticsProperties.TestTag)
+                                }
+                            val next = tagged.getValue("daily-card-1")
+                            assertEquals(220f, card.boundsInRoot.width, 3f)
+                            assertTrue(next.boundsInRoot.width >= card.boundsInRoot.width / 2)
+                            val title =
+                                next.subtree().single {
+                                    it.config
+                                        .getOrNull(SemanticsProperties.Text)
+                                        ?.singleOrNull()
+                                        ?.text == state.daily[1].name
+                                }
+                            val textLayout = mutableListOf<TextLayoutResult>()
+                            assertTrue(
+                                title.config[SemanticsActions.GetTextLayoutResult]
+                                    .action!!
+                                    .invoke(textLayout)
+                            )
+                            assertFalse(textLayout.single().isLineEllipsized(0))
+                            val fm = tagged.getValue("fm-panel").boundsInRoot
+                            val liked = tagged.getValue("liked-tile").boundsInRoot
+                            assertEquals(94f, fm.height)
+                            assertEquals(fm.top, liked.top)
+                            assertEquals(fm.bottom, liked.bottom)
+                            assertEquals(.58f, fm.width / (fm.width + liked.width), .01f)
+                            val recent = tagged.getValue("recent-panel").subtree()
+                            for (song in state.recent.take(4)) {
+                                val row = recent.single {
+                                    it.config.getOrNull(SemanticsProperties.TestTag) ==
+                                        "track-row-${song.id}"
+                                }
+                                assertEquals(56f, row.boundsInRoot.height, "首屏完整曲目 ${song.name}")
+                                assertTrue(
+                                    row.boundsInRoot.bottom <=
+                                        tagged.getValue("player-surface").boundsInRoot.top
+                                )
+                            }
+                        }
+                    }
+                    if (p == 0f) {
+                        val tagged =
+                            nodes().associateBy { it.config.getOrNull(SemanticsProperties.TestTag) }
+                        val viewport = tagged.getValue("page-viewport").boundsInRoot
+                        val dock = tagged.getValue("player-surface").boundsInRoot
+                        if (w < 600) {
+                            val tabs = tagged.getValue("bottom-tabs").boundsInRoot
+                            assertEquals(56f, dock.height)
+                            assertEquals(64f, tabs.height)
+                            assertEquals(4f, tabs.top - dock.bottom)
+                            assertEquals(4f, dock.top - viewport.bottom)
+                            assertEquals(8f, dock.left)
+                        } else {
+                            val canvas = tagged.getValue("content-canvas").boundsInRoot
+                            val search = tagged.getValue("search-pill").boundsInRoot
+                            assertTrue(search.width in 420f..500f)
+                            assertEquals(44f, search.height)
+                            assertEquals(62f, tagged.getValue("navigation-rail").boundsInRoot.top)
+                            assertEquals(12f, dock.top - viewport.bottom)
+                            assertEquals(canvas.center.x, dock.center.x, .5f)
+                            assertEquals(12f, canvas.bottom - dock.bottom)
+                            assertTrue(
+                                canvas.left > 0 &&
+                                    dock.left >= canvas.left &&
+                                    dock.right <= canvas.right
+                            )
+                        }
+                    }
+                    if (detail) {
+                        assertTrue(hasText("黄昏公路"))
+                        verifyPlaylistColumns()
+                    }
+                },
+            ) {
+                IeyApp(state, runClock = false)
+            }
+        slider?.let { bounds ->
+            assertEquals(48f, bounds.height, "进度条触区")
+            fun pixel(x: Int, y: Int) = Color(rendered.getRGB(x, y))
+            val y = bounds.center.y.toInt()
+            val x = (bounds.left + .9f * bounds.width).toInt()
+            val trackRatio = contrast(pixel(x, y), pixel(x, y + 6))
+            assertTrue(trackRatio >= 3f, "剩余轨道 $trackRatio")
+            val ratios = outerLines.map { line ->
+                // Solid glyph interiors occupy more than 1% of each line rectangle.
+                val top = line.top.toInt()
+                val samples =
+                    (top until line.bottom.toInt())
+                        .flatMap { row ->
+                            (line.left.toInt() until line.right.toInt()).map { col ->
+                                contrast(pixel(col, row), pixel(col, top - 2))
+                            }
+                        }
+                        .sorted()
+                samples[(samples.lastIndex * .99f).toInt()]
+            }
+            ratios.forEach { assertTrue(it >= 3f, "歌词外行 $it") }
+            if (ratios.isNotEmpty())
+                println("PNG ${w}x${h} dark=$dark track=$trackRatio outer=$ratios")
+        }
+        return rendered
+    }
+
+    private fun ImageComposeScene.verifyPlaylistColumns(): Int {
+        fun labels(text: String) =
+            nodes().filter { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+            }
+        val title = labels("慢车去北方").single()
+        val row =
+            generateSequence(title) { it.parent }.first { SemanticsActions.OnClick in it.config }
+        val width = row.boundsInRoot.width.toInt()
+        val name = title.boundsInRoot
+        val artist =
+            labels("游牧合成器").map { it.boundsInRoot }.minBy { abs(it.center.y - name.center.y) }
+        val time = labels("3:49").single().boundsInRoot
+        if (width >= 840) {
+            assertEquals(name.center.y, artist.center.y, 1f)
+            assertEquals(.65f, name.width / (name.width + artist.width), .002f)
+            assertTrue(name.right < artist.left && artist.right < time.left)
+            assertEquals(56f, time.width)
+        } else {
+            assertTrue(artist.top >= name.bottom - 1f)
+            assertEquals(name.left, artist.left)
+        }
+        return width
+    }
+
+    @Test
+    fun playlistColumnBreakpointUsesTheTrackArea() {
+        fun measuredWidth(window: Int): Int {
+            val player = PlayerState().apply { open("list/9000") }
+            var width = 0
+            frame(window, 900, verify = { width = verifyPlaylistColumns() }) {
+                IeyApp(player, runClock = false)
+            }
+            return width
+        }
+        val chrome = 1000 - measuredWidth(1000)
+        for (available in listOf(839, 840)) assertEquals(
+            available,
+            measuredWidth(available + chrome),
+        )
+    }
+
+    @Test
+    fun playlistHeaderFindsLaterTracksAndResumesWithoutRestarting() = runBlocking {
+        val daily = runBlocking { LocalIeyRepository.dailySongs() }
+        val current = daily.first()
+        val first = daily[1]
+        val tracks = listOf(first) + List(49) { first.copy(id = (12000 + it).toULong()) } + current
+        val repo =
+            object : IeyRepository by LocalIeyRepository {
+                override suspend fun playlistDetail(
+                    id: ULong,
+                    offset: Int,
+                    limit: Int,
+                ): PlaylistDetail {
+                    val info = PlaylistSummary(id, "分页歌单", tracks.size.toLong())
+                    return PlaylistDetail(
+                        info,
+                        null,
+                        tracks.size,
+                        offset,
+                        tracks.drop(offset).take(limit),
+                    )
+                }
+            }
+        val state =
+            PlayerState(repository = repo, initialPositionSeconds = 94).apply { open("list/9000") }
+        // Keep palette completions for the 50 visible tracks on the rendering thread.
+        val scene =
+            scene(1440, 900, Gesture(), context = coroutineContext) {
+                IeyApp(state, runClock = false)
+            }
+        var time = 0L
+        suspend fun advance() =
+            repeat(6) {
+                yield()
+                time += 16_666_667L
+                scene.render(time).close()
+            }
+        try {
+            advance()
+            scene.tap("暂停歌单")
+            advance()
+            assertFalse(state.playing)
+            scene.tap("播放歌单")
+            advance()
+            assertTrue(state.playing)
+            assertEquals(current.id, state.track?.id)
+            assertEquals(94, state.seconds)
+            assertEquals(daily, state.upcoming)
+            state.play(daily[4], daily)
+            advance()
+            scene.tap("播放歌单")
+            advance()
+            assertEquals(first.id, state.track?.id)
+            assertEquals(tracks.take(50), state.upcoming)
+            assertTrue(state.playing)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun transportShrinksWhileHeldAndReboundsOnRelease() {
+        var clicks = 0
+        val scene =
+            scene(100, 100, Gesture()) {
+                IeyTheme(Sleeve(6000uL, null).palette, true) {
+                    Box(
+                        Modifier.fillMaxSize().background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Transport(false, 0f, 0f, 80.dp) { clicks++ }
+                    }
+                }
+            }
+        var time = 0L
+        fun advance() =
+            repeat(40) {
+                time += 16_666_667L
+                scene.render(time).close()
+            }
+        fun visibleWidth() =
+            scene.render(time).use { frame ->
+                val image =
+                    frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+                (0 until 100).count { x -> (image.getRGB(x, 50) and 0xffffff) != 0 }
+            }
+        try {
+            advance()
+            assertEquals(80, visibleWidth())
+            scene.sendPointerEvent(PointerEventType.Press, Offset(50f, 50f))
+            advance()
+            assertEquals(76, visibleWidth())
+            assertEquals(0, clicks)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(50f, 50f))
+            advance()
+            assertEquals(80, visibleWidth())
+            assertEquals(1, clicks)
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun ImageComposeScene.verifyPlayerGeometry() {
+        val tagged = nodes().associateBy { it.config.getOrNull(SemanticsProperties.TestTag) }
+        val cover = tagged.getValue("travel-sleeve").boundsInRoot
+        val dockTitle = tagged["dock-title"]?.boundsInRoot
+        val title = tagged["stage-title"]?.boundsInRoot
+        assertFalse(dockTitle != null && title != null)
+        if (dockTitle != null) assertTrue(dockTitle.left >= cover.right)
+        if (title != null) {
+            assertTrue(title.top >= cover.bottom)
+            assertTrue(abs(title.center.x - cover.center.x) < 2f, "title=$title cover=$cover")
+        }
+    }
+
+    private fun playerMotionStrips() {
+        val state = PlayerState(initialPositionSeconds = 94)
+        val gesture = Gesture()
+        val scene = scene(390, 844, gesture) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun advance(count: Int = 1) {
+            repeat(count) {
+                time += 8_333_333L
+                scene.render(time).close()
+            }
+        }
+        fun capture(): BufferedImage {
+            scene.verifyPlayerGeometry()
+            return scene.render(time).use { image ->
+                image.encodeToData()!!.use { data ->
+                    ImageIO.read(ByteArrayInputStream(data.bytes))
+                }
+            }
+        }
+        fun height() =
+            scene
+                .nodes()
+                .single { it.config.getOrNull(SemanticsProperties.TestTag) == "player-surface" }
+                .boundsInRoot
+                .height
+        try {
+            advance(4)
+            val expand = mutableListOf(capture())
+            val startHeight = height()
+            val point =
+                scene
+                    .nodes()
+                    .single { it.config.getOrNull(SemanticsProperties.TestTag) == "dock-title" }
+                    .boundsInRoot
+                    .center
+            scene.sendPointerEvent(PointerEventType.Press, point)
+            scene.sendPointerEvent(PointerEventType.Release, point)
+            val targets = listOf(.25f, .5f, .75f, 1f)
+            var sample = 0
+            for (frame in 1..160) {
+                advance()
+                scene.verifyPlayerGeometry()
+                if ((height() - startHeight) / (844f - startHeight) >= targets[sample]) {
+                    expand += capture()
+                    if (++sample == targets.size) break
+                }
+            }
+            assertEquals(5, expand.size)
+            assertEquals(1f, state.expansionTarget)
+            save("filmstrip_now_playing_expand", strip(expand))
+            advance(48)
+            val back = mutableListOf(capture())
+            gesture.start()
+            for (progress in listOf(.33f, .67f, 1f)) {
+                gesture.progress(progress)
+                advance(2)
+                back += capture()
+            }
+            gesture.finish()
+            advance(120)
+            assertEquals(0f, state.expansionTarget)
+            assertEquals(startHeight, height())
+            back += capture()
+            save("filmstrip_predictive_back", strip(back))
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun save(name: String, img: BufferedImage) {
+        directory.mkdirs()
+        check(ImageIO.write(img, "png", File(directory, "$name.png")))
+    }
+
+    @Test
+    fun compactDockFollowsPageScrollAndReturnsFromStageToBothShapes() {
+        val state = PlayerState(initialPositionSeconds = 94)
+        val back = Gesture()
+        val scene = scene(390, 844, back) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun advance(frames: Int = 1) {
+            repeat(frames) {
+                time += 16_666_667L
+                scene.render(time).close()
+            }
+        }
+        fun settle() {
+            advance(3)
+            time += 1_000_000_000L
+            advance(2)
+        }
+        fun tag(name: String) =
+            scene.nodes().firstOrNull {
+                it.config.getOrNull(SemanticsProperties.TestTag) == name
+            }
+        fun dock() = checkNotNull(tag("player-surface")).boundsInRoot
+        fun touch(event: PointerEventType, point: Offset) =
+            scene.sendPointerEvent(
+                event,
+                point,
+                timeMillis = time / 1_000_000L,
+                type = PointerType.Touch,
+            )
+        fun tap(point: Offset) {
+            touch(PointerEventType.Press, point)
+            advance()
+            touch(PointerEventType.Release, point)
+            settle()
+        }
+        fun drag(start: Offset, delta: Offset, onFrame: () -> Unit = {}) {
+            touch(PointerEventType.Press, start)
+            repeat(12) {
+                advance()
+                onFrame()
+                touch(PointerEventType.Move, start + delta * ((it + 1) / 12f))
+            }
+            // Release from rest so the measured viewport reflects the finger travel.
+            advance(8)
+            touch(PointerEventType.Release, start + delta)
+            settle()
+        }
+        fun checkStageReturn(origin: Rect) {
+            assertEquals(1f, state.expansionTarget)
+            assertEquals(844f, dock().height)
+            back.start()
+            back.progress(.65f)
+            advance(3)
+            assertTrue(dock().height in (origin.height + 1f)..843f)
+            back.cancel()
+            settle()
+            assertEquals(844f, dock().height)
+            back.start()
+            back.progress(.8f)
+            advance(3)
+            back.finish()
+            settle()
+            assertEquals(0f, state.expansionTarget)
+            assertEquals(origin, dock())
+        }
+        try {
+            advance(12)
+            val open = dock()
+            val listPoint = Offset(170f, 520f)
+            drag(listPoint, Offset(0f, -18f))
+            assertEquals(open, dock())
+            for (collapsed in listOf(false, true)) {
+                if (collapsed) {
+                    val positions = mutableListOf<Float>()
+                    drag(listPoint, Offset(0f, -144f)) { positions += dock().left }
+                    assertTrue(positions.any { it > open.left && it < 16f })
+                }
+                val origin = dock()
+                if (collapsed) {
+                    assertNull(tag("bottom-tabs"))
+                    assertEquals(Rect(16f, 780f, 374f, 836f), origin)
+                    val wave = checkNotNull(tag("mini-wave")).boundsInRoot
+                    assertTrue(wave.width > 140f && wave.bottom < origin.bottom)
+                    assertTrue(
+                        tag("home-scroll")!!
+                            .config[SemanticsProperties.VerticalScrollAxisRange]
+                            .value() > 48f
+                    )
+                    scene.render(time).use { image ->
+                        image.encodeToData()!!.use { data ->
+                            save(
+                                "compact_dark_home_scrolled",
+                                ImageIO.read(ByteArrayInputStream(data.bytes)),
+                            )
+                        }
+                    }
+                } else assertNotNull(tag("bottom-tabs"))
+                tap(checkNotNull(tag("dock-title")).boundsInRoot.center)
+                checkStageReturn(origin)
+                drag(origin.center, Offset(0f, -510f))
+                checkStageReturn(origin)
+            }
+            drag(listPoint, Offset(0f, 70f))
+            assertNotNull(tag("bottom-tabs"))
+            assertEquals(open, dock())
+            val row = state.recent[2]
+            tap(checkNotNull(tag("track-row-${row.id}")).boundsInRoot.center)
+            assertEquals("recent", state.queueSource)
+            assertEquals(row.id, state.track?.id)
+            tap(checkNotNull(tag("liked-tile")).boundsInRoot.center)
+            assertEquals("liked", state.stack.last())
+            back.finish()
+            settle()
+            drag(listPoint, Offset(0f, 190f))
+            val first = checkNotNull(tag("daily-card-0")).boundsInRoot
+            drag(first.center, Offset(-150f, 0f))
+            assertEquals(open, dock(), "横向翻动轮播时底栏应保持展开")
+            val title =
+                scene.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "今日推荐"
+                }
+            tap(title.boundsInRoot.center)
+            assertEquals("daily", state.stack.last())
+            drag(listPoint, Offset(0f, -180f))
+            assertNull(tag("bottom-tabs"), "曲目列表也应驱动收折")
+            back.finish()
+            settle()
+            assertEquals(open, dock())
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun strip(frames: List<BufferedImage>): BufferedImage {
+        val row =
+            BufferedImage(
+                frames.sumOf { it.width },
+                frames.first().height,
+                BufferedImage.TYPE_INT_RGB,
+            )
+        val g = row.createGraphics()
+        try {
+            var x = 0
+            frames.forEach {
+                g.drawImage(it, x, 0, null)
+                x += it.width
+            }
+        } finally {
+            g.dispose()
+        }
+        return row
+    }
+
+    @Test
+    fun screenshots() {
+        for ((name, dimensions) in
+            listOf(
+                "compact" to (390 to 844),
+                "expanded" to (1440 to 900),
+                "medium_839" to (839 to 900),
+            )) {
+            for (dark in listOf(true, false)) {
+                val base = name + "_" + if (dark) "dark" else "light"
+                val (w, h) = dimensions
+                for (tab in Tab.entries) save(
+                    base + "_" + tab.name.lowercase(),
+                    page(w, h, dark, tab = tab),
+                )
+                save(base + "_now_playing", page(w, h, dark, 1f, checkLayout = true))
+                save(base + "_playlist", page(w, h, dark, detail = true))
+            }
+        }
+        save("medium_dark_home", page(840, 900))
+        save("compact_dark_now_playing_info", page(390, 844, p = 1f, stageAction = "音频信息"))
+        save(
+            "compact_light_now_playing_lyrics",
+            page(390, 844, dark = false, p = 1f, stageAction = "点按封面查看歌词"),
+        )
+        save("expanded_dark_home_pelagic", page(1440, 900, dark = true, trackIndex = 1))
+        save("compact_light_home_bloom", page(390, 844, dark = false, trackIndex = 2))
+        save(
+            "landscape_light_now_playing",
+            page(844, 390, dark = false, p = 1f, checkLayout = true),
+        )
+        save(
+            "expanded_dark_now_playing_info",
+            page(1440, 900, p = 1f, trackIndex = 5, stageAction = "音频信息"),
+        )
+        val progress = listOf(0f, 1f / 3, 2f / 3, 1f)
+        playerMotionStrips()
+        save(
+            "filmstrip_play_button_morph",
+            strip(
+                progress.map { value ->
+                    frame(240, 180) {
+                        IeyTheme(Sleeve(6000uL, null).palette, true) {
+                            Column(
+                                Modifier.fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                Transport(value > .5f, value, value * 2, 80.dp) {}
+                                Wave(.69f, value, value * 2, Modifier.fillMaxWidth()) {}
+                            }
+                        }
+                    }
+                }
+            ),
+        )
+    }
+
+    @Test
+    fun discoveryRendersPublishedSleevesThroughCoil() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/covers/") { exchange ->
+            val path = exchange.requestURI.path.replace("-600.jpg", ".jpg")
+            val source = javaClass.getResourceAsStream(path)
+            if (source == null) {
+                exchange.sendResponseHeaders(404, -1)
+                exchange.close()
+            } else {
+                val bytes = source.use { it.readBytes() }
+                exchange.responseHeaders.add("Content-Type", "image/jpeg")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+        }
+        server.start()
+        fun replay(url: String?) = url?.let {
+            "http://127.0.0.1:${server.address.port}/covers/${it.substringAfterLast('/')}"
+        }
+        val repo =
+            object : IeyRepository by LocalIeyRepository {
+                override suspend fun dailySongs() =
+                    LocalIeyRepository.dailySongs()
+                        .sortedBy { it.coverUrl == null }
+                        .map { it.copy(coverUrl = replay(it.coverUrl)) }
+
+                override suspend fun personalizedPlaylists(limit: Int) =
+                    LocalIeyRepository.personalizedPlaylists(limit).map {
+                        it.copy(coverUrl = replay(it.coverUrl))
+                    }
+            }
+        val reference = javaClass.getResourceAsStream("/covers/divider.jpg")!!.use(ImageIO::read)
+        try {
+            for ((width, height, name) in
+                listOf(
+                    Triple(390, 844, "compact_light_home_coil"),
+                    Triple(1440, 900, "expanded_dark_home_coil"),
+                )) {
+                val state =
+                    PlayerState(
+                        darkMode = width > 390,
+                        root = Tab.Discover,
+                        repository = repo,
+                        initialPositionSeconds = 94,
+                    )
+                val scene =
+                    scene(width, height, Gesture(), remoteArtwork = true) {
+                        IeyApp(state, runClock = false)
+                    }
+                try {
+                    repeat(5) { scene.render(System.nanoTime()).close() }
+                    val frame =
+                        scene
+                            .nodes()
+                            .single {
+                                it.config.getOrNull(SemanticsProperties.TestTag) ==
+                                    "playlist-art-9007"
+                            }
+                            .boundsInRoot
+                    val startTime = System.nanoTime()
+                    val tile = frame.height
+                    if (width == 390) {
+                        assertEquals(124f, tile, 1f)
+                        assertEquals(1f / 3f, frame.width / tile, .02f)
+                    } else assertEquals(tile, frame.width, 1f)
+                    var matches = false
+                    while (!matches && System.nanoTime() - startTime < 8_000_000_000L) {
+                        Thread.sleep(35)
+                        val capture =
+                            scene.render(System.nanoTime()).use { image ->
+                                image.encodeToData()!!.use {
+                                    ImageIO.read(ByteArrayInputStream(it.bytes))
+                                }
+                            }
+                        val scale = maxOf(tile / reference.width, frame.height / reference.height)
+                        var error = 0
+                        for (dx in -2..2) for (dy in -2..2) {
+                            // On compact screens only the leading third of this JPEG is visible.
+                            val offsetX = frame.width * (.5f + dx / 8f) - tile / 2
+                            val offsetY = frame.height * dy / 8f
+                            val actual =
+                                capture.getRGB(
+                                    (frame.left + tile / 2 + offsetX).toInt(),
+                                    (frame.center.y + offsetY).toInt(),
+                                )
+                            val expected =
+                                reference.getRGB(
+                                    (reference.width / 2 + offsetX / scale).toInt(),
+                                    (reference.height / 2 + offsetY / scale).toInt(),
+                                )
+                            for (shift in listOf(0, 8, 16)) error +=
+                                abs((actual shr shift and 255) - (expected shr shift and 255))
+                        }
+                        matches = error < 75 * 17
+                        if (matches) {
+                            state.selectTab(Tab.Home)
+                            val heroCover =
+                                javaClass
+                                    .getResourceAsStream("/covers/cylinders.jpg")!!
+                                    .use(ImageIO::read)
+                            val deadline = System.nanoTime() + 8_000_000_000L
+                            var loaded = false
+                            while (!loaded && System.nanoTime() < deadline) {
+                                Thread.sleep(32)
+                                val home =
+                                    scene.render(System.nanoTime()).use { image ->
+                                        image.encodeToData()!!.use {
+                                            ImageIO.read(ByteArrayInputStream(it.bytes))
+                                        }
+                                    }
+                                val art =
+                                    scene
+                                        .nodes()
+                                        .singleOrNull {
+                                            it.config.getOrNull(SemanticsProperties.TestTag) ==
+                                                "hero-cover-0"
+                                        }
+                                        ?.boundsInRoot ?: continue
+                                if (art.width < 80f) continue
+                                val scale =
+                                    maxOf(
+                                        art.width / heroCover.width,
+                                        art.height / heroCover.height,
+                                    )
+                                val error =
+                                    (-2..2).sumOf { i ->
+                                        (-2..2).sumOf { j ->
+                                            val x = art.width * i / 13f
+                                            val y = art.height * (j / 13f - .18f)
+                                            val actual =
+                                                home.getRGB(
+                                                    (art.center.x + x).toInt(),
+                                                    (art.center.y + y).toInt(),
+                                                )
+                                            val expected =
+                                                heroCover.getRGB(
+                                                    (heroCover.width / 2 + x / scale).toInt(),
+                                                    (heroCover.height / 2 + y / scale).toInt(),
+                                                )
+                                            listOf(0, 8, 16).sumOf { shift ->
+                                                abs(
+                                                    (actual shr shift and 255) -
+                                                        (expected shr shift and 255)
+                                                )
+                                            }
+                                        }
+                                    }
+                                loaded = error < 75 * 16
+                                if (loaded) save(name, home)
+                            }
+                            assertTrue(loaded, "主封面应匹配 Cylinders 原图")
+                        }
+                    }
+                    assertTrue(
+                        matches,
+                        "The rendered playlist cover must match the album JPEG: $name",
+                    )
+                } finally {
+                    scene.close()
+                }
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun returnPriorityAndCancellation() {
+        val gesture = Gesture()
+        val state = PlayerState(expanded = 1f)
+        state.open("list/9000")
+        state.queue = true
+        var fallback = 0
+        val dispatcher = NavigationEventDispatcher(onBackCompletedFallback = { fallback++ })
+        val owner =
+            object : NavigationEventDispatcherOwner {
+                override val navigationEventDispatcher = dispatcher
+            }
+        dispatcher.addInput(gesture)
+        val scene =
+            ImageComposeScene(
+                390,
+                844,
+                content = {
+                    CompositionLocalProvider(
+                        LocalRemoteArtwork provides false,
+                        LocalNavigationEventDispatcherOwner provides owner,
+                    ) {
+                        IeyApp(state, runClock = false)
+                    }
+                },
+            )
+        var time = 0L
+        fun advance(frames: Int = 3) {
+            repeat(frames) {
+                time += 16_666_667L
+                scene.render(time).close()
+            }
+        }
+        try {
+            advance()
+            gesture.start()
+            gesture.progress(.6f)
+            advance()
+            gesture.cancel()
+            advance()
+            assertTrue(state.queue)
+            gesture.finish()
+            advance()
+            assertFalse(state.queue)
+            assertEquals(1f, state.expansionTarget)
+            advance(45)
+            scene.tap("音频信息")
+            advance(30)
+            assertTrue(state.audioInfo)
+            gesture.start()
+            gesture.progress(.7f)
+            advance()
+            gesture.cancel()
+            advance(30)
+            assertTrue(state.audioInfo)
+            gesture.finish()
+            advance(30)
+            assertFalse(state.audioInfo)
+            assertEquals(1f, state.expansionTarget)
+            gesture.start()
+            gesture.progress(.7f)
+            advance()
+            gesture.cancel()
+            advance(45)
+            assertEquals(1f, state.expansionTarget)
+            gesture.start()
+            gesture.progress(.8f)
+            advance()
+            gesture.finish()
+            advance(45)
+            assertEquals(0f, state.expansionTarget)
+            assertEquals(2, state.stack.size)
+            gesture.start()
+            gesture.progress(.5f)
+            advance()
+            gesture.cancel()
+            advance(45)
+            assertEquals(2, state.stack.size)
+            gesture.finish()
+            advance(45)
+            assertEquals(1, state.stack.size)
+            gesture.finish()
+            assertEquals(1, fallback)
+        } finally {
+            scene.close()
+            dispatcher.dispose()
+        }
+    }
+
+    @Test
+    fun browseChartsLibraryAndSearchFacetsThroughTheShell() {
+        val state = PlayerState()
+        val gesture = Gesture()
+        val scene = scene(1440, 900, gesture) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun settle() {
+            repeat(3) {
+                time += 500_000_000
+                scene.render(time).close()
+            }
+        }
+        fun press(label: String) {
+            val text =
+                scene.nodes().firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                        it.text == label
+                    }
+                } ?: error("在 ${state.stack.last()} 找不到 $label")
+            val control =
+                generateSequence(text) { it.parent }
+                    .firstOrNull { SemanticsActions.OnClick in it.config } ?: error("$label 缺少点击操作")
+            assertTrue(control.config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+        }
+        try {
+            settle()
+            press("发现")
+            assertTrue(scene.hasText("原创榜"))
+            press("新歌榜")
+            assertEquals("list/3779629", state.stack.last())
+            press("音乐库")
+            assertTrue(scene.hasText("自建与收藏歌单"))
+            press("听歌统计")
+            assertTrue(scene.hasText("本周常听"))
+            press("首页")
+            for ((title, route) in
+                listOf("今日推荐" to "daily", "最近听过" to "recent", "推荐歌单" to "playlists")) {
+                // The rail can also contain the same heading. Exercise the canvas title itself.
+                val canvasTitle =
+                    scene.nodes().last { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                            it.text == title
+                        }
+                    }
+                val link =
+                    generateSequence(canvasTitle) { it.parent }
+                        .first { SemanticsActions.OnClick in it.config }
+                assertTrue(link.config[SemanticsActions.OnClick].action!!.invoke())
+                settle()
+                assertEquals(route, state.stack.last())
+                state.pop()
+                settle()
+            }
+            press("搜索歌曲或歌手")
+            assertEquals(Tab.Search.name, state.stack.last())
+            press("歌手")
+            assertTrue(scene.hasText("青苔与石"))
+            press("专辑")
+            press("春日通信")
+            assertEquals("album/春日通信", state.stack.last())
+            gesture.start()
+            gesture.progress(.6f)
+            settle()
+            gesture.cancel()
+            settle()
+            assertEquals("album/春日通信", state.stack.last())
+            gesture.finish()
+            settle()
+            press("歌单")
+            assertTrue(scene.hasText("午夜放映室"))
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun homeCardsPlayAndPlaylistSelectionOwnsItsPreview() {
+        val releaseSecond = CompletableDeferred<Unit>()
+        val repo =
+            object : IeyRepository by LocalIeyRepository {
+                override suspend fun playlistDetail(
+                    id: ULong,
+                    offset: Int,
+                    limit: Int,
+                ): PlaylistDetail {
+                    if (id == 9001uL) releaseSecond.await()
+                    return LocalIeyRepository.playlistDetail(id, offset, limit)
+                }
+            }
+        val player = PlayerState(repository = repo)
+        val scene = scene(1440, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun settle() {
+            repeat(5) {
+                scene.render(time).close()
+                time += 180_000_000L
+            }
+        }
+        fun tag(value: String) =
+            scene.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+        fun press(at: Offset) {
+            scene.sendPointerEvent(PointerEventType.Press, at)
+            scene.sendPointerEvent(PointerEventType.Release, at)
+            settle()
+        }
+        try {
+            settle()
+            val cards = (0..3).map { tag("daily-card-$it").boundsInRoot }
+            assertTrue(
+                cards.zipWithNext().all { (left, right) ->
+                    left.width > right.width && left.right <= right.left
+                }
+            )
+            press(cards.last().center)
+            assertEquals(player.daily[3].id, player.track?.id)
+            assertEquals("daily", player.queueSource)
+            assertEquals(244f, cards.first().height)
+            val fm = tag("fm-panel").boundsInRoot
+            val recent = tag("recent-panel").boundsInRoot
+            assertEquals(fm.top, recent.top)
+            assertEquals(fm.bottom, recent.bottom)
+            assertEquals(30f, recent.top - cards.first().bottom)
+            val homeScroll = tag("home-scroll").config[SemanticsActions.ScrollBy].action!!
+            assertTrue(homeScroll.invoke(0f, 1600f))
+            settle()
+            fun cover(page: Int) = tag("deck-cover-${player.playlists[page].id}").boundsInRoot
+            val first = cover(0)
+            assertEquals(248f, first.height)
+            assertEquals(first.height, first.width)
+            press(Offset(first.center.x, first.bottom + 6f))
+            assertTrue(tag("playlist-loading").boundsInRoot.width > 0)
+            scene.sendPointerEvent(
+                PointerEventType.Scroll,
+                first.center,
+                scrollDelta = Offset(0f, 1f),
+                type = PointerType.Mouse,
+            )
+            releaseSecond.complete(Unit)
+            settle()
+            val selected = player.playlists[2]
+            val page = runBlocking { LocalIeyRepository.playlistDetail(selected.id) }
+            val preview = tag("playlist-preview").boundsInRoot
+            val rows =
+                scene.nodes().filter {
+                    it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("track-row-") ==
+                        true && preview.contains(it.boundsInRoot.center)
+                }
+            assertEquals(
+                page.tracks.take(5).map { "track-row-${it.id}" },
+                rows.map { it.config[SemanticsProperties.TestTag] },
+            )
+            press(rows.last().boundsInRoot.center)
+            assertEquals(page.tracks[4].id, player.track?.id)
+            assertEquals(page.tracks, player.upcoming)
+            scene.tap("暂停推荐歌单")
+            settle()
+            assertFalse(player.playing)
+            val deck = tag("deck-cover-${selected.id}").boundsInRoot
+            press(Offset(deck.center.x, deck.bottom + 5f))
+            val third = cover(3)
+            assertEquals(first, third, "切换牌堆时首页应保持滚动位置")
+            scene.sendPointerEvent(PointerEventType.Press, third.center)
+            scene.sendPointerEvent(PointerEventType.Move, third.center + Offset(0f, 24f))
+            scene.sendPointerEvent(PointerEventType.Move, third.center + Offset(0f, 90f))
+            scene.sendPointerEvent(PointerEventType.Release, third.center + Offset(0f, 90f))
+            settle()
+            assertEquals(first, cover(2), "下拖应返回上一张")
+            press(Offset(first.center.x, first.bottom + 18f))
+            assertEquals(first, cover(4), "第二层露边应切至对应歌单")
+            press(cover(4).center)
+            assertEquals("list/${player.playlists[4].id}", player.stack.last())
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun fmLikesAndDiscardApplyToItsOwnSong() = runBlocking {
+        val player = PlayerState()
+        player.loadDaily()
+        player.prepareFm()
+        val fm = checkNotNull(player.fmTrack)
+        assertNotEquals(fm.id, player.track?.id)
+        player.favorite(fm)
+        assertTrue(player.isLiked(fm.id))
+        player.advanceFm(discard = true)
+        assertTrue(player.fmActive)
+        assertTrue(player.upcoming.none { it.id == fm.id })
+        val next = player.fmTrack
+        player.advanceFm(discard = false)
+        assertNotEquals(next, player.fmTrack)
+        assertTrue(next in player.upcoming)
+    }
+
+    @Test
+    fun coverBlurPreservesSharpTopAndRemovesDetailUnderType() {
+        val palette = AmbientPalette(Color.White, Color.Black, Color.White, Color.Black)
+        val image =
+            frame(120, 200) {
+                Canvas(Modifier.fillMaxSize().progressiveBottomBlur(palette)) {
+                    drawRect(Color.White)
+                    for (x in 0 until 120 step 8) {
+                        drawRect(
+                            Color.Black,
+                            Offset(x.toFloat(), 0f),
+                            androidx.compose.ui.geometry.Size(4f, size.height),
+                        )
+                    }
+                }
+            }
+        fun contrastAt(y: Int) = abs((image.getRGB(49, y) and 255) - (image.getRGB(53, y) and 255))
+        assertEquals(255, contrastAt(115))
+        assertTrue(contrastAt(150) in 1 until contrastAt(115))
+        // Even under the darkest veil the original stripes would differ by >20 without blur.
+        assertTrue(contrastAt(190) <= 4, "filtered stripe difference ${contrastAt(190)}")
+    }
+
+    @Test
+    fun trackHoverUsesItsCoverAndTheLightFollowsTheMouse() {
+        val player = PlayerState().apply { reduced = true }
+        val scene = scene(1440, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun capture(): BufferedImage {
+            repeat(6) {
+                scene.render(time).close()
+                time += 200_000_000L
+            }
+            return scene.render(time).use { image ->
+                image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+            }
+        }
+        try {
+            val original = capture()
+            val track = player.recent[1]
+            val accent = checkNotNull(player.trackPalette(track.sleeve)).c0
+            val row =
+                scene
+                    .nodes()
+                    .first {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "track-row-${track.id}"
+                    }
+                    .boundsInRoot
+            val left = Offset(row.left + row.width * .57f, row.top + 9f)
+            val right = Offset(row.left + row.width * .77f, left.y)
+            fun move(to: Offset) =
+                scene.sendPointerEvent(PointerEventType.Move, to, type = PointerType.Mouse)
+            fun color(image: BufferedImage, at: Offset) =
+                Color(image.getRGB(at.x.toInt(), at.y.toInt()))
+            fun distance(a: Color, b: Color) =
+                abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue)
+            move(left)
+            val hovered = capture()
+            save("expanded_dark_home_hover", hovered)
+            assertTrue(
+                distance(color(hovered, left), accent) < distance(color(original, left), accent)
+            )
+            move(right)
+            val shifted = capture()
+            assertTrue(
+                distance(color(hovered, left), accent) < distance(color(shifted, left), accent)
+            )
+            assertTrue(
+                distance(color(shifted, right), accent) < distance(color(hovered, right), accent)
+            )
+            move(Offset(3f, 3f))
+            assertEquals(color(original, left), color(capture(), left))
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun backgroundModesUseCoverTonesOnTheirSelectedSurfaces() {
+        assertEquals(BackgroundStyle.PlayerStageOnly, PlayerState().style)
+        val palette = Sleeve(6000uL, null).palette
+        for (dark in listOf(true, false)) {
+            val image =
+                frame(480, 80) {
+                    IeyTheme(palette, dark) {
+                        Row {
+                            for (style in BackgroundStyle.entries) {
+                                for (stage in listOf(false, true)) {
+                                    AmbientFlowBackground(
+                                        palette,
+                                        dark,
+                                        style,
+                                        true,
+                                        stage,
+                                        false,
+                                        Modifier.size(80.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            val scheme = ambientScheme(palette, dark)
+            for ((i, style) in BackgroundStyle.entries.withIndex()) {
+                for ((j, stage) in listOf(false, true).withIndex()) {
+                    val x = 80 * (2 * i + j)
+                    val samples =
+                        listOf(8 to 8, 70 to 12, 16 to 64, 64 to 62).map { (dx, y) ->
+                            Color(image.getRGB(x + dx, y)).hex()
+                        }
+                    if (
+                        style == BackgroundStyle.FullAmbientFlow ||
+                            style == BackgroundStyle.PlayerStageOnly && stage
+                    )
+                        assertTrue(samples.distinct().size >= 3, "流光取样 $samples")
+                    else
+                        assertEquals(
+                            listOf(
+                                (if (stage) scheme.surface else scheme.surfaceContainerLow).hex()
+                            ),
+                            samples.distinct(),
+                        )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ambientContrastForEverySleeve() {
+        for (song in runBlocking { LocalIeyRepository.dailySongs() }) {
+            var sampled: AmbientPalette? = null
+            frame(32, 32) {
+                Artwork(song.sleeve, Modifier.fillMaxSize(), onPalette = { sampled = it })
+            }
+            verifyAmbientContrast(song.name, checkNotNull(sampled))
+            verifyAmbientContrast(song.name + "加载中", song.sleeve.palette)
+            val night = tones(song.sleeve.palette, true)
+            val day = tones(song.sleeve.palette, false)
+            night.forEach { assertTrue(1.05f / (it.luminance() + .05f) >= 7f) }
+            day.forEach { assertTrue((it.luminance() + .05f) / .07f >= 7f) }
+        }
+    }
+
+    @Test
+    fun dailyAndDockResumeWhileFmUsesItsOwnQueue() {
+        val state = PlayerState(initialPositionSeconds = 94)
+        val scene = scene(1440, 900, Gesture()) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun advance() {
+            repeat(4) {
+                scene.render(time).close()
+                time += 16_666_667L
+            }
+        }
+        fun description(label: String) =
+            scene
+                .nodes()
+                .single {
+                    label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                }
+                .boundsInRoot
+        try {
+            advance()
+            val warm = checkNotNull(state.sampledPalette)
+            println(
+                "落日航线 sampled=${warm.colors.map { it.hex() }} primary=${ambientScheme(warm, true).primary.hex()}"
+            )
+            assertTrue(warm.c0.red > warm.c0.blue)
+            verifyAmbientContrast("落日航线实采", warm)
+            fun hero() =
+                scene.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "daily-play"
+                }
+            assertEquals(48f, hero().boundsInRoot.height)
+            assertTrue(hero().config[SemanticsActions.OnClick].action!!.invoke())
+            advance()
+            assertFalse(state.playing)
+            scene.tap("播放")
+            advance()
+            assertTrue(state.playing)
+            assertEquals(94, state.seconds)
+            assertEquals(0f, state.expansionTarget)
+            state.skip(1)
+            advance()
+            val cool = checkNotNull(state.sampledPalette)
+            assertTrue(cool.c0.blue > cool.c0.red)
+            state.skip(-1)
+            advance()
+            assertEquals(warm, state.sampledPalette)
+            val rail =
+                scene.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "navigation-rail"
+                }
+            val title =
+                rail.subtree().single { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                        it.text == state.playlists.first().name
+                    }
+                }
+            assertEquals(12f, rail.boundsInRoot.right - title.boundsInRoot.right)
+            scene.tap("播放私人 FM")
+            advance()
+            assertEquals(runBlocking { LocalIeyRepository.personalFm() }, state.upcoming)
+            assertTrue(state.fmActive && state.playing)
+            assertEquals(72f, description("暂停私人 FM").width)
+            scene.tap("暂停私人 FM")
+            advance()
+            assertFalse(state.playing)
+            state.open("daily")
+            repeat(20) { advance() }
+            val scroll =
+                scene.nodes().single {
+                    it.config
+                        .getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+                        ?.maxValue
+                        ?.invoke()
+                        ?.let { max -> max > 0f } == true
+                }
+            assertTrue(scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 1200f))
+            repeat(20) { advance() }
+            val lastTitle =
+                scene
+                    .nodes()
+                    .single { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                            it.text == state.daily.last().name
+                        }
+                    }
+                    .boundsInRoot
+            val dock =
+                scene
+                    .nodes()
+                    .single { it.config.getOrNull(SemanticsProperties.TestTag) == "player-surface" }
+                    .boundsInRoot
+            assertTrue(lastTitle.height > 0f && lastTitle.bottom <= dock.top - 12f)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun draggingFlattensTheWaveAndReleaseRestoresIt() {
+        var fraction by mutableFloatStateOf(.6f)
+        val scene =
+            scene(300, 48, Gesture()) {
+                IeyTheme(Sleeve(6000u, null).palette, true) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        Wave(fraction, 1f, 0f, Modifier.fillMaxWidth(), accent = Color.White) {
+                            fraction = it
+                        }
+                    }
+                }
+            }
+        var time = 0L
+        fun advance(count: Int) {
+            repeat(count) {
+                scene.render(time).close()
+                time += 16_666_667L
+            }
+        }
+        fun strokeHeight(): Int {
+            val image =
+                scene.render(time).use { frame ->
+                    frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+                }
+            return (0 until 48).count { y ->
+                (12..80).any { x -> (image.getRGB(x, y) and 255) > 180 }
+            }
+        }
+        try {
+            advance(4)
+            val moving = strokeHeight()
+            assertTrue(moving > 8)
+            scene.sendPointerEvent(PointerEventType.Press, Offset(120f, 24f))
+            scene.sendPointerEvent(PointerEventType.Move, Offset(180f, 24f))
+            advance(1)
+            scene.sendPointerEvent(PointerEventType.Move, Offset(220f, 24f))
+            advance(40)
+            assertEquals(4, strokeHeight())
+            assertEquals((220f - 7f) / 286f, fraction, .01f)
+            scene.sendPointerEvent(PointerEventType.Release, Offset(220f, 24f))
+            advance(40)
+            assertEquals(moving, strokeHeight())
+            scene.sendPointerEvent(PointerEventType.Press, Offset(80f, 24f))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(80f, 24f))
+            advance(2)
+            assertEquals((80f - 7f) / 286f, fraction, .01f)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun densityAndPlayback() = runBlocking {
+        assertEquals(SizeClass.Medium, IeyDensityTokens.at(839.dp).size)
+        assertEquals(SizeClass.Expanded, IeyDensityTokens.at(840.dp).size)
+        val s = PlayerState()
+        s.loadDaily()
+        s.skip(-1)
+        assertEquals(s.daily.last(), s.track)
+        s.play(s.daily[5], s.daily)
+        s.loadStream(s.track!!.id)
+        assertEquals(30, s.seconds)
+        s.seek(999)
+        assertEquals(60, s.seconds)
+        s.tick()
+        assertEquals(s.daily[6], s.track)
+        s.open("list/9000")
+        s.open("list/9000")
+        assertEquals(2, s.stack.size)
+        s.selectTab(Tab.Library)
+        s.pop()
+        assertEquals(listOf("Library"), s.stack)
+    }
+}
