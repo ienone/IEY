@@ -41,6 +41,8 @@ internal enum class Feed {
     NewSongs,
 }
 
+internal data class PlayerNotice(val message: String, val openQueue: Boolean = false)
+
 class PlayerState(
     darkMode: Boolean = true,
     expanded: Float = 0f,
@@ -189,8 +191,7 @@ class PlayerState(
 
     fun isLiked(id: ULong) = id in likedIds
 
-    var favoriteNotice by mutableStateOf<String?>(null)
-        internal set
+    internal var notice by mutableStateOf<PlayerNotice?>(null)
 
     var fmActive by mutableStateOf(false)
         private set
@@ -341,6 +342,10 @@ class PlayerState(
 
     internal var queueSource by mutableStateOf<String?>("daily")
         private set
+    internal var playlistQueueVersion by mutableIntStateOf(0)
+        private set
+    private var playlistTracksFetched = 0
+    private val manualPlaylistTracks = mutableSetOf<ULong>()
 
     val recommendationTitle
         get() = if (repository is QrLoginRepository && nickname == null) "推荐新歌" else "每日推荐"
@@ -548,7 +553,12 @@ class PlayerState(
             source != null &&
                 source.startsWith("playlist/") &&
                 source == queueSource &&
-                upcoming.size > sequence.size
+                playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id }
+        if (!retainPlaylist && (source != queueSource || sequence !== upcoming)) {
+            playlistTracksFetched = sequence.size
+            manualPlaylistTracks.clear()
+            if (source?.startsWith("playlist/") == true) playlistQueueVersion++
+        }
         queueSource = source
         fmActive = source == "fm"
         if (fmActive) fmIndex = sequence.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
@@ -571,8 +581,9 @@ class PlayerState(
 
     internal suspend fun completePreviewQueue(id: ULong) {
         val source = "playlist/$id"
-        while (queueSource == source) {
-            val offset = upcoming.size
+        val version = playlistQueueVersion
+        while (queueSource == source && playlistQueueVersion == version) {
+            val offset = playlistTracksFetched
             var page: PlaylistDetail? = null
             sessionRequest(
                 { repository.playlistDetail(id, offset, 100) },
@@ -580,10 +591,50 @@ class PlayerState(
                 { if (queueSource == source) playbackError = "歌单后续曲目加载失败" },
             )
             val next = page ?: return
-            if (queueSource != source || offset != upcoming.size || next.tracks.isEmpty()) return
-            upcoming += next.tracks
-            if (upcoming.size >= next.totalTracks) return
+            if (queueSource != source || playlistQueueVersion != version || offset != playlistTracksFetched || next.tracks.isEmpty()) return
+            upcoming += next.tracks.filterNot { it.id in manualPlaylistTracks }
+            playlistTracksFetched += next.tracks.size
+            if (playlistTracksFetched >= next.totalTracks) return
         }
+    }
+
+    internal fun queueSong(song: TrackSummary, playNext: Boolean) {
+        val current = track
+        if (current?.id == song.id) return
+        val order = upcoming.toMutableList()
+        val existing = order.indexOfFirst { it.id == song.id }
+        if (existing >= 0 && !playNext) return
+        if (existing >= 0) order.removeAt(existing)
+        if (current == null) {
+            track = song
+            positionMs = 0L
+            playing = false
+            queueSource = null
+            order.add(0, song)
+        } else {
+            if (order.none { it.id == current.id }) order.add(0, current)
+            val anchor = order.indexOfFirst { it.id == current.id }
+            order.add(if (playNext) anchor + 1 else anchor, song)
+        }
+        if (fmActive) {
+            fmActive = false
+            queueSource = null
+        }
+        if (existing < 0 && queueSource?.startsWith("playlist/") == true) manualPlaylistTracks += song.id
+        upcoming = order
+        selectionVersion++
+        notice = PlayerNotice(if (playNext && current != null) "下一首播放《${song.name}》" else "已将《${song.name}》加入队列",
+            openQueue = true)
+    }
+
+    internal fun removeQueuedSong(index: Int) {
+        if (fmActive || index !in nextInQueue.indices) return
+        val current = upcoming.indexOfFirst { it.id == track?.id }
+        val position = (current + 1 + index).mod(upcoming.size)
+        val order = upcoming.toMutableList()
+        val removed = order.removeAt(position)
+        upcoming = order
+        notice = PlayerNotice("已从队列移除《${removed.name}》")
     }
 
     private fun canPlay() =
@@ -649,7 +700,7 @@ class PlayerState(
 
     internal fun completeLogin(result: LoginStatus.Authorized) {
         signedIn(result.nickname)
-        if (result.storageFailed) favoriteNotice = "已登录，但会话未能保存到钥匙串"
+        if (result.storageFailed) notice = PlayerNotice("已登录，但会话未能保存到钥匙串")
     }
 
     fun signedIn(name: String) {
@@ -692,6 +743,8 @@ class PlayerState(
             fmStatus = ""
             upcoming = emptyList()
             queueSource = null
+            manualPlaylistTracks.clear()
+            playlistTracksFetched = 0
             track = null
             stream = null
             verses = null
@@ -708,7 +761,7 @@ class PlayerState(
             expansionTarget = 0f
             smsSentAt = null
             feedStatus.clear()
-            favoriteNotice = "已退出登录"
+            notice = PlayerNotice("已退出登录")
             selectTab(Tab.Profile)
             retry++
         }
@@ -745,9 +798,9 @@ class PlayerState(
                     favorites.removeAll { it.id == song.id }
                     if (added) favorites.add(0, song)
                     if (repository !is QrLoginRepository) favoriteEdits[song.id] = added
-                    favoriteNotice = if (added) "已加入我喜欢的音乐" else "已移出我喜欢的音乐"
+                    notice = PlayerNotice(if (added) "已加入我喜欢的音乐" else "已移出我喜欢的音乐")
                 },
-                { favoriteNotice = "收藏更新失败，请重试" },
+                { notice = PlayerNotice("收藏更新失败，请重试") },
             )
         }
     }
