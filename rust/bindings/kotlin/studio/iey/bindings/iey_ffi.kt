@@ -663,6 +663,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_comment_replies(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
@@ -780,6 +782,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`
 external fun uniffi_iey_ffi_fn_method_ieycore_artist_albums(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_artist_top_songs(`ptr`: Long,`artistId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_comment_replies(`ptr`: Long,`id`: Long,`parent`: Long,`afterMs`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
 ): Long
@@ -996,6 +1000,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs() != 52579) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_comment_replies() != 61477) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs() != 25202) {
@@ -1940,6 +1947,8 @@ public interface IeyCoreInterface {
     
     suspend fun `artistTopSongs`(`artistId`: kotlin.ULong): ArtistDetail
     
+    suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?): SongComments
+
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
     
     suspend fun `dialingRegions`(): List<DialingRegion>
@@ -2173,6 +2182,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?) : SongComments {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_comment_replies(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterULong.lower(`parent`),FfiConverterOptionalLong.lower(`afterMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `dailyRecommendSongs`() : List<TrackSummary> {
@@ -3681,6 +3711,8 @@ data class SongComment (
     val `quote`: kotlin.String?
     ,
     val `avatarUrl`: kotlin.String?
+    ,
+    val `replyCount`: kotlin.ULong
     
 ){
     
@@ -3704,6 +3736,7 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
@@ -3714,7 +3747,8 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.allocationSize(value.`likes`) +
             FfiConverterULong.allocationSize(value.`timeMs`) +
             FfiConverterOptionalString.allocationSize(value.`quote`) +
-            FfiConverterOptionalString.allocationSize(value.`avatarUrl`)
+            FfiConverterOptionalString.allocationSize(value.`avatarUrl`) +
+            FfiConverterULong.allocationSize(value.`replyCount`)
     )
 
     override fun write(value: SongComment, buf: ByteBuffer) {
@@ -3725,6 +3759,7 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.write(value.`timeMs`, buf)
             FfiConverterOptionalString.write(value.`quote`, buf)
             FfiConverterOptionalString.write(value.`avatarUrl`, buf)
+            FfiConverterULong.write(value.`replyCount`, buf)
     }
 }
 

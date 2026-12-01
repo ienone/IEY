@@ -8,6 +8,7 @@ data class SongComment(
     val timeMs: Long,
     val quote: String?,
     val avatarUrl: String? = null,
+    val replyCount: Long = 0,
 )
 
 data class CommentPage(
