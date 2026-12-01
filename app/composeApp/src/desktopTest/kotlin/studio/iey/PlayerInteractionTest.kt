@@ -255,6 +255,57 @@ class PlayerInteractionTest {
     }
 
     @Test
+    fun anEndedFmStreamWaitsForNewMusicAndCanRetryAfterGoingOffline() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs()
+        var batches = 0
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun personalFm() = when (batches++) {
+                0 -> songs.take(1)
+                1 -> error("offline")
+                else -> songs.take(2)
+            }
+        }
+        val s = PlayerState(repository = repo)
+        s.toggleFm()
+        s.finishTrack()
+        assertFalse(s.playing)
+        assertEquals(songs.first().durationMs, s.positionMs)
+        s.finishFmStep()
+        assertNull(s.pendingFmNext)
+        assertTrue(s.notice?.message.orEmpty().contains("失败"))
+        s.togglePlayback()
+        s.finishFmStep()
+        assertEquals(songs[1], s.track)
+        assertTrue(s.playing)
+    }
+
+    @Test
+    fun aConfirmedFmDiscardStaysRemovedWhenAnotherSourceStartsDuringTheWrite() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs()
+        val sending = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun personalFm() = songs.take(2)
+            override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) {
+                sending.complete(Unit)
+                release.await()
+            }
+        }
+        val s = PlayerState(repository = repo)
+        s.toggleFm()
+        val discard = async { s.advanceFm(discard = true) }
+        sending.await()
+        s.play(songs.last(), songs, "daily")
+        release.complete(Unit)
+        discard.await()
+        assertEquals(songs.last(), s.track)
+        assertEquals(songs[1], s.fmTrack)
+        s.toggleFm()
+        assertEquals(songs[1], s.track)
+        assertFalse(songs.first() in s.upcoming)
+    }
+
+    @Test
     fun aFailedFmWriteAndALateBatchDoNotReplaceTheUsersSelection() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(5)
         val fetching = CompletableDeferred<Unit>()

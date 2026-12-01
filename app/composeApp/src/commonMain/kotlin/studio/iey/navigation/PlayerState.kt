@@ -5,7 +5,6 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -380,6 +379,9 @@ class PlayerState(
             }
             fmLoading = true
             try {
+                val index = fmSongs.indexOfFirst { it.id == current.id }
+                val played = fmSongs.take(index + 1).filterNot { it.id in discardedFm || discard && it.id == current.id }
+                var pending = fmSongs.drop(index + 1).filterNot { it.id in discardedFm }
                 if (discard) {
                     var accepted = false
                     val listened = if (fmActive) seconds.coerceAtLeast(0).toUInt() else 0u
@@ -388,11 +390,22 @@ class PlayerState(
                     })
                     if (!accepted) return
                     discardedFm += current.id
+                    val selected = fmSongs.getOrNull(fmIndex)
+                    if (selected?.id == current.id) {
+                        fmSongs = pending
+                        fmIndex = 0
+                    } else {
+                        fmSongs = fmSongs.filterNot { it.id == current.id }
+                        fmIndex = fmSongs.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
+                    }
+                    if (fmActive && track?.id == current.id) {
+                        audio?.stop()
+                        playing = false
+                        stoppedAtQueueEnd = true
+                        upcoming = pending
+                    } else if (fmActive) upcoming = upcoming.filterNot { it.id == current.id }
                 }
                 if (version != selectionVersion || generation != accountGeneration) return
-                val index = fmSongs.indexOfFirst { it.id == current.id }
-                val played = fmSongs.take(index + 1).filterNot { it.id in discardedFm }
-                var pending = fmSongs.drop(index + 1).filterNot { it.id in discardedFm }
                 if (pending.isEmpty()) {
                     var fresh = emptyList<TrackSummary>()
                     var failed = false
@@ -404,17 +417,6 @@ class PlayerState(
                     if (pending.isEmpty()) {
                         fmStatus = if (failed) "私人 FM 加载失败" else "暂时没有新的 FM 推荐"
                         notice = PlayerNotice(fmStatus)
-                        if (discard) {
-                            if (fmActive) {
-                                audio?.stop()
-                                playing = false
-                                fmActive = false
-                                queueSource = null
-                                upcoming = emptyList()
-                            }
-                            fmSongs = emptyList()
-                            fmIndex = 0
-                        }
                         return
                     }
                 }
@@ -504,9 +506,12 @@ class PlayerState(
         if (saved != null && version == 0 && selectionVersion == version) restorePlayback(saved)
         resumeReadyOwner = owner
         var reported = false
-        snapshotFlow { checkpoint(periodic = true) }.filterNotNull().collect { value ->
+        var storedQueue = saved != null
+        snapshotFlow { checkpoint(periodic = true) }.collect { value ->
             if (resumeOwner == owner && rememberPosition && resumeReadyOwner == owner) try {
-                store.save(owner, value)
+                if (value != null) store.save(owner, value)
+                else if (storedQueue) store.clear(owner)
+                storedQueue = value != null
                 reported = false
             } catch (_: okio.IOException) {
                 if (!reported) notice = PlayerNotice("播放进度未能保存到本机")
@@ -869,7 +874,8 @@ class PlayerState(
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
-            track?.let { play(it, upcoming, queueSource) }
+            if (fmActive) pendingFmNext = selectionVersion
+            else track?.let { play(it, upcoming, queueSource) }
             return
         }
         if (audio == null) {
@@ -886,7 +892,10 @@ class PlayerState(
     }
 
     fun skip(delta: Int) {
-        if (upcoming.isEmpty()) return
+        if (upcoming.isEmpty()) {
+            if (fmActive && delta > 0) pendingFmNext = selectionVersion
+            return
+        }
         val position = upcoming.indexOfFirst { it.id == track?.id }
         if (fmActive && position + delta > upcoming.lastIndex) {
             pendingFmNext = selectionVersion
@@ -901,11 +910,12 @@ class PlayerState(
         val song = track ?: return
         when {
             !fmActive && playbackMode == PlaybackMode.RepeatTrack -> play(song, upcoming, queueSource)
-            !fmActive && playbackMode == PlaybackMode.InOrder && nextInQueue.isEmpty() -> {
+            (fmActive || playbackMode == PlaybackMode.InOrder) && nextInQueue.isEmpty() -> {
                 audio?.stop()
                 playing = false
                 stoppedAtQueueEnd = true
                 positionMs = stream?.trialRange?.endMs ?: song.durationMs
+                if (fmActive) pendingFmNext = selectionVersion
             }
             else -> skip(1)
         }
