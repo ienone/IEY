@@ -1428,6 +1428,36 @@ class LiveNeteaseTest {
                             val i = player.upcoming.indexOfFirst { it.id == current }
                             player.upcoming[(i + 1) % player.upcoming.size].id == third.id
                         }
+                        val dragged = player.nextInQueue[3]
+                        val target = player.nextInQueue[1]
+                        val type = if (width < 600) PointerType.Touch else PointerType.Mouse
+                        suspend fun reorderGesture(to: Offset, hold: suspend () -> Unit = {}) {
+                            val from = scene.artwork("queue-handle-${dragged.id}").boundsInRoot.center
+                            scene.sendPointerEvent(PointerEventType.Move, from, type = type)
+                            scene.sendPointerEvent(PointerEventType.Press, from, type = type)
+                            for (step in 1..14) {
+                                val position = from + (to - from) * (step / 14f)
+                                scene.sendPointerEvent(PointerEventType.Move, position, type = type)
+                                scene.render(System.nanoTime()).close()
+                                delay(18)
+                            }
+                            hold()
+                            scene.sendPointerEvent(PointerEventType.Release, to, type = type)
+                        }
+                        val rowSettle = System.nanoTime() + 500_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= rowSettle }
+                        reorderGesture(scene.artwork("queue-handle-${target.id}").boundsInRoot.center)
+                        scene.awaitUiFrame { player.nextInQueue[1].id == dragged.id }
+                        val boundary = scene.artwork("queue-list").boundsInRoot
+                        val nearBottom = Offset(scene.artwork("queue-handle-${dragged.id}").boundsInRoot.center.x, boundary.bottom - 7f)
+                        val beyond = if (width < 600) 8 else 12
+                        if (player.nextInQueue.size > beyond + 1) {
+                            reorderGesture(nearBottom) {
+                                scene.awaitUiFrame { player.nextInQueue.indexOfFirst { it.id == dragged.id } >= beyond }
+                                check(ImageIO.write(scene.capture(), "png", File(output, "queue-drag-$width.png")))
+                            }
+                        }
+                        assertEquals(false, player.playing)
                         assertEquals(current, player.track?.id)
                         click(checkNotNull(byText("完成")))
                         click(checkNotNull(byTag("queue-mode")))
