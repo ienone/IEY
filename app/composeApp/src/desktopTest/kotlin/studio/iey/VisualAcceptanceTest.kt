@@ -880,7 +880,7 @@ class VisualAcceptanceTest {
                     val startTime = System.nanoTime()
                     val tile = frame.height
                     if (width == 390) {
-                        assertEquals(124f, tile, 1f)
+                        assertEquals(138f, tile, 1f)
                         assertEquals(1f / 3f, frame.width / tile, .02f)
                     } else assertEquals(tile, frame.width, 1f)
                     var matches = false

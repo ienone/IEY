@@ -155,7 +155,7 @@ class RustIeyRepository(
         withContext(Dispatchers.IO) {
             val result = core.songComments(id, latest, page.toUInt(), cursor)
             CommentPage(
-                result.comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(), it.quote) },
+                result.comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(), it.quote, cover(it.avatarUrl)) },
                 result.totalCount.toLong(), result.hasMore, result.cursor,
             )
         }

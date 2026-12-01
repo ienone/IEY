@@ -9,6 +9,7 @@ pub struct SongComment {
     pub likes: u64,
     pub time_ms: u64,
     pub quote: Option<String>,
+    pub avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -26,6 +27,8 @@ struct CommentRow {
 #[derive(Deserialize)]
 struct Author {
     nickname: String,
+    #[serde(rename = "avatarUrl")]
+    avatar_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +57,7 @@ impl From<CommentRow> for SongComment {
             likes: row.liked_count,
             time_ms: row.time,
             quote,
+            avatar_url: row.user.avatar_url,
         }
     }
 }

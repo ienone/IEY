@@ -7,9 +7,12 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
@@ -53,23 +56,30 @@ internal fun SharedTransitionScope.SleeveGallery(
     lists: List<PlaylistSummary>,
     s: PlayerState,
     all: Boolean = false,
+    libraryShelf: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth / 154.dp).toInt().coerceIn(2, 6)
         if (all) {
+            val gap = 14.dp
+            val gridColumns = ((maxWidth + gap) / (182.dp + gap)).toInt().coerceIn(2, 6)
+            val usedColumns = gridColumns.coerceAtMost(lists.size.coerceAtLeast(1))
+            val available = (maxWidth - gap * (usedColumns - 1)) / usedColumns
+            val tileWidth = if (usedColumns < gridColumns - 1) available.coerceAtMost(256.dp) else available
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                lists.chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { PlaylistTile(it, s, Modifier.weight(1f)) }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                lists.chunked(usedColumns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEach { PlaylistTile(it, s, Modifier.width(tileWidth)) }
                     }
                 }
             }
         } else {
             val gap = if (maxWidth < 520.dp) 16.dp else 12.dp
-            val size =
-                if (maxWidth < 520.dp) ((maxWidth - gap * 2) * (3f / 7f)).coerceIn(1.dp, 124.dp)
-                else (maxWidth - gap * (columns - 1)) / columns
+            val preferredWidth = if (libraryShelf) 176.dp else 154.dp
+            val columns = (maxWidth / preferredWidth).toInt().coerceIn(2, 6).coerceAtMost(lists.size.coerceAtLeast(1))
+            val size = if (maxWidth < 520.dp && lists.size > 2) {
+                // Leave a glimpse of the next cover while keeping two complete titles in view.
+                (maxWidth - gap * 2) / (if (libraryShelf) 2.1f else 7f / 3f)
+            } else ((maxWidth - gap * (columns - 1)) / columns).coerceAtMost(268.dp)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 items(lists, key = { it.id.toString() }) {
                     PlaylistTile(it, s, Modifier.width(size))
@@ -116,72 +126,102 @@ private fun SharedTransitionScope.PlaylistTile(
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens) {
     LaunchedEffect(s.repository, s.retry) { s.loadCharts() }
     Label("发现", MaterialTheme.typography.headlineLarge)
-    TonalGroup {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("推荐歌单") { s.open("playlists") }
         if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
         else SleeveGallery(s.playlists, s)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label("官方排行榜", MaterialTheme.typography.titleLarge)
-        if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单") { s.retry++ }
-        else
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val columns = if (maxWidth >= 610.dp) 2 else 1
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    s.charts.chunked(columns).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { chart ->
-                                val sleeve = chart.playlist.sleeve
-                                val palette = s.trackPalette(sleeve) ?: sleeve.palette
-                                val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
-                                Surface(
-                                    onClick = { s.open("list/${chart.playlist.id}") },
-                                    modifier = Modifier.weight(1f),
-                                    color = tones.surfaceContainerLow,
-                                    contentColor = tones.onSurface,
-                                    shape = RoundedCornerShape(20.dp),
-                                ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        Artwork(
-                                            chart.playlist.sleeve,
-                                            Modifier.size(78.dp)
-                                                .testTag("chart-art-${chart.playlist.id}"),
-                                            onPalette = { s.cacheTrackPalette(sleeve, it) },
-                                        )
-                                        Column(
-                                            Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                        ) {
-                                            Label(
-                                                chart.playlist.name,
-                                                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            )
-                                            chart.tracks.take(3).forEachIndexed { index, song ->
-                                                Row(verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Label("${index + 1}", MaterialTheme.typography.labelMedium,
-                                                        color = tones.primary)
-                                                    Label(song.name, MaterialTheme.typography.bodySmall,
-                                                        color = tones.onSurface)
-                                                }
-                                            }
-                                        }
-                                    }
+        val charts = s.charts
+        if (charts.isEmpty()) {
+            Label("官方排行榜", MaterialTheme.typography.titleLarge)
+            StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单") { s.retry++ }
+        }
+        else BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 540.dp) {
+                var selected by rememberSaveable { mutableIntStateOf(0) }
+                val chart = charts.getOrElse(selected) { charts.first() }
+                val showIcon = maxWidth >= 338.dp
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Label("官方排行榜", MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { s.open("list/${chart.playlist.id}") },
+                            modifier = Modifier.testTag("chart-open-${chart.playlist.id}")) {
+                            Text("完整榜单")
+                            Spacer(Modifier.width(4.dp))
+                            Symbol(Glyph.Forward, Modifier.size(15.dp), LocalContentColor.current)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        charts.forEachIndexed { index, item ->
+                            val active = chart.playlist.id == item.playlist.id
+                            val sleeve = item.playlist.sleeve
+                            val palette = s.trackPalette(sleeve) ?: sleeve.palette
+                            val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
+                            Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(if (active) 16.dp else 10.dp))
+                                .background(if (active) tones.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                .selectable(active, role = Role.Tab) { selected = index },
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                if (showIcon) {
+                                    Artwork(sleeve, Modifier.size(21.dp), radius = 5.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
+                                    Spacer(Modifier.width(4.dp))
                                 }
+                                Label(item.playlist.name, MaterialTheme.typography.labelLarge,
+                                    color = if (active) tones.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                    ChartTracks(chart, s, Modifier.fillMaxWidth(), showHeader = false)
+                }
+            } else {
+                val columns = if (maxWidth >= 980.dp) 4 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Label("官方排行榜", MaterialTheme.typography.titleLarge)
+                    charts.chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { ChartTracks(it, s, Modifier.weight(1f)) }
                             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
             }
+        }
     }
     Column {
         SectionTitle("推荐新歌") { s.open("new") }
         if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
         else TrackRows(s.newSongs.take(8), s, t, s.newSongs)
+    }
+}
+
+@Composable
+private fun ChartTracks(chart: ChartPreview, s: PlayerState, modifier: Modifier, showHeader: Boolean = true) {
+    val list = chart.playlist
+    val sleeve = list.sleeve
+    val palette = s.trackPalette(sleeve) ?: sleeve.palette
+    val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
+    Column(modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+        if (showHeader) Row(Modifier.fillMaxWidth().background(tones.secondaryContainer).clickable(role = Role.Button) {
+            s.open("list/${list.id}")
+        }.testTag("chart-open-${list.id}").padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Artwork(sleeve, Modifier.size(48.dp).testTag("chart-art-${list.id}"), radius = 9.dp,
+                onPalette = { s.cacheTrackPalette(sleeve, it) })
+            Label(list.name, MaterialTheme.typography.titleMedium, color = tones.onSecondaryContainer, modifier = Modifier.weight(1f))
+            Symbol(Glyph.Forward, Modifier.size(16.dp), tones.onSecondaryContainer)
+        }
+        chart.tracks.take(3).forEachIndexed { index, track ->
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "播放${track.name}") {
+                s.play(track, chart.tracks, "playlist/${list.id}")
+            }.testTag("chart-song-${list.id}-${track.id}").padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Label("${index + 1}", MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (index == 0) tones.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(19.dp))
+                Column(Modifier.weight(1f)) {
+                    TrackTitle(track.name, track.id == s.track?.id && s.playing, style = MaterialTheme.typography.titleSmall)
+                    Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                }
+            }
+        }
     }
 }
