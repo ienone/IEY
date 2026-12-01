@@ -1391,6 +1391,58 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountSearchSongBrowsingPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val s = PlayerState(repository = repo, root = Tab.Search)
+            s.signedIn(name)
+            s.query = "あたらよ"
+            val scene = appScene(s, 1440, 900, ui)
+            fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+            fun scroll(index: Int) = check(scene.artwork("search-results").config[SemanticsActions.ScrollToIndex].action!!.invoke(index))
+            fun press(tag: String) {
+                val center = scene.artwork(tag).boundsInRoot.center
+                scene.sendPointerEvent(PointerEventType.Press, center, type = PointerType.Mouse,
+                    buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = true))
+                scene.sendPointerEvent(PointerEventType.Release, center, type = PointerType.Mouse)
+            }
+            AutoCloseable { scene.close() }.use {
+                scene.awaitUiFrame { s.songSearch.tracks.size >= 24 && s.daily.isNotEmpty() }
+                val first = s.songSearch.tracks.first()
+                scene.awaitUiFrame { tag("search-album-${first.id}") != null && s.trackPalette(first.sleeve) != null }
+                val current = s.track?.id
+                scene.sendPointerEvent(PointerEventType.Move, scene.artwork("track-row-${first.id}").boundsInRoot.centerLeft + Offset(75f, 0f),
+                    type = PointerType.Mouse)
+                val settled = System.nanoTime() + 400_000_000L
+                scene.awaitUiFrame { tag("track-preview-${first.id}") != null && System.nanoTime() >= settled }
+                check(ImageIO.write(scene.capture(), "png", File(output, "search-songs-1440.png")))
+                assertNull(tag("track-row-${s.songSearch.tracks[20].id}"))
+                scroll(23)
+                scene.awaitUiFrame { s.songSearch.tracks.size > 28 }
+                val index = (25 until s.songSearch.tracks.size).first {
+                    val song = s.songSearch.tracks[it]
+                    song.artistRefs.size == 1 && song.albumId != null
+                }
+                val song = s.songSearch.tracks[index]
+                val row = "track-row-${song.id}"
+                scroll(index)
+                scene.awaitUiFrame { tag("search-album-${song.id}")?.boundsInRoot?.height?.let { it >= 45f } == true }
+                val top = checkNotNull(tag(row)).boundsInRoot.top
+                press("search-album-${song.id}")
+                scene.awaitUiFrame { s.stack.last() == "album/${song.albumId}" && tag("album-cover") != null }
+                assertEquals(current, s.track?.id)
+                assertEquals(listOf(s.query), s.searchHistory.terms)
+                s.pop()
+                scene.awaitUiFrame { tag("album-cover") == null && tag(row)?.boundsInRoot?.top?.let { kotlin.math.abs(it - top) < 2f } == true }
+                press("search-artist-${song.id}")
+                scene.awaitUiFrame { s.stack.last() == "artist/${song.artistRefs.single().id}" && tag("catalog-portrait") != null }
+                assertEquals(current, s.track?.id)
+            }
+        }
+    }
+
+    @Test
     fun accountTrackActionsPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

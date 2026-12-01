@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -375,6 +376,7 @@ internal fun TrackRow(
     onChoose: (() -> Unit)? = null,
     titleColumnWeight: Float = .65f,
     ordinal: Int? = null,
+    headline: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == song.id
@@ -386,6 +388,8 @@ internal fun TrackRow(
     val accent = (s.trackPalette(sleeve) ?: sleeve.palette).c0
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    val sameSelection = current && source == s.queueSource
     val base = if (current) colors.secondaryContainer else colors.surfaceContainer
     val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
     val progress =
@@ -406,7 +410,7 @@ internal fun TrackRow(
         SegmentedListItem(
             onClick = {
                 onChoose?.invoke()
-                s.play(song, sequence, source)
+                if (sameSelection) s.togglePlayback() else s.play(song, sequence, source)
             },
             onLongClick = openMenu,
             onLongClickLabel = "歌曲操作",
@@ -432,7 +436,12 @@ internal fun TrackRow(
                             shape = thumbnail,
                             onPalette = { s.cacheTrackPalette(sleeve, it) },
                         )
-                        if (current) TrackSignal(playing, s.reduced)
+                        if ((hovered || focused) && !openMenu.expanded) {
+                            Box(Modifier.matchParentSize().clip(thumbnail).background(Color.Black.copy(alpha = .55f))
+                                .testTag("track-preview-${song.id}"), contentAlignment = Alignment.Center) {
+                                Symbol(if (sameSelection && playing) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
+                            }
+                        } else if (current) TrackSignal(playing, s.reduced)
                     }
                 }
             },
@@ -448,7 +457,8 @@ internal fun TrackRow(
                 }
             },
         ) {
-            if (wideColumns) {
+            if (headline != null) headline()
+            else if (wideColumns) {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
