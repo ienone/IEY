@@ -474,20 +474,22 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
             }
             RailHeading("我的", compact = true) { s.open(Tab.Profile.name) }
             libraryLinks.forEach { item ->
-                Action(item.icon, item.title, { s.open(item.route) }, tone = ActionTone.Ghost)
+                WideNavigationRailItem(
+                    selected = s.stack.last() == item.route,
+                    onClick = { s.open(item.route) },
+                    icon = { Symbol(item.icon) },
+                    label = { Text(if (item.route == "liked") "喜欢" else item.title) },
+                    railExpanded = false,
+                )
             }
-            RailHeading("歌单")
-            lists.forEach { list ->
-                Box(
-                    Modifier.size(54.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(role = Role.Button) { s.open("list/${list.id}") }
-                        .semantics { contentDescription = list.name },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Artwork(list.sleeve, Modifier.size(38.dp), radius = 8.dp)
-                }
-            }
+            val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
+            WideNavigationRailItem(
+                selected = s.stack.last() == playlistRoute,
+                onClick = { s.open(playlistRoute) },
+                icon = { Symbol(Glyph.Queue) },
+                label = { Text("歌单") },
+                railExpanded = false,
+            )
         }
         return
     }
