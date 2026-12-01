@@ -3118,6 +3118,8 @@ data class ArtistDetail (
     , 
     val `coverUrl`: kotlin.String?
     , 
+    val `portraitUrl`: kotlin.String?
+    ,
     val `tracks`: List<TrackSummary>
     
 ){
@@ -3139,6 +3141,7 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeTrackSummary.read(buf),
         )
     }
@@ -3148,6 +3151,7 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`portraitUrl`) +
             FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
     )
 
@@ -3156,6 +3160,7 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
+            FfiConverterOptionalString.write(value.`portraitUrl`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
     }
 }

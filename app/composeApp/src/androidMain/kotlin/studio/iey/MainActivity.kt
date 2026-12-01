@@ -7,10 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
+import studio.iey.feature.LocalPhotoStatusBar
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 
@@ -41,13 +44,16 @@ class MainActivity : ComponentActivity() {
                 PlayerState(appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", MODE_PRIVATE)))
             }
             val dark = player.dark
+            val photoUnderIcons = remember { mutableStateOf(false) }
+            val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
+            val darkStatusIcons = !dark && !photoUnderIcons.value
             SideEffect {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
-                bars.isAppearanceLightStatusBars = !dark
+                bars.isAppearanceLightStatusBars = darkStatusIcons
                 bars.isAppearanceLightNavigationBars = !dark
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
-            IeyApp(player)
+            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar) { IeyApp(player) }
         }
     }
 }

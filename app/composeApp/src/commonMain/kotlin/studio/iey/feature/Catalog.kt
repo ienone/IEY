@@ -188,8 +188,7 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
     }
     val loaded = detail
     if (artist && loaded != null) {
-        if (t.size == SizeClass.Compact) CompactArtistPage(s, loaded, t.gutter, dockInset)
-        else ArtistPage(s, loaded)
+        ArtistPage(s, loaded, t, dockInset)
         return
     }
     val compactArtist = artist && t.size == SizeClass.Compact

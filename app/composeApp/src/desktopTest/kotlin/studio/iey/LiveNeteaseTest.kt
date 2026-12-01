@@ -31,6 +31,7 @@ import studio.iey.bindings.IeyCore
 import studio.iey.bindings.PlaybackState
 import studio.iey.data.*
 import studio.iey.feature.sleeve
+import studio.iey.feature.artistCoverTop
 import studio.iey.navigation.*
 import studio.iey.theme.ambientScheme
 
@@ -634,7 +635,15 @@ class LiveNeteaseTest {
                     }
                     scene.awaitFrame { named("播放热门歌曲") != null && !hasTag("stage-title") }
                     val artist = runBlocking { repo.artistTopSongs(song.artistRefs.first().id) }
-                    artist.entry.coverUrl?.let { awaitArtwork("catalog-portrait", it) }
+                    artist.entry.coverUrl?.let { url ->
+                        val source = artistPhoto(cdnImage(url))
+                        val sizes = mutableMapOf<IntSize, BufferedImage>()
+                        scene.awaitFrame {
+                            val art = scene.artwork("catalog-portrait")
+                            val reference = sizes.getOrPut(art.size) { crop(art.size, source) }
+                            coverError(scene.capture(), art, reference) < 18
+                        }
+                    }
                     save("artist")
                     click("设置")
                     scene.awaitFrame { named("海蓝") != null && named(name) != null }
@@ -653,7 +662,6 @@ class LiveNeteaseTest {
                 } finally {
                     scene.close()
                 }
-                verifyArtistLayout(repo, player, output)
             }
         }
     }
@@ -872,6 +880,16 @@ class LiveNeteaseTest {
         }
     }
 
+    @Test
+    fun accountArtistPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val player = PlayerState(repository = repo)
+            player.signedIn(runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) })
+            verifyArtistLayout(repo, player, output)
+        }
+    }
+
     private fun verifyArtistLayout(repo: IeyRepository, player: PlayerState, output: File) {
         val artist = runBlocking { repo.searchArtists("あたらよ").first { it.name == "あたらよ" } }
         val releases = runBlocking { repo.artistAlbums(artist.id, 0, 5) }
@@ -891,21 +909,52 @@ class LiveNeteaseTest {
                 val portrait = scene.artwork("catalog-portrait")
                 val firstTrack = detail.tracks.first()
                 scene.awaitFrame { player.trackPalette(firstTrack.sleeve) != null }
-                if (width >= 600) {
-                    val cover = cdnImage(checkNotNull(detail.entry.coverUrl))
+                val stacked = hasTag("artist-scroll")
+                val photoUrl = if (width == 390) detail.portraitUrl ?: detail.entry.coverUrl else detail.entry.coverUrl
+                val original = cdnImage(checkNotNull(photoUrl))
+                val cover = artistPhoto(original)
+                if (!stacked) {
                     val ratio = cover.width.toFloat() / cover.height
                     scene.awaitFrame { abs(portrait.size.width - portrait.size.height * ratio) <= 2f }
-                    val reference = crop(portrait.size, cover)
-                    scene.awaitFrame { coverError(scene.capture(), portrait, reference) < 18 }
                 }
-                if (width == 390) {
-                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(detail.entry.coverUrl))
-                    scene.awaitFrame { coverError(scene.capture(), portrait, reference, blurredBottom = true) < 18 }
-                    scene.verifyArtistCollapse(output)
+                val photoReference = crop(portrait.size, cover)
+                scene.awaitFrame { coverError(scene.capture(), portrait, photoReference, blurredBottom = stacked) < 18 }
+                val bounds = portrait.boundsInRoot
+                assertEquals(scene.artwork("content-canvas").boundsInRoot.top, bounds.top)
+                fun verifyEdges() {
+                    val frame = scene.capture()
+                    fun topRowRange(image: BufferedImage, x: Int, y: Int, width: Int): Int {
+                        val pixels = (3..9).map { image.getRGB(x + width * it / 10, y) }
+                        return (0..16 step 8).maxOf { bit ->
+                            val channel = pixels.map { it shr bit and 255 }
+                            channel.max() - channel.min()
+                        }
+                    }
+                    if (topRowRange(original, 0, 0, original.width) < 8 &&
+                        topRowRange(original, 0, original.height / 9, original.width) > 50) {
+                        assertTrue(topRowRange(frame, bounds.left.roundToInt(), bounds.top.roundToInt() + 2,
+                            bounds.width.roundToInt()) > 24, "原图横边仍出现在页面顶部 $width")
+                    }
+                    // Check actual top-row pixels away from the back control, corners and left feather.
+                    for (fraction in listOf(.48f, .66f, .80f)) {
+                        val x = (bounds.width * fraction).roundToInt()
+                        val actual = frame.getRGB(bounds.left.roundToInt() + x, bounds.top.roundToInt() + 2)
+                        val expected = photoReference.getRGB(x, 2)
+                        for (shift in 0..16 step 8)
+                            assertTrue(abs((actual shr shift and 255) - (expected shr shift and 255)) < 28, "封面上沿 $width")
+                    }
+                    if (stacked) {
+                        val x = (bounds.left + bounds.width * .82f).roundToInt()
+                        val bottom = bounds.bottom.roundToInt()
+                        assertEquals(frame.getRGB(x, bottom + 3), frame.getRGB(x, bottom - 2), "封面下沿 $width")
+                    }
                 }
+                if (width == 390) scene.verifyArtistCollapse(output)
                 save("songs")
+                verifyEdges()
                 player.dark = false
                 save("songs-light")
+                verifyEdges()
                 player.dark = true
                 val tabText = checkNotNull(scene.findNode { node ->
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "专辑" }
@@ -1032,6 +1081,11 @@ class LiveNeteaseTest {
         )
 
     private fun ImageComposeScene.cdnCover(tag: String, url: String) = crop(artwork(tag).size, cdnImage(url))
+
+    private fun artistPhoto(source: BufferedImage): BufferedImage {
+        val top = artistCoverTop(source.width, source.height, source::getRGB)
+        return source.getSubimage(0, top, source.width, source.height - top)
+    }
 
     private fun cdnImage(url: String): BufferedImage {
         val uri = URI(url)

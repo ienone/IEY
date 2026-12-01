@@ -25,9 +25,20 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import studio.iey.feature.Artwork
 import studio.iey.feature.Sleeve
+import studio.iey.feature.artistCoverTop
 import studio.iey.feature.playerCoverUrl
 
 class ArtworkNetworkTest {
+    @Test
+    fun trimsOnlyShortUniformMattesWithAnAbruptPhotographicEdge() {
+        fun textured(x: Int) = if (x % 7 < 4) 0xd0a85c else 0x235c80
+        fun top(rows: Int) = artistCoverTop(380, 308) { x, y -> if (y < rows) 0x405363 else textured(x) }
+        assertTrue(top(23) in 23..24)
+        assertEquals(0, top(0))
+        assertEquals(0, top(120))
+        assertEquals(0, artistCoverTop(380, 308) { _, y -> (0x304050 + y.coerceAtMost(65) * 0x010101) })
+    }
+
     @Test
     fun expandingTheSamePlayerCoverRetainsFineDetail() {
         val url = "https://p2.music.126.net/hash/cover.jpg?param=80y80&v=2"

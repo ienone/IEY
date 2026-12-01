@@ -19,6 +19,8 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
+import coil3.size.Scale
 import coil3.size.Precision
 import kotlin.math.*
 import kotlin.random.Random
@@ -67,6 +69,7 @@ fun Artwork(
     decodePixels: Int? = null,
     onAspectRatio: ((Float) -> Unit)? = null,
     sampleFallback: Boolean = true,
+    cropArtistMatte: Boolean = false,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
@@ -85,11 +88,16 @@ fun Artwork(
         if (remote) {
             val context = LocalPlatformContext.current
             val request =
-                remember(context, sleeve.url, decodePixels, onPalette != null) {
+                remember(context, sleeve.url, decodePixels, onPalette != null, cropArtistMatte) {
                     ImageRequest.Builder(context)
                         .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
                         .crossfade(180)
                         .apply {
+                            if (cropArtistMatte) {
+                                scale(Scale.FIT)
+                                transformations(ArtistCoverCrop)
+                                enablePaletteSampling()
+                            }
                             if (decodePixels != null) {
                                 size(decodePixels, decodePixels)
                                 precision(Precision.EXACT)

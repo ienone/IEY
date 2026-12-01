@@ -128,7 +128,9 @@ class RustIeyRepository(
 
     override suspend fun artistTopSongs(id: ULong) = withContext(Dispatchers.IO) {
         val detail = core.artistTopSongs(id)
-        CatalogDetail(CatalogEntry(detail.id, detail.name, cover(detail.coverUrl)), detail.tracks.map { it.toTrack() }, detail.biography)
+        val portrait = cover(detail.portraitUrl)
+        CatalogDetail(CatalogEntry(detail.id, detail.name, cover(detail.coverUrl) ?: portrait),
+            detail.tracks.map { it.toTrack() }, detail.biography, portrait)
     }
 
     override suspend fun albumDetail(id: ULong) = withContext(Dispatchers.IO) {

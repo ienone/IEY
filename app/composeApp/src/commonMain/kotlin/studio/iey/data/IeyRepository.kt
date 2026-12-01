@@ -84,7 +84,12 @@ data class CatalogEntry(
     val trackCount: Int? = null,
 )
 
-data class CatalogDetail(val entry: CatalogEntry, val tracks: List<TrackSummary>, val biography: String? = null)
+data class CatalogDetail(
+    val entry: CatalogEntry,
+    val tracks: List<TrackSummary>,
+    val biography: String? = null,
+    val portraitUrl: String? = null,
+)
 
 data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSummary>)
 

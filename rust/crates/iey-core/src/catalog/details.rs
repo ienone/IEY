@@ -15,6 +15,7 @@ pub struct ArtistDetail {
     pub id: u64,
     pub name: String,
     pub cover_url: Option<String>,
+    pub portrait_url: Option<String>,
     pub tracks: Vec<TrackSummary>,
 }
 
@@ -159,11 +160,16 @@ impl IeyCore {
         if artist.id != artist_id {
             return Err(invalid("artist ID mismatch"));
         }
+        let portrait = artist.portrait_url.filter(|url| !url.trim().is_empty());
         Ok(ArtistDetail {
             biography: artist.biography,
             id: artist.id,
             name: artist.name,
-            cover_url: artist.cover_url.or(artist.portrait_url),
+            cover_url: artist
+                .cover_url
+                .filter(|url| !url.trim().is_empty())
+                .or_else(|| portrait.clone()),
+            portrait_url: portrait,
             tracks,
         })
     }
