@@ -8,10 +8,10 @@ enum class LyricSize(val label: String, val scale: Float) {
 }
 
 enum class AppPalette(val label: String, val palette: AmbientPalette) {
-    Ocean("海蓝", AmbientPalette(Color(0xff5087c7), Color(0xff689bbf), Color(0xff8dc9c6), Color(0xff354765))),
-    Bamboo("竹青", AmbientPalette(Color(0xff458466), Color(0xff90a96c), Color(0xff82b8a5), Color(0xff304e44))),
-    Iris("鸢紫", AmbientPalette(Color(0xff9272bd), Color(0xff827cb1), Color(0xffd0a7bc), Color(0xff4c425f))),
-    Apricot("杏橙", AmbientPalette(Color(0xffc5744b), Color(0xffd4a06d), Color(0xffc18a91), Color(0xff664b50))),
+    Ocean("海蓝", AmbientPalette(Color(0xff397dc3), Color(0xff268c8c), Color(0xffd38b47), Color(0xff354765))),
+    Bamboo("竹青", AmbientPalette(Color(0xff388563), Color(0xff91a447), Color(0xffba6b87), Color(0xff304e44))),
+    Iris("鸢紫", AmbientPalette(Color(0xff8963b5), Color(0xffb96d97), Color(0xff369e93), Color(0xff4c425f))),
+    Apricot("杏橙", AmbientPalette(Color(0xffc77947), Color(0xffad6d7e), Color(0xff3a8ea6), Color(0xff664b50))),
 }
 
 data class AppearanceSettings(

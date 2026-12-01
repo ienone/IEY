@@ -224,31 +224,39 @@ private fun SwitchRow(label: String, checked: Boolean, switchModifier: Modifier 
 private fun PaletteRow(s: PlayerState) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) {
         val caption: @Composable () -> Unit = {
-            Column {
-                Label("应用配色", MaterialTheme.typography.bodyLarge)
-                Label(s.appPalette.label, MaterialTheme.typography.bodySmall, muted = true)
-            }
+            Label("应用配色", MaterialTheme.typography.bodyLarge)
         }
         val choices: @Composable () -> Unit = {
             Row(Modifier.selectableGroup()) {
                 for (choice in AppPalette.entries) {
                     val selected = s.appPalette == choice
                     val scheme = remember(choice, s.dark) { ambientScheme(choice.palette, s.dark) }
-                    Box(Modifier.size(48.dp).clip(CircleShape)
+                    Column(Modifier.width(52.dp).clip(RoundedCornerShape(12.dp))
                         .selectable(selected, role = Role.RadioButton) { s.appPalette = choice }
-                        .semantics { contentDescription = choice.label }, contentAlignment = Alignment.Center) {
-                        if (selected) Box(Modifier.size(34.dp).border(2.dp, scheme.primary, CircleShape))
-                        Box(Modifier.size(25.dp).background(scheme.primary, CircleShape),
+                        .semantics { contentDescription = choice.label }.padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(38.dp).then(if (selected) Modifier.border(2.dp, scheme.primary, CircleShape) else Modifier),
                             contentAlignment = Alignment.Center) {
-                            if (selected) CompositionLocalProvider(LocalContentColor provides scheme.onPrimary) {
-                                SegmentedButtonDefaults.ActiveIcon()
+                            Column(Modifier.size(30.dp).clip(CircleShape)) {
+                                Spacer(Modifier.weight(1f).fillMaxWidth().background(scheme.primary))
+                                Row(Modifier.weight(1f)) {
+                                    Spacer(Modifier.weight(1f).fillMaxHeight().background(scheme.secondary))
+                                    Spacer(Modifier.weight(1f).fillMaxHeight().background(scheme.tertiary))
+                                }
+                            }
+                            if (selected) Box(Modifier.size(16.dp).clip(CircleShape).background(scheme.primary),
+                                contentAlignment = Alignment.Center) {
+                                CompositionLocalProvider(LocalContentColor provides scheme.onPrimary) {
+                                    SegmentedButtonDefaults.ActiveIcon()
+                                }
                             }
                         }
+                        Label(choice.label, MaterialTheme.typography.labelSmall, muted = !selected)
                     }
                 }
             }
         }
-        if (maxWidth >= 192.dp + 100.dp * LocalDensity.current.fontScale) {
+        if (maxWidth >= 208.dp + 82.dp * LocalDensity.current.fontScale) {
             Row(Modifier.fillMaxWidth().heightIn(min = 54.dp), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
                 caption()
