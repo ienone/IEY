@@ -3,6 +3,7 @@
 package studio.iey
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -680,7 +681,15 @@ class LiveNeteaseTest {
                     val reference = scene.cdnCover("catalog-portrait", checkNotNull(artist.coverUrl))
                     scene.awaitFrame { coverError(scene.capture(), portrait, reference) < 18 }
                 }
+                if (width == 390) {
+                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(artist.coverUrl))
+                    scene.awaitFrame { coverError(scene.capture(), portrait, reference, blurredBottom = true) < 18 }
+                    scene.verifyArtistCollapse(output)
+                }
                 save("songs")
+                player.dark = false
+                save("songs-light")
+                player.dark = true
                 val tabText = checkNotNull(scene.findNode { node ->
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "专辑" }
                 })
@@ -730,6 +739,67 @@ class LiveNeteaseTest {
                 scene.close()
             }
         }
+    }
+
+    private fun ImageComposeScene.verifyArtistCollapse(output: File) {
+        val initial = artwork("catalog-portrait").boundsInRoot
+        val header = artwork("artist-header").boundsInRoot
+        assertEquals(0f, initial.left)
+        assertEquals(0f, initial.top)
+        assertEquals(390f, initial.right)
+        val title = artwork("artist-title").boundsInRoot
+        val folder = File(output, "artist-motion").apply { mkdirs() }
+        var frame = 0
+        fun snapshot() {
+            ImageIO.write(capture(), "png", File(folder, "%03d.png".format(frame++)))
+        }
+        fun touch(event: PointerEventType, y: Float) {
+            sendPointerEvent(event, Offset(167f, y), type = PointerType.Touch)
+            render(System.nanoTime()).close()
+        }
+        // A swipe that begins on the portrait must also drive the list, in both directions.
+        val start = initial.center.y
+        touch(PointerEventType.Press, start)
+        for (step in 1..6) touch(PointerEventType.Move, start - step * 12)
+        assertTrue(artwork("catalog-portrait").size.width < initial.width - 8)
+        for (step in 5 downTo -2) touch(PointerEventType.Move, start - step * 12)
+        Thread.sleep(150)
+        touch(PointerEventType.Release, start + 24)
+        awaitFrame { artwork("catalog-portrait").boundsInRoot == initial }
+
+        val body = header.bottom + 180f
+        touch(PointerEventType.Press, body)
+        snapshot()
+        val travel = header.height - 56f + 70f
+        var lastWidth = initial.width
+        var middleWidth = 0f
+        for (step in 1..24) {
+            touch(PointerEventType.Move, body - travel * step / 24)
+            snapshot()
+            val width = artwork("catalog-portrait").boundsInRoot.width
+            assertTrue(width <= lastWidth, "portrait grew while collapsing at step $step")
+            lastWidth = width
+            if (step == 10) middleWidth = width
+            if (step == 21 || step == 24) {
+                val pinned = artwork("catalog-portrait").boundsInRoot
+                assertEquals(38f, pinned.width)
+                assertEquals(pinned.width, pinned.height)
+                assertEquals(0f, artwork("artist-header").boundsInRoot.top)
+                assertTrue(artwork("artist-title").boundsInRoot.left > pinned.right)
+            }
+        }
+        for (step in 23 downTo -2) {
+            touch(PointerEventType.Move, body - travel * step / 24)
+            snapshot()
+            val width = artwork("catalog-portrait").boundsInRoot.width
+            assertTrue(width >= lastWidth, "portrait shrank while expanding at step $step")
+            lastWidth = width
+            if (step == 10) assertEquals(middleWidth, width, 2f)
+        }
+        Thread.sleep(150)
+        touch(PointerEventType.Release, body + travel / 12)
+        awaitFrame { artwork("catalog-portrait").boundsInRoot == initial }
+        assertEquals(title, artwork("artist-title").boundsInRoot)
     }
 
     private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900) =
@@ -840,7 +910,7 @@ class LiveNeteaseTest {
         var error = 0
         for (row in 1..9) for (col in 1..9) for (shift in listOf(0, 8, 16)) {
             val x = (visible.left + visible.width * (.23 + col * .054)).roundToInt()
-            val yFraction = if (blurredBottom) .12 + row * .044 else .23 + row * .054
+            val yFraction = if (blurredBottom) .045 + row * .017 else .23 + row * .054
             val y = (visible.top + visible.height * yFraction).roundToInt()
             error +=
                 abs(

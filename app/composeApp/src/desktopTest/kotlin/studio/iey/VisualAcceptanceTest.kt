@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
@@ -945,7 +946,8 @@ class VisualAcceptanceTest {
                                     (-2..2).sumOf { i ->
                                         (-2..2).sumOf { j ->
                                             val x = art.width * i / 13f
-                                            val y = art.height * (j / 13f - .18f)
+                                            // Compare the original JPEG within the untreated top of the sleeve.
+                                            val y = art.height * (j * .035f - .37f)
                                             val actual =
                                                 home.getRGB(
                                                     (art.center.x + x).toInt(),
@@ -1326,26 +1328,60 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun coverBlurPreservesSharpTopAndRemovesDetailUnderType() {
-        val palette = AmbientPalette(Color.White, Color.Black, Color.White, Color.Black)
-        val image =
-            frame(120, 200) {
-                Canvas(Modifier.fillMaxSize().progressiveBottomBlur(palette)) {
+    fun directionalArtworkBlurGraduallyRemovesDetailWithoutATint() {
+        for (fade in ArtworkFade.entries) {
+            val image = frame(200, 200) {
+                Canvas(Modifier.fillMaxSize().artworkFade(fade, Color.Transparent)) {
                     drawRect(Color.White)
-                    for (x in 0 until 120 step 8) {
-                        drawRect(
-                            Color.Black,
-                            Offset(x.toFloat(), 0f),
-                            androidx.compose.ui.geometry.Size(4f, size.height),
-                        )
+                    for (n in 0 until 200 step 8) {
+                        if (fade.horizontal) {
+                            drawRect(Color.Black, Offset(0f, n.toFloat()), androidx.compose.ui.geometry.Size(size.width, 4f))
+                        } else {
+                            drawRect(Color.Black, Offset(n.toFloat(), 0f), androidx.compose.ui.geometry.Size(4f, size.height))
+                        }
                     }
                 }
             }
-        fun contrastAt(y: Int) = abs((image.getRGB(49, y) and 255) - (image.getRGB(53, y) and 255))
-        assertEquals(255, contrastAt(115))
-        assertTrue(contrastAt(150) in 1 until contrastAt(115))
-        // Even under the darkest veil the original stripes would differ by >20 without blur.
-        assertTrue(contrastAt(190) <= 4, "filtered stripe difference ${contrastAt(190)}")
+            fun contrastAt(t: Float): Int {
+                val band = (200 * (fade.clearAt + (fade.softAt - fade.clearAt) * t)).toInt().coerceIn(0, 199)
+                fun sample(n: Int) = (if (fade.horizontal) image.getRGB(band, n) else image.getRGB(n, band)) and 255
+                return abs(sample(49) - sample(53))
+            }
+            assertEquals(255, contrastAt(0f), fade.name)
+            assertTrue(contrastAt(.36f) in 1..254, fade.name)
+            val residual = contrastAt(1f)
+            assertTrue(residual <= 13, "${fade.name} retained $residual of 255 contrast levels")
+        }
+    }
+
+    @Test
+    fun bannerShadeHasNoAbruptBandOnLightArtwork() {
+        val palette = AmbientPalette(Color.White, Color.Black, Color.White, Color.Black)
+        val image = frame(120, 200) {
+            Canvas(Modifier.fillMaxSize().progressiveBottomBlur(palette)) { drawRect(Color.White) }
+        }
+        val samples = (0 until 200).map { image.getRGB(60, it) and 255 }
+        assertEquals(255, samples.first())
+        assertTrue(samples.last() < 90)
+        assertTrue(samples.zipWithNext().all { (a, b) -> a - b in -1..4 })
+    }
+
+    @Test
+    fun filteredPhotoStopsAtTheBiographyBackground() {
+        val panel = Color(0xff243238)
+        for (fade in listOf(ArtworkFade.PortraitLeft, ArtworkFade.PortraitBottom)) {
+            val image = frame(180, 160) {
+                Box(Modifier.fillMaxSize().background(panel)) {
+                    Canvas(Modifier.offset(50.dp, 20.dp).size(100.dp).artworkFade(fade, panel)) {
+                        drawRect(Color.White)
+                    }
+                }
+            }
+            assertEquals(panel.toArgb(), image.getRGB(45, 55))
+            assertEquals(panel.toArgb(), image.getRGB(100, 125))
+            if (fade.horizontal) assertEquals(panel.toArgb(), image.getRGB(50, 55))
+            else assertEquals(panel.toArgb(), image.getRGB(100, 119))
+        }
     }
 
     @Test

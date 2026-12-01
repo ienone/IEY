@@ -1,0 +1,145 @@
+package studio.iey.feature
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp as lerpColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import studio.iey.data.CatalogDetail
+import studio.iey.navigation.PlayerState
+import studio.iey.theme.ArtworkFade
+import studio.iey.theme.artworkFade
+
+@Composable
+internal fun CompactArtistPage(s: PlayerState, detail: CatalogDetail, gutter: Dp, dockInset: Dp) {
+    val scroll = rememberScrollState()
+    val source = "artist/${detail.entry.id}"
+    val density = LocalDensity.current
+    val status = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val toolbar = status + maxOf(56.dp, with(density) { 26.sp.toDp() } + 16.dp)
+        val hasPhoto = !detail.entry.coverUrl.isNullOrBlank()
+        val photo = status + if (hasPhoto) {
+            (maxWidth * .72f).coerceAtMost(maxHeight * .46f).coerceIn(118.dp, 328.dp)
+        } else 108.dp
+        val expanded = photo + with(density) { 44.sp.toDp() } - 20.dp
+        val minimumBody = (maxHeight - toolbar).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize().testTag("artist-scroll").verticalScroll(scroll)) {
+            Spacer(Modifier.height(expanded))
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = minimumBody)
+                    .padding(start = gutter, end = gutter, bottom = gutter + dockInset),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (!detail.biography.isNullOrBlank()) Column { ArtistBiography(detail.biography) }
+                ArtistPlayButton(s, detail, source)
+                ArtistCatalog(s, detail, source)
+            }
+        }
+        ArtistToolbar(detail, scroll, maxWidth, photo, expanded, toolbar, status, gutter, s::pop)
+    }
+}
+
+@Composable
+private fun ArtistToolbar(
+    detail: CatalogDetail, scroll: ScrollState, width: Dp, photo: Dp, expanded: Dp,
+    toolbar: Dp, status: Dp, gutter: Dp, back: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val distance = with(density) { (expanded - toolbar).toPx().coerceAtLeast(1f) }
+    val progress by remember(scroll, distance) {
+        derivedStateOf { (scroll.value / distance).coerceIn(0f, 1f) }
+    }
+    val p = progress
+    val height = lerp(expanded, toolbar, p)
+    val bar = toolbar - status
+    val avatar = 38.dp
+    // Keep the portrait wide through the first part of the gesture. Its lower edge and the
+    // title travel together until there is enough room for the title beside the avatar.
+    val shrink = smoothFraction(p, .12f, .97f)
+    val dock = smoothFraction(p, .73f, 1f)
+    val imageWidth = lerp(width, avatar, shrink)
+    val imageTop = (status + (bar - avatar) / 2) * shrink
+    val colors = MaterialTheme.colorScheme
+    val titleHeight = with(density) { lerp(44.sp, 26.sp, shrink).toDp() }
+    val titleTop = height - titleHeight - (bar - titleHeight) / 2 * p
+    val overlap = lerp(20.dp, (-6).dp, smoothFraction(p, .12f, .38f))
+    val imageBottom = lerp(titleTop + overlap, status + (bar + avatar) / 2, dock)
+    val imageHeight = imageBottom - imageTop
+    val titleX = lerp(gutter, 104.dp, smoothFraction(p, .26f, .84f))
+    Box(
+        Modifier.fillMaxWidth().height(height).clipToBounds().background(colors.surface)
+            .scrollable(scroll, Orientation.Vertical, reverseDirection = true).testTag("artist-header"),
+    ) {
+        val picture = Modifier.offset(x = 56.dp * shrink, y = imageTop).size(imageWidth, imageHeight)
+            .clip(RoundedCornerShape(avatar / 2 * shrink)).testTag("catalog-portrait")
+        val entry = detail.entry
+        if (!entry.coverUrl.isNullOrBlank()) {
+            // Keep one decoded portrait and one shader throughout the gesture. Its soft bottom
+            // edge falls outside the shrinking viewport, leaving the final avatar sharp.
+            val decodePixels = with(density) { ((width.roundToPx() + 127) / 128) * 128 }
+            Artwork(Sleeve(entry.id, entry.coverUrl),
+                picture.artworkFade(ArtworkFade.PortraitBottom, colors.surface.copy(alpha = 1f - shrink), DpSize(width, photo)),
+                radius = 0.dp, decodePixels = decodePixels)
+        } else {
+            val backdrop = Brush.verticalGradient(
+                0f to colors.secondaryContainer, .35f to colors.secondaryContainer,
+                1f to lerpColor(colors.surface, colors.secondaryContainer, shrink),
+            )
+            Box(picture.background(backdrop), contentAlignment = Alignment.Center) {
+                Symbol(Glyph.Profile, Modifier.size(lerp(52.dp, 24.dp, shrink)), colors.onSecondaryContainer)
+            }
+        }
+        if (dock > 0f) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Dp.Hairline)
+            .background(colors.outlineVariant.copy(alpha = .48f * dock)))
+        if (status > 0.dp) Spacer(Modifier.fillMaxWidth().height(status + 8.dp).background(
+            Brush.verticalGradient(listOf(colors.surface.copy(alpha = .75f * (1f - p)), Color.Transparent))
+        ))
+        Box(
+            Modifier.offset(x = titleX, y = titleTop)
+                .width((width - titleX - gutter).coerceAtLeast(0.dp)).height(titleHeight),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(entry.name, Modifier.testTag("artist-title"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = colors.onSurface, style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = lerp(34.sp, 20.sp, shrink), lineHeight = lerp(44.sp, 26.sp, shrink),
+                    fontWeight = FontWeight.SemiBold))
+        }
+        Box(
+            Modifier.offset(x = 4.dp, y = status + (bar - 48.dp) / 2).size(48.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClick = back).semantics { contentDescription = "返回" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(36.dp).background(colors.surface, CircleShape),
+                contentAlignment = Alignment.Center) { Symbol(Glyph.Back, Modifier.size(22.dp), colors.onSurface) }
+        }
+    }
+}
+
+private fun smoothFraction(value: Float, start: Float, end: Float): Float {
+    val t = ((value - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
