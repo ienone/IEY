@@ -48,6 +48,10 @@ internal fun SharedTransitionScope.Pages(
 ) {
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
+    if (route == "liked" || route == "recent") {
+        CollectionPage(s, t, liked = route == "liked", inset = dockInset)
+        return
+    }
     if (route == Tab.Search.name) {
         SearchPage(s, t, dockInset)
         return
@@ -95,7 +99,7 @@ internal fun SharedTransitionScope.Pages(
             }
             route == Tab.Home.name -> HomePage(s, t)
             route == Tab.Discover.name -> DiscoverPage(s, t)
-            route in libraryLinks.map { it.route } -> PersonalPage(route, s, t)
+            route == "stats" -> StatsPage(s)
             route == "new" -> {
                 PageTitle("推荐新歌", s)
                 if (s.newSongs.isEmpty())
@@ -341,64 +345,47 @@ private fun PageTitle(title: String, s: PlayerState) {
 }
 
 @Composable
-private fun PersonalPage(route: String, s: PlayerState, t: IeyDensityTokens) {
-    PageTitle(libraryLinks.first { it.route == route }.title, s)
-    if (route == "stats") {
-        val stats = s.stats
-        ListeningWeek(stats, s.date.dayOfWeek.ordinal, s.reduced)
-        if (stats.ranking.isNotEmpty()) {
-            Label("本周播放次数排行", MaterialTheme.typography.titleLarge)
-            val tracks = remember(stats.ranking) { stats.ranking.map { it.track } }
-            var visible by rememberSaveable { mutableIntStateOf(10) }
-            TonalGroup {
-                stats.ranking.take(visible).forEachIndexed { index, entry ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button) { s.play(entry.track, tracks) }
-                            .heightIn(min = 56.dp)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+private fun StatsPage(s: PlayerState) {
+    PageTitle("听歌统计", s)
+    val stats = s.stats
+    ListeningWeek(stats, s.date.dayOfWeek.ordinal, s.reduced)
+    if (stats.ranking.isNotEmpty()) {
+        Label("本周播放次数排行", MaterialTheme.typography.titleLarge)
+        val tracks = remember(stats.ranking) { stats.ranking.map { it.track } }
+        var visible by rememberSaveable { mutableIntStateOf(10) }
+        TonalGroup {
+            stats.ranking.take(visible).forEachIndexed { index, entry ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { s.play(entry.track, tracks) }
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Label(
+                        (index + 1).toString().padStart(2, '0'),
+                        MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(30.dp),
+                    )
+                    Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
+                    Column(Modifier.weight(1f)) {
+                        TrackTitle(entry.track.name, s.playing && s.track?.id == entry.track.id)
                         Label(
-                            (index + 1).toString().padStart(2, '0'),
-                            MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(30.dp),
+                            entry.track.artist,
+                            MaterialTheme.typography.bodySmall,
+                            muted = true,
                         )
-                        Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
-                        Column(Modifier.weight(1f)) {
-                            TrackTitle(entry.track.name, s.playing && s.track?.id == entry.track.id)
-                            Label(
-                                entry.track.artist,
-                                MaterialTheme.typography.bodySmall,
-                                muted = true,
-                            )
-                        }
-                        Label("${entry.plays} 次", MaterialTheme.typography.bodySmall, muted = true)
                     }
+                    Label("${entry.plays} 次", MaterialTheme.typography.bodySmall, muted = true)
                 }
             }
-            if (visible < tracks.size) TextButton(onClick = { visible += 20 }) { Text("查看更多排名") }
         }
-        s.feedStatus[Feed.Stats]?.let { StatusLine(it) { s.retry++ } }
-    } else {
-        val liked = route == "liked"
-        val songs = if (liked) s.favorites.toList() else s.recent
-        if (!liked && s.nickname == null && s.repository is QrLoginRepository)
-            Label("本次使用", MaterialTheme.typography.labelLarge, muted = true)
-        if (songs.isNotEmpty()) GroupedTracks(songs, s, t, route)
-        else if (liked && s.repository is QrLoginRepository && s.nickname == null)
-            TextButton(onClick = s::requestLogin) { Text("登录后查看喜欢的音乐") }
-        else
-            StatusLine(
-                s.feedStatus[if (liked) Feed.Likes else Feed.Recent]
-                    ?: if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里"
-            ) {
-                s.retry++
-            }
+        if (visible < tracks.size) TextButton(onClick = { visible += 20 }) { Text("查看更多排名") }
     }
+    s.feedStatus[Feed.Stats]?.let { StatusLine(it) { s.retry++ } }
 }
 
 @Composable
@@ -506,6 +493,7 @@ internal fun TrackRow(
     wideColumns: Boolean = false,
     segmented: Boolean = t.size != SizeClass.Compact,
     onChoose: (() -> Unit)? = null,
+    titleColumnWeight: Float = .65f,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == song.id
@@ -545,6 +533,7 @@ internal fun TrackRow(
                 .clip(shape)
                 .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
         interactionSource = interactions,
+        verticalAlignment = Alignment.CenterVertically,
         colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
         contentPadding = PaddingValues(horizontal = if (segmented) 10.dp else 4.dp),
         leadingContent = {
@@ -573,12 +562,12 @@ internal fun TrackRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrackTitle(song.name, playing, Modifier.weight(.65f))
+                TrackTitle(song.name, playing, Modifier.weight(titleColumnWeight))
                 Label(
                     song.artist,
                     MaterialTheme.typography.bodySmall,
                     muted = true,
-                    modifier = Modifier.weight(.35f),
+                    modifier = Modifier.weight(1f - titleColumnWeight),
                 )
             }
         } else TrackTitle(song.name, playing)
