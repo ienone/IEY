@@ -495,6 +495,14 @@ class PlayerState(
         if (stack.last() != route) stack.add(route)
     }
 
+    internal var albumPreview by mutableStateOf<CatalogEntry?>(null)
+        private set
+
+    internal fun openAlbum(entry: CatalogEntry) {
+        albumPreview = entry
+        open("album/${entry.id}")
+    }
+
     fun pop() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }

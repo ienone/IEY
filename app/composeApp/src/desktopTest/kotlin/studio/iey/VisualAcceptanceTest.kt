@@ -1148,6 +1148,18 @@ class VisualAcceptanceTest {
             }
             assertTrue(scene.hasText(label), "在 ${state.stack.last()} 等待 $label")
         }
+        fun openRelease(id: Int) {
+            fun art() = scene.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "release-art-$id" }
+            val until = System.nanoTime() + 3_000_000_000L
+            while (art() == null && System.nanoTime() < until) {
+                Thread.sleep(20)
+                settle()
+            }
+            val point = assertNotNull(art(), "等待专辑封面 $id").boundsInRoot.center
+            scene.sendPointerEvent(PointerEventType.Press, point)
+            scene.sendPointerEvent(PointerEventType.Release, point)
+            settle()
+        }
         try {
             settle()
             press("发现")
@@ -1201,9 +1213,10 @@ class VisualAcceptanceTest {
             assertEquals(listOf("青苔"), state.searchHistory.terms)
             assertTrue(state.stack.last().startsWith("artist/"))
             waitForText("热门歌曲")
-            press("专辑")
-            waitForText("山野手记")
-            press("山野手记")
+            val releases = scene.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "artist-releases-tab" }
+            assertTrue(releases.config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+            openRelease(6003)
             assertEquals("album/6003", state.stack.last())
             waitForText("林雾")
             state.pop()
@@ -1214,7 +1227,7 @@ class VisualAcceptanceTest {
             press("专辑")
             enterSearch("春日")
             waitForText("春日通信")
-            press("春日通信")
+            openRelease(6002)
             assertEquals("album/6002", state.stack.last())
             waitForText("花房来信")
             gesture.start()

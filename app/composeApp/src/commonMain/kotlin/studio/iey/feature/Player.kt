@@ -363,7 +363,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable(role = Role.Button, onClickLabel = "查看专辑") {
                                         s.expansionTarget = 0f
-                                        s.open("album/$albumId")
+                                        s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
                                     }.padding(horizontal = 8.dp, vertical = 6.dp))
                         }
                     }

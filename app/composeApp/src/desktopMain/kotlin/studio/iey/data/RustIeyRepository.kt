@@ -138,8 +138,9 @@ class RustIeyRepository(
     override suspend fun albumDetail(id: ULong) = withContext(Dispatchers.IO) {
         val detail = core.albumDetail(id)
         CatalogDetail(
-            CatalogEntry(detail.id, detail.name, cover(detail.coverUrl), detail.artists),
+            CatalogEntry(detail.id, detail.name, cover(detail.coverUrl), detail.artists, detail.publishedMs),
             detail.tracks.map { it.toTrack() },
+            artistRefs = detail.artistRefs.map { ArtistRef(it.id, it.name) },
         )
     }
 

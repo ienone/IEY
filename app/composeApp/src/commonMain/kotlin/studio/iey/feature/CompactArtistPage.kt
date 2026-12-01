@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import androidx.compose.animation.SharedTransitionScope
+
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,7 +38,7 @@ import studio.iey.theme.artworkFade
 internal val LocalPhotoStatusBar = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
-internal fun CompactArtistPage(s: PlayerState, detail: CatalogDetail, photoUrl: String?, gutter: Dp, dockInset: Dp) {
+internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: CatalogDetail, photoUrl: String?, gutter: Dp, dockInset: Dp) {
     val scroll = rememberScrollState()
     val source = "artist/${detail.entry.id}"
     val density = LocalDensity.current

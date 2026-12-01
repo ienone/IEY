@@ -955,6 +955,68 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountAlbumPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            val album = runBlocking {
+                val artist = repo.searchArtists("あたらよ").first { it.name == "あたらよ" }
+                repo.artistAlbums(artist.id, 0, 80).first { (it.trackCount ?: 0) >= 7 && !it.coverUrl.isNullOrBlank() }
+            }
+            val record = runBlocking { repo.albumDetail(album.id) }
+            assertEquals(album.publishedMs, assertNotNull(record.entry.publishedMs))
+            val artist = record.artistRefs.first()
+            DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                for ((width, height) in listOf(390 to 844, 700 to 850, 1440 to 900)) {
+                    val s = PlayerState(root = Tab.Search, darkMode = width != 700, repository = repo, audio = audio)
+                    s.adjustVolume(0f)
+                    s.signedIn(name)
+                    s.query = album.name
+                    s.facet = 3
+                    val scene = appScene(s, width, height)
+                    fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                    fun text(value: String) = scene.findNode {
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { line -> line.text == value }
+                    }
+                    fun click(node: SemanticsNode?) {
+                        val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    AutoCloseable { scene.close() }.use {
+                        val tile = "release-art-${album.id}"
+                        scene.awaitFrame { tag(tile) != null }
+                        click(tag(tile))
+                        scene.awaitFrame { text("播放专辑") != null && tag("album-cover") != null && tag(tile) == null }
+                        val cover = scene.artwork("album-cover")
+                        val source = scene.cdnCover("album-cover", checkNotNull(record.entry.coverUrl))
+                        scene.awaitFrame { coverError(scene.capture(), cover, source) < 18.0 }
+                        assertEquals(cover.size.width, cover.size.height)
+                        assertTrue(cover.size.width >= 160)
+                        val settled = System.nanoTime() + 300_000_000L
+                        scene.awaitFrame { System.nanoTime() >= settled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "album-$width.png")))
+                        click(text("播放专辑"))
+                        scene.awaitFrame { s.track?.id == record.tracks.first().id && s.playing && text("暂停") != null }
+                        assertEquals(record.tracks.map { it.id }, s.upcoming.map { it.id })
+                        click(text("暂停"))
+                        scene.awaitFrame { !s.playing }
+                        click(text(artist.name))
+                        scene.awaitFrame { s.stack.last() == "artist/${artist.id}" && tag("catalog-portrait") != null }
+                        s.pop()
+                        scene.awaitFrame { tag("album-cover") != null && text("继续播放") != null }
+                        check(scene.artwork("album-scroll").config[SemanticsActions.ScrollToIndex].action!!.invoke(record.tracks.size + 1))
+                        scene.awaitFrame { tag("album-track-${record.tracks.last().id}") != null }
+                        click(tag("album-track-${record.tracks.last().id}"))
+                        scene.awaitFrame { s.track?.id == record.tracks.last().id }
+                        s.pop()
+                        scene.awaitFrame { s.stack.last() == Tab.Search.name && tag(tile) != null }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountCollectionsPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

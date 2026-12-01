@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import androidx.compose.animation.SharedTransitionScope
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,7 +42,7 @@ import studio.iey.theme.ambientScheme
 import studio.iey.theme.artworkFade
 
 @Composable
-internal fun ArtistPage(s: PlayerState, detail: CatalogDetail, tokens: IeyDensityTokens, dockInset: Dp) {
+internal fun SharedTransitionScope.ArtistPage(s: PlayerState, detail: CatalogDetail, tokens: IeyDensityTokens, dockInset: Dp) {
     val source = "artist/${detail.entry.id}"
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val phone = tokens.size == SizeClass.Compact
@@ -62,7 +64,7 @@ internal fun ArtistPage(s: PlayerState, detail: CatalogDetail, tokens: IeyDensit
 }
 
 @Composable
-internal fun ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String) {
+internal fun SharedTransitionScope.ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
@@ -73,6 +75,7 @@ internal fun ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String
             val colors = MaterialTheme.colorScheme
             Column(
                 Modifier.clip(RoundedCornerShape(8.dp))
+                    .testTag(if (index == 0) "artist-songs-tab" else "artist-releases-tab")
                     .selectable(selected, role = Role.Tab) { section = index }
                     .padding(horizontal = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -91,7 +94,7 @@ internal fun ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String
             load = { offset, limit -> s.repository.artistAlbums(detail.entry.id, offset, limit) },
             id = CatalogEntry::id,
             searching = false,
-        ) { releases -> AlbumGallery(releases) { s.open("album/${it.id}") } }
+        ) { releases -> AlbumGallery(releases, open = s::openAlbum) }
     } else if (detail.tracks.isEmpty()) {
         Label("暂无热门歌曲", muted = true)
     } else {
@@ -239,7 +242,7 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
 }
 
 @Composable
-internal fun AlbumGallery(releases: List<CatalogEntry>, showArtists: Boolean = false, minTileWidth: Dp = 165.dp, open: (CatalogEntry) -> Unit) {
+internal fun SharedTransitionScope.AlbumGallery(releases: List<CatalogEntry>, showArtists: Boolean = false, minTileWidth: Dp = 165.dp, open: (CatalogEntry) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 16.dp
         val columns = ((maxWidth + gap) / (minTileWidth * LocalDensity.current.fontScale.coerceAtLeast(1f) + gap))
@@ -260,7 +263,7 @@ internal fun AlbumGallery(releases: List<CatalogEntry>, showArtists: Boolean = f
                                 .clickable(role = Role.Button) { open(release) }
                         ) {
                             Artwork(Sleeve(release.id, release.coverUrl),
-                                Modifier.fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
+                                sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
                                 radius = 12.dp)
                             BalancedText(release.name, titleStyle, MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),

@@ -14,6 +14,18 @@ pub struct ArtistRef {
     pub name: String,
 }
 
+fn artist_refs(artists: &[Named]) -> Vec<ArtistRef> {
+    artists
+        .iter()
+        .filter_map(|artist| {
+            artist.id.filter(|id| *id > 0).map(|id| ArtistRef {
+                id,
+                name: artist.name.clone(),
+            })
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(from = "Track")]
 pub struct TrackSummary {
@@ -50,16 +62,7 @@ impl From<Track> for TrackSummary {
         Self {
             id: t.id,
             name: t.name,
-            artist_refs: t
-                .ar
-                .iter()
-                .filter_map(|artist| {
-                    artist.id.filter(|id| *id > 0).map(|id| ArtistRef {
-                        id,
-                        name: artist.name.clone(),
-                    })
-                })
-                .collect(),
+            artist_refs: artist_refs(&t.ar),
             album_id: t.al.id.filter(|id| *id > 0),
             artists: t.ar.into_iter().map(|a| a.name).collect(),
             album: t.al.name,

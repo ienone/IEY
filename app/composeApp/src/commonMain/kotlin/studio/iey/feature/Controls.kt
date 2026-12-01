@@ -434,6 +434,7 @@ fun Action(
     size: Dp = 44.dp,
     shape: Shape = CircleShape,
     iconSize: Dp = size * .48f,
+    contentColor: Color? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) =
@@ -445,7 +446,7 @@ fun Action(
             ActionTone.Ghost -> Color.Transparent to cs.onSurface
         }
     val animBg by animateColorAsState(bg, MaterialTheme.motionScheme.fastEffectsSpec())
-    val animFg by animateColorAsState(fg, MaterialTheme.motionScheme.fastEffectsSpec())
+    val animFg by animateColorAsState(contentColor ?: fg, MaterialTheme.motionScheme.fastEffectsSpec())
     Box(
         Modifier.size(size)
             .clip(shape)

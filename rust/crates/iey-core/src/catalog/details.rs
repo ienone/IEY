@@ -5,6 +5,8 @@ pub struct AlbumDetail {
     pub id: u64,
     pub name: String,
     pub artists: Vec<String>,
+    pub artist_refs: Vec<ArtistRef>,
+    pub published_ms: Option<i64>,
     pub cover_url: Option<String>,
     pub tracks: Vec<TrackSummary>,
 }
@@ -136,6 +138,8 @@ impl IeyCore {
         Ok(AlbumDetail {
             id: album.id,
             name: album.name,
+            artist_refs: artist_refs(&album.artists),
+            published_ms: album.published_ms.filter(|time| *time != 0),
             artists: album
                 .artists
                 .into_iter()

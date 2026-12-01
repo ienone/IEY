@@ -152,7 +152,8 @@ object LocalIeyRepository : IeyRepository {
 
     private val albums = songs.groupBy { it.album }.map { (name, tracks) ->
         val first = tracks.first()
-        CatalogDetail(CatalogEntry(first.id, name, first.coverUrl, tracks.flatMap { it.artists }.distinct()), tracks)
+        CatalogDetail(CatalogEntry(first.id, name, first.coverUrl, tracks.flatMap { it.artists }.distinct()), tracks,
+            artistRefs = tracks.flatMap { it.artistRefs }.distinctBy { it.id })
     }
 
     private val artists = artistIds.map { (name, id) ->

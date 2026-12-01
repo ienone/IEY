@@ -1,12 +1,12 @@
 package studio.iey.feature
 
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -19,7 +19,7 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
+internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTokens) {
     val query = s.query.trim()
     if (query.isEmpty()) {
         val terms = s.searchHistory.terms
@@ -61,7 +61,7 @@ internal fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
                     recent.filter { it.albumId != null && it.album.isNotBlank() }.distinctBy { it.albumId }.take(6)
                         .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
                 }
-                AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp) { s.open("album/${it.id}") }
+                AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s::openAlbum)
             }
             terms.isEmpty() -> Label("输入关键词搜索" + searchFacets[s.facet], muted = true)
         }
@@ -111,10 +111,10 @@ private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
 }
 
 @Composable
-private fun CatalogEntries(entries: List<CatalogEntry>, artist: Boolean, s: PlayerState) {
+private fun SharedTransitionScope.CatalogEntries(entries: List<CatalogEntry>, artist: Boolean, s: PlayerState) {
     val open: (CatalogEntry) -> Unit = { entry ->
         s.rememberSearch()
-        s.open(if (artist) "artist/${entry.id}" else "album/${entry.id}")
+        if (artist) s.open("artist/${entry.id}") else s.openAlbum(entry)
     }
     if (!artist) {
         AlbumGallery(entries, showArtists = true, open = open)
@@ -221,91 +221,22 @@ private fun SearchResultRow(
 }
 
 @Composable
-internal fun CatalogPage(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean, dockInset: Dp = 0.dp) {
-    key(s.repository, artist, id) { CatalogContent(s, t, id, artist, dockInset) }
-}
-
-@Composable
-private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean, dockInset: Dp) {
-    val kind = if (artist) "歌手" else "专辑"
-    var detail by remember { mutableStateOf<CatalogDetail?>(null) }
-    var status by remember { mutableStateOf("正在加载") }
-    var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(retry) {
-        status = "正在加载"
-        request(
-            { if (artist) s.repository.artistTopSongs(id) else s.repository.albumDetail(id) },
-            { detail = it },
-            { status = "${kind}加载失败" },
-        )
-    }
-    val loaded = detail
-    if (artist && loaded != null) {
-        ArtistPage(s, loaded, t, dockInset)
-        return
-    }
-    val compactArtist = artist && t.size == SizeClass.Compact
-    Row(
-        modifier = if (compactArtist) Modifier.fillMaxWidth().statusBarsPadding()
-            .heightIn(min = 56.dp).padding(horizontal = 4.dp) else Modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = if (compactArtist) 48.dp else 44.dp)
-        if (artist) StatusLine(status) { retry++ } else Label("专辑", MaterialTheme.typography.titleMedium)
-    }
-    if (loaded == null) {
-        if (!artist) StatusLine(status) { retry++ }
-        return
-    }
-    val compact = t.size == SizeClass.Compact
-    val source = "album/$id"
-    val colors = MaterialTheme.colorScheme
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.secondaryContainer) {
-        Row(
-            Modifier.fillMaxWidth().padding(if (compact) 16.dp else 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 14.dp else 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Artwork(
-                Sleeve(id, loaded.entry.coverUrl),
-                Modifier.size(if (compact) 88.dp else 128.dp).testTag("catalog-portrait"),
-                shape = RoundedCornerShape(14.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(
-                    loaded.entry.name,
-                    if (compact) MaterialTheme.typography.headlineSmall
-                    else MaterialTheme.typography.headlineLarge,
-                    maxLines = 2,
-                )
-                if (loaded.entry.artists.isNotEmpty())
-                    Label(loaded.entry.artists.joinToString(" / "), muted = true)
-                if (loaded.tracks.isNotEmpty()) {
-                    val current = s.queueSource == source
-                    val playing = current && s.playing
-                    FilledTonalButton(
-                        onClick = {
-                            if (current) s.togglePlayback()
-                            else s.play(loaded.tracks.first(), loaded.tracks, source)
-                        }
-                    ) {
-                        Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (playing) "暂停" else "播放专辑")
-                    }
-                }
-            }
+internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensityTokens, id: ULong, dockInset: Dp) {
+    key(s.repository, id) {
+        var detail by remember { mutableStateOf<CatalogDetail?>(null) }
+        var status by remember { mutableStateOf("正在加载") }
+        var retry by remember { mutableIntStateOf(0) }
+        LaunchedEffect(retry) {
+            status = "正在加载"
+            request({ s.repository.artistTopSongs(id) }, { detail = it }, { status = "歌手加载失败" })
         }
-    }
-    Label("曲目 · ${loaded.tracks.size}", MaterialTheme.typography.titleLarge)
-    if (loaded.tracks.isEmpty()) Label("暂无曲目", muted = true)
-    else {
-        var visible by rememberSaveable { mutableIntStateOf(20) }
-        TonalGroup(segmented = !compact) {
-            TrackRows(loaded.tracks.take(visible), s, t, sequence = loaded.tracks, source = source)
+        val loaded = detail
+        if (loaded != null) ArtistPage(s, loaded, t, dockInset)
+        else Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 48.dp)
+            StatusLine(status) { retry++ }
         }
-        if (visible < loaded.tracks.size) TextButton(onClick = { visible += 20 }) { Text("加载更多曲目") }
     }
 }
 
