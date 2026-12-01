@@ -1077,6 +1077,62 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountLandscapePlayerPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = repo.restoreSession(checkNotNull(withContext(Dispatchers.IO) { MacSessionKeychain.read() }))
+            for ((width, height) in listOf(720 to 360, 880 to 400, 1180 to 625)) {
+                DesktopAudioController().use { audio ->
+                    val s = PlayerState(repository = repo, audio = audio)
+                    s.signedIn(name)
+                    s.adjustVolume(0f)
+                    val scene = appScene(s, width, height, ui)
+                    fun named(label: String) = scene.findNode { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    fun tap(label: String) {
+                        val node = checkNotNull(named(label)) { label }
+                        val target = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    suspend fun capture(view: String) {
+                        val settle = System.nanoTime() + 600_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= settle }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "landscape-$width-$view.png")))
+                    }
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitUiFrame { s.daily.isNotEmpty() }
+                        val song = run {
+                            s.daily.first { !it.coverUrl.isNullOrBlank() && repo.streamInfo(it.id).availability == Availability.Playable }
+                        }
+                        s.play(song, s.daily)
+                        s.expansionTarget = 1f
+                        scene.awaitUiFrame { s.playing && s.sampledPalette != null && named("歌曲评论") != null }
+                        capture("playing")
+                        if (height <= 540) {
+                            val art = scene.artwork("stage-art").boundsInRoot
+                            val title = scene.artwork("stage-title").boundsInRoot
+                            assertTrue(art.width >= 220f && art.right < title.left, "封面 $art 与歌曲 $title")
+                            for (label in listOf("上一首", "暂停", "下一首", "切换歌词", "待播队列")) {
+                                val bounds = checkNotNull(named(label)).boundsInRoot
+                                assertTrue(bounds.width >= 47f && bounds.height >= 47f && bounds.bottom <= height - 8f,
+                                    "$label 的操作范围 $bounds")
+                            }
+                        }
+                        tap("暂停")
+                        scene.awaitUiFrame { !s.playing }
+                        capture("paused")
+                        tap("切换歌词")
+                        scene.awaitUiFrame { s.lyrics && s.verses != null && named("返回封面") != null }
+                        capture("lyrics")
+                        tap("返回封面")
+                        tap("待播队列")
+                        scene.awaitUiFrame { s.queue }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountTimedLyricsPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

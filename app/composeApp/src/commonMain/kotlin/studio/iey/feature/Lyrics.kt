@@ -28,6 +28,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -75,15 +76,16 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
             }
         }
     }
-    LaunchedEffect(target, following, s.reduced) {
-        if (following) {
-            if (s.reduced || abs(list.firstVisibleItemIndex - target) > 3) list.scrollToItem(target)
-            else list.animateScrollToItem(target)
-        }
-    }
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(max = 540.dp).fillMaxHeight().clipToBounds().testTag("lyric-stack")
     ) {
+        val anchor = with(LocalDensity.current) { -(maxHeight * .24f).roundToPx() }
+        LaunchedEffect(target, following, s.reduced, anchor) {
+            if (following) {
+                if (s.reduced || abs(list.firstVisibleItemIndex - target) > 3) list.scrollToItem(target, anchor)
+                else list.animateScrollToItem(target, anchor)
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(browse)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -97,7 +99,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                     }
                 },
             state = list,
-            contentPadding = PaddingValues(top = maxHeight * .34f, bottom = maxHeight * .66f),
+            contentPadding = PaddingValues(top = maxHeight * .10f, bottom = maxHeight * .66f),
         ) {
             itemsIndexed(lines) { index, line ->
                 val active = index == current

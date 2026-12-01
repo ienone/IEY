@@ -201,17 +201,17 @@ class VisualAcceptanceTest {
                         }
                     }
                     if (checkLayout) {
-                        verifyPlayerGeometry()
+                        val landscape = w >= 600 && h <= 540 && w >= h * 1.35f
+                        verifyPlayerGeometry(horizontalControls = landscape)
                         val tagged =
                             nodes().associateBy { it.config.getOrNull(SemanticsProperties.TestTag) }
                         val cover = tagged.getValue("travel-sleeve").boundsInRoot
-                        assertTrue(
-                            abs(
-                                cover.center.x -
-                                    tagged.getValue("stage-artist").boundsInRoot.center.x
-                            ) < 2f
-                        )
-                        if (w >= 780) {
+                        val artist = tagged.getValue("stage-artist").boundsInRoot
+                        if (landscape) {
+                            assertTrue(artist.left > cover.right)
+                            assertTrue(cover.width >= h * .60f)
+                        } else assertTrue(abs(cover.center.x - artist.center.x) < 2f)
+                        if (w >= 780 && !landscape) {
                             val lyrics = tagged.getValue("lyric-stack").boundsInRoot
                             val column = (minOf(w, 1120) - 64) / 2f
                             assertEquals(column, lyrics.width, 1f)
@@ -239,7 +239,7 @@ class VisualAcceptanceTest {
                                     }
                                     .boundsInRoot
                             assertTrue(
-                                abs(bounds.width - expected) <= 1f &&
+                                (if (name == "切换歌词") bounds.width >= 64 else abs(bounds.width - expected) <= 1f) &&
                                     abs(bounds.height - expected) <= 1f,
                                 "$name: $bounds",
                             )
@@ -514,7 +514,7 @@ class VisualAcceptanceTest {
         }
     }
 
-    private fun ImageComposeScene.verifyPlayerGeometry() {
+    private fun ImageComposeScene.verifyPlayerGeometry(horizontalControls: Boolean = false) {
         val tagged = nodes().associateBy { it.config.getOrNull(SemanticsProperties.TestTag) }
         val cover = tagged.getValue("travel-sleeve").boundsInRoot
         val dockTitle = tagged["dock-title"]?.boundsInRoot
@@ -522,8 +522,11 @@ class VisualAcceptanceTest {
         assertFalse(dockTitle != null && title != null)
         if (dockTitle != null) assertTrue(dockTitle.left >= cover.right)
         if (title != null) {
-            assertTrue(title.top >= cover.bottom)
-            assertTrue(abs(title.center.x - cover.center.x) < 2f, "title=$title cover=$cover")
+            if (horizontalControls) assertTrue(title.left > cover.right, "title=$title cover=$cover")
+            else {
+                assertTrue(title.top >= cover.bottom)
+                assertTrue(abs(title.center.x - cover.center.x) < 2f, "title=$title cover=$cover")
+            }
         }
     }
 
