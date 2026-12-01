@@ -19,6 +19,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Precision
 import kotlin.math.*
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +49,14 @@ internal class ArtworkPaletteCache {
 
 internal val LocalArtworkPalettes = staticCompositionLocalOf { ArtworkPaletteCache() }
 
+private val thumbnailSize = Regex("([?&])param=\\d+y\\d+(?=&|#|$)")
+
+internal fun playerCoverUrl(url: String, pixels: Int): String {
+    val host = url.substringAfter("://").substringBefore('/').lowercase()
+    if (!host.endsWith(".music.126.net")) return url
+    return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
+}
+
 // Normalized print coordinates keep the same artwork at thumbnail and sleeve sizes.
 @Composable
 fun Artwork(
@@ -55,6 +64,7 @@ fun Artwork(
     modifier: Modifier,
     radius: Dp = 12.dp,
     shape: Shape? = null,
+    decodePixels: Int? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
@@ -73,11 +83,18 @@ fun Artwork(
         if (remote) {
             val context = LocalPlatformContext.current
             val request =
-                remember(context, sleeve.url, onPalette != null) {
+                remember(context, sleeve.url, decodePixels, onPalette != null) {
                     ImageRequest.Builder(context)
-                        .data(sleeve.url)
+                        .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
                         .crossfade(180)
-                        .apply { if (onPalette != null) enablePaletteSampling() }
+                        .apply {
+                            if (decodePixels != null) {
+                                size(decodePixels, decodePixels)
+                                precision(Precision.EXACT)
+                                memoryCacheKeyExtra("player-cover-pixels", decodePixels.toString())
+                            }
+                            if (onPalette != null) enablePaletteSampling()
+                        }
                         .build()
                 }
             key(sleeve, request) {

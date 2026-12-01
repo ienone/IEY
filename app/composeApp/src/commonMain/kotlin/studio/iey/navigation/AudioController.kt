@@ -7,5 +7,7 @@ interface AudioController {
 
     fun seek(id: ULong, positionMs: Long)
 
+    fun setVolume(volume: Float)
+
     suspend fun synchronize(player: PlayerState)
 }

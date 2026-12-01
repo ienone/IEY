@@ -657,6 +657,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_artist_albums(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
@@ -697,6 +699,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_search_albums(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_search_artists(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_playlists(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_tracks(
@@ -704,6 +710,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_send_login_code(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
     ): Int
@@ -763,6 +771,8 @@ external fun uniffi_iey_ffi_fn_constructor_ieycore_new(uniffi_out_err: UniffiRus
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_artist_albums(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_artist_top_songs(`ptr`: Long,`artistId`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
@@ -803,6 +813,10 @@ external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: L
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_search_albums(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_search_artists(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_playlists(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
@@ -810,6 +824,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keyword
 external fun uniffi_iey_ffi_fn_method_ieycore_send_login_code(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
 ): Long
@@ -965,6 +981,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_album_detail() != 41993) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_artist_albums() != 62083) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs() != 52579) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1025,6 +1044,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_restore() != 39980) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_albums() != 42863) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_artists() != 1384) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_playlists() != 18383) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1035,6 +1060,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_session_epoch() != 52575) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_comments() != 29042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_start_qr_login() != 29923) {
@@ -1860,6 +1888,8 @@ public interface IeyCoreInterface {
     
     suspend fun `albumDetail`(`albumId`: kotlin.ULong): AlbumDetail
     
+    suspend fun `artistAlbums`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
+    
     suspend fun `artistTopSongs`(`artistId`: kotlin.ULong): ArtistDetail
     
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
@@ -1900,6 +1930,10 @@ public interface IeyCoreInterface {
     
     suspend fun `restore`(`stored`: kotlin.String): UserProfile
     
+    suspend fun `searchAlbums`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
+    
+    suspend fun `searchArtists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
+    
     suspend fun `searchPlaylists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<PlaylistSummary>
     
     suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
@@ -1907,6 +1941,8 @@ public interface IeyCoreInterface {
     suspend fun `sendLoginCode`(`phone`: kotlin.String, `country`: kotlin.String)
     
     fun `sessionEpoch`(): kotlin.ULong
+    
+    suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
     
     suspend fun `startQrLogin`(): QrChallenge
     
@@ -2039,6 +2075,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeAlbumDetail.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `artistAlbums`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<CatalogEntry> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_artist_albums(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeCatalogEntry.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2446,6 +2503,48 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `searchAlbums`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<CatalogEntry> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_search_albums(
+                uniffiHandle,
+                FfiConverterString.lower(`keywords`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeCatalogEntry.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `searchArtists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<CatalogEntry> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_search_artists(
+                uniffiHandle,
+                FfiConverterString.lower(`keywords`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeCatalogEntry.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `searchPlaylists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<PlaylistSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2520,6 +2619,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
     
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String) : SongComments {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_song_comments(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterBoolean.lower(`latest`),FfiConverterUInt.lower(`page`),FfiConverterString.lower(`cursor`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
 
     
     @Throws(BridgeException::class)
@@ -2949,6 +3069,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
 
 
 data class ArtistDetail (
+    val `biography`: kotlin.String?
+    , 
     val `id`: kotlin.ULong
     , 
     val `name`: kotlin.String
@@ -2972,6 +3094,7 @@ data class ArtistDetail (
 public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail> {
     override fun read(buf: ByteBuffer): ArtistDetail {
         return ArtistDetail(
+            FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -2980,6 +3103,7 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
     }
 
     override fun allocationSize(value: ArtistDetail) = (
+            FfiConverterOptionalString.allocationSize(value.`biography`) +
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
@@ -2987,10 +3111,97 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
     )
 
     override fun write(value: ArtistDetail, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`biography`, buf)
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+    }
+}
+
+
+
+data class ArtistRef (
+    val `id`: kotlin.ULong
+    , 
+    val `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArtistRef: FfiConverterRustBuffer<ArtistRef> {
+    override fun read(buf: ByteBuffer): ArtistRef {
+        return ArtistRef(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArtistRef) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: ArtistRef, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
+data class CatalogEntry (
+    val `id`: kotlin.ULong
+    , 
+    val `name`: kotlin.String
+    , 
+    val `coverUrl`: kotlin.String?
+    , 
+    val `artists`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry> {
+    override fun read(buf: ByteBuffer): CatalogEntry {
+        return CatalogEntry(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CatalogEntry) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
+            FfiConverterSequenceString.allocationSize(value.`artists`)
+    )
+
+    override fun write(value: CatalogEntry, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`coverUrl`, buf)
+            FfiConverterSequenceString.write(value.`artists`, buf)
     }
 }
 
@@ -3270,6 +3481,8 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
 
 
 data class PlaylistSummary (
+    val `specialType`: kotlin.UInt
+    , 
     val `id`: kotlin.ULong
     , 
     val `name`: kotlin.String
@@ -3293,6 +3506,7 @@ data class PlaylistSummary (
 public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSummary> {
     override fun read(buf: ByteBuffer): PlaylistSummary {
         return PlaylistSummary(
+            FfiConverterUInt.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
@@ -3301,6 +3515,7 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
     }
 
     override fun allocationSize(value: PlaylistSummary) = (
+            FfiConverterUInt.allocationSize(value.`specialType`) +
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterULong.allocationSize(value.`trackCount`) +
@@ -3308,10 +3523,117 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
     )
 
     override fun write(value: PlaylistSummary, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`specialType`, buf)
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterULong.write(value.`trackCount`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
+    }
+}
+
+
+
+data class SongComment (
+    val `id`: kotlin.ULong
+    , 
+    val `author`: kotlin.String
+    , 
+    val `content`: kotlin.String
+    , 
+    val `likes`: kotlin.ULong
+    , 
+    val `timeMs`: kotlin.ULong
+    , 
+    val `quote`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
+    override fun read(buf: ByteBuffer): SongComment {
+        return SongComment(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SongComment) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`author`) +
+            FfiConverterString.allocationSize(value.`content`) +
+            FfiConverterULong.allocationSize(value.`likes`) +
+            FfiConverterULong.allocationSize(value.`timeMs`) +
+            FfiConverterOptionalString.allocationSize(value.`quote`)
+    )
+
+    override fun write(value: SongComment, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`author`, buf)
+            FfiConverterString.write(value.`content`, buf)
+            FfiConverterULong.write(value.`likes`, buf)
+            FfiConverterULong.write(value.`timeMs`, buf)
+            FfiConverterOptionalString.write(value.`quote`, buf)
+    }
+}
+
+
+
+data class SongComments (
+    val `comments`: List<SongComment>
+    , 
+    val `totalCount`: kotlin.ULong
+    , 
+    val `hasMore`: kotlin.Boolean
+    , 
+    val `cursor`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSongComments: FfiConverterRustBuffer<SongComments> {
+    override fun read(buf: ByteBuffer): SongComments {
+        return SongComments(
+            FfiConverterSequenceTypeSongComment.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SongComments) = (
+            FfiConverterSequenceTypeSongComment.allocationSize(value.`comments`) +
+            FfiConverterULong.allocationSize(value.`totalCount`) +
+            FfiConverterBoolean.allocationSize(value.`hasMore`) +
+            FfiConverterOptionalString.allocationSize(value.`cursor`)
+    )
+
+    override fun write(value: SongComments, buf: ByteBuffer) {
+            FfiConverterSequenceTypeSongComment.write(value.`comments`, buf)
+            FfiConverterULong.write(value.`totalCount`, buf)
+            FfiConverterBoolean.write(value.`hasMore`, buf)
+            FfiConverterOptionalString.write(value.`cursor`, buf)
     }
 }
 
@@ -3387,6 +3709,10 @@ data class TrackSummary (
     val `coverUrl`: kotlin.String?
     , 
     val `durationMs`: kotlin.ULong
+    , 
+    val `artistRefs`: List<ArtistRef>
+    , 
+    val `albumId`: kotlin.ULong?
     
 ){
     
@@ -3409,6 +3735,8 @@ public object FfiConverterTypeTrackSummary: FfiConverterRustBuffer<TrackSummary>
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeArtistRef.read(buf),
+            FfiConverterOptionalULong.read(buf),
         )
     }
 
@@ -3418,7 +3746,9 @@ public object FfiConverterTypeTrackSummary: FfiConverterRustBuffer<TrackSummary>
             FfiConverterSequenceString.allocationSize(value.`artists`) +
             FfiConverterString.allocationSize(value.`album`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
-            FfiConverterULong.allocationSize(value.`durationMs`)
+            FfiConverterULong.allocationSize(value.`durationMs`) +
+            FfiConverterSequenceTypeArtistRef.allocationSize(value.`artistRefs`) +
+            FfiConverterOptionalULong.allocationSize(value.`albumId`)
     )
 
     override fun write(value: TrackSummary, buf: ByteBuffer) {
@@ -3428,6 +3758,8 @@ public object FfiConverterTypeTrackSummary: FfiConverterRustBuffer<TrackSummary>
             FfiConverterString.write(value.`album`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterULong.write(value.`durationMs`, buf)
+            FfiConverterSequenceTypeArtistRef.write(value.`artistRefs`, buf)
+            FfiConverterOptionalULong.write(value.`albumId`, buf)
     }
 }
 
@@ -4283,6 +4615,62 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeArtistRef: FfiConverterRustBuffer<List<ArtistRef>> {
+    override fun read(buf: ByteBuffer): List<ArtistRef> {
+        val len = buf.getInt()
+        return List<ArtistRef>(len) {
+            FfiConverterTypeArtistRef.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ArtistRef>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeArtistRef.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ArtistRef>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeArtistRef.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCatalogEntry: FfiConverterRustBuffer<List<CatalogEntry>> {
+    override fun read(buf: ByteBuffer): List<CatalogEntry> {
+        val len = buf.getInt()
+        return List<CatalogEntry>(len) {
+            FfiConverterTypeCatalogEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CatalogEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCatalogEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CatalogEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCatalogEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDialingRegion: FfiConverterRustBuffer<List<DialingRegion>> {
     override fun read(buf: ByteBuffer): List<DialingRegion> {
         val len = buf.getInt()
@@ -4385,6 +4773,34 @@ public object FfiConverterSequenceTypePlaylistSummary: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePlaylistSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSongComment: FfiConverterRustBuffer<List<SongComment>> {
+    override fun read(buf: ByteBuffer): List<SongComment> {
+        val len = buf.getInt()
+        return List<SongComment>(len) {
+            FfiConverterTypeSongComment.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SongComment>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSongComment.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SongComment>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSongComment.write(it, buf)
         }
     }
 }

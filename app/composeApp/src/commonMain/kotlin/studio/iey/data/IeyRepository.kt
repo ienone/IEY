@@ -1,5 +1,10 @@
 package studio.iey.data
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+
+data class ArtistRef(val id: ULong, val name: String)
+
 data class TrackSummary(
     val id: ULong,
     val name: String,
@@ -7,6 +12,8 @@ data class TrackSummary(
     val album: String,
     val durationMs: Long,
     val coverUrl: String? = null,
+    val artistRefs: List<ArtistRef> = emptyList(),
+    val albumId: ULong? = null,
 )
 
 data class PlaylistSummary(
@@ -14,6 +21,7 @@ data class PlaylistSummary(
     val name: String,
     val trackCount: Long,
     val coverUrl: String? = null,
+    val isLikedPlaylist: Boolean = false,
 )
 
 data class PlaylistDetail(
@@ -68,6 +76,15 @@ data class StreamResolution(
 
 data class SearchResult(val tracks: List<TrackSummary>, val playlists: List<PlaylistSummary>)
 
+data class CatalogEntry(
+    val id: ULong,
+    val name: String,
+    val coverUrl: String?,
+    val artists: List<String> = emptyList(),
+)
+
+data class CatalogDetail(val entry: CatalogEntry, val tracks: List<TrackSummary>, val biography: String? = null)
+
 data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSummary>)
 
 data class LikedSongs(val ids: Set<ULong>, val tracks: List<TrackSummary>)
@@ -111,9 +128,31 @@ interface IeyRepository {
 
     suspend fun listener(): Listener? = null
 
-    suspend fun search(keywords: String, offset: Int = 0, limit: Int = 32): SearchResult
+    suspend fun searchTracks(keywords: String, offset: Int = 0, limit: Int = 32): List<TrackSummary>
+
+    suspend fun searchPlaylists(keywords: String, offset: Int = 0, limit: Int = 32): List<PlaylistSummary>
+
+    suspend fun searchArtists(keywords: String, offset: Int = 0, limit: Int = 32): List<CatalogEntry>
+
+    suspend fun searchAlbums(keywords: String, offset: Int = 0, limit: Int = 32): List<CatalogEntry>
+
+    suspend fun artistTopSongs(id: ULong): CatalogDetail
+
+    suspend fun artistAlbums(id: ULong, offset: Int = 0, limit: Int = 24): List<CatalogEntry>
+
+    suspend fun albumDetail(id: ULong): CatalogDetail
+
+    suspend fun search(keywords: String, offset: Int = 0, limit: Int = 32): SearchResult =
+        coroutineScope {
+            val tracks = async { searchTracks(keywords, offset, limit) }
+            val playlists = searchPlaylists(keywords, offset, limit)
+            SearchResult(tracks.await(), playlists)
+        }
 
     suspend fun playlistDetail(id: ULong, offset: Int = 0, limit: Int = 50): PlaylistDetail
+
+    suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String): CommentPage =
+        CommentPage(emptyList(), 0, false, null)
 
     suspend fun lyrics(id: ULong): LyricDocument
 

@@ -1,8 +1,8 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
-    AlbumDetail, ArtistDetail, Availability, DialingRegion, LyricDocument, LyricLine,
-    PlayRecordEntry, PlaylistSummary, Quality, StreamResolution, TrackSummary, TrialRange,
-    UserProfile, WordTiming,
+    AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, DialingRegion, LyricDocument,
+    LyricLine, PlayRecordEntry, PlaylistSummary, Quality, StreamResolution, TrackSummary,
+    TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -13,6 +13,11 @@ struct DialingRegion {
     locale: String,
 }
 #[uniffi::remote(Record)]
+struct ArtistRef {
+    id: u64,
+    name: String,
+}
+#[uniffi::remote(Record)]
 struct TrackSummary {
     id: u64,
     name: String,
@@ -20,12 +25,21 @@ struct TrackSummary {
     album: String,
     cover_url: Option<String>,
     duration_ms: u64,
+    artist_refs: Vec<ArtistRef>,
+    album_id: Option<u64>,
 }
 #[uniffi::remote(Record)]
 struct PlayRecordEntry {
     track: TrackSummary,
     play_count: u32,
     score: u32,
+}
+#[uniffi::remote(Record)]
+struct CatalogEntry {
+    id: u64,
+    name: String,
+    cover_url: Option<String>,
+    artists: Vec<String>,
 }
 #[uniffi::remote(Record)]
 struct AlbumDetail {
@@ -37,6 +51,7 @@ struct AlbumDetail {
 }
 #[uniffi::remote(Record)]
 struct ArtistDetail {
+    biography: Option<String>,
     id: u64,
     name: String,
     cover_url: Option<String>,
@@ -44,6 +59,7 @@ struct ArtistDetail {
 }
 #[uniffi::remote(Record)]
 struct PlaylistSummary {
+    special_type: u32,
     id: u64,
     name: String,
     track_count: u64,
@@ -169,4 +185,24 @@ struct PlaybackSnapshot {
     state: PlaybackState,
     position_ms: u64,
     duration_ms: Option<u64>,
+}
+
+pub use iey_core::{SongComment, SongComments};
+
+#[uniffi::remote(Record)]
+struct SongComment {
+    id: u64,
+    author: String,
+    content: String,
+    likes: u64,
+    time_ms: u64,
+    quote: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+struct SongComments {
+    comments: Vec<SongComment>,
+    total_count: u64,
+    has_more: bool,
+    cursor: Option<String>,
 }

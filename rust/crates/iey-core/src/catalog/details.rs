@@ -11,10 +11,19 @@ pub struct AlbumDetail {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtistDetail {
+    pub biography: Option<String>,
     pub id: u64,
     pub name: String,
     pub cover_url: Option<String>,
     pub tracks: Vec<TrackSummary>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CatalogEntry {
+    pub id: u64,
+    pub name: String,
+    pub cover_url: Option<String>,
+    pub artists: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -28,6 +37,8 @@ struct AlbumInfo {
 
 #[derive(Deserialize)]
 struct ArtistInfo {
+    #[serde(rename = "briefDesc")]
+    biography: Option<String>,
     id: u64,
     name: String,
     #[serde(rename = "picUrl")]
@@ -36,7 +47,68 @@ struct ArtistInfo {
     portrait_url: Option<String>,
 }
 
+impl From<AlbumInfo> for CatalogEntry {
+    fn from(album: AlbumInfo) -> Self {
+        Self {
+            id: album.id,
+            name: album.name,
+            cover_url: album.cover_url,
+            artists: album
+                .artists
+                .into_iter()
+                .map(|artist| artist.name)
+                .collect(),
+        }
+    }
+}
+
 impl IeyCore {
+    pub async fn artist_albums(
+        &self,
+        id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>> {
+        let (epoch, query) = self.snapshot()?;
+        let query = query
+            .param("id", &id.to_string())
+            .param("offset", &offset.to_string())
+            .param("limit", &limit.to_string());
+        let mut body = self.response(epoch, self.client.artist_album(&query).await)?;
+        let albums: Vec<AlbumInfo> = decode(body["hotAlbums"].take())?;
+        Ok(albums.into_iter().map(CatalogEntry::from).collect())
+    }
+
+    pub async fn search_albums(
+        &self,
+        keywords: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>> {
+        let body = self.search(keywords, "10", offset, limit).await?;
+        let albums: Vec<AlbumInfo> = search_rows(&body, "albums", "albumCount")?;
+        Ok(albums.into_iter().map(CatalogEntry::from).collect())
+    }
+
+    pub async fn search_artists(
+        &self,
+        keywords: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>> {
+        let body = self.search(keywords, "100", offset, limit).await?;
+        let artists: Vec<ArtistInfo> = search_rows(&body, "artists", "artistCount")?;
+        Ok(artists
+            .into_iter()
+            .map(|artist| CatalogEntry {
+                id: artist.id,
+                name: artist.name,
+                cover_url: artist.cover_url.or(artist.portrait_url),
+                artists: vec![],
+            })
+            .collect())
+    }
+
     pub async fn album_detail(&self, album_id: u64) -> Result<AlbumDetail> {
         #[derive(Deserialize)]
         struct Response {
@@ -78,6 +150,7 @@ impl IeyCore {
             return Err(invalid("artist ID mismatch"));
         }
         Ok(ArtistDetail {
+            biography: artist.biography,
             id: artist.id,
             name: artist.name,
             cover_url: artist.cover_url.or(artist.portrait_url),

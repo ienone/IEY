@@ -5,8 +5,14 @@ use std::ops::Range;
 mod details;
 mod listening;
 
-pub use details::{AlbumDetail, ArtistDetail};
+pub use details::{AlbumDetail, ArtistDetail, CatalogEntry};
 pub use listening::PlayRecordEntry;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArtistRef {
+    pub id: u64,
+    pub name: String,
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(from = "Track")]
@@ -17,6 +23,8 @@ pub struct TrackSummary {
     pub album: String,
     pub cover_url: Option<String>,
     pub duration_ms: u64,
+    pub artist_refs: Vec<ArtistRef>,
+    pub album_id: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +40,7 @@ struct Track {
 }
 #[derive(Deserialize)]
 struct Album {
+    id: Option<u64>,
     name: String,
     #[serde(rename = "picUrl")]
     cover_url: Option<String>,
@@ -41,6 +50,17 @@ impl From<Track> for TrackSummary {
         Self {
             id: t.id,
             name: t.name,
+            artist_refs: t
+                .ar
+                .iter()
+                .filter_map(|artist| {
+                    artist.id.filter(|id| *id > 0).map(|id| ArtistRef {
+                        id,
+                        name: artist.name.clone(),
+                    })
+                })
+                .collect(),
+            album_id: t.al.id.filter(|id| *id > 0),
             artists: t.ar.into_iter().map(|a| a.name).collect(),
             album: t.al.name,
             cover_url: t.al.cover_url,
@@ -53,6 +73,8 @@ impl From<Track> for TrackSummary {
 pub struct PlaylistSummary {
     pub id: u64,
     pub name: String,
+    #[serde(rename = "specialType", default)]
+    pub special_type: u32,
     #[serde(rename = "trackCount")]
     pub track_count: u64,
     #[serde(rename = "coverImgUrl", alias = "picUrl")]

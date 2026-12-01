@@ -21,10 +21,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
 import kotlin.math.*
@@ -57,6 +55,15 @@ internal fun Transport(
     val scale by
         animateFloatAsState(if (pressed) .95f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
     val colors = MaterialTheme.colorScheme
+    val progress = rememberUpdatedState(morph)
+    val outline = remember(shape) {
+        androidx.compose.foundation.shape.GenericShape { bounds, _ ->
+            val path = shape.toPath(progress.value)
+            path.transform(Matrix().apply { scale(bounds.width, bounds.height) })
+            addPath(path)
+        }
+    }
+    val angle = sin(phase * .3f) * 9 * morph
     Box(
         modifier
             .size(size)
@@ -72,21 +79,16 @@ internal fun Transport(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                rotationZ = angle
             }
-            .clip(if (radio) MaterialShapes.Circle.toShape() else RoundedCornerShape(28))
+            .clip(outline)
+            .background(if (radio) colors.tertiary else fill)
             .indication(interactions, LocalIndication.current),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            rotate(sin(phase * .3f) * 9 * morph) {
-                scale(this.size.width, this.size.height, Offset.Zero) {
-                    drawPath(shape.toPath(morph), if (radio) colors.tertiary else fill)
-                }
-            }
-        }
         Symbol(
             if (playing) Glyph.Pause else Glyph.Play,
-            Modifier.size(size * .42f),
+            Modifier.size(size * .42f).rotate(-angle),
             if (radio) colors.onTertiary else ink,
         )
     }
@@ -201,85 +203,6 @@ internal fun rememberTransportMotion(s: PlayerState): TransportMotion {
     return remember(morph, phase) { TransportMotion(morph, phase) }
 }
 
-@Composable
-private fun Lyrics(s: PlayerState, compact: Boolean) {
-    val lines = s.verses?.lines
-    if (lines.isNullOrEmpty()) {
-        Label(
-            if (s.lyricsFailed) "歌词加载失败" else if (lines == null) "正在加载歌词" else "暂无歌词",
-            muted = true,
-        )
-        return
-    }
-    val position = s.positionMs
-    val beat = lines.indexOfLast { it.startMs <= position }
-    val lineHeight = if (compact) 32.dp else 48.dp
-    val gap = if (compact) 8.dp else 18.dp
-    val distance = with(LocalDensity.current) { (lineHeight + gap).toPx() }
-    val scroll = remember(s.track?.id) { Animatable(0f) }
-    var previous by remember(s.track?.id) { mutableIntStateOf(beat) }
-    val motion = MaterialTheme.motionScheme
-    LaunchedEffect(beat) {
-        if (beat != previous) {
-            previous = beat
-            scroll.snapTo(distance)
-            scroll.animateTo(0f, motion.defaultSpatialSpec())
-        }
-    }
-    Column(
-        Modifier.fillMaxWidth().testTag("lyric-stack").graphicsLayer {
-            translationY = scroll.value
-        },
-        verticalArrangement = Arrangement.spacedBy(gap),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        for (delta in -2..2) {
-            val line = lines.getOrNull(beat + delta)
-            if (line == null) {
-                Spacer(Modifier.height(lineHeight))
-                continue
-            }
-            val ink = MaterialTheme.colorScheme.onSurface
-            Text(
-                buildAnnotatedString {
-                    if (delta == 0) {
-                        val activeColor = MaterialTheme.colorScheme.primary
-                        if (line.words.isEmpty())
-                            withStyle(SpanStyle(color = activeColor)) { append(line.text) }
-                        else
-                            line.words.forEach { word ->
-                                withStyle(
-                                    SpanStyle(
-                                        color = if (word.startMs <= position) activeColor else ink
-                                    )
-                                ) {
-                                    append(word.text)
-                                }
-                            }
-                    } else append(line.text)
-                },
-                fontSize = when {
-                    delta == 0 && compact -> 28.sp
-                    delta == 0 -> 40.sp
-                    compact -> 18.sp
-                    else -> 25.sp
-                },
-                fontWeight = if (delta == 0) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier.fillMaxWidth().heightIn(min = lineHeight),
-                textAlign = TextAlign.Start,
-                maxLines = if (delta == 0) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = if (delta == 0) (if (compact) 34 else 48).sp else (if (compact) 26 else 36).sp,
-                color =
-                    ink.copy(
-                        alpha =
-                            if (delta == 0) 1f else if (abs(delta) == 1) .78f else OuterLyricAlpha
-                    ),
-            )
-        }
-    }
-}
-
 internal const val OuterLyricAlpha = .60f
 internal const val RemainingTrackAlpha = .64f
 internal val CompactTabsHeight = 64.dp
@@ -368,6 +291,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val stageLeft = (w - stageWidth) / 2
         val artSize =
             minOf(lane - 48.dp, h * .46f, (h - controlBudget - 60.dp).coerceAtLeast(52.dp), 414.dp)
+        // The dock and the expanded sleeve share one image. Decode for the final physical size.
+        val coverPixels = with(LocalDensity.current) { ((artSize.roundToPx() + 127) / 128).coerceAtLeast(1) * 128 }
         val artTop = ((h - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
         val artLeft = stageLeft + (lane - artSize) / 2
         val start = if (compact) 40.dp else 52.dp
@@ -398,6 +323,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     Lyrics(s, false)
                 }
             }
+            Box(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha)) {
+                VolumeControl(s, inDock = false)
+            }
             val center = sleeveLeft + sleeve / 2
             val controlsWidth = minOf(lane - 40.dp, 380.dp, center * 2, (width - center) * 2)
             val controlTop = sleeveTop + sleeve + if (short) 6.dp else 16.dp
@@ -420,12 +348,27 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     style =
                         MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
                 )
-                Label(
-                    current.artist,
-                    MaterialTheme.typography.bodySmall,
-                    muted = true,
-                    modifier = Modifier.fillMaxWidth().testTag("stage-artist"),
-                )
+                Row(
+                    Modifier.fillMaxWidth().testTag("stage-artist"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f, fill = false)) {
+                        PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
+                    }
+                    current.albumId?.let { albumId ->
+                        if (current.album.isNotBlank()) {
+                            Label("·", MaterialTheme.typography.bodySmall, muted = true)
+                            Label(current.album, MaterialTheme.typography.bodySmall, muted = true,
+                                modifier = Modifier.weight(1f, fill = false)
+                                    .clickable(role = Role.Button, onClickLabel = "查看专辑") {
+                                        s.expansionTarget = 0f
+                                        s.searchActive = false
+                                        s.open("album/$albumId")
+                                    }.padding(vertical = 2.dp))
+                        }
+                    }
+                }
                 Spacer(Modifier.height(if (short) 2.dp else 10.dp))
                 Wave(fraction, morph.coerceIn(0f, 1f), phase, Modifier.fillMaxWidth()) {
                     s.seekMs((it * current.durationMs).toLong())
@@ -495,6 +438,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                         size = 48.dp,
                         iconSize = 26.dp,
                     )
+                    Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
                     Action(
                         Glyph.Queue,
                         "待播队列",
@@ -508,14 +452,14 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         }
         var swipe by remember { mutableFloatStateOf(0f) }
         val offset by animateFloatAsState(swipe, spatial.fastSpatialSpec())
-        val switchLabel = if (focusLyrics) "点按歌词返回封面" else "点按封面查看歌词"
+        val coverInteractive = p == 1f && !focusLyrics
         Box(
             Modifier.offset(sleeveLeft, sleeveTop)
                 .size(sleeve)
                 .graphicsLayer { translationX = offset }
                 .testTag("travel-sleeve")
                 .then(
-                    if (p == 1f)
+                    if (coverInteractive)
                         Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -523,11 +467,11 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                             ) {
                                 s.lyrics = !s.lyrics
                             }
-                            .semantics { contentDescription = switchLabel }
+                            .semantics { contentDescription = "点按封面查看歌词" }
                     else Modifier
                 )
-                .pointerInput(p == 1f) {
-                    if (p == 1f)
+                .pointerInput(coverInteractive) {
+                    if (coverInteractive)
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 if (abs(swipe) > size.width * .14f) s.skip(if (swipe < 0) 1 else -1)
@@ -561,6 +505,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     current.sleeve,
                     Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
                     lerp(start / 2, 10.dp, artTravel),
+                    decodePixels = coverPixels,
                     onPalette = { s.acceptPalette(current.sleeve, it) },
                 )
             }
@@ -571,7 +516,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             Box(Modifier.fillMaxWidth().height(dockH).alpha(dockAlpha)) {
                 val controls =
                     Modifier.fillMaxSize()
-                        .clickable { s.expansionTarget = 1f }
+                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
                         .padding(start = start + 22.dp, end = 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls)
                 else FloatingPlayerDock(s, morph, phase, controls)
@@ -600,11 +545,7 @@ private fun MiniPlayer(
                 MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
             )
-            Label(
-                s.track?.artist.orEmpty(),
-                MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
+            PlayerArtistLink(s, s.track, MaterialTheme.typography.labelSmall)
             Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),
@@ -626,6 +567,7 @@ private fun MiniPlayer(
             s.togglePlayback()
         }
         Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 36.dp)
+        VolumeControl(s, inDock = true)
     }
 }
 
@@ -681,10 +623,52 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
                 s.togglePlayback()
             }
             DockAction(Glyph.Next, "下一首") { s.skip(1) }
+            VolumeControl(s, inDock = true)
             DockAction(Glyph.Queue, "待播队列") { s.queue = true }
             DockAction(Glyph.Lyrics, "打开歌词") {
                 s.lyrics = true
                 s.expansionTarget = 1f
+            }
+        }
+    }
+}
+
+@Composable
+internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    val icon = if (s.volume == 0f) Glyph.Muted else Glyph.Volume
+    val percent = "${(s.volume * 100).roundToInt()}%"
+    Box {
+        if (inDock) DockAction(icon, "调节音量") { open = true }
+        else Action(icon, "调节音量", { open = true }, tone = ActionTone.Ghost, size = 48.dp, iconSize = 24.dp)
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.width(228.dp),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label("音量", MaterialTheme.typography.titleSmall)
+                Label(percent, MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), muted = true)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 4.dp, end = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Action(icon, if (s.volume == 0f) "取消静音" else "静音", s::toggleMute,
+                    tone = ActionTone.Ghost, size = 44.dp)
+                Slider(
+                    value = s.volume,
+                    onValueChange = s::adjustVolume,
+                    modifier = Modifier.weight(1f).semantics {
+                        contentDescription = "播放音量"
+                        stateDescription = percent
+                    },
+                )
             }
         }
     }
@@ -711,10 +695,6 @@ private fun RowScope.DockTitle(s: PlayerState) {
             MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Label(
-            s.track?.artist.orEmpty(),
-            MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall)
     }
 }

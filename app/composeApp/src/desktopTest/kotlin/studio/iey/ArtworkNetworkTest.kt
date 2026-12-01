@@ -4,10 +4,13 @@ package studio.iey
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.sun.net.httpserver.HttpServer
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -16,12 +19,69 @@ import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import studio.iey.feature.Artwork
 import studio.iey.feature.Sleeve
+import studio.iey.feature.playerCoverUrl
 
 class ArtworkNetworkTest {
+    @Test
+    fun expandingTheSamePlayerCoverRetainsFineDetail() {
+        val url = "https://p2.music.126.net/hash/cover.jpg?param=80y80&v=2"
+        assertEquals("https://p2.music.126.net/hash/cover.jpg?param=768y768&v=2", playerCoverUrl(url, 768))
+        val original = "https://p2.music.126.net/hash/cover.jpg"
+        assertEquals(original, playerCoverUrl(original, 768))
+        val foreign = "https://example.test/cover?param=80y80"
+        assertEquals(foreign, playerCoverUrl(foreign, 768))
+
+        val image = BufferedImage(256, 256, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 256) for (x in 0 until 256) {
+            image.setRGB(x, y, if ((x / 2) % 2 == 0) 0 else 0xffffff)
+        }
+        val directory = kotlin.io.path.createTempDirectory("iey-cover-detail").toFile()
+        val cover = directory.resolve("texture.png")
+        ImageIO.write(image, "png", cover)
+        val expanded = mutableStateOf(false)
+        val scene = ImageComposeScene(256, 256) {
+            Box(Modifier.fillMaxSize()) {
+                Artwork(Sleeve(6012uL, cover.toURI().toString()),
+                    Modifier.size(if (expanded.value) 256.dp else 32.dp), radius = 0.dp, decodePixels = 256)
+            }
+        }
+        try {
+            fun pixels() = scene.render(System.nanoTime()).use { frame ->
+                frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+            }
+            fun awaitGray(at: Int, expected: IntRange) {
+                val until = System.nanoTime() + 5_000_000_000
+                do {
+                    val frame = pixels()
+                    val color = frame.getRGB(at, at)
+                    if ((color shr 16 and 255) in expected && (color shr 8 and 255) in expected &&
+                        (color and 255) in expected) return
+                    Thread.sleep(16)
+                } while (System.nanoTime() < until)
+                fail("封面未解析到预期的物理像素")
+            }
+            awaitGray(16, 120..140)
+            expanded.value = true
+            awaitGray(128, 0..8)
+            val detail = pixels()
+            for (x in 104..151) {
+                val luminance = detail.getRGB(x, 128) and 255
+                assertTrue(if ((x / 2) % 2 == 0) luminance < 12 else luminance > 243,
+                    "封面展开后应能看清每两像素一条的纹理，x=$x 亮度=$luminance")
+            }
+        } finally {
+            scene.close()
+            cover.delete()
+            directory.delete()
+        }
+    }
+
     @Test
     fun coverDecodesOverHttpAndRevertsToLocalArtOnFailure() {
         val paper = 0xff345678.toInt()

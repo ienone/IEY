@@ -1,5 +1,6 @@
 package studio.iey
 
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -10,13 +11,35 @@ import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
+import studio.iey.theme.AppearanceSettings
+import studio.iey.theme.AppearanceStore
+
+private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
+    override fun read(defaultDark: Boolean) = AppearanceSettings(
+        dark = preferences.getBoolean("dark", defaultDark),
+        style = AppearanceSettings.restoredStyle(preferences.getString("style", null)),
+        reducedMotion = preferences.getBoolean("reducedMotion", false),
+        appPalette = AppearanceSettings.restoredPalette(preferences.getString("palette", null)),
+    )
+
+    override fun save(settings: AppearanceSettings) {
+        preferences.edit()
+            .putBoolean("dark", settings.dark)
+            .putString("style", settings.style.name)
+            .putBoolean("reducedMotion", settings.reducedMotion)
+            .putString("palette", settings.appPalette.name)
+            .apply()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val player = remember { PlayerState() }
+            val player = remember {
+                PlayerState(appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", MODE_PRIVATE)))
+            }
             val dark = player.dark
             SideEffect {
                 val bars = WindowCompat.getInsetsController(window, window.decorView)

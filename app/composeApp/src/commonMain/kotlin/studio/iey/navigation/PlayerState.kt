@@ -14,6 +14,9 @@ import studio.iey.feature.Glyph
 import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
+import studio.iey.theme.AppPalette
+import studio.iey.theme.AppearanceSettings
+import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
 
 enum class Tab(val label: String, val icon: Glyph) {
@@ -21,7 +24,7 @@ enum class Tab(val label: String, val icon: Glyph) {
     Discover("发现", Glyph.Discover),
     Library("曲库", Glyph.Library),
     Search("搜索", Glyph.Search),
-    Profile("我的", Glyph.Profile),
+    Profile("设置", Glyph.Settings),
 }
 
 internal enum class Feed {
@@ -41,6 +44,7 @@ class PlayerState(
     initialPositionSeconds: Int = 0,
     val audio: AudioController? = null,
     private val listeningTime: ListeningTimeStore? = null,
+    private val appearanceStore: AppearanceStore? = null,
 ) {
     val stack = mutableStateListOf(root.name)
     var tab by mutableStateOf(root)
@@ -112,6 +116,8 @@ class PlayerState(
 
     var userLists by mutableStateOf(emptyList<PlaylistSummary>())
         private set
+    val libraryPlaylists get() = userLists.filterNot { it.isLikedPlaylist }
+
 
     var charts by mutableStateOf(emptyList<ChartPreview>())
         private set
@@ -176,7 +182,8 @@ class PlayerState(
     var fmLoading by mutableStateOf(false)
         private set
 
-    private var selectionVersion = 0
+    internal var selectionVersion = 0
+        private set
 
     private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
         feedStatus[feed] = "正在加载"
@@ -312,12 +319,45 @@ class PlayerState(
     var playing by mutableStateOf(audio == null)
         private set
 
-    var dark by mutableStateOf(darkMode)
-    var reduced by mutableStateOf(false)
-    var style by mutableStateOf(BackgroundStyle.PlayerStageOnly)
+    var volume by mutableFloatStateOf(1f)
+        private set
+    private var lastAudibleVolume = 1f
+
+    fun adjustVolume(value: Float) {
+        if (!value.isFinite()) return
+        val next = value.coerceIn(0f, 1f)
+        if (next == volume) return
+        volume = next
+        if (next > 0f) lastAudibleVolume = next
+        audio?.setVolume(next)
+    }
+
+    fun toggleMute() = adjustVolume(if (volume == 0f) lastAudibleVolume else 0f)
+
+    private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
+    var dark: Boolean
+        get() = appearance.dark
+        set(value) = updateAppearance(appearance.copy(dark = value))
+    var reduced: Boolean
+        get() = appearance.reducedMotion
+        set(value) = updateAppearance(appearance.copy(reducedMotion = value))
+    var style: BackgroundStyle
+        get() = appearance.style
+        set(value) = updateAppearance(appearance.copy(style = value))
+    var appPalette: AppPalette
+        get() = appearance.appPalette
+        set(value) = updateAppearance(appearance.copy(appPalette = value))
+
+    private fun updateAppearance(settings: AppearanceSettings) {
+        if (settings == appearance) return
+        appearance = settings
+        appearanceStore?.save(settings)
+    }
     var expansionTarget by mutableFloatStateOf(expanded)
     var queue by mutableStateOf(false)
     var lyrics by mutableStateOf(false)
+    var commentsTrack by mutableStateOf<TrackSummary?>(null)
+
     var audioInfo by mutableStateOf(false)
     var query by mutableStateOf("")
     var searchActive by mutableStateOf(false)

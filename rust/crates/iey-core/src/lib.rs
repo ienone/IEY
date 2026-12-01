@@ -1,11 +1,14 @@
 //! Shared account, catalog, playback and lyric operations for IEY clients.
 mod catalog;
+mod comments;
+pub use comments::{SongComment, SongComments};
 mod lyrics;
 mod session;
 mod stream;
 
 pub use catalog::{
-    AlbumDetail, ArtistDetail, PlayRecordEntry, PlaylistDetail, PlaylistSummary, TrackSummary,
+    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, PlayRecordEntry, PlaylistDetail,
+    PlaylistSummary, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
 pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
@@ -72,6 +75,7 @@ fn success(response: ApiResponse) -> Result<Value> {
 
 #[derive(Deserialize)]
 struct Named {
+    id: Option<u64>,
     name: String,
 }
 

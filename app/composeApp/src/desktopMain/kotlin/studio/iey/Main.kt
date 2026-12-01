@@ -14,6 +14,8 @@ import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
+import studio.iey.theme.AppearanceSettings
+import studio.iey.theme.AppearanceStore
 
 internal fun configureRustLibrary(): File? {
     val name = System.mapLibraryName("iey_ffi")
@@ -48,6 +50,24 @@ private class DesktopListeningTime : ListeningTimeStore {
     }
 }
 
+internal class DesktopAppearanceStore(
+    private val preferences: Preferences = Preferences.userRoot().node("studio/iey/appearance"),
+) : AppearanceStore {
+    override fun read(defaultDark: Boolean) = AppearanceSettings(
+        dark = preferences.getBoolean("dark", defaultDark),
+        style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
+        reducedMotion = preferences.getBoolean("reducedMotion", false),
+        appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
+    )
+
+    override fun save(settings: AppearanceSettings) {
+        preferences.putBoolean("dark", settings.dark)
+        preferences.put("style", settings.style.name)
+        preferences.putBoolean("reducedMotion", settings.reducedMotion)
+        preferences.put("palette", settings.appPalette.name)
+    }
+}
+
 fun main(args: Array<String>) = runBlocking {
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
@@ -63,16 +83,18 @@ fun main(args: Array<String>) = runBlocking {
         }
     } else null
     val audio = repository?.let { DesktopAudioController() }
+    val appearance = DesktopAppearanceStore()
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
-            PlayerState()
+            PlayerState(appearanceStore = appearance)
         } else {
             println("IEY 网易云桌面模式 $library")
             PlayerState(
                 repository = repository,
                 audio = audio,
                 listeningTime = DesktopListeningTime(),
+                appearanceStore = appearance,
             )
         }
     if (restored != null) state.signedIn(restored)

@@ -148,6 +148,22 @@ impl IeyCore {
             .search_playlists(&keywords, offset, limit)
             .await?)
     }
+    pub async fn search_artists(
+        &self,
+        keywords: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>, BridgeError> {
+        Ok(self.inner.search_artists(&keywords, offset, limit).await?)
+    }
+    pub async fn search_albums(
+        &self,
+        keywords: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>, BridgeError> {
+        Ok(self.inner.search_albums(&keywords, offset, limit).await?)
+    }
     pub async fn playlist_detail(
         &self,
         id: u64,
@@ -200,11 +216,28 @@ impl IeyCore {
     pub async fn like_track(&self, song_id: u64, like: bool) -> Result<(), BridgeError> {
         Ok(self.inner.like_track(song_id, like).await?)
     }
+    pub async fn artist_albums(
+        &self,
+        id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<CatalogEntry>, BridgeError> {
+        Ok(self.inner.artist_albums(id, offset, limit).await?)
+    }
     pub async fn album_detail(&self, album_id: u64) -> Result<AlbumDetail, BridgeError> {
         Ok(self.inner.album_detail(album_id).await?)
     }
     pub async fn artist_top_songs(&self, artist_id: u64) -> Result<ArtistDetail, BridgeError> {
         Ok(self.inner.artist_top_songs(artist_id).await?)
+    }
+    pub async fn song_comments(
+        &self,
+        id: u64,
+        latest: bool,
+        page: u32,
+        cursor: String,
+    ) -> Result<SongComments, BridgeError> {
+        Ok(self.inner.song_comments(id, latest, page, &cursor).await?)
     }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument, BridgeError> {
         Ok(self.inner.lyrics(id).await?)
