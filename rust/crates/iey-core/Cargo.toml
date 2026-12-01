@@ -1,0 +1,15 @@
+[package]
+name = "iey-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+ncm-api-rs = { git = "https://github.com/linyisu/ncm-api-rs.git", rev = "582f7b76b83ac8ce50e3ad760a074c16bf7a0af3" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+url = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

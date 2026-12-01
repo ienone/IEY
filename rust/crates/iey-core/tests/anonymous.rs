@@ -1,0 +1,106 @@
+use iey_core::{Availability, IeyCore, IeyError, Quality};
+
+fn cover_url(raw: Option<&str>) -> url::Url {
+    let url = url::Url::parse(raw.expect("cover URL")).expect("valid cover URL");
+    assert!(url.has_host() && matches!(url.scheme(), "http" | "https"));
+    url
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn anonymous_toplists() -> Result<(), IeyError> {
+    let charts = IeyCore::new().toplists().await?;
+    println!("排行榜 {} 张", charts.len());
+    for id in [19723756, 3779629, 2884035, 3778678] {
+        let chart = charts.iter().find(|c| c.id == id).expect("official chart");
+        assert!(!chart.name.is_empty() && chart.track_count > 0);
+        println!(
+            "{} {} 首，封面 {}",
+            chart.name,
+            chart.track_count,
+            cover_url(chart.cover_url.as_deref())
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn anonymous_album_detail() -> Result<(), IeyError> {
+    let album = IeyCore::new().album_detail(6451).await?;
+    assert_eq!(album.id, 6451);
+    assert!(!album.name.is_empty() && album.artists.iter().any(|name| name == "陈奕迅"));
+    let first = album.tracks.first().expect("album track");
+    assert!(first.id > 0 && !first.name.is_empty() && first.duration_ms > 0);
+    println!(
+        "专辑《{}》{} 首，首曲《{}》，封面 {}",
+        album.name,
+        album.tracks.len(),
+        first.name,
+        cover_url(album.cover_url.as_deref())
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn anonymous_artist_top_songs() -> Result<(), IeyError> {
+    let artist = IeyCore::new().artist_top_songs(2116).await?;
+    assert_eq!((artist.id, artist.name.as_str()), (2116, "陈奕迅"));
+    let first = artist.tracks.first().expect("artist top song");
+    assert!(first.id > 0 && !first.name.is_empty() && first.duration_ms > 0);
+    println!(
+        "{}热门歌曲 {} 首，首曲《{}》，封面 {}",
+        artist.name,
+        artist.tracks.len(),
+        first.name,
+        cover_url(artist.cover_url.as_deref())
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn anonymous_search_lyrics_stream() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    let playlists = core.personalized_playlists(3).await?;
+    let first = playlists.first().expect("recommended playlist");
+    let cover = cover_url(first.cover_url.as_deref());
+    println!(
+        "推荐歌单 {} 张：{}，封面 {}",
+        playlists.len(),
+        first.name,
+        cover
+    );
+    let songs = core.personalized_new_songs(3).await?;
+    println!(
+        "推荐新歌 {} 首：{}",
+        songs.len(),
+        songs.first().expect("recommended song").name
+    );
+    let tracks = core.search_tracks("海阔天空", 0, 1).await?;
+    assert!(!tracks.is_empty());
+    println!("搜索命中 {} 首，首条为 {}", tracks.len(), tracks[0].name);
+    let lyrics = core.lyrics(418603077).await?;
+    let words: usize = lyrics.lines.iter().map(|line| line.words.len()).sum();
+    assert!(words > 0, "no timed words");
+    println!(
+        "418603077 歌词 {} 行，{} 个逐字时间片",
+        lyrics.lines.len(),
+        words
+    );
+    let stream = core.resolve_stream(347230, Quality::Standard).await?;
+    assert_eq!(stream.song_id, 347230);
+    assert!(matches!(
+        stream.availability,
+        Availability::Playable | Availability::TrialOnly
+    ));
+    let url = url::Url::parse(stream.url.as_deref().expect("playable URL")).unwrap();
+    assert!(matches!(url.scheme(), "http" | "https"));
+    println!("播放地址主机 {}", url.host_str().unwrap());
+    println!(
+        "347230 音源 {:?}，实际音质 {:?}",
+        stream.availability, stream.actual_quality
+    );
+    Ok(())
+}
