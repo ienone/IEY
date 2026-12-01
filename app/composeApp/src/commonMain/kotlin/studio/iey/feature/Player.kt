@@ -615,7 +615,8 @@ private fun MiniPlayer(
                 color = cs.onSurface,
                 modifier = Modifier.padding(start = 8.dp),
             )
-            PlayerArtistLink(s, s.track, MaterialTheme.typography.labelSmall, inMiniPlayer = true)
+            Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
             Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),
