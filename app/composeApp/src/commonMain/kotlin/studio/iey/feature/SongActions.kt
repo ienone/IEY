@@ -46,7 +46,9 @@ internal fun SongActionButton(song: TrackSummary, open: SongMenuTrigger) {
         containerColor = if (open.expanded) cs.secondaryContainer else Color.Transparent),
         modifier = Modifier.size(48.dp)
         .semantics { contentDescription = "${song.name}的更多操作" }) {
-        Symbol(Glyph.More, Modifier.size(20.dp), if (open.expanded) cs.onSecondaryContainer else cs.onSurfaceVariant)
+        val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
+        Symbol(Glyph.More, Modifier.size(if (large) 26.dp else 20.dp),
+            if (open.expanded) cs.onSecondaryContainer else if (large) cs.onSurface else cs.onSurfaceVariant)
     }
 }
 

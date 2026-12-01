@@ -95,11 +95,18 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                 s.fmActive -> "下一首由私人 FM 推荐"
                 else -> "没有待播歌曲"
             }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
-                if (song != null && !s.fmActive) QueueMode(s)
-                if (editable) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stacked = maxWidth < 256.dp * LocalDensity.current.fontScale
+                Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                    if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
+                        modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
+                        if (song != null && !s.fmActive) QueueMode(s)
+                        if (stacked) Spacer(Modifier.weight(1f))
+                        if (editable) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
+                    }
+                }
             }
             LazyColumn(modifier = Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
