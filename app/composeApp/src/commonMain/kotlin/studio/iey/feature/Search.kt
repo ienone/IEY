@@ -90,6 +90,10 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
         if (compact) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             ConnectedButtonGroup(searchFacets, s.facet) { s.facet = it }
         }
+        if (s.facet == 0 && s.query.isNotBlank()) {
+            key(s.songSearch.query) { SearchSongList(s, t, dockInset) }
+            return@Column
+        }
         val scroll = key(s.facet, s.query.trim()) { rememberScrollState() }
         Column(Modifier.fillMaxSize().testTag("search-results").verticalScroll(scroll)
             .padding(top = 8.dp, bottom = dockInset + t.gutter),

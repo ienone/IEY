@@ -69,13 +69,6 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
     }
     key(s.repository, query, s.facet) {
         when (s.facet) {
-            0 ->
-                CatalogResults(
-                    load = { offset, limit -> s.repository.searchTracks(query, offset, limit) },
-                    id = TrackSummary::id,
-                ) { tracks ->
-                    GroupedTracks(tracks, s, t, "search/$query", onChoose = s::rememberSearch)
-                }
             1 ->
                 CatalogResults(
                     load = { offset, limit -> s.repository.searchPlaylists(query, offset, limit) },
@@ -242,32 +235,34 @@ internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensit
 
 @Composable
 internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inMiniPlayer: Boolean = false) {
-    val refs = song?.artistRefs.orEmpty()
     val label = song?.artist.orEmpty()
-    if (refs.isEmpty()) {
-        Label(label, style, muted = true)
-        return
-    }
-    var choose by remember(song?.id) { mutableStateOf(false) }
-    val open: (ArtistRef) -> Unit = { artist ->
-        choose = false
+    ArtistReferenceLink(song, navigate = { artist ->
         state.expansionTarget = 0f
         state.open("artist/${artist.id}")
-    }
-    Box {
-        Label(
+    }) { open ->
+        if (open == null) Label(label, style, muted = true) else Label(
             label,
             style,
             color = MaterialTheme.colorScheme.primary,
             modifier =
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "查看歌手主页") {
-                        if (refs.size == 1) open(refs.first()) else choose = true
-                    }
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "查看歌手主页", onClick = open)
                     .padding(horizontal = 8.dp, vertical = if (inMiniPlayer) 2.dp else 6.dp),
         )
-        DropdownMenu(expanded = choose, onDismissRequest = { choose = false }) {
+    }
+}
+
+@Composable
+internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> Unit,
+    content: @Composable (open: (() -> Unit)?) -> Unit) {
+    val refs = song?.artistRefs.orEmpty()
+    var choose by remember(song?.id) { mutableStateOf(false) }
+    Box {
+        content(if (refs.isEmpty()) null else {
+            { if (refs.size == 1) navigate(refs.single()) else choose = true }
+        })
+        if (choose) DropdownMenu(expanded = true, onDismissRequest = { choose = false }) {
             refs.forEach { artist ->
-                DropdownMenuItem(text = { Text(artist.name) }, onClick = { open(artist) })
+                DropdownMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
             }
         }
     }

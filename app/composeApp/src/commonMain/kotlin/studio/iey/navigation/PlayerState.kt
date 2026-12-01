@@ -431,7 +431,16 @@ class PlayerState(
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
 
     var audioInfo by mutableStateOf(false)
-    var query by mutableStateOf("")
+    private var searchInput by mutableStateOf("")
+    internal var songSearch by mutableStateOf(SongSearch(""))
+        private set
+    var query: String
+        get() = searchInput
+        set(value) {
+            searchInput = value
+            val term = value.trim()
+            if (songSearch.query != term) songSearch = SongSearch(term)
+        }
     var searchHistory by mutableStateOf(searchHistoryStore?.read() ?: SearchHistory())
         private set
     var searchFocusRequest by mutableIntStateOf(0)
@@ -705,6 +714,7 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        songSearch = SongSearch(query.trim())
         dismissLogin()
         fmLoading = false
         if (!fmActive) {
@@ -722,6 +732,7 @@ class PlayerState(
         withContext(NonCancellable) {
             sessions.signOut()
             accountGeneration++
+            songSearch = SongSearch(query.trim())
             selectionVersion++
             audio?.stop()
             nickname = null
