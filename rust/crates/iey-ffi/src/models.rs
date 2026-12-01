@@ -1,0 +1,164 @@
+pub use iey_audio::{PlaybackSnapshot, PlaybackState};
+pub use iey_core::{
+    AlbumDetail, ArtistDetail, Availability, LyricDocument, LyricLine, PlayRecordEntry,
+    PlaylistSummary, Quality, StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
+};
+
+#[uniffi::remote(Record)]
+struct TrackSummary {
+    id: u64,
+    name: String,
+    artists: Vec<String>,
+    album: String,
+    cover_url: Option<String>,
+    duration_ms: u64,
+}
+#[uniffi::remote(Record)]
+struct PlayRecordEntry {
+    track: TrackSummary,
+    play_count: u32,
+    score: u32,
+}
+#[uniffi::remote(Record)]
+struct AlbumDetail {
+    id: u64,
+    name: String,
+    artists: Vec<String>,
+    cover_url: Option<String>,
+    tracks: Vec<TrackSummary>,
+}
+#[uniffi::remote(Record)]
+struct ArtistDetail {
+    id: u64,
+    name: String,
+    cover_url: Option<String>,
+    tracks: Vec<TrackSummary>,
+}
+#[uniffi::remote(Record)]
+struct PlaylistSummary {
+    id: u64,
+    name: String,
+    track_count: u64,
+    cover_url: Option<String>,
+}
+#[derive(uniffi::Record)]
+pub struct PlaylistDetail {
+    pub summary: PlaylistSummary,
+    pub cover_url: Option<String>,
+    pub total_tracks: u64,
+    pub offset: u64,
+    pub tracks: Vec<TrackSummary>,
+}
+impl From<iey_core::PlaylistDetail> for PlaylistDetail {
+    fn from(value: iey_core::PlaylistDetail) -> Self {
+        Self {
+            summary: value.summary,
+            cover_url: value.cover_url,
+            total_tracks: value.total_tracks as u64,
+            offset: value.offset as u64,
+            tracks: value.tracks,
+        }
+    }
+}
+
+#[uniffi::remote(Record)]
+struct UserProfile {
+    user_id: u64,
+    nickname: String,
+    avatar_url: Option<String>,
+}
+#[derive(uniffi::Object)]
+pub struct QrChallenge {
+    pub(super) inner: iey_core::QrChallenge,
+}
+#[uniffi::export]
+impl QrChallenge {
+    pub fn url(&self) -> String {
+        self.inner.url.clone()
+    }
+}
+#[derive(uniffi::Enum)]
+pub enum QrLoginState {
+    WaitingScan,
+    WaitingConfirm,
+    Authorized { profile: UserProfile },
+    Expired,
+}
+impl From<iey_core::QrLoginState> for QrLoginState {
+    fn from(value: iey_core::QrLoginState) -> Self {
+        match value {
+            iey_core::QrLoginState::WaitingScan => Self::WaitingScan,
+            iey_core::QrLoginState::WaitingConfirm => Self::WaitingConfirm,
+            iey_core::QrLoginState::Expired => Self::Expired,
+            iey_core::QrLoginState::Authorized(profile) => Self::Authorized { profile },
+        }
+    }
+}
+
+#[uniffi::remote(Enum)]
+enum Quality {
+    Standard,
+    Higher,
+    Exhigh,
+    Lossless,
+    Hires,
+    Jyeffect,
+    Sky,
+    Vivid,
+    Jymaster,
+}
+#[uniffi::remote(Enum)]
+enum Availability {
+    Playable,
+    TrialOnly,
+    Unavailable,
+    Expired,
+}
+#[uniffi::remote(Record)]
+struct TrialRange {
+    start_ms: u64,
+    end_ms: u64,
+}
+#[uniffi::remote(Record)]
+struct StreamResolution {
+    song_id: u64,
+    url: Option<String>,
+    actual_quality: Option<Quality>,
+    expires_at_epoch_ms: Option<u64>,
+    trial_range: Option<TrialRange>,
+    availability: Availability,
+}
+#[uniffi::remote(Record)]
+struct WordTiming {
+    start_ms: u64,
+    duration_ms: u64,
+    text: String,
+}
+#[uniffi::remote(Record)]
+struct LyricLine {
+    start_ms: u64,
+    duration_ms: Option<u64>,
+    text: String,
+    words: Vec<WordTiming>,
+    translation: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct LyricDocument {
+    lines: Vec<LyricLine>,
+}
+#[uniffi::remote(Enum)]
+enum PlaybackState {
+    Idle,
+    Loading,
+    Ready,
+    Playing,
+    Paused,
+    Ended,
+    Failed { message: String },
+}
+#[uniffi::remote(Record)]
+struct PlaybackSnapshot {
+    state: PlaybackState,
+    position_ms: u64,
+    duration_ms: Option<u64>,
+}

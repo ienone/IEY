@@ -1,0 +1,4 @@
+[bindings.kotlin]
+package_name = "studio.iey.bindings"
+cdylib_name = "iey_ffi"
+generate_immutable_records = true

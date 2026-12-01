@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/iey-core", "crates/iey-audio", "crates/iey-ffi"]
+resolver = "2"

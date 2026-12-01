@@ -1,0 +1,210 @@
+use super::*;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use url::Url;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quality {
+    Standard,
+    Higher,
+    Exhigh,
+    Lossless,
+    Hires,
+    Jyeffect,
+    Sky,
+    Vivid,
+    Jymaster,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Availability {
+    Playable,
+    TrialOnly,
+    Unavailable,
+    Expired,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrialRange {
+    pub start_ms: u64,
+    pub end_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StreamResolution {
+    pub song_id: u64,
+    pub url: Option<String>,
+    pub actual_quality: Option<Quality>,
+    pub expires_at_epoch_ms: Option<u64>,
+    pub trial_range: Option<TrialRange>,
+    pub availability: Availability,
+}
+
+#[derive(Deserialize)]
+struct Trial {
+    start: f64,
+    end: f64,
+}
+fn seconds_ms(s: f64) -> Result<u64> {
+    let ms = (s * 1000.0).round();
+    if !(0.0..u64::MAX as f64).contains(&ms) {
+        return Err(invalid("invalid trial time"));
+    }
+    Ok(ms as u64)
+}
+
+fn resolve(body: Value, id: u64, now: u64, elapsed: u64) -> Result<StreamResolution> {
+    #[derive(Deserialize)]
+    struct Envelope {
+        data: [Value; 1],
+    }
+    let [row] = decode::<Envelope>(body)?.data;
+    if row["id"].as_u64() != Some(id) {
+        return Err(invalid("stream song ID mismatch"));
+    }
+    let mut result = StreamResolution {
+        song_id: id,
+        url: None,
+        actual_quality: None,
+        expires_at_epoch_ms: None,
+        trial_range: None,
+        availability: Availability::Unavailable,
+    };
+    if code(&row)? != 200 {
+        return Ok(result);
+    }
+    match row.get("url") {
+        Some(Value::Null) => return Ok(result),
+        Some(Value::String(s)) if s.is_empty() => return Ok(result),
+        Some(Value::String(s))
+            if Url::parse(s)
+                .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host().is_some()) =>
+        {
+            result.url = Some(s.clone())
+        }
+        _ => return Err(invalid("invalid stream URL")),
+    }
+    result.actual_quality = Some(decode(row["level"].clone())?);
+    let ttl = row["expi"]
+        .as_u64()
+        .and_then(|s| s.checked_mul(1000))
+        .ok_or_else(|| invalid("invalid stream TTL"))?;
+    let expiry = if ttl >= elapsed {
+        now.checked_add(ttl - elapsed).ok_or(IeyError::Clock)?
+    } else {
+        now.saturating_sub(elapsed - ttl)
+    };
+    result.expires_at_epoch_ms = Some(expiry);
+    if let Some(trial) = decode::<Option<Trial>>(row["freeTrialInfo"].clone())? {
+        let start_ms = seconds_ms(trial.start)?;
+        let end_ms = seconds_ms(trial.end)?;
+        if end_ms <= start_ms {
+            return Err(invalid("invalid trial range"));
+        }
+        result.trial_range = Some(TrialRange { start_ms, end_ms });
+    }
+    result.availability = if ttl <= elapsed {
+        result.url = None;
+        Availability::Expired
+    } else if result.trial_range.is_some() {
+        Availability::TrialOnly
+    } else {
+        Availability::Playable
+    };
+    Ok(result)
+}
+
+impl IeyCore {
+    pub async fn resolve_stream(&self, id: u64, quality: Quality) -> Result<StreamResolution> {
+        let (epoch, q) = self.snapshot()?;
+        let level = serde_json::to_value(quality).map_err(|e| invalid(e.to_string()))?;
+        let q = q
+            .param("id", &id.to_string())
+            .param("level", level.as_str().ok_or_else(|| invalid("quality"))?);
+        let start = Instant::now();
+        let body = self.response(epoch, self.client.song_url_v1(&q).await)?;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| IeyError::Clock)?
+            .as_millis();
+        resolve(
+            body,
+            id,
+            now.try_into().map_err(|_| IeyError::Clock)?,
+            start
+                .elapsed()
+                .as_millis()
+                .try_into()
+                .map_err(|_| IeyError::Clock)?,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn row() -> Value {
+        json!({"id":7,"code":200,"url":"https://example.org/song","level":"higher","expi":2})
+    }
+    fn map(row: Value, elapsed: u64) -> Result<StreamResolution> {
+        resolve(json!({"data":[row]}), 7, 10000, elapsed)
+    }
+    #[test]
+    fn playable_uses_actual_level_and_subtracts_latency() {
+        let r = map(row(), 375).unwrap();
+        assert_eq!(
+            (r.availability, r.actual_quality, r.expires_at_epoch_ms),
+            (Availability::Playable, Some(Quality::Higher), Some(11625))
+        );
+        assert!(r.url.is_some());
+    }
+    #[test]
+    fn preview_seconds_to_milliseconds() {
+        let mut row = row();
+        row["freeTrialInfo"] = json!({"start":1.25,"end":30});
+        let r = map(row, 0).unwrap();
+        assert_eq!(
+            r.trial_range,
+            Some(TrialRange {
+                start_ms: 1250,
+                end_ms: 30000
+            })
+        );
+        assert_eq!(r.availability, Availability::TrialOnly);
+    }
+    #[test]
+    fn null_url_and_denied_row_are_unavailable() {
+        for row in [
+            json!({"id":7,"code":200,"url":null}),
+            json!({"id":7,"code":404}),
+        ] {
+            let r = map(row, 0).unwrap();
+            assert_eq!(r.availability, Availability::Unavailable);
+            assert!(r.url.is_none());
+        }
+    }
+    #[test]
+    fn expired_even_for_preview() {
+        let mut row = row();
+        row["freeTrialInfo"] = json!({"start":0,"end":30});
+        for elapsed in [2000, 2300] {
+            let r = map(row.clone(), elapsed).unwrap();
+            assert_eq!(r.availability, Availability::Expired);
+            assert!(r.url.is_none());
+            assert_eq!(r.expires_at_epoch_ms, Some(12000 - elapsed));
+        }
+    }
+    #[test]
+    fn malformed_response_is_an_error() {
+        for (key, value) in [
+            ("id", json!(99)),
+            ("url", json!(true)),
+            ("expi", json!(-1)),
+            ("freeTrialInfo", json!({"start":4,"end":2})),
+        ] {
+            let mut r = row();
+            r[key] = value;
+            assert!(matches!(map(r, 0), Err(IeyError::InvalidResponse(_))));
+        }
+    }
+}

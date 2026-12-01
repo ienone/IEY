@@ -1,0 +1,216 @@
+uniffi::setup_scaffolding!();
+mod models;
+pub use models::*;
+use std::sync::Arc;
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum BridgeError {
+    #[error("login required")]
+    LoginRequired,
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    #[error("session changed")]
+    StaleSession,
+    #[error("no active challenge")]
+    NoChallenge,
+    #[error("transport: {reason}")]
+    Transport { reason: String },
+    #[error("upstream status {code}")]
+    Upstream { code: i64 },
+    #[error("catalog: {reason}")]
+    Catalog { reason: String },
+    #[error("audio: {reason}")]
+    Audio { reason: String },
+}
+impl From<iey_core::IeyError> for BridgeError {
+    fn from(value: iey_core::IeyError) -> Self {
+        use iey_core::IeyError::*;
+        match value {
+            LoginRequired => Self::LoginRequired,
+            InvalidCredentials => Self::InvalidCredentials,
+            StaleSession => Self::StaleSession,
+            NoChallenge => Self::NoChallenge,
+            Transport(reason) => Self::Transport { reason },
+            Upstream(code) => Self::Upstream { code },
+            other => Self::Catalog {
+                reason: other.to_string(),
+            },
+        }
+    }
+}
+impl From<iey_audio::AudioError> for BridgeError {
+    fn from(value: iey_audio::AudioError) -> Self {
+        Self::Audio {
+            reason: value.to_string(),
+        }
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct IeyCore {
+    inner: iey_core::IeyCore,
+}
+#[uniffi::export]
+impl IeyCore {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            inner: iey_core::IeyCore::new(),
+        })
+    }
+    pub fn session_epoch(&self) -> Result<u64, BridgeError> {
+        Ok(self.inner.session_epoch()?)
+    }
+    pub fn profile(&self) -> Result<Option<UserProfile>, BridgeError> {
+        Ok(self.inner.profile()?)
+    }
+    pub fn export_credentials(&self) -> Result<Option<String>, BridgeError> {
+        Ok(self
+            .inner
+            .credentials()?
+            .map(|c| c.serialize())
+            .transpose()?)
+    }
+    pub fn logout(&self) -> Result<(), BridgeError> {
+        Ok(self.inner.logout()?)
+    }
+}
+#[uniffi::export(async_runtime = "tokio")]
+impl IeyCore {
+    pub async fn restore(&self, stored: String) -> Result<UserProfile, BridgeError> {
+        Ok(self
+            .inner
+            .restore(iey_core::Credentials::deserialize(&stored)?)
+            .await?)
+    }
+    pub async fn start_qr_login(&self) -> Result<Arc<QrChallenge>, BridgeError> {
+        Ok(Arc::new(QrChallenge {
+            inner: self.inner.start_qr_login().await?,
+        }))
+    }
+    pub async fn poll_qr_login(
+        &self,
+        challenge: Arc<QrChallenge>,
+    ) -> Result<QrLoginState, BridgeError> {
+        Ok(self.inner.poll_qr_login(&challenge.inner).await?.into())
+    }
+    pub async fn search_tracks(
+        &self,
+        keywords: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.search_tracks(&keywords, offset, limit).await?)
+    }
+    pub async fn search_playlists(
+        &self,
+        keywords: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<PlaylistSummary>, BridgeError> {
+        Ok(self
+            .inner
+            .search_playlists(&keywords, offset, limit)
+            .await?)
+    }
+    pub async fn playlist_detail(
+        &self,
+        id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> Result<PlaylistDetail, BridgeError> {
+        Ok(self
+            .inner
+            .playlist_detail(id, offset as usize, limit as usize)
+            .await?
+            .into())
+    }
+    pub async fn personalized_playlists(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<PlaylistSummary>, BridgeError> {
+        Ok(self.inner.personalized_playlists(limit as usize).await?)
+    }
+    pub async fn personalized_new_songs(
+        &self,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.personalized_new_songs(limit as usize).await?)
+    }
+    pub async fn user_playlists(&self, user_id: u64) -> Result<Vec<PlaylistSummary>, BridgeError> {
+        Ok(self.inner.user_playlists(user_id).await?)
+    }
+    pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.daily_recommend_songs().await?)
+    }
+    pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.personal_fm().await?)
+    }
+    pub async fn toplists(&self) -> Result<Vec<PlaylistSummary>, BridgeError> {
+        Ok(self.inner.toplists().await?)
+    }
+    pub async fn recent_songs(&self, limit: u32) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.recent_songs(limit as usize).await?)
+    }
+    pub async fn user_play_record(
+        &self,
+        user_id: u64,
+        week: bool,
+    ) -> Result<Vec<PlayRecordEntry>, BridgeError> {
+        Ok(self.inner.user_play_record(user_id, week).await?)
+    }
+    pub async fn likelist(&self, user_id: u64) -> Result<Vec<u64>, BridgeError> {
+        Ok(self.inner.likelist(user_id).await?)
+    }
+    pub async fn like_track(&self, song_id: u64, like: bool) -> Result<(), BridgeError> {
+        Ok(self.inner.like_track(song_id, like).await?)
+    }
+    pub async fn album_detail(&self, album_id: u64) -> Result<AlbumDetail, BridgeError> {
+        Ok(self.inner.album_detail(album_id).await?)
+    }
+    pub async fn artist_top_songs(&self, artist_id: u64) -> Result<ArtistDetail, BridgeError> {
+        Ok(self.inner.artist_top_songs(artist_id).await?)
+    }
+    pub async fn lyrics(&self, id: u64) -> Result<LyricDocument, BridgeError> {
+        Ok(self.inner.lyrics(id).await?)
+    }
+    pub async fn resolve_stream(
+        &self,
+        id: u64,
+        quality: Quality,
+    ) -> Result<StreamResolution, BridgeError> {
+        Ok(self.inner.resolve_stream(id, quality).await?)
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct DesktopAudioEngine {
+    inner: iey_audio::DesktopAudioEngine,
+}
+#[uniffi::export]
+impl DesktopAudioEngine {
+    #[uniffi::constructor]
+    pub fn new() -> Result<Arc<Self>, BridgeError> {
+        Ok(Arc::new(Self {
+            inner: iey_audio::DesktopAudioEngine::new()?,
+        }))
+    }
+    pub fn load_url(&self, url: String) -> Result<(), BridgeError> {
+        Ok(self.inner.load_url(&url)?)
+    }
+    pub fn play(&self) -> Result<(), BridgeError> {
+        Ok(self.inner.play()?)
+    }
+    pub fn pause(&self) -> Result<(), BridgeError> {
+        Ok(self.inner.pause()?)
+    }
+    pub fn seek_ms(&self, ms: u64) -> Result<(), BridgeError> {
+        Ok(self.inner.seek_ms(ms)?)
+    }
+    pub fn set_volume(&self, volume: f32) -> Result<(), BridgeError> {
+        Ok(self.inner.set_volume(volume)?)
+    }
+    pub fn snapshot(&self) -> PlaybackSnapshot {
+        self.inner.snapshot()
+    }
+}

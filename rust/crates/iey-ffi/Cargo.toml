@@ -1,0 +1,22 @@
+[package]
+name = "iey-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+iey-core = { path = "../iey-core" }
+iey-audio = { path = "../iey-audio" }
+uniffi = { version = "=0.31.2", features = ["tokio"] }
+thiserror = "2"
