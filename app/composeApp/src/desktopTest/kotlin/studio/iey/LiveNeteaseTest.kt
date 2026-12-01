@@ -1783,6 +1783,57 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountSavedPlaylistsPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = checkNotNull(restoreDesktopSession(repo))
+            for (width in listOf(1280, 390)) {
+                val s = PlayerState(repository = repo, root = Tab.Library, darkMode = width > 600)
+                s.signedIn(nickname)
+                s.open("userplaylists")
+                val scene = appScene(s, width, 850, ui)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun label(value: String) = scene.findNode { node ->
+                    value in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                fun click(node: SemanticsNode?) {
+                    val action = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(action.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.account != null && s.libraryPlaylists.isNotEmpty() && tag("saved-playlist-grid") != null }
+                    val lists = s.libraryPlaylists
+                    assertTrue(lists.all { it.libraryKind != null })
+                    scene.awaitUiFrame { lists.take(if (width > 600) 5 else 2).all { s.trackPalette(it.sleeve) != null } }
+                    val settle = System.nanoTime() + 400_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settle }
+                    val sleeves = lists.mapNotNull { tag("saved-playlist-${it.id}")?.boundsInRoot }
+                    val firstRow = sleeves.filter { abs(it.top - sleeves.first().top) < 1f }
+                    assertTrue(firstRow.all { abs(it.bottom - firstRow.first().bottom) < 1f })
+                    assertTrue(firstRow.first().height > firstRow.first().width + 40f)
+                    check(ImageIO.write(scene.capture(), "png", File(output, "my-playlists-$width.png")))
+                    val first = lists.first()
+                    click(tag("playlist-kind-" + first.libraryKind!!.name))
+                    scene.awaitUiFrame { tag("saved-playlist-${first.id}") != null &&
+                        lists.filter { it.libraryKind != first.libraryKind }.none { tag("saved-playlist-${it.id}") != null } }
+                    click(label("查找我的歌单"))
+                    scene.awaitUiFrame { tag("playlist-filter") != null }
+                    check(scene.artwork("playlist-filter").config[SemanticsActions.SetText].action!!
+                        .invoke(androidx.compose.ui.text.AnnotatedString(first.name)))
+                    scene.awaitUiFrame { lists.filterNot { it.name.contains(first.name, true) || it.creatorName.orEmpty().contains(first.name, true) }
+                        .none { tag("saved-playlist-${it.id}") != null } }
+                    click(tag("saved-playlist-${first.id}"))
+                    scene.awaitUiFrame { s.stack.last() == "list/${first.id}" && tag("saved-playlist-grid") == null }
+                    s.pop()
+                    scene.awaitUiFrame { tag("saved-playlist-${first.id}") != null && tag("playlist-filter") != null }
+                    assertEquals(first.name, scene.artwork("playlist-filter").config[SemanticsProperties.EditableText].text)
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountKeyboardGuidePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

@@ -74,6 +74,9 @@ struct PlaylistSummary {
     name: String,
     track_count: u64,
     cover_url: Option<String>,
+    creator_id: Option<u64>,
+    creator_name: Option<String>,
+    subscribed: Option<bool>,
 }
 #[derive(uniffi::Record)]
 pub struct PlaylistDetail {

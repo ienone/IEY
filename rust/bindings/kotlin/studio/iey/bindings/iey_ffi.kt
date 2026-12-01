@@ -3662,6 +3662,12 @@ data class PlaylistSummary (
     val `trackCount`: kotlin.ULong
     , 
     val `coverUrl`: kotlin.String?
+    ,
+    val `creatorId`: kotlin.ULong?
+    ,
+    val `creatorName`: kotlin.String?
+    ,
+    val `subscribed`: kotlin.Boolean?
     
 ){
     
@@ -3683,6 +3689,9 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
         )
     }
 
@@ -3691,7 +3700,10 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterULong.allocationSize(value.`trackCount`) +
-            FfiConverterOptionalString.allocationSize(value.`coverUrl`)
+            FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
+            FfiConverterOptionalULong.allocationSize(value.`creatorId`) +
+            FfiConverterOptionalString.allocationSize(value.`creatorName`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`subscribed`)
     )
 
     override fun write(value: PlaylistSummary, buf: ByteBuffer) {
@@ -3700,6 +3712,9 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterString.write(value.`name`, buf)
             FfiConverterULong.write(value.`trackCount`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
+            FfiConverterOptionalULong.write(value.`creatorId`, buf)
+            FfiConverterOptionalString.write(value.`creatorName`, buf)
+            FfiConverterOptionalBoolean.write(value.`subscribed`, buf)
     }
 }
 
@@ -4705,6 +4720,38 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
         } else {
             buf.put(1)
             FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
         }
     }
 }

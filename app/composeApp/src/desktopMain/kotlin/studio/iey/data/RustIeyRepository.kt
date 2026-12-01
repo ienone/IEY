@@ -57,7 +57,7 @@ class RustIeyRepository(
         withContext(Dispatchers.IO) {
             core
                 .profile()
-                ?.let { user -> core.userPlaylists(user.userId).map { it.toPlaylist() } }
+                ?.let { user -> core.userPlaylists(user.userId).map { it.toPlaylist(user.userId) } }
                 .orEmpty()
         }
 
@@ -336,8 +336,16 @@ private fun studio.iey.bindings.SongComments.toPage() = CommentPage(
 private fun RustTrack.toTrack() =
     TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl), artistRefs.map { ArtistRef(it.id, it.name) }, albumId)
 
-private fun RustPlaylist.toPlaylist() =
-    PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl), specialType == 5u)
+private fun RustPlaylist.toPlaylist(listenerId: ULong? = null): PlaylistSummary {
+    val kind = when {
+        listenerId == null -> null
+        creatorId != null -> if (creatorId == listenerId) PlaylistKind.Created else PlaylistKind.Saved
+        subscribed == true -> PlaylistKind.Saved
+        subscribed == false -> PlaylistKind.Created
+        else -> null
+    }
+    return PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl), specialType == 5u, creatorName, kind)
+}
 
 private fun Int.pageValue(): UInt {
     require(this >= 0) { "分页参数不能为负数" }
