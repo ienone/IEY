@@ -109,12 +109,13 @@ class IeyApplication : Application() {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val audio by lazy { AndroidAudioController(this) }
     internal val sessions by lazy { AndroidSessionStore(this) }
+    internal val listening by lazy { AndroidListeningTime(getSharedPreferences("listening", MODE_PRIVATE)) }
     internal val player by lazy {
         scope.async {
             val repo = withContext(Dispatchers.IO) { RustIeyRepository(IeyCore(), sessions::save, sessions::clear) }
             val state = PlayerState(
                 darkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
-                repository = repo, audio = audio,
+                repository = repo, audio = audio, listeningTime = listening,
                 appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", Context.MODE_PRIVATE)),
                 playbackPreferences = AndroidPlaybackPreferences(getSharedPreferences("playback", Context.MODE_PRIVATE)),
                 searchHistoryStore = AndroidSearchHistory(getSharedPreferences("search", Context.MODE_PRIVATE)),
@@ -133,6 +134,7 @@ class MainActivity : ComponentActivity() {
     private val app get() = application as IeyApplication
     override fun onStop() {
         super.onStop()
+        app.listening.flush()
         app.scope.launch { app.player.await().state.savePlaybackOnExit() }
     }
 
