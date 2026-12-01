@@ -1,6 +1,5 @@
 package studio.iey
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.media3.common.C
@@ -25,7 +24,7 @@ import studio.iey.navigation.AudioController
 import studio.iey.navigation.PlayerState
 
 /** The service owns the decoder. Requests, MediaSession commands and player callbacks share the main looper. */
-internal class AndroidAudioController(private val context: Context) : AudioController {
+internal class AndroidAudioController(private val app: IeyApplication) : AudioController {
     private data class Selection(val id: ULong, val sequence: Long)
     private data class Request(val selection: Selection, val play: Boolean, val seekMs: Long?, val seekVersion: Long = 0)
 
@@ -40,6 +39,9 @@ internal class AndroidAudioController(private val context: Context) : AudioContr
     override fun waveform(id: ULong): ByteArray? =
         if (loaded?.id == id && loaded == requests.value?.selection) envelope.read() else null
     private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) app.listening.flush()
+        }
         override fun onEvents(player: Player, events: Player.Events) { changes.trySend(Unit) }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
@@ -106,7 +108,7 @@ internal class AndroidAudioController(private val context: Context) : AudioContr
             }
             if (selection == null) return@collectLatest
             try {
-                if (device.value == null) context.startService(Intent(context, PlaybackService::class.java))
+                if (device.value == null) app.startService(Intent(app, PlaybackService::class.java))
                 val engine = withTimeout(12_000) { device.filterNotNull().first() }
                 val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
                 if (requests.value?.selection != selection) return@collectLatest
