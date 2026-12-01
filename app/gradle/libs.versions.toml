@@ -6,6 +6,7 @@ events = "1.1.0"
 nav = "1.1.2"
 agp = "9.1.1"
 coil = "3.3.0"
+media3 = "1.11.1"
 
 [libraries]
 serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.8.1" }
@@ -23,6 +24,8 @@ events = { module = "org.jetbrains.androidx.navigationevent:navigationevent-comp
 nav = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "nav" }
 foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }
 activity = { module = "androidx.activity:activity-compose", version = "1.12.4" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
 
 [plugins]
 serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

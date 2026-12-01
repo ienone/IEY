@@ -18,23 +18,22 @@ import studio.iey.feature.Symbol
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.IeyTheme
 
-internal class KeychainReadFailure(cause: Exception) : Exception(cause)
+internal class SessionStorageFailure(cause: Exception) : Exception(cause)
 
 private enum class StartupAction { Restore, Browse, Login }
 private enum class StartupFailure(val title: String) {
-    Expired("登录状态已过期"), Keychain("无法读取钥匙串中的账号"), Service("暂时无法恢复网易云账号"),
+    Expired("登录状态已过期"), Storage("无法读取已保存的账号"), Service("暂时无法恢复网易云账号"),
 }
 
 @Composable
-internal fun DesktopSessionGate(
+internal fun AccountSessionGate(
     state: PlayerState,
     loginRequested: Boolean,
     restore: suspend () -> String?,
     discardInMemory: suspend () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    var ready by remember(state) { mutableStateOf(false) }
-    if (ready) {
+    if (state.sessionChecked) {
         content()
         return
     }
@@ -49,17 +48,17 @@ internal fun DesktopSessionGate(
                     if (name != null) state.signedIn(name) else if (loginRequested) state.requestLogin()
                 } else {
                     // collectLatest has joined the cancelled verification. Invalidate its Rust epoch
-                    // without removing the user's saved Keychain item.
+                    // without removing locally saved credentials.
                     discardInMemory()
                     if (action == StartupAction.Login) state.requestLogin()
                 }
-                ready = true
+                state.sessionChecked = true
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
                 failure = when (error) {
                     is BridgeException.InvalidCredentials, is BridgeException.LoginRequired -> StartupFailure.Expired
-                    is KeychainReadFailure -> StartupFailure.Keychain
+                    is SessionStorageFailure -> StartupFailure.Storage
                     else -> StartupFailure.Service
                 }
             }

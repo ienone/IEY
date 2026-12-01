@@ -956,6 +956,8 @@ class PlayerState(
         playbackError = message
     }
 
+    internal var sessionChecked by mutableStateOf(false)
+
     var loginVisible by mutableStateOf(false)
         private set
     internal var smsSentAt by mutableStateOf<kotlin.time.TimeMark?>(null)
@@ -965,7 +967,7 @@ class PlayerState(
 
     internal fun completeLogin(result: LoginStatus.Authorized) {
         signedIn(result.nickname)
-        if (result.storageFailed) notice = PlayerNotice("已登录，但会话未能保存到钥匙串")
+        if (result.storageFailed) notice = PlayerNotice("已登录，但账号未能保存到本机")
     }
 
     fun signedIn(name: String) {

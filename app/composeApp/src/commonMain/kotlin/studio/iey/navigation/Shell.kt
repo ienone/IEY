@@ -37,8 +37,8 @@ import studio.iey.feature.*
 import studio.iey.theme.*
 
 @Composable
-fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true) {
-    LaunchedEffect(s, s.resumeOwner, s.rememberPosition) { s.observePlaybackSession() }
+fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
+    if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
     LaunchedEffect(s, s.retry) { s.loadDaily() }
     LaunchedEffect(s, s.retry) { s.loadPlaylists() }
     LaunchedEffect(s, s.retry) { s.loadLibrary() }
@@ -49,35 +49,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             delay(60_000)
         }
     }
-    LaunchedEffect(s, s.queueSource, s.playlistQueueVersion) {
-        s.queueSource?.substringAfter("playlist/", "")?.toULongOrNull()?.let {
-            s.completePreviewQueue(it)
-        }
-    }
     val song = s.track
-    LaunchedEffect(s, song?.id, s.playing, runClock) {
-        if (song != null && s.playing) {
-            s.listened(song)
-            while (runClock) {
-                delay(1000)
-                s.countSecond()
-            }
-        }
-    }
     LaunchedEffect(s, song?.id) { song?.let { s.loadLyrics(it.id) } }
-    if (s.audio != null) {
-        LaunchedEffect(s) { s.audio.synchronize(s) }
-    } else {
-        LaunchedEffect(s, song?.id) { song?.let { s.loadStream(it.id) } }
-        LaunchedEffect(s, s.playing, song?.id, runClock) {
-            if (s.playing && runClock)
-                while (true) {
-                    delay(1000)
-                    s.tick()
-                }
-        }
-    }
-    LaunchedEffect(s, s.pendingFmNext) { s.finishFmStep() }
     IeyTheme(s.appPalette.palette, s.dark, s.reduced) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme

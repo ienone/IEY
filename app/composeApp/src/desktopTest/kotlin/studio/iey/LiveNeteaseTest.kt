@@ -1598,7 +1598,7 @@ class LiveNeteaseTest {
             val scene = ImageComposeScene(1280, 850, coroutineContext = ui) {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
-                    DesktopSessionGate(s, false, restore = {
+                    AccountSessionGate(s, false, restore = {
                         releaseNetwork.await()
                         restoreDesktopSession(repo)
                     }, discardInMemory = repo::abandonRestoration) { IeyApp(s, runClock = false) }

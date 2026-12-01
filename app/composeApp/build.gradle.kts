@@ -21,9 +21,21 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.coil.network)
         }
-        androidMain.dependencies { implementation(libs.activity) }
+        val sharedJvm = file("src/jvmSharedMain/kotlin")
+        val bindings = rootProject.file("../rust/bindings/kotlin")
+        androidMain {
+            kotlin.srcDirs(sharedJvm, bindings)
+            dependencies {
+                implementation(libs.activity)
+                implementation("net.java.dev.jna:jna:5.18.1@aar")
+                implementation(libs.zxing.core)
+                implementation(libs.coroutines.core)
+                implementation(libs.media3.exoplayer)
+                implementation(libs.media3.session)
+            }
+        }
         val desktopMain by getting {
-            kotlin.srcDir(rootProject.file("../rust/bindings/kotlin"))
+            kotlin.srcDirs(sharedJvm, bindings)
             dependencies {
                 implementation(libs.jna)
                 implementation(libs.coroutines.core)
@@ -39,12 +51,27 @@ kotlin {
     }
 }
 
+val rustRoot = rootProject.file("../rust").canonicalFile
+val nativeTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi",
+    "x86_64" to "x86_64-linux-android",
+    "x86" to "i686-linux-android",
+)
+val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(',')?.map(String::trim)
+    ?: nativeTargets.keys.toList()
+require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
+val androidNdkVersion = "28.2.13676358"
+val androidApiFloor = 26
+val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
     compileSdk = 36
+    ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
-        minSdk = 26
+        minSdk = androidApiFloor
+        ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
@@ -53,6 +80,40 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
+}
+
+val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
+val androidRust = requestedAbis.associateWith { abi ->
+    val triple = nativeTargets.getValue(abi)
+    val library = rustRoot.resolve("target/$triple/release/libiey_ffi.so")
+    tasks.register<Exec>("buildIeyRust" + abi.replace("-", "").replace("_", "")) {
+        inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c") })
+        inputs.property("androidToolchain", "$androidNdkVersion/$androidApiFloor/$triple")
+        outputs.file(library)
+        workingDir(rustRoot)
+        commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi", "--target", triple)
+        doFirst {
+            val tools = ndkDirectory.get().asFile.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
+                .single { it.isDirectory }.resolve("bin")
+            val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+            val clangTarget = if (abi == "armeabi-v7a") "armv7a-linux-androideabi" else triple
+            val clang = tools.resolve("$clangTarget$androidApiFloor-clang" + if (windows) ".cmd" else "").absolutePath
+            val ar = tools.resolve("llvm-ar" + if (windows) ".exe" else "").absolutePath
+            val suffix = triple.replace('-', '_')
+            environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
+            environment("CC_$suffix", clang)
+            environment("AR_$suffix", ar)
+            environment("CARGO_TARGET_${suffix.uppercase()}_LINKER", clang)
+        }
+    }
+}
+val packageAndroidRust = tasks.register<Sync>("packageAndroidRust") {
+    into(rustJniDir)
+    androidRust.forEach { (abi, task) -> from(task) { into(abi) } }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(packageAndroidRust)
 }
 
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile
