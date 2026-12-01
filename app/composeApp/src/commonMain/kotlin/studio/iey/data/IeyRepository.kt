@@ -25,7 +25,11 @@ data class PlaylistSummary(
     val trackCount: Long,
     val coverUrl: String? = null,
     val isLikedPlaylist: Boolean = false,
+    val creatorName: String? = null,
+    val libraryKind: PlaylistKind? = null,
 )
+
+enum class PlaylistKind { Created, Saved }
 
 data class PlaylistDetail(
     val summary: PlaylistSummary,

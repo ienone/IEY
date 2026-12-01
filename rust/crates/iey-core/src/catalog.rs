@@ -73,15 +73,54 @@ impl From<Track> for TrackSummary {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(from = "PlaylistFields")]
 pub struct PlaylistSummary {
     pub id: u64,
     pub name: String,
-    #[serde(rename = "specialType", default)]
     pub special_type: u32,
-    #[serde(rename = "trackCount")]
     pub track_count: u64,
-    #[serde(rename = "coverImgUrl", alias = "picUrl")]
     pub cover_url: Option<String>,
+    pub creator_id: Option<u64>,
+    pub creator_name: Option<String>,
+    pub subscribed: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistFields {
+    id: u64,
+    name: String,
+    #[serde(default)]
+    special_type: u32,
+    track_count: u64,
+    #[serde(alias = "picUrl")]
+    cover_img_url: Option<String>,
+    user_id: Option<u64>,
+    creator: Option<PlaylistCreator>,
+    subscribed: Option<bool>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistCreator {
+    user_id: Option<u64>,
+    nickname: Option<String>,
+}
+
+impl From<PlaylistFields> for PlaylistSummary {
+    fn from(list: PlaylistFields) -> Self {
+        let creator = list.creator.unwrap_or_default();
+        Self {
+            id: list.id,
+            name: list.name,
+            special_type: list.special_type,
+            track_count: list.track_count,
+            cover_url: list.cover_img_url,
+            creator_id: list.user_id.filter(|id| *id > 0).or(creator.user_id),
+            creator_name: creator.nickname,
+            subscribed: list.subscribed,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,16 +194,11 @@ impl IeyCore {
             id: u64,
         }
         #[derive(Deserialize)]
-        struct Creator {
-            nickname: Option<String>,
-        }
-        #[derive(Deserialize)]
         struct Details {
             #[serde(flatten)]
             summary: PlaylistSummary,
             #[serde(rename = "trackIds")]
             ids: Vec<TrackId>,
-            creator: Option<Creator>,
             description: Option<String>,
         }
         let (epoch, q) = self.snapshot()?;
@@ -201,11 +235,11 @@ impl IeyCore {
         }
         Ok(PlaylistDetail {
             cover_url: details.summary.cover_url.clone(),
+            creator_name: details.summary.creator_name.clone(),
             summary: details.summary,
             total_tracks: details.ids.len(),
             offset: range.start,
             tracks,
-            creator_name: details.creator.and_then(|creator| creator.nickname),
             description: details.description,
             track_ids: (offset == 0 && range.end < details.ids.len())
                 .then(|| details.ids.into_iter().map(|track| track.id).collect()),
@@ -331,7 +365,14 @@ mod tests {
             )
             .unwrap();
             assert_eq!(list.cover_url.as_deref(), Some("https://example.test/mix"));
+            assert_eq!(list.creator_id, None);
         }
+        let saved: PlaylistSummary = decode(json!({"id":4, "name":"set", "trackCount":0,
+            "creator":{"userId":18, "nickname":"Author"}, "subscribed":true}))
+        .unwrap();
+        assert_eq!(saved.creator_id, Some(18));
+        assert_eq!(saved.creator_name.as_deref(), Some("Author"));
+        assert_eq!(saved.subscribed, Some(true));
     }
 
     #[tokio::test]

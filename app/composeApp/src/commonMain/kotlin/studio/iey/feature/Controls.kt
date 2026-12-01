@@ -112,6 +112,7 @@ enum class Glyph {
     Repeat,
     RepeatOne,
     InOrder,
+    Sort,
     Shuffle,
     Sparkle,
 }
@@ -421,6 +422,11 @@ fun Symbol(
                             close()
                         }
                     if (filled) drawPath(heart, color) else drawPath(heart, color, style = bold)
+                }
+                Glyph.Sort -> {
+                    poly(3f, 6f, 21f, 6f, stroke = medium)
+                    poly(3f, 12f, 15f, 12f, stroke = medium)
+                    poly(3f, 18f, 9f, 18f, stroke = medium)
                 }
                 Glyph.InOrder -> {
                     poly(3f, 6f, 19f, 6f, stroke = medium)

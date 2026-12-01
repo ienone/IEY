@@ -57,6 +57,10 @@ internal fun SharedTransitionScope.Pages(
         SearchPage(s, t, dockInset)
         return
     }
+    if (route == "userplaylists") {
+        SavedPlaylistsPage(s, t, dockInset)
+        return
+    }
     if (route.startsWith("artist/")) {
         ArtistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
         return
@@ -108,10 +112,6 @@ internal fun SharedTransitionScope.Pages(
                 if (s.newSongs.isEmpty())
                     StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
                 else GroupedTracks(s.newSongs, s, t, "new")
-            }
-            route == "userplaylists" -> {
-                PageTitle("自建与收藏歌单", s)
-                SleeveGallery(s.libraryPlaylists, s)
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)

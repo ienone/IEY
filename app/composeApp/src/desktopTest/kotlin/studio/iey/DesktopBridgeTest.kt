@@ -198,13 +198,16 @@ class DesktopBridgeTest {
     fun accountFeedsAndHeartWritesUseTheAuthenticatedListener() = runBlocking {
         val first = RustTrack(12u, "潮汐", listOf("南方"), "深蓝", null, 240000u, emptyList(), null)
         val second = first.copy(id = 13u, name = "回声")
-        val list = RustList(id = 55u, name = "我喜欢的音乐", trackCount = 2u, coverUrl = null, specialType = 5u)
+        val list = RustList(id = 55u, name = "我喜欢的音乐", trackCount = 2u, coverUrl = null, specialType = 5u,
+            creatorId = 99uL, creatorName = "听众", subscribed = false)
         val writes = mutableListOf<Pair<ULong, Boolean>>()
         val core =
             object : IeyCore(NoHandle) {
                 override fun profile() = UserProfile(99u, "听众", null)
 
-                override suspend fun userPlaylists(userId: ULong) = listOf(list)
+                override suspend fun userPlaylists(userId: ULong) = listOf(list,
+                    list.copy(id = 56u, specialType = 0u), list.copy(id = 57u, specialType = 0u, creatorId = 28u, creatorName = "作者"),
+                    list.copy(id = 58u, specialType = 0u, creatorId = null, subscribed = true))
 
                 override suspend fun likelist(userId: ULong): List<ULong> {
                     assertEquals(99uL, userId)
@@ -243,6 +246,8 @@ class DesktopBridgeTest {
             state.loadStats()
             state.loadDaily()
             assertEquals("听众", state.nickname)
+            assertEquals(listOf(studio.iey.data.PlaylistKind.Created, studio.iey.data.PlaylistKind.Saved,
+                studio.iey.data.PlaylistKind.Saved), state.libraryPlaylists.map { it.libraryKind })
             assertEquals(listOf(second.id, first.id), state.favorites.map { it.id })
             assertEquals(first.id, state.recent.single().id)
             assertEquals(1_796_042_400_000L, state.recentHistory.single().playedAtMs)
