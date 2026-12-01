@@ -493,20 +493,21 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
                     railExpanded = false,
                 )
             }
-            RailHeading("我的") { s.open(Tab.Profile.name) }
+            RailHeading("我的", compact = true) { s.open(Tab.Profile.name) }
             libraryLinks.forEach { item ->
                 Action(item.icon, item.title, { s.open(item.route) }, tone = ActionTone.Ghost)
             }
             RailHeading("歌单")
             lists.forEach { list ->
-                Artwork(
-                    list.sleeve,
-                    Modifier.padding(vertical = 4.dp)
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { s.open("list/${list.id}") }
+                Box(
+                    Modifier.size(54.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Button) { s.open("list/${list.id}") }
                         .semantics { contentDescription = list.name },
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Artwork(list.sleeve, Modifier.size(38.dp), radius = 8.dp)
+                }
             }
         }
         return
@@ -533,8 +534,9 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { s.open("list/${list.id}") }
-                            .padding(start = 4.dp, top = 5.dp, bottom = 5.dp),
+                            .clickable(role = Role.Button) { s.open("list/${list.id}") }
+                            .heightIn(min = 48.dp)
+                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
@@ -556,23 +558,27 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun RailHeading(title: String, action: (() -> Unit)? = null) {
+private fun RailHeading(title: String, compact: Boolean = false, action: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     HorizontalDivider(
         Modifier.padding(start = 16.dp, end = 16.dp, top = 17.dp),
         color = cs.outlineVariant,
     )
-    Label(
-        title,
-        MaterialTheme.typography.labelMedium,
-        muted = true,
-        modifier =
-            Modifier.then(
-                    if (action == null) Modifier
-                    else Modifier.padding(start = 12.dp, top = 4.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action)
-                )
-                .padding(start = if (action == null) 20.dp else 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-    )
+    if (action == null) {
+        Label(title, MaterialTheme.typography.labelMedium, muted = true,
+            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp))
+        return
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = action).heightIn(min = 44.dp)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.SpaceBetween,
+    ) {
+        Label(title, MaterialTheme.typography.labelMedium, muted = true)
+        if (!compact) Symbol(Glyph.Forward, Modifier.size(16.dp), cs.onSurfaceVariant)
+    }
 }
 
 @Composable

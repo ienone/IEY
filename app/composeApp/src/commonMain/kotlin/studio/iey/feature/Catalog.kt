@@ -257,7 +257,7 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
 }
 
 @Composable
-internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle) {
+internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inMiniPlayer: Boolean = false) {
     val refs = song?.artistRefs.orEmpty()
     val label = song?.artist.orEmpty()
     if (refs.isEmpty()) {
@@ -277,10 +277,10 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
             style,
             color = MaterialTheme.colorScheme.primary,
             modifier =
-                Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button, onClickLabel = "查看歌手主页") {
+                Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "查看歌手主页") {
                         if (refs.size == 1) open(refs.first()) else choose = true
                     }
-                    .padding(vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = if (inMiniPlayer) 2.dp else 6.dp),
         )
         DropdownMenu(expanded = choose, onDismissRequest = { choose = false }) {
             refs.forEach { artist ->

@@ -1559,12 +1559,23 @@ class VisualAcceptanceTest {
                         it.text == state.playlists.first().name
                     }
                 }
-            assertEquals(12f, rail.boundsInRoot.right - title.boundsInRoot.right)
+            assertEquals(20f, rail.boundsInRoot.right - title.boundsInRoot.right)
             scene.tap("播放私人 FM")
             advance()
             assertEquals(runBlocking { LocalIeyRepository.personalFm() }, state.upcoming)
             assertTrue(state.fmActive && state.playing)
             assertEquals(72f, description("暂停私人 FM").width)
+            val dislike = description("丢弃 FM 曲目")
+            val next = description("下一首 FM")
+            assertEquals(48f, next.width)
+            assertEquals(48f, next.height)
+            assertTrue(dislike.right < next.left)
+            val before = state.fmTrack?.id
+            val edge = Offset(next.right - 5f, next.center.y)
+            scene.sendPointerEvent(PointerEventType.Press, edge)
+            scene.sendPointerEvent(PointerEventType.Release, edge)
+            advance()
+            assertNotEquals(before, state.fmTrack?.id)
             scene.tap("暂停私人 FM")
             advance()
             assertFalse(state.playing)
