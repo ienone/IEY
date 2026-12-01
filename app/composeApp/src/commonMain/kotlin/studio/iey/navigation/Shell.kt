@@ -1,4 +1,5 @@
 @file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
     androidx.compose.animation.ExperimentalSharedTransitionApi::class,
 )
@@ -134,16 +135,15 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         }
                         val expansionProgress =
                             ((finger ?: slide.value) * (1f - .19f * gesture)).coerceIn(0f, 1f)
-                        var bottomBarCollapsed by
-                            remember(s, compact, s.stack.last()) {
-                                mutableStateOf(false)
-                            }
-                        val collapse by
-                            animateFloatAsState(
-                                if (bottomBarCollapsed) 1f else 0f,
-                                scheme.fastSpatialSpec(),
+                        val travel = with(LocalDensity.current) { CompactTabsHeight.toPx() }
+                        val barScroll = key(s, compact, s.stack.last(), travel) {
+                            BottomAppBarDefaults.exitAlwaysScrollBehavior(
+                                state = rememberBottomAppBarState(initialHeightOffsetLimit = -travel),
+                                snapAnimationSpec = if (s.reduced) snap() else scheme.defaultSpatialSpec(),
+                                flingAnimationSpec = null,
                             )
-                        val collapseProgress = if (compact) collapse.coerceIn(0f, 1f) else 0f
+                        }
+                        val collapseProgress = if (compact) barScroll.state.collapsedFraction.coerceIn(0f, 1f) else 0f
                         val dock = PlayerDockLayout(compact, collapseProgress)
                         val reserved = dock.contentBottom(song != null)
                         val viewportBottom = reserved * (1f - collapseProgress)
@@ -198,10 +198,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .padding(bottom = viewportBottom)
                                     .clipToBounds()
                                     .then(
-                                        if (compact)
-                                            compactScrollObserver(s.stack.last()) {
-                                                bottomBarCollapsed = it
-                                            }
+                                        if (compact) compactScrollObserver(barScroll)
                                         else Modifier
                                     )
                                     .testTag("page-viewport"),
@@ -441,37 +438,19 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
 }
 
 @Composable
-private fun compactScrollObserver(route: String, setCollapsed: (Boolean) -> Unit): Modifier {
-    val density = LocalDensity.current
-    val onCollapse by rememberUpdatedState(setCollapsed)
-    val connection =
-        remember(route, density) {
-            val hideAt = with(density) { 48.dp.toPx() }
-            val showAt = with(density) { 20.dp.toPx() }
-            object : NestedScrollConnection {
-                var distance = 0f
-
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset {
-                    // At the top (including a short list), an upward return can run out of scroll
-                    // range.
-                    val dy =
-                        if (available.y > 0f && source == NestedScrollSource.UserInput)
-                            consumed.y + available.y
-                        else consumed.y
-                    if (dy != 0f) {
-                        if (dy * distance < 0f) distance = 0f
-                        distance = (distance + dy).coerceIn(-hideAt, showAt)
-                        if (distance <= -hideAt) onCollapse(true)
-                        if (distance >= showAt) onCollapse(false)
-                    }
-                    return Offset.Zero
+private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifier {
+    val connection = remember(behavior) {
+        object : NestedScrollConnection by behavior.nestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                val used = behavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+                // A pull towards the top can reveal the tabs even after the list runs out of content.
+                if (available.y > 0f && source == NestedScrollSource.UserInput) {
+                    behavior.state.heightOffset += available.y
                 }
+                return used
             }
         }
+    }
     return Modifier.nestedScroll(connection)
 }
 
