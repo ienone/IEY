@@ -31,9 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.time.Instant
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
+import studio.iey.navigation.CatalogPage
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AmbientPalette
 import studio.iey.theme.ArtworkFade
@@ -91,11 +93,7 @@ internal fun SharedTransitionScope.ArtistCatalog(s: PlayerState, detail: Catalog
         }
     }
     if (section == 1) {
-        CatalogResults(
-            load = { offset, limit -> s.repository.artistAlbums(detail.entry.id, offset, limit) },
-            id = CatalogEntry::id,
-            searching = false,
-        ) { releases -> AlbumGallery(releases, open = s::openAlbum) }
+        ArtistDiscography(s, detail.entry.id)
     } else if (detail.tracks.isEmpty()) {
         Label("暂无热门歌曲", muted = true)
     } else {
@@ -247,6 +245,22 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
 }
 
 @Composable
+private fun SharedTransitionScope.ArtistDiscography(s: PlayerState, artistId: ULong) {
+    val releases = remember(s.repository, artistId) {
+        CatalogPage(CatalogEntry::id) { offset, limit -> s.repository.artistAlbums(artistId, offset, limit) }
+    }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(releases) { releases.loadMore() }
+    if (releases.items.isNotEmpty()) AlbumGallery(releases.items, open = s::openAlbum)
+    when {
+        releases.failed -> StatusLine("加载失败") { scope.launch { releases.loadMore() } }
+        releases.loading -> Label("正在加载", muted = true)
+        releases.complete && releases.items.isEmpty() -> Label("暂无专辑", muted = true)
+        !releases.complete -> TextButton(onClick = { scope.launch { releases.loadMore() } }) { Text("加载更多") }
+    }
+}
+
+@Composable
 internal fun SharedTransitionScope.AlbumGallery(releases: List<CatalogEntry>, showArtists: Boolean = false, minTileWidth: Dp = 165.dp, open: (CatalogEntry) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val gap = 16.dp
@@ -263,30 +277,36 @@ internal fun SharedTransitionScope.AlbumGallery(releases: List<CatalogEntry>, sh
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { release ->
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { open(release) }
-                        ) {
-                            Artwork(Sleeve(release.id, release.coverUrl),
-                                sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
-                                radius = 12.dp)
-                            BalancedText(release.name, titleStyle, MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
-                                minLines = lines, maxLines = 2)
-                            if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
-                                MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
-                            val metadata = remember(release.publishedMs, release.trackCount) {
-                                listOfNotNull(
-                                    release.publishedMs?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).year.toString() },
-                                    release.trackCount?.takeIf { it > 0 }?.let { "$it 首" },
-                                ).joinToString(" · ")
-                            }
-                            if (metadata.isNotEmpty()) Label(metadata, MaterialTheme.typography.bodySmall, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
-                        }
+                        AlbumTile(release, Modifier.weight(1f), lines, showArtists, open)
                     }
                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Modifier, titleLines: Int,
+    showArtists: Boolean, open: (CatalogEntry) -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button) { open(release) }
+    ) {
+        Artwork(Sleeve(release.id, release.coverUrl),
+            sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
+            radius = 12.dp)
+        BalancedText(release.name, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+            minLines = titleLines, maxLines = 2)
+        if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
+            MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
+        val metadata = remember(release.publishedMs, release.trackCount) {
+            listOfNotNull(
+                release.publishedMs?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).year.toString() },
+                release.trackCount?.takeIf { it > 0 }?.let { "$it 首" },
+            ).joinToString(" · ")
+        }
+        if (metadata.isNotEmpty()) Label(metadata, MaterialTheme.typography.bodySmall, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }

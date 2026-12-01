@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,8 +21,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import studio.iey.data.CatalogEntry
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
@@ -32,16 +29,9 @@ import studio.iey.theme.IeyDensityTokens
 
 @Composable
 internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
-    val search = s.songSearch
-    val tracks = search.tracks
-    val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(search) {
-        if (search.tracks.isEmpty() && !search.complete && !search.failed) {
-            delay(180)
-            search.loadMore(s.repository)
-        }
-    }
+    val search = s.search.songs
+    val tracks = search.items
+    val list = s.search.songScroll
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         LazyColumn(Modifier.fillMaxSize().testTag("search-results"), state = list,
@@ -49,25 +39,11 @@ internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) 
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (wide && tracks.isNotEmpty()) stickyHeader(key = "headings") { SearchSongHeadings() }
             itemsIndexed(tracks, key = { _, song -> song.id.toString() }, contentType = { _, _ -> "song" }) { index, song ->
-                TrackRow(song, s, t, tracks, "search/${search.query}", first = index == 0,
+                TrackRow(song, s, t, tracks, "search/${s.search.query}", first = index == 0,
                     last = index == tracks.lastIndex, wideColumns = wide, onChoose = s::rememberSearch,
                     headline = if (wide) { { SearchSongMetadata(s, song) } } else null)
             }
-            item(key = "footer-${tracks.size}") {
-                LaunchedEffect(search, tracks.size) {
-                    if (tracks.isNotEmpty() && !search.complete && !search.failed) {
-                        search.loadMore(s.repository)
-                    }
-                }
-                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        search.failed -> StatusLine("搜索失败") { scope.launch { search.loadMore(s.repository) } }
-                        tracks.isEmpty() && search.complete -> Label("没有找到匹配的结果", muted = true)
-                        search.loading || tracks.isEmpty() -> Label(if (tracks.isEmpty()) "正在搜索" else "正在加载更多歌曲", muted = true)
-                        !search.complete -> TextButton(onClick = { scope.launch { search.loadMore(s.repository) } }) { Text("加载更多歌曲") }
-                    }
-                }
-            }
+            item(key = "footer-${search.offset}") { SearchPageFooter(search, "歌曲") }
         }
     }
 }
