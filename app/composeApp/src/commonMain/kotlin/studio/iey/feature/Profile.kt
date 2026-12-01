@@ -28,6 +28,8 @@ import studio.iey.data.AccountLoginRepository
 import studio.iey.data.Quality
 import studio.iey.data.QrLoginRepository
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.LocalPlaybackKeyboard
+import studio.iey.navigation.PlayerShortcut
 import studio.iey.navigation.Tab
 import studio.iey.theme.*
 
@@ -37,6 +39,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     Playback("settings/playback", "启动与播放", Glyph.Play),
     Search("settings/search", "搜索记录", Glyph.History),
     Storage("settings/storage", "存储空间", Glyph.Storage),
+    Keyboard("settings/keyboard", "键盘快捷键", Glyph.Keyboard),
 }
 
 @Composable
@@ -45,19 +48,34 @@ internal fun ProfilePage(s: PlayerState, pane: SettingsPane? = null) {
         val split = maxWidth >= 720.dp
         val current = pane ?: SettingsPane.Appearance
         Column(Modifier.widthIn(max = if (split) 960.dp else 600.dp).fillMaxWidth().testTag("settings-list")) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!split && pane != null) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
-                Label(if (split || pane == null) "设置" else pane.title,
-                    MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Medium))
-            }
             if (split) {
                 Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Column(Modifier.weight(.36f)) { SettingsIndex(s, current) }
-                    Column(Modifier.weight(.64f).testTag("settings-detail")) { SettingsDetail(s, current) }
+                    Column(Modifier.weight(.36f)) {
+                        SettingsTitle("设置")
+                        SettingsIndex(s, current)
+                    }
+                    Column(Modifier.weight(.64f).testTag("settings-detail")) {
+                        SettingsTitle(current.title, detail = true)
+                        SettingsDetail(s, current)
+                    }
                 }
-            } else if (pane == null) SettingsIndex(s, null)
-            else SettingsDetail(s, pane)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (pane != null) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
+                    SettingsTitle(pane?.title ?: "设置")
+                }
+                if (pane == null) SettingsIndex(s, null) else SettingsDetail(s, pane)
+            }
         }
+    }
+}
+
+@Composable
+private fun SettingsTitle(text: String, detail: Boolean = false) {
+    Box(Modifier.heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+        val type = MaterialTheme.typography
+        Label(text, (if (detail) type.headlineSmall else type.headlineLarge).copy(fontWeight = FontWeight.Medium),
+            modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -65,7 +83,9 @@ internal fun ProfilePage(s: PlayerState, pane: SettingsPane? = null) {
 private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
     SettingsGroup("账号") { AccountRow(s) }
     SettingsGroup("偏好设置") {
-        for ((index, pane) in SettingsPane.entries.withIndex()) {
+        val keyboard = LocalPlaybackKeyboard.current
+        val panes = SettingsPane.entries.filter { it != SettingsPane.Keyboard || keyboard != null }
+        for ((index, pane) in panes.withIndex()) {
             if (index > 0) RowDivider()
             val active = selected == pane
             val cs = MaterialTheme.colorScheme
@@ -85,6 +105,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                     val summary = when (pane) {
                         SettingsPane.Search -> if (s.searchHistory.enabled) "保存在本机" else "已关闭"
                         SettingsPane.Storage -> "封面与头像缓存"
+                        SettingsPane.Keyboard -> "桌面播放与导航"
                         SettingsPane.Appearance -> s.themeMode.label + " · " + s.appPalette.label
                         SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
                         SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
@@ -102,6 +123,21 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
 private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
     when (pane) {
         SettingsPane.Storage -> ArtworkStorageSettings()
+        SettingsPane.Keyboard -> LocalPlaybackKeyboard.current?.let { keyboard ->
+            for (navigation in listOf(false, true)) {
+                SettingsGroup(if (navigation) "导航" else "播放控制") {
+                    PlayerShortcut.entries.filter { it.navigation == navigation }.forEachIndexed { index, command ->
+                        if (index > 0) RowDivider()
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Label(command.title, MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            if (command.modified) KeyboardCap(keyboard.modifierLabel)
+                            KeyboardCap(command.cap)
+                        }
+                    }
+                }
+            }
+        }
         SettingsPane.Appearance -> {
             SettingsGroup("主题") {
                 ThemeModeRow(s)
@@ -171,6 +207,16 @@ private fun LyricPreviewHeadline(text: String, size: LyricSize) {
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = (26f * size.scale).sp,
         lineHeight = (34f * size.scale).sp, fontWeight = FontWeight.Bold))
     BalancedText(text, style, MaterialTheme.colorScheme.onTertiaryContainer)
+}
+
+@Composable
+private fun KeyboardCap(label: String) {
+    val color = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(7.dp)
+    Box(Modifier.heightIn(min = 28.dp).widthIn(min = 30.dp).background(color.surfaceContainerHigh, shape)
+        .border(1.dp, color.outlineVariant, shape).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+        Label(label, MaterialTheme.typography.labelLarge)
+    }
 }
 
 @Composable
