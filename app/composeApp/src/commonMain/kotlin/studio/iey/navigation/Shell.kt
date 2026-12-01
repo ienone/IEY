@@ -80,6 +80,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
         CompositionLocalProvider(
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
+            if (s.loginVisible) LoginDialog(s)
             SharedTransitionLayout {
                 val shared = this
                 BoxWithConstraints(Modifier.fillMaxSize()) {

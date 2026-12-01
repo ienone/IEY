@@ -89,6 +89,19 @@ tasks.register<Test>("liveNeteaseTest") {
     systemProperty("jna.library.path", rustRelease)
     systemProperty("iey.qa", qaDirectory)
     systemProperty("java.awt.headless", "true")
+    filter.excludeTestsMatching("*.accountPreview")
     testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+}
+
+tasks.register<Test>("accountPreview") {
+    group = "verification"
+    description = "Render IEY with the signed-in macOS account and actual artwork"
+    testClassesDirs = desktopTests.get().testClassesDirs
+    classpath = desktopTests.get().classpath
+    filter.includeTestsMatching("studio.iey.LiveNeteaseTest.accountPreview")
+    systemProperty("jna.library.path", rustRelease)
+    systemProperty("iey.qa", qaDirectory.resolve("account"))
+    systemProperty("java.awt.headless", "true")
     outputs.upToDateWhen { false }
 }

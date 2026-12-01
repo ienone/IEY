@@ -8,7 +8,7 @@ pub use catalog::{
     AlbumDetail, ArtistDetail, PlayRecordEntry, PlaylistDetail, PlaylistSummary, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
-pub use session::{Credentials, QrChallenge, QrLoginState, UserProfile};
+pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
 pub use stream::{Availability, Quality, StreamResolution, TrialRange};
 
 use ncm_api_rs::{ApiClient, ApiResponse, NcmError, Query};

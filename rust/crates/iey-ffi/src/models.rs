@@ -1,9 +1,17 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
-    AlbumDetail, ArtistDetail, Availability, LyricDocument, LyricLine, PlayRecordEntry,
-    PlaylistSummary, Quality, StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
+    AlbumDetail, ArtistDetail, Availability, DialingRegion, LyricDocument, LyricLine,
+    PlayRecordEntry, PlaylistSummary, Quality, StreamResolution, TrackSummary, TrialRange,
+    UserProfile, WordTiming,
 };
 
+#[uniffi::remote(Record)]
+struct DialingRegion {
+    zh: String,
+    en: String,
+    code: String,
+    locale: String,
+}
 #[uniffi::remote(Record)]
 struct TrackSummary {
     id: u64,

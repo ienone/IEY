@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import studio.iey.bindings.Availability as RustAvailability
+import studio.iey.bindings.BridgeException
 import studio.iey.bindings.IeyCore
 import studio.iey.bindings.PlaylistSummary as RustPlaylist
 import studio.iey.bindings.QrChallenge
@@ -16,8 +17,10 @@ import studio.iey.bindings.QrLoginState
 import studio.iey.bindings.Quality as RustQuality
 import studio.iey.bindings.TrackSummary as RustTrack
 
-class RustIeyRepository(private val core: IeyCore) :
-    IeyRepository, QrLoginRepository, AutoCloseable {
+class RustIeyRepository(
+    private val core: IeyCore,
+    private val saveSession: ((String) -> Unit)? = null,
+) : IeyRepository, AccountLoginRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -156,6 +159,70 @@ class RustIeyRepository(private val core: IeyCore) :
             )
         }
 
+    internal suspend fun restoreSession(stored: String): String =
+        withContext(Dispatchers.IO) { core.restore(stored).nickname }
+
+    private fun authorized(nickname: String): LoginStatus.Authorized {
+        val failed =
+            try {
+                saveSession?.invoke(checkNotNull(core.exportCredentials()))
+                false
+            } catch (_: Exception) {
+                true
+            }
+        return LoginStatus.Authorized(nickname, failed)
+    }
+
+    private suspend fun <T> loginRequest(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) {
+            try {
+                block()
+            } catch (error: BridgeException.Upstream) {
+                throw LoginFailure(
+                    when (error.code) {
+                        502L -> "账号或密码有误，请重新输入"
+                        429L -> "请求过于频繁，请稍后再试"
+                        else -> "网易云未接受本次请求（${error.code}）"
+                    }
+                )
+            } catch (_: BridgeException.Transport) {
+                throw LoginFailure("连接网易云失败，请稍后重试")
+            }
+        }
+
+    private val regionsLock = Mutex()
+    private var regions: List<DialingRegion> = emptyList()
+
+    override suspend fun dialingRegions(): List<DialingRegion> =
+        regionsLock.withLock {
+            if (regions.isEmpty())
+                regions =
+                    withContext(Dispatchers.IO) {
+                        core.dialingRegions().map {
+                            DialingRegion(it.zh, it.en, it.code, it.locale)
+                        }
+                    }
+            regions
+        }
+
+    override suspend fun sendLoginCode(phone: String, country: String) = loginRequest {
+        core.sendLoginCode(phone, country)
+    }
+
+    override suspend fun loginPhoneCode(phone: String, country: String, code: String) =
+        loginRequest {
+            authorized(core.loginPhoneCode(phone, country, code).nickname)
+        }
+
+    override suspend fun loginPhonePassword(phone: String, country: String, password: String) =
+        loginRequest {
+            authorized(core.loginPhonePassword(phone, country, password).nickname)
+        }
+
+    override suspend fun loginEmail(email: String, password: String) = loginRequest {
+        authorized(core.loginEmail(email, password).nickname)
+    }
+
     override suspend fun startQrLogin(): LoginQrCode =
         withContext(Dispatchers.IO) {
             qrLock.withLock {
@@ -180,8 +247,7 @@ class RustIeyRepository(private val core: IeyCore) :
                         QrLoginState.WaitingScan -> LoginStatus.WaitingScan
                         QrLoginState.WaitingConfirm -> LoginStatus.WaitingConfirm
                         QrLoginState.Expired -> LoginStatus.Expired
-                        is QrLoginState.Authorized ->
-                            LoginStatus.Authorized(result.profile.nickname)
+                        is QrLoginState.Authorized -> authorized(result.profile.nickname)
                     }
                 if (status is LoginStatus.Authorized || status == LoginStatus.Expired) {
                     current.close()

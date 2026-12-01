@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package studio.iey
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.AnnotatedString
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -18,6 +25,7 @@ import studio.iey.bindings.QrLoginState
 import studio.iey.bindings.TrackSummary as RustTrack
 import studio.iey.bindings.UserProfile
 import studio.iey.data.*
+import studio.iey.feature.LoginDialog
 import studio.iey.navigation.PlayerState
 
 class DesktopBridgeTest {
@@ -53,6 +61,136 @@ class DesktopBridgeTest {
             repo.startQrLogin()
             assertEquals(LoginStatus.Authorized("听众"), repo.pollQrLogin())
             assertEquals(2uL, repo.dailySongs().single().id)
+        }
+    }
+
+    @Test
+    fun credentialMethodsShareSessionPersistenceAndKeepTheOrigin() = runBlocking {
+        val listener = UserProfile(1u, "听众", null)
+        val actions = mutableListOf<String>()
+        val core =
+            object : IeyCore(NoHandle) {
+                override suspend fun startQrLogin(): QrChallenge = awaitCancellation()
+
+                override suspend fun sendLoginCode(phone: String, country: String) {
+                    actions += "send/$country/$phone"
+                }
+
+                override suspend fun loginPhoneCode(
+                    phone: String,
+                    country: String,
+                    captcha: String,
+                ): UserProfile {
+                    actions += "code/$country/$phone/$captcha"
+                    return listener
+                }
+
+                override suspend fun loginPhonePassword(
+                    phone: String,
+                    country: String,
+                    password: String,
+                ): UserProfile {
+                    actions += "phone/$country/$phone/$password"
+                    return listener
+                }
+
+                override suspend fun loginEmail(email: String, password: String): UserProfile {
+                    actions += "email/$email/$password"
+                    return listener
+                }
+
+                override fun exportCredentials() = "test-session"
+            }
+        val saved = mutableListOf<String>()
+        RustIeyRepository(core, saved::add).use { repo ->
+            for ((method, identity) in
+                listOf("验证码登录" to "12345", "密码登录" to "12345", "密码登录" to "user@example.test")) {
+                val state = PlayerState(expanded = 1f, repository = repo)
+                state.open("liked")
+                val origin = state.stack.toList()
+                state.favorite(LocalIeyRepository.dailySongs().first())
+                assertTrue(state.loginVisible)
+                val width = if (identity.contains('@')) 390 else 1100
+                val scene =
+                    ImageComposeScene(
+                        width,
+                        780,
+                        content = { MaterialTheme { if (state.loginVisible) LoginDialog(state) } },
+                    )
+                try {
+                    fun render() {
+                        scene.render(System.nanoTime()).close()
+                    }
+                    fun nodes() =
+                        scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }
+                    fun tag(value: String) =
+                        nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                    fun click(text: String) {
+                        val node =
+                            nodes().single {
+                                it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t ->
+                                    t.text == text
+                                }
+                            }
+                        scene.sendPointerEvent(PointerEventType.Press, node.boundsInWindow.center)
+                        scene.sendPointerEvent(PointerEventType.Release, node.boundsInWindow.center)
+                        render()
+                    }
+                    fun fill(field: String, value: String) {
+                        assertTrue(
+                            tag(field)
+                                .config[SemanticsActions.SetText]
+                                .action!!
+                                .invoke(AnnotatedString(value))
+                        )
+                        render()
+                    }
+                    fun until(done: () -> Boolean) {
+                        val deadline = System.nanoTime() + 5_000_000_000L
+                        do {
+                            render()
+                            if (done()) return
+                            check(System.nanoTime() < deadline) { "登录表单等待超时" }
+                            Thread.sleep(10)
+                        } while (true)
+                    }
+                    render()
+                    click(method)
+                    fill("login-account", identity)
+                    val sms = method == "验证码登录"
+                    if (sms) {
+                        click("获取验证码")
+                        until {
+                            nodes().any {
+                                it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t ->
+                                    "后重发" in t.text
+                                }
+                            }
+                        }
+                        assertTrue(saved.isEmpty())
+                    }
+                    fill("login-secret", if (sms) "1234" else "test")
+                    assertTrue(
+                        tag("login-submit").config[SemanticsActions.OnClick].action!!.invoke()
+                    )
+                    until { !state.loginVisible }
+                    assertEquals(origin, state.stack.toList())
+                    assertEquals(1f, state.expansionTarget)
+                    assertEquals("听众", state.nickname)
+                } finally {
+                    scene.close()
+                }
+            }
+            assertEquals(
+                listOf(
+                    "send/86/12345",
+                    "code/86/12345/1234",
+                    "phone/86/12345/test",
+                    "email/user@example.test/test",
+                ),
+                actions,
+            )
+            assertEquals(List(3) { "test-session" }, saved)
         }
     }
 

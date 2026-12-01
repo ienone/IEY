@@ -85,7 +85,7 @@ class LiveNeteaseTest {
                             .findNode {
                                 it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text
                                     ->
-                                    text.text == "扫码登录网易云"
+                                    text.text == "登录网易云"
                                 }
                             }!!
                             .boundsInRoot
@@ -101,7 +101,7 @@ class LiveNeteaseTest {
                                         .orEmpty()
                             }
                             ?.boundsInRoot
-                    // The semantic node enters before the navigation crossfade has finished.
+                    // Wait for the generated QR to be painted above the source page.
                     scene.awaitFrame {
                         val bounds = qrBounds() ?: return@awaitFrame false
                         val frame = scene.capture()
@@ -129,7 +129,86 @@ class LiveNeteaseTest {
                     assertEquals("music.163.com", uri.host)
                     assertTrue(uri.query.orEmpty().contains("codekey="))
                     assertEquals(LoginStatus.WaitingScan, runBlocking { repo.pollQrLogin() })
-                    println("我的 → 扫码登录  已从页面像素解码网易云登录 URL，真实轮询 WaitingScan")
+                    fun clickText(text: String) {
+                        val node =
+                            checkNotNull(
+                                scene.findNode { node ->
+                                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                                        it.text == text
+                                    }
+                                }
+                            ) {
+                                "未找到 $text"
+                            }
+                        val point = node.boundsInWindow.center
+                        scene.sendPointerEvent(PointerEventType.Press, point)
+                        scene.sendPointerEvent(PointerEventType.Release, point)
+                        scene.render(System.nanoTime()).close()
+                    }
+                    fun closeDialog() {
+                        val node =
+                            checkNotNull(
+                                scene.findNode {
+                                    "关闭登录" in
+                                        it.config
+                                            .getOrNull(SemanticsProperties.ContentDescription)
+                                            .orEmpty()
+                                }
+                            )
+                        scene.sendPointerEvent(PointerEventType.Press, node.boundsInWindow.center)
+                        scene.sendPointerEvent(PointerEventType.Release, node.boundsInWindow.center)
+                        scene.awaitFrame { !player.loginVisible }
+                    }
+                    fun contains(text: String) =
+                        scene.findNode { node ->
+                            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                                it.text == text
+                            }
+                        } != null
+                    scene.awaitFrame { contains("验证码登录") && contains("获取验证码") }
+                    val directory = File(System.getProperty("iey.qa"))
+                    ImageIO.write(scene.capture(), "png", File(directory, "live_login_phone.png"))
+                    fun enterText(tag: String, value: String) {
+                        val input = scene.artwork(tag).config[SemanticsActions.SetText].action!!
+                        check(input(androidx.compose.ui.text.AnnotatedString(value)))
+                        scene.render(System.nanoTime()).close()
+                    }
+                    clickText("+86")
+                    scene.awaitFrame { contains("中国香港") }
+                    enterText("region-search", "+852")
+                    scene.awaitFrame { contains("中国香港") && !contains("中国澳门") }
+                    clickText("中国香港")
+                    scene.awaitFrame { contains("+852") && !contains("搜索国家、地区或区号") }
+                    clickText("密码登录")
+                    scene.awaitFrame { contains("手机号或网易邮箱") && qrBounds() != null }
+                    val passwordTabSettled = System.nanoTime() + 500_000_000L
+                    scene.awaitFrame { System.nanoTime() >= passwordTabSettled }
+                    ImageIO.write(
+                        scene.capture(),
+                        "png",
+                        File(directory, "live_login_password.png"),
+                    )
+                    enterText("login-account", "user@example.test")
+                    scene.awaitFrame { !contains("+852") }
+                    enterText("login-account", "12345678")
+                    scene.awaitFrame { contains("+852") }
+                    clickText("验证码登录")
+                    scene.awaitFrame { contains("+852") && contains("获取验证码") }
+                    closeDialog()
+                    assertEquals(listOf(Tab.Profile.name), player.stack.toList())
+
+                    player.selectTab(Tab.Home)
+                    scene.awaitFrame { contains("登录看每日推荐") }
+                    for (entry in listOf("登录看每日推荐", "登录")) {
+                        val settledAfter = System.nanoTime() + 500_000_000L
+                        scene.awaitFrame { System.nanoTime() >= settledAfter }
+                        println("从「$entry」打开")
+                        clickText(entry)
+                        scene.awaitFrame { player.loginVisible && contains("验证码登录") }
+                        closeDialog()
+                        assertEquals(listOf(Tab.Home.name), player.stack.toList())
+                    }
+                    println("双栏同时显示，真实二维码可解码，可搜索和选择网易云区号，三个入口原地打开和关闭")
                 } finally {
                     scene.close()
                 }
@@ -288,14 +367,15 @@ class LiveNeteaseTest {
                     val deadline = System.nanoTime() + 30_000_000_000L
                     while (true) {
                         val frame = scene.capture()
-                        val errors = sources.mapValues { (tag, source) ->
-                            coverError(
-                                frame,
-                                scene.artwork(tag),
-                                source,
-                                tag.startsWith("hero-") || tag.startsWith("deck-"),
-                            )
-                        }
+                        val errors =
+                            sources.mapValues { (tag, source) ->
+                                coverError(
+                                    frame,
+                                    scene.artwork(tag),
+                                    source,
+                                    tag.startsWith("hero-") || tag.startsWith("deck-"),
+                                )
+                            }
                         // The sleeve and theme animate independently. Read the opaque
                         // transport fill to wait for the extracted theme to reach the screen.
                         val dailyButton =
@@ -440,6 +520,63 @@ class LiveNeteaseTest {
                             )
                         } else false
                     }
+                } finally {
+                    scene.close()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountPreview() {
+        val stored = checkNotNull(MacSessionKeychain.read()) { "请先在 IEY 桌面端登录" }
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = runBlocking { repo.restoreSession(stored) }
+            val engine = DesktopAudioEngine()
+            DesktopAudioController(engine).use { audio ->
+                engine.setVolume(0f)
+                val player = PlayerState(repository = repo, audio = audio)
+                player.signedIn(name)
+                val scene = appScene(player)
+                fun save(page: String) {
+                    check(ImageIO.write(scene.capture(), "png", File(output, "$page.png")))
+                }
+                fun hasTag(tag: String) =
+                    scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.TestTag) == tag
+                    } != null
+                try {
+                    scene.awaitFrame {
+                        player.account != null &&
+                            player.daily.isNotEmpty() &&
+                            player.daily.take(2).all { player.trackPalette(it.sleeve) != null }
+                    }
+                    save("home")
+                    val song =
+                        player.daily.first {
+                            !it.coverUrl.isNullOrBlank() &&
+                                runBlocking { repo.streamInfo(it.id) }.availability ==
+                                    Availability.Playable
+                        }
+                    player.play(song, player.daily, "daily")
+                    player.expansionTarget = 1f
+                    scene.awaitFrame {
+                        player.playing &&
+                            player.positionMs > 500 &&
+                            hasTag("stage-title") &&
+                            !hasTag("paused-record") &&
+                            player.sampledPalette != null
+                    }
+                    save("playing")
+                    player.togglePlayback()
+                    scene.awaitFrame {
+                        !player.playing &&
+                            hasTag("paused-record") &&
+                            scene.artwork("stage-art").boundsInRoot.width <
+                                scene.artwork("travel-sleeve").boundsInRoot.width * .83f
+                    }
+                    save("paused")
                 } finally {
                     scene.close()
                 }
