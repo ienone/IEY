@@ -10,7 +10,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -356,7 +355,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val queueOpen by
                             animateFloatAsState(
                                 if (s.queue) 1f else 0f,
-                                scheme.defaultSpatialSpec(),
+                                if (s.reduced) snap() else scheme.defaultSpatialSpec(),
                             )
                         val queueBack by
                             animateFloatAsState(queueGesture ?: 0f, scheme.fastSpatialSpec())
@@ -369,8 +368,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .clickable(interactionSource = null, indication = null, onClickLabel = "关闭队列") { s.queue = false }
                             )
                             val panelW = if (compact) maxWidth else minOf(maxWidth, 420.dp)
-                            val panelH = if (compact) minOf(maxHeight * .82f, 500.dp) else maxHeight
-                            Column(
+                            val panelH = if (compact) minOf(maxHeight * .84f, 660.dp) else maxHeight
+                            QueuePanel(s, compact,
                                 Modifier.align(
                                         if (compact) Alignment.BottomCenter else Alignment.CenterEnd
                                     )
@@ -378,35 +377,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                         if (compact) 0.dp else panelW * (1 - reveal),
                                         if (compact) panelH * (1 - reveal) else 0.dp,
                                     )
-                                    .size(panelW, panelH)
-                                    .clip(RoundedCornerShape(32.dp))
-                                    .background(cs.surfaceContainer)
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Label(
-                                        "待播队列",
-                                        MaterialTheme.typography.titleLarge,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Action(
-                                        Glyph.Down,
-                                        "关闭队列",
-                                        { s.queue = false },
-                                        tone = ActionTone.Tonal,
-                                    )
-                                }
-                                val tracks = s.upcoming
-                                val queueScroll = rememberLazyListState(
-                                    initialFirstVisibleItemIndex = tracks.indexOfFirst { it.id == s.track?.id }.coerceAtLeast(0),
-                                )
-                                LazyColumn(state = queueScroll, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    itemsIndexed(tracks) { index, track ->
-                                        TrackRow(track, s, t, tracks, s.queueSource, index == 0, index == tracks.lastIndex)
-                                    }
-                                }
-                            }
+                                    .size(panelW, panelH),
+                            )
                         }
                         NavigationBackHandler(
                             queueEvent,

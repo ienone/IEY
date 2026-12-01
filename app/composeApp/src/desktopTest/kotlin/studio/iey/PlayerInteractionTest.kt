@@ -20,6 +20,25 @@ import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
     @Test
+    fun queueEditsRespectTheCurrentSongAndWrapInListeningOrder() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(4)
+        val s = PlayerState()
+        s.play(songs[2], songs, "daily")
+        s.syncPlayback(45_000, false)
+        s.moveQueuedSong(s.nextInQueue.indexOf(songs[0]), 0)
+        assertEquals(songs[2].id, s.track?.id)
+        assertEquals(45_000L, s.positionMs)
+        assertFalse(s.playing)
+        assertEquals("daily", s.queueSource)
+        s.skip(1)
+        assertEquals(songs[0].id, s.track?.id)
+        s.moveQueuedSong(s.nextInQueue.indexOf(songs[3]), s.nextInQueue.lastIndex)
+        s.skip(-1)
+        assertEquals(songs[3].id, s.track?.id)
+        assertEquals(songs.map { it.id }.toSet(), s.upcoming.map { it.id }.toSet())
+    }
+
+    @Test
     fun lyricsBrowseAndSeekKeepsPauseAndRestoresFollowing() {
         val lines = List(32) { i ->
             LyricLine((i + 1) * 1000L, 1000, "Verse $i", emptyList(), "译文 $i")
