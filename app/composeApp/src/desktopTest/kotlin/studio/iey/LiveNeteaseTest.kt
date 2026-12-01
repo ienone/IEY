@@ -1391,6 +1391,35 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountDesktopStartupPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val s = PlayerState(repository = repo)
+            val releaseNetwork = CompletableDeferred<Unit>()
+            val scene = ImageComposeScene(1280, 850, coroutineContext = ui) {
+                val owner = rememberNavigationEventDispatcherOwner(parent = null)
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                    DesktopSessionGate(s, false, restore = {
+                        releaseNetwork.await()
+                        restoreDesktopSession(repo)
+                    }, discardInMemory = repo::abandonRestoration) { IeyApp(s, runClock = false) }
+                }
+            }
+            AutoCloseable { scene.close() }.use {
+                scene.awaitUiFrame { scene.findNode {
+                    it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "先逛逛" }
+                } != null }
+                check(ImageIO.write(scene.capture(), "png", File(output, "startup-restoring.png")))
+                assertNull(s.nickname)
+                assertTrue(s.daily.isEmpty())
+                releaseNetwork.complete(Unit)
+                scene.awaitUiFrame { s.account != null && s.daily.isNotEmpty() && !s.account?.avatarUrl.isNullOrBlank() }
+                assertFalse(s.loginVisible)
+            }
+        }
+    }
+
+    @Test
     fun accountSignOutPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         // Restore a real account into a separate core. Its credential store exists only in memory.

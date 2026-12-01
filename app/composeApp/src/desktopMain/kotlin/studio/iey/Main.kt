@@ -110,6 +110,13 @@ internal class DesktopPlaybackPreferences(
         set(value) = preferences.putBoolean("muted", value)
 }
 
+internal suspend fun restoreDesktopSession(repository: RustIeyRepository): String? {
+    val stored = withContext(Dispatchers.IO) {
+        try { MacSessionKeychain.read() } catch (error: Exception) { throw KeychainReadFailure(error) }
+    }
+    return stored?.let { repository.restoreSession(it) }
+}
+
 fun main(args: Array<String>) = runBlocking {
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
@@ -118,14 +125,6 @@ fun main(args: Array<String>) = runBlocking {
             RustIeyRepository(IeyCore(), keychain?.let { it::save }, keychain?.let { it::remove })
         }
     }
-    val restored = if (repository != null && keychain != null) {
-        try {
-            withContext(Dispatchers.IO) { keychain.read() }?.let { repository.restoreSession(it) }
-        } catch (error: Exception) {
-            System.err.println("IEY 会话恢复失败（${error.javaClass.simpleName}），保留已存凭证")
-            null
-        }
-    } else null
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
     val searches = DesktopSearchHistory()
@@ -144,8 +143,8 @@ fun main(args: Array<String>) = runBlocking {
                 searchHistoryStore = searches,
             )
         }
-    if (restored != null) state.signedIn(restored)
-    else if ("--login" in args && repository != null) state.requestLogin()
+    val loginRequested = "--login" in args
+    if (loginRequested && keychain == null && repository != null) state.requestLogin()
     try {
         awaitApplication {
             Window(
@@ -165,7 +164,10 @@ fun main(args: Array<String>) = runBlocking {
             ) {
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
-                IeyApp(state)
+                if (repository != null && keychain != null) {
+                    DesktopSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
+                        discardInMemory = repository::abandonRestoration) { IeyApp(state) }
+                } else IeyApp(state)
             }
         }
     } finally {

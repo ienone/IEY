@@ -207,6 +207,8 @@ class RustIeyRepository(
     internal suspend fun restoreSession(stored: String): String =
         withContext(Dispatchers.IO) { core.restore(stored).nickname }
 
+    internal suspend fun abandonRestoration() = withContext(Dispatchers.IO) { core.logout() }
+
     override suspend fun signOut() = withContext(Dispatchers.IO) {
         qrLock.withLock {
             removeSession?.invoke()
