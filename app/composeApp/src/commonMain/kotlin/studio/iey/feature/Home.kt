@@ -143,73 +143,75 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                     )
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val fullWidth = maxWidth
-                    Box(
-                        Modifier.fillMaxSize()
-                            .layout { measurable, constraints ->
-                                val rect = info.maskRect
-                                val cut =
-                                    inset.value
-                                        .roundToPx()
-                                        .coerceIn(0, (rect.width.roundToInt() - 1).coerceAtLeast(0))
-                                val visibleWidth =
-                                    (rect.width.roundToInt() - cut).coerceIn(
-                                        1,
-                                        constraints.maxWidth,
-                                    )
-                                val child =
-                                    measurable.measure(
-                                        constraints.copy(
-                                            minWidth = visibleWidth,
-                                            maxWidth = visibleWidth,
+                    SongActions(s, track, Modifier.fillMaxSize()) { menu ->
+                        Box(
+                            Modifier.fillMaxSize()
+                                .layout { measurable, constraints ->
+                                    val rect = info.maskRect
+                                    val cut =
+                                        inset.value
+                                            .roundToPx()
+                                            .coerceIn(0, (rect.width.roundToInt() - 1).coerceAtLeast(0))
+                                    val visibleWidth =
+                                        (rect.width.roundToInt() - cut).coerceIn(
+                                            1,
+                                            constraints.maxWidth,
                                         )
-                                    )
-                                layout(constraints.maxWidth, child.height) {
-                                    child.placeRelative(rect.left.roundToInt() + cut, 0)
+                                    val child =
+                                        measurable.measure(
+                                            constraints.copy(
+                                                minWidth = visibleWidth,
+                                                maxWidth = visibleWidth,
+                                            )
+                                        )
+                                    layout(constraints.maxWidth, child.height) {
+                                        child.placeRelative(rect.left.roundToInt() + cut, 0)
+                                    }
                                 }
-                            }
-                            .clip(RoundedCornerShape(19.dp))
-                            .testTag("daily-card-$index")
-                            .clickable(role = Role.Button) { s.play(track, songs, "daily") }
-                    ) {
-                        Artwork(
-                            sleeve,
-                            Modifier.align(Alignment.Center)
-                                .wrapContentSize(unbounded = true)
-                                .requiredSize(fullWidth, height)
-                                .testTag("hero-cover-$index")
-                                .progressiveBottomBlur(s.trackPalette(sleeve) ?: sleeve.palette),
-                            radius = 0.dp,
-                            onPalette = { s.cacheTrackPalette(sleeve, it) },
-                        )
-                        val lead = state.currentItem == index
-                        Column(
-                            Modifier.align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .graphicsLayer {
-                                    alpha = ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f)
-                                }
-                                .padding(
-                                    horizontal = if (lead) 16.dp else 12.dp,
-                                    vertical = if (lead && !compact) 12.dp else 7.dp,
-                                )
+                                .clip(RoundedCornerShape(19.dp))
+                                .testTag("daily-card-$index")
+                                .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(track, songs, "daily") }
                         ) {
-                            if (lead) {
-                                Label(
-                                    track.name,
-                                    MaterialTheme.typography.headlineLarge.copy(
-                                        fontSize = if (compact) 24.sp else 32.sp,
-                                        lineHeight = if (compact) 28.sp else 36.sp,
-                                        fontWeight = FontWeight.Black,
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 2,
-                                )
-                                Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
-                            } else {
-                                Label(track.name, MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold), color = Color.White)
-                                Label(track.artist, MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = .94f))
+                            Artwork(
+                                sleeve,
+                                Modifier.align(Alignment.Center)
+                                    .wrapContentSize(unbounded = true)
+                                    .requiredSize(fullWidth, height)
+                                    .testTag("hero-cover-$index")
+                                    .progressiveBottomBlur(s.trackPalette(sleeve) ?: sleeve.palette),
+                                radius = 0.dp,
+                                onPalette = { s.cacheTrackPalette(sleeve, it) },
+                            )
+                            val lead = state.currentItem == index
+                            Column(
+                                Modifier.align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        alpha = ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f)
+                                    }
+                                    .padding(
+                                        horizontal = if (lead) 16.dp else 12.dp,
+                                        vertical = if (lead && !compact) 12.dp else 7.dp,
+                                    )
+                            ) {
+                                if (lead) {
+                                    Label(
+                                        track.name,
+                                        MaterialTheme.typography.headlineLarge.copy(
+                                            fontSize = if (compact) 24.sp else 32.sp,
+                                            lineHeight = if (compact) 28.sp else 36.sp,
+                                            fontWeight = FontWeight.Black,
+                                        ),
+                                        color = Color.White,
+                                        maxLines = 2,
+                                    )
+                                    Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
+                                } else {
+                                    Label(track.name, MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold), color = Color.White)
+                                    Label(track.artist, MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = .94f))
+                                }
                             }
                         }
                     }
