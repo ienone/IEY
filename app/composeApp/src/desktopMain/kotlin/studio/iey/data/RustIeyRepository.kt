@@ -154,6 +154,7 @@ class RustIeyRepository(
                 page.totalTracks.toInt(),
                 page.offset.toInt(),
                 page.tracks.map { it.toTrack() },
+                page.creatorName, page.description, page.trackIds?.toSet(),
             )
         }
 

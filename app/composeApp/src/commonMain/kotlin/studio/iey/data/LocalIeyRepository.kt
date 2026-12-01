@@ -185,6 +185,7 @@ object LocalIeyRepository : IeyRepository {
             list.tracks.size,
             offset.coerceAtMost(list.tracks.size),
             list.tracks.drop(offset).take(limit),
+            trackIds = if (offset == 0 && limit < list.tracks.size) list.tracks.mapTo(mutableSetOf()) { it.id } else null,
         )
     }
 

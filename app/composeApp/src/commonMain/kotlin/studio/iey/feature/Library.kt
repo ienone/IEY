@@ -129,7 +129,7 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { list ->
                             Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { s.open("list/${list.id}") }
+                                .clickable(role = Role.Button) { s.openPlaylist(list) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp)

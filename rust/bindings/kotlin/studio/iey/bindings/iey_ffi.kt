@@ -3563,6 +3563,12 @@ data class PlaylistDetail (
     val `offset`: kotlin.ULong
     , 
     val `tracks`: List<TrackSummary>
+    ,
+    val `creatorName`: kotlin.String?
+    ,
+    val `description`: kotlin.String?
+    ,
+    val `trackIds`: List<kotlin.ULong>?
     
 ){
     
@@ -3584,6 +3590,9 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterSequenceTypeTrackSummary.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalSequenceULong.read(buf),
         )
     }
 
@@ -3592,7 +3601,10 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
             FfiConverterULong.allocationSize(value.`totalTracks`) +
             FfiConverterULong.allocationSize(value.`offset`) +
-            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`) +
+            FfiConverterOptionalString.allocationSize(value.`creatorName`) +
+            FfiConverterOptionalString.allocationSize(value.`description`) +
+            FfiConverterOptionalSequenceULong.allocationSize(value.`trackIds`)
     )
 
     override fun write(value: PlaylistDetail, buf: ByteBuffer) {
@@ -3601,6 +3613,9 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterULong.write(value.`totalTracks`, buf)
             FfiConverterULong.write(value.`offset`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+            FfiConverterOptionalString.write(value.`creatorName`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+            FfiConverterOptionalSequenceULong.write(value.`trackIds`, buf)
     }
 }
 
@@ -4787,6 +4802,38 @@ public object FfiConverterOptionalTypeQuality: FfiConverterRustBuffer<Quality?> 
         } else {
             buf.put(1)
             FfiConverterTypeQuality.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.ULong>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceULong.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.ULong>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.ULong>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceULong.write(value, buf)
         }
     }
 }

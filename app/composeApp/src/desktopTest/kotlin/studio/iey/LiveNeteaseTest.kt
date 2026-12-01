@@ -1023,6 +1023,58 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountPlaylistDetailPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            val chart = runBlocking { repo.toplists() }.first().playlist
+            val first = runBlocking { repo.playlistDetail(chart.id, 0, 50) }
+            assertEquals(first.totalTracks, assertNotNull(first.trackIds).size)
+            assertTrue(!first.creatorName.isNullOrBlank() && !first.description.isNullOrBlank())
+            val next = runBlocking { repo.playlistDetail(chart.id, 50, 50) }
+            val row = next.tracks.first()
+            DesktopAudioController().use { audio ->
+                for ((width, height) in listOf(390 to 844, 700 to 850, 1440 to 900)) {
+                    val s = PlayerState(root = Tab.Discover, repository = repo, audio = audio, darkMode = width != 700)
+                    s.signedIn(name)
+                    s.adjustVolume(0f)
+                    val scene = appScene(s, width, height)
+                    fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                    fun action(value: String) = scene.findNode { value in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    fun click(node: SemanticsNode?) {
+                        val button = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    fun jump(index: Int) = check(scene.artwork("playlist-scroll").config[SemanticsActions.ScrollToIndex].action!!.invoke(index))
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitFrame { tag("chart-open-${chart.id}") != null }
+                        click(tag("chart-open-${chart.id}"))
+                        scene.awaitFrame { tag("playlist-description") != null && tag("track-row-${first.tracks.first().id}") != null }
+                        val cover = scene.cdnCover("playlist-cover", checkNotNull(first.coverUrl))
+                        scene.awaitFrame { coverError(scene.capture(), scene.artwork("playlist-cover"), cover) < 18 }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "playlist-detail-$width.png")))
+                        jump(49)
+                        scene.awaitFrame { tag("track-row-${row.id}") != null }
+                        click(tag("track-row-${row.id}"))
+                        scene.awaitFrame { s.queueSource == "playlist/${chart.id}" && s.track?.id == row.id && s.upcoming.size == first.totalTracks }
+                        jump(0)
+                        scene.awaitFrame { action("暂停歌单") != null && s.playing }
+                        click(action("暂停歌单"))
+                        scene.awaitFrame { !s.playing }
+                        jump(36)
+                        scene.awaitFrame { tag("playlist-cover") == null && (action("返回")?.boundsInRoot?.width ?: 0f) >= 48f }
+                        val settled = System.nanoTime() + 650_000_000L
+                        scene.awaitFrame { System.nanoTime() >= settled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "playlist-scrolled-$width.png")))
+                        click(action("返回"))
+                        scene.awaitFrame { s.stack.last() == Tab.Discover.name && tag("chart-open-${chart.id}") != null }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountAlbumPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

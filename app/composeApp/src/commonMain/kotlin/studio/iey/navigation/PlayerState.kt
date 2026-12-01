@@ -510,6 +510,14 @@ class PlayerState(
         if (stack.last() != route) stack.add(route)
     }
 
+    internal var playlistPreview by mutableStateOf<PlaylistSummary?>(null)
+        private set
+
+    internal fun openPlaylist(list: PlaylistSummary) {
+        playlistPreview = list
+        open("list/${list.id}")
+    }
+
     internal var albumPreview by mutableStateOf<CatalogEntry?>(null)
         private set
 
@@ -678,6 +686,7 @@ class PlayerState(
             lyricsFailed = false
             sampledCover = null
             trackPalettes.clear()
+            playlistPreview = null
             playing = false
             positionMs = 0
             playbackError = null

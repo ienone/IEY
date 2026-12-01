@@ -43,7 +43,6 @@ internal fun SharedTransitionScope.Pages(
     route: String,
     s: PlayerState,
     t: IeyDensityTokens,
-    transport: TransportMotion,
     dockInset: Dp,
 ) {
     val compact = t.size == SizeClass.Compact
@@ -58,6 +57,10 @@ internal fun SharedTransitionScope.Pages(
     }
     if (route.startsWith("artist/")) {
         ArtistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
+        return
+    }
+    if (route.startsWith("list/")) {
+        PlaylistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
         return
     }
     if (route.startsWith("album/")) {
@@ -84,8 +87,6 @@ internal fun SharedTransitionScope.Pages(
         if (route in listOf(Tab.Discover.name, "new"))
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
-            route.startsWith("list/") ->
-                PlaylistDetailPage(route.substringAfter('/').toULong(), s, t, transport)
             route == "daily" -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -118,132 +119,6 @@ internal fun SharedTransitionScope.Pages(
             route == Tab.Profile.name -> ProfilePage(s)
             route.startsWith("settings/") -> ProfilePage(s, SettingsPane.entries.firstOrNull { it.route == route })
         }
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.PlaylistDetailPage(
-    id: ULong,
-    s: PlayerState,
-    t: IeyDensityTokens,
-    transport: TransportMotion,
-) {
-    val compact = t.size == SizeClass.Compact
-    Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
-    var detail by remember(id) { mutableStateOf<PlaylistDetail?>(null) }
-    val pageSize = 50
-    var visibleCount by remember(id) { mutableIntStateOf(pageSize) }
-    var retry by remember(id) { mutableIntStateOf(0) }
-    var status by remember(id) { mutableStateOf("") }
-    val currentId = s.track?.id
-    val source = "playlist/$id"
-    var shuffleRequest by remember(id) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(s.repository, id, visibleCount, retry, currentId, shuffleRequest) {
-        var loaded = detail
-        while (loaded == null || loaded.tracks.size < loaded.totalTracks) {
-            val tracks = loaded?.tracks.orEmpty()
-            val visiblePage = tracks.size < visibleCount
-            val needsShuffle = shuffleRequest != null && shuffleRequest == s.selectionVersion
-            if (!visiblePage && !needsShuffle && (currentId == null || tracks.any { it.id == currentId })) break
-            // A song started elsewhere can belong to a later page. Cache that lookup
-            // without adding hundreds of off-screen rows to the composition.
-            status = if (needsShuffle) "正在准备随机播放" else if (visiblePage) "正在加载歌单" else ""
-            var next: PlaylistDetail? = null
-            request(
-                {
-                    s.repository.playlistDetail(id, tracks.size, if (visiblePage) pageSize else 500)
-                },
-                { next = it },
-                { if (visiblePage || needsShuffle) status = "歌单加载失败" },
-            )
-            val page = next ?: return@LaunchedEffect
-            loaded = page.copy(tracks = tracks + page.tracks)
-            detail = loaded
-            if (page.tracks.isEmpty()) break
-        }
-        if (shuffleRequest != null && shuffleRequest == s.selectionVersion && loaded != null) {
-            val shuffled = loaded.tracks.shuffled()
-            if (shuffled.isNotEmpty()) s.play(shuffled.first(), shuffled, "shuffle/$id")
-        }
-        shuffleRequest = null
-        status = ""
-    }
-    val list =
-        detail
-            ?: run {
-                StatusLine(status) { retry++ }
-                return
-            }
-    val visibleTracks = remember(list.tracks, visibleCount) { list.tracks.take(visibleCount) }
-    val containsCurrent =
-        remember(list.tracks, currentId) { list.tracks.any { it.id == currentId } }
-    val playing = containsCurrent && s.playing
-    val morph by
-        animateFloatAsState(
-            if (playing) 1f else 0f,
-            MaterialTheme.motionScheme.defaultSpatialSpec(),
-        )
-    TonalGroup {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 16.dp else 26.dp),
-        ) {
-            Artwork(
-                Sleeve(id, list.coverUrl ?: list.summary.coverUrl),
-                sharedArt("cover$id").size(if (compact) 108.dp else 176.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Label("歌单", MaterialTheme.typography.bodySmall, muted = true)
-                Label(
-                    list.summary.name,
-                    MaterialTheme.typography.headlineLarge,
-                    modifier = sharedArt("title$id"),
-                    maxLines = 2,
-                )
-                Label("${list.totalTracks} 首曲目", MaterialTheme.typography.bodySmall, muted = true)
-                if (list.tracks.isNotEmpty())
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Transport(
-                            playing,
-                            morph.coerceIn(0f, 1f),
-                            transport.phase,
-                            48.dp,
-                            description = if (playing) "暂停歌单" else "播放歌单",
-                        ) {
-                            if (containsCurrent) s.togglePlayback()
-                            else {
-                                s.play(list.tracks.first(), list.tracks, source)
-                                s.expansionTarget = 1f
-                            }
-                        }
-                        Action(
-                            Glyph.Shuffle,
-                            "随机播放",
-                            {
-                                shuffleRequest = s.selectionVersion
-                            },
-                            tone = ActionTone.Ghost,
-                        )
-                    }
-            }
-        }
-    }
-    TonalGroup(segmented = !compact) {
-        Label(
-            "曲目列表",
-            MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(vertical = 10.dp),
-        )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            TrackRows(visibleTracks, s, t, list.tracks, wideColumns = maxWidth >= 840.dp, source = source)
-        }
-        if (status.isNotEmpty()) StatusLine(status) { retry++ }
-        else if (visibleTracks.size < list.totalTracks)
-            TextButton(onClick = { visibleCount += pageSize }) { Text("加载更多曲目") }
     }
 }
 
@@ -496,6 +371,7 @@ internal fun TrackRow(
     segmented: Boolean = t.size != SizeClass.Compact,
     onChoose: (() -> Unit)? = null,
     titleColumnWeight: Float = .65f,
+    ordinal: Int? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == song.id
@@ -537,16 +413,20 @@ internal fun TrackRow(
         interactionSource = interactions,
         verticalAlignment = Alignment.CenterVertically,
         colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-        contentPadding = PaddingValues(horizontal = if (segmented) 10.dp else 4.dp),
+        contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp),
         leadingContent = {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                Artwork(
-                    sleeve,
-                    Modifier.size(40.dp),
-                    shape = thumbnail,
-                    onPalette = { s.cacheTrackPalette(sleeve, it) },
-                )
-                if (current) TrackSignal(playing, s.reduced)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = if (current) colors.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Artwork(
+                        sleeve,
+                        Modifier.size(40.dp),
+                        shape = thumbnail,
+                        onPalette = { s.cacheTrackPalette(sleeve, it) },
+                    )
+                    if (current) TrackSignal(playing, s.reduced)
+                }
             }
         },
         supportingContent =

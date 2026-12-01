@@ -82,6 +82,9 @@ pub struct PlaylistDetail {
     pub total_tracks: u64,
     pub offset: u64,
     pub tracks: Vec<TrackSummary>,
+    pub creator_name: Option<String>,
+    pub description: Option<String>,
+    pub track_ids: Option<Vec<u64>>,
 }
 impl From<iey_core::PlaylistDetail> for PlaylistDetail {
     fn from(value: iey_core::PlaylistDetail) -> Self {
@@ -91,6 +94,9 @@ impl From<iey_core::PlaylistDetail> for PlaylistDetail {
             total_tracks: value.total_tracks as u64,
             offset: value.offset as u64,
             tracks: value.tracks,
+            creator_name: value.creator_name,
+            description: value.description,
+            track_ids: value.track_ids,
         }
     }
 }

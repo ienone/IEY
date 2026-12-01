@@ -64,7 +64,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
                     s.reduced,
                     coverSize,
                     advance = { delta -> selection = (selection + delta).mod(lists.size) },
-                    open = { s.open("list/${selected.id}") },
+                    open = { s.openPlaylist(selected) },
                 )
             }
             val preview: @Composable () -> Unit = {
