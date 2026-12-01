@@ -55,6 +55,7 @@ class PlayerState(
     private val playbackPreferences: PlaybackPreferences? = null,
     private val searchHistoryStore: SearchHistoryStore? = null,
     private val sessionStore: PlaybackSessionStore? = null,
+    private val historyStore: PlaybackHistoryStore? = sessionStore as? PlaybackHistoryStore,
 ) {
     private var appearance by mutableStateOf(appearanceStore?.read() ?: AppearanceSettings())
     internal var systemDark by mutableStateOf(darkMode)
@@ -77,9 +78,9 @@ class PlayerState(
     var rememberPosition by mutableStateOf(playbackPreferences?.rememberPosition ?: true)
         private set
     internal val canRememberPlayback get() = sessionStore != null
-    internal val resumeOwner: String?
+    internal val resumeOwner get() = listenerOwner.takeIf { sessionStore != null }
+    internal val listenerOwner: String?
         get() = when {
-            sessionStore == null -> null
             repository !is QrLoginRepository -> "local"
             nickname == null -> "guest"
             else -> account?.id?.toString()
@@ -180,9 +181,10 @@ class PlayerState(
         private set
 
     private var recorded by mutableStateOf(emptyList<RecentPlay>())
-    private val sessionRecent = mutableStateListOf<RecentPlay>()
+    internal var history by mutableStateOf(ListeningHistory(historyStore))
+        private set
     internal val recentHistory by derivedStateOf {
-        (sessionRecent + recorded).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
+        (history.value.plays + recorded).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
     }
     val recent by derivedStateOf { recentHistory.map { it.track } }
 
@@ -267,6 +269,10 @@ class PlayerState(
             sessionRequest(
                 repository::listener,
                 {
+                    if (repository is QrLoginRepository && it != null &&
+                        (nickname == null || account?.id?.let { old -> old != it.id } == true)) {
+                        history = ListeningHistory(historyStore)
+                    }
                     account = it
                     nickname = it?.nickname ?: nickname
                 },
@@ -310,8 +316,7 @@ class PlayerState(
         load(Feed.NewSongs, repository::newSongs) { newSongs = it }
 
     internal fun listened(song: TrackSummary) {
-        sessionRecent.removeAll { it.track.id == song.id }
-        sessionRecent.add(0, RecentPlay(song, Clock.System.now().toEpochMilliseconds()))
+        history.record(song, Clock.System.now().toEpochMilliseconds())
     }
 
     internal fun countSecond() {
@@ -486,6 +491,7 @@ class PlayerState(
     }
 
     internal suspend fun savePlaybackOnExit() {
+        try { history.flush() } catch (_: okio.IOException) { }
         val owner = resumeOwner ?: return
         if (!rememberPosition || resumeReadyOwner != owner) return
         val saved = checkpoint(periodic = false) ?: return
@@ -982,6 +988,9 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        account = null
+        recorded = emptyList()
+        history = ListeningHistory(historyStore)
         playlistEdits.clear()
         libraryListsReady = false
         search = CatalogSearch(query.trim(), repository)
@@ -1001,6 +1010,7 @@ class PlayerState(
         // Finish clearing both layers even if the settings pane leaves composition.
         withContext(NonCancellable) {
             sessions.signOut()
+            try { history.flush() } catch (_: okio.IOException) { }
             val previousOwner = resumeOwner
             resumeReadyOwner = null
             accountGeneration++
@@ -1017,7 +1027,7 @@ class PlayerState(
             favorites.clear()
             favoriteEdits.clear()
             recorded = emptyList()
-            sessionRecent.clear()
+            history = ListeningHistory(historyStore)
             weekly = null
             daily = emptyList()
             playlists = emptyList()

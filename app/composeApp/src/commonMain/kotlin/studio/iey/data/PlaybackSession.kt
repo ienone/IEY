@@ -34,7 +34,7 @@ interface PlaybackSessionStore {
 
 /** Queue edits and small progress updates are atomic independently. A cursor belongs to one queue revision. */
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
-internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessionStore {
+internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessionStore, PlaybackHistoryStore {
     @Serializable private data class QueueFile(val revision: String, val queue: SavedQueue, val initial: Playhead)
     @Serializable private data class CursorFile(val revision: String, val head: Playhead)
 
@@ -97,6 +97,17 @@ internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessi
                 lastQueue = null
                 lastHead = null
             }
+        }
+    }
+
+    override suspend fun readHistory(owner: String): LocalPlayHistory = withContext(Dispatchers.IO) {
+        lock.withLock { decode<LocalPlayHistory>(directory / "$owner.history") ?: LocalPlayHistory() }
+    }
+
+    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            fs.createDirectories(directory)
+            write(directory / "$owner.history", json.encodeToString(value))
         }
     }
 }

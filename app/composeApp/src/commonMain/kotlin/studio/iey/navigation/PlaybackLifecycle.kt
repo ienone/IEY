@@ -8,6 +8,11 @@ import kotlinx.coroutines.launch
 
 /** Desktop follows its window lifecycle. On Android the same jobs also serve lock-screen playback. */
 internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit = coroutineScope {
+    launch {
+        snapshotFlow { Triple(history, listenerOwner, history.retry) }.collectLatest { (local, owner, _) ->
+            if (owner != null) local.observe(owner) { notice = PlayerNotice(it) }
+        }
+    }
     launch { snapshotFlow { resumeOwner to rememberPosition }.collectLatest { observePlaybackSession() } }
     launch {
         snapshotFlow { queueSource to playlistQueueVersion }.collectLatest { (source, _) ->
