@@ -485,12 +485,15 @@ class PlayerState(
         )
     }
 
-    suspend fun loadLyrics(id: ULong) =
+    suspend fun loadLyrics(id: ULong) {
+        if (track?.id != id) return
+        lyricsFailed = false
         sessionRequest(
             { repository.lyrics(id) },
             { if (track?.id == id) verses = it },
             { if (track?.id == id) lyricsFailed = true },
         )
+    }
 
     suspend fun loadStream(id: ULong) =
         sessionRequest(
