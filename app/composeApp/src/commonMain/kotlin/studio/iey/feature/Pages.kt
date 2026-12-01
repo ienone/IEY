@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
@@ -305,7 +306,18 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
         }
         if (!compact) {
             Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 40.dp)
-            Action(Glyph.Settings, "设置", { s.open(Tab.Profile.name) }, tone = ActionTone.Ghost, size = 40.dp)
+            val inSettings = s.stack.lastOrNull() == Tab.Profile.name
+            IconButton(
+                onClick = { s.open(Tab.Profile.name) },
+                modifier = Modifier.size(40.dp).semantics {
+                    selected = inSettings
+                    contentDescription = "设置"
+                },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = if (inSettings) cs.primaryContainer else Color.Transparent,
+                    contentColor = if (inSettings) cs.onPrimaryContainer else cs.onSurface,
+                ),
+            ) { Symbol(Glyph.Settings, Modifier.size(20.dp)) }
             val account = s.account
             Surface(
                 onClick = { if (s.nickname == null) s.requestLogin() else s.open(Tab.Profile.name) },

@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
 import studio.iey.data.MacSessionKeychain
+import studio.iey.data.PlaybackPreferences
+import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
@@ -68,6 +70,22 @@ internal class DesktopAppearanceStore(
     }
 }
 
+internal class DesktopPlaybackPreferences(
+    private val preferences: Preferences = Preferences.userRoot().node("studio/iey/playback"),
+) : PlaybackPreferences {
+    override var quality: Quality?
+        get() = Quality.entries.find { it.name == preferences.get("quality", null) }
+        set(value) {
+            if (value == null) preferences.remove("quality") else preferences.put("quality", value.name)
+        }
+    override var volume: Float
+        get() = preferences.getFloat("volume", 1f)
+        set(value) = preferences.putFloat("volume", value)
+    override var muted: Boolean
+        get() = preferences.getBoolean("muted", false)
+        set(value) = preferences.putBoolean("muted", value)
+}
+
 fun main(args: Array<String>) = runBlocking {
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
@@ -95,6 +113,7 @@ fun main(args: Array<String>) = runBlocking {
                 audio = audio,
                 listeningTime = DesktopListeningTime(),
                 appearanceStore = appearance,
+                playbackPreferences = DesktopPlaybackPreferences(),
             )
         }
     if (restored != null) state.signedIn(restored)

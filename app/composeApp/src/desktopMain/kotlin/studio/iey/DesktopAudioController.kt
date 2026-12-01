@@ -72,7 +72,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                 if (selection == null) return@collectLatest
                 try {
                     pausePrevious()
-                    val stream = player.repository.streamInfo(selection.id)
+                    val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
                     if (requests.value?.selection != selection) return@collectLatest
                     player.resolved(stream)
                     val url =

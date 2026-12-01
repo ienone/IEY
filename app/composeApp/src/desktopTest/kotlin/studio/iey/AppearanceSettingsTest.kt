@@ -6,6 +6,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import studio.iey.data.Quality
+import studio.iey.data.IeyRepository
+import studio.iey.data.LocalIeyRepository
+import kotlinx.coroutines.runBlocking
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppPalette
 import studio.iey.theme.BackgroundStyle
@@ -59,6 +63,28 @@ class AppearanceSettingsTest {
             assertEquals(BackgroundStyle.PlayerStageOnly, state.style)
             assertEquals(AppPalette.Ocean, state.appPalette)
         }
+    }
+
+    @Test
+    fun playbackPreferencesReachTheNextStreamAndSurviveRestart() = withTestPreferences { node ->
+        var requested: Quality? = null
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun streamInfo(id: ULong, quality: Quality) =
+                LocalIeyRepository.streamInfo(id, quality).also { requested = quality }
+        }
+        val initial = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
+        initial.preferQuality(Quality.Hires)
+        initial.adjustVolume(.42f)
+        initial.saveVolume()
+        val reopened = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
+        assertEquals(.42f, reopened.volume)
+        runBlocking { reopened.loadStream(LocalIeyRepository.dailySongs().first().id) }
+        assertEquals(Quality.Hires, requested)
+        reopened.toggleMute()
+        val muted = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
+        assertEquals(0f, muted.volume)
+        muted.toggleMute()
+        assertEquals(.42f, muted.volume)
     }
 
     private fun withTestPreferences(test: (Preferences) -> Unit) {

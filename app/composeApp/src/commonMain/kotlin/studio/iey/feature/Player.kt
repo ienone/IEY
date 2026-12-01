@@ -664,6 +664,7 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
                 Slider(
                     value = s.volume,
                     onValueChange = s::adjustVolume,
+                    onValueChangeFinished = s::saveVolume,
                     modifier = Modifier.weight(1f).semantics {
                         contentDescription = "播放音量"
                         stateDescription = percent

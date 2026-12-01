@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -24,16 +25,18 @@ import studio.iey.theme.*
 internal fun TonalGroup(
     modifier: Modifier = Modifier,
     segmented: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    shape: Shape = MaterialTheme.shapes.extraLarge,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = shape,
         color =
             if (segmented) MaterialTheme.colorScheme.surface.copy(alpha = .65f)
             else MaterialTheme.colorScheme.surfaceContainer,
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), content = content)
+        Column(Modifier.padding(contentPadding), content = content)
     }
 }
 

@@ -44,16 +44,15 @@ data class LyricLine(
 
 data class LyricDocument(val lines: List<LyricLine>)
 
-enum class Quality {
-    Standard,
-    Higher,
-    Exhigh,
-    Lossless,
-    Hires,
-    Jyeffect,
-    Sky,
-    Vivid,
-    Jymaster,
+enum class Quality(val label: String) {
+    Standard("标准"), Higher("较高"), Exhigh("极高"), Lossless("SQ 无损"),
+    Hires("Hi-Res"), Jyeffect("高清环绕声"), Sky("沉浸环绕声"), Vivid("臻音"), Jymaster("超清母带"),
+}
+
+interface PlaybackPreferences {
+    var quality: Quality?
+    var volume: Float
+    var muted: Boolean
 }
 
 enum class Availability {
@@ -81,6 +80,8 @@ data class CatalogEntry(
     val name: String,
     val coverUrl: String?,
     val artists: List<String> = emptyList(),
+    val publishedMs: Long? = null,
+    val trackCount: Int? = null,
 )
 
 data class CatalogDetail(val entry: CatalogEntry, val tracks: List<TrackSummary>, val biography: String? = null)

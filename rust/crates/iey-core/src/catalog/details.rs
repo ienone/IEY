@@ -20,6 +20,8 @@ pub struct ArtistDetail {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogEntry {
+    pub published_ms: Option<i64>,
+    pub track_count: Option<u32>,
     pub id: u64,
     pub name: String,
     pub cover_url: Option<String>,
@@ -28,6 +30,10 @@ pub struct CatalogEntry {
 
 #[derive(Deserialize)]
 struct AlbumInfo {
+    #[serde(rename = "publishTime")]
+    published_ms: Option<i64>,
+    #[serde(rename = "size")]
+    track_count: Option<u32>,
     id: u64,
     name: String,
     artists: Vec<Named>,
@@ -50,6 +56,8 @@ struct ArtistInfo {
 impl From<AlbumInfo> for CatalogEntry {
     fn from(album: AlbumInfo) -> Self {
         Self {
+            published_ms: album.published_ms.filter(|time| *time != 0),
+            track_count: album.track_count,
             id: album.id,
             name: album.name,
             cover_url: album.cover_url,
@@ -101,6 +109,8 @@ impl IeyCore {
         Ok(artists
             .into_iter()
             .map(|artist| CatalogEntry {
+                published_ms: None,
+                track_count: None,
                 id: artist.id,
                 name: artist.name,
                 cover_url: artist.cover_url.or(artist.portrait_url),

@@ -40,16 +40,17 @@ class ShellAppearanceTest {
         fun control(label: String, role: Role) = nodes().single { node ->
             node.config.getOrNull(SemanticsProperties.Role) == role &&
                 node.subtree().any {
-                    it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
+                    label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
                 }
         }
-        fun accountCardColor(): Int {
+        fun themeSwitchColor(): Int {
             repeat(8) { frame() }
-            val bounds = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "profile-account" }.boundsInRoot
+            val bounds = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "theme-switch" }.boundsInRoot
             return scene.render(time).use { image ->
                 image.encodeToData()!!.use { data ->
                     ImageIO.read(ByteArrayInputStream(data.bytes))
-                        .getRGB(bounds.right.toInt() - 10, bounds.center.y.toInt())
+                        .getRGB(bounds.left.toInt() + 8, bounds.center.y.toInt())
                 }
             }
         }
@@ -62,20 +63,20 @@ class ShellAppearanceTest {
             assertNotNull(state.sampledPalette)
         }
         try {
-            val firstColor = accountCardColor()
+            val firstColor = themeSwitchColor()
             val firstCover = coverPalette()
             val second = state.daily[1]
             state.play(second, state.daily)
             val secondCover = coverPalette()
             assertNotEquals(firstCover, secondCover)
-            assertEquals(firstColor, accountCardColor())
+            assertEquals(firstColor, themeSwitchColor())
 
             val purple = control(AppPalette.Iris.label, Role.RadioButton)
             assertTrue(purple.config[SemanticsActions.RequestFocus].action!!.invoke())
             scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyDown))
             scene.sendKeyEvent(KeyEvent(Key.Enter, KeyEventType.KeyUp))
             assertEquals(AppPalette.Iris, state.appPalette)
-            val purpleColor = accountCardColor()
+            val purpleColor = themeSwitchColor()
             assertTrue(control(AppPalette.Iris.label, Role.RadioButton).config[SemanticsProperties.Selected])
             assertNotEquals(firstColor, purpleColor)
 
@@ -83,7 +84,7 @@ class ShellAppearanceTest {
             scene.sendPointerEvent(PointerEventType.Press, toggle)
             scene.sendPointerEvent(PointerEventType.Release, toggle)
             assertFalse(state.dark)
-            assertNotEquals(purpleColor, accountCardColor())
+            assertNotEquals(purpleColor, themeSwitchColor())
         } finally {
             scene.close()
         }

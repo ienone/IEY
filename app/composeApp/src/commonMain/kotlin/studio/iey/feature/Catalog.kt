@@ -94,7 +94,7 @@ private fun CatalogEntries(entries: List<CatalogEntry>, artist: Boolean, s: Play
 }
 
 @Composable
-private fun <T> CatalogResults(
+internal fun <T> CatalogResults(
     load: suspend (offset: Int, limit: Int) -> List<T>,
     id: (T) -> ULong,
     searching: Boolean = true,
@@ -186,6 +186,11 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
             { status = "${kind}加载失败" },
         )
     }
+    val loaded = detail
+    if (artist && loaded != null) {
+        ArtistPage(s, loaded)
+        return
+    }
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -193,13 +198,12 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
         Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
         Label(if (artist) "歌手主页" else "专辑", MaterialTheme.typography.titleMedium)
     }
-    val loaded = detail
     if (loaded == null) {
         StatusLine(status) { retry++ }
         return
     }
     val compact = t.size == SizeClass.Compact
-    val source = if (artist) "artist/$id" else "album/$id"
+    val source = "album/$id"
     val colors = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.secondaryContainer) {
         Row(
@@ -210,7 +214,7 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
             Artwork(
                 Sleeve(id, loaded.entry.coverUrl),
                 Modifier.size(if (compact) 88.dp else 128.dp).testTag("catalog-portrait"),
-                shape = if (artist) CircleShape else RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(14.dp),
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(
@@ -219,7 +223,7 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
                     else MaterialTheme.typography.headlineLarge,
                     maxLines = 2,
                 )
-                if (!artist && loaded.entry.artists.isNotEmpty())
+                if (loaded.entry.artists.isNotEmpty())
                     Label(loaded.entry.artists.joinToString(" / "), muted = true)
                 if (loaded.tracks.isNotEmpty()) {
                     val current = s.queueSource == source
@@ -232,38 +236,14 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
                     ) {
                         Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(if (playing) "暂停" else if (artist) "播放热门歌曲" else "播放专辑")
+                        Text(if (playing) "暂停" else "播放专辑")
                     }
                 }
             }
         }
     }
-    if (!loaded.biography.isNullOrBlank()) {
-        var expanded by rememberSaveable { mutableStateOf(false) }
-        Text(
-            loaded.biography,
-            modifier =
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = if (expanded) "收起简介" else "展开简介") {
-                    expanded = !expanded
-                },
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onSurfaceVariant,
-            maxLines = if (expanded) Int.MAX_VALUE else 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-        )
-    }
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    if (artist) ConnectedButtonGroup(listOf("热门歌曲", "专辑"), section) { section = it }
-    else Label("曲目 · ${loaded.tracks.size}", MaterialTheme.typography.titleLarge)
-    if (section == 1) {
-        CatalogResults(
-            load = { offset, limit -> s.repository.artistAlbums(id, offset, limit) },
-            id = CatalogEntry::id,
-            searching = false,
-        ) {
-            CatalogEntries(it, false, s)
-        }
-    } else if (loaded.tracks.isEmpty()) Label("暂无曲目", muted = true)
+    Label("曲目 · ${loaded.tracks.size}", MaterialTheme.typography.titleLarge)
+    if (loaded.tracks.isEmpty()) Label("暂无曲目", muted = true)
     else {
         var visible by rememberSaveable { mutableIntStateOf(20) }
         TonalGroup(segmented = !compact) {

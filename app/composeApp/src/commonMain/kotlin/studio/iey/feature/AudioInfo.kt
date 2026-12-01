@@ -75,18 +75,7 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
             val stream = s.stream
             InfoLine(
                 "音质",
-                when (stream?.actualQuality) {
-                    Quality.Standard -> "标准"
-                    Quality.Higher -> "较高"
-                    Quality.Exhigh -> "极高"
-                    Quality.Lossless -> "SQ 无损"
-                    Quality.Hires -> "Hi-Res"
-                    Quality.Jyeffect -> "高清环绕声"
-                    Quality.Sky -> "沉浸环绕声"
-                    Quality.Vivid -> "臻音"
-                    Quality.Jymaster -> "超清母带"
-                    null -> "未知"
-                },
+                stream?.actualQuality?.label ?: "未知",
             )
             InfoLine(
                 "播放范围",
