@@ -52,6 +52,7 @@ internal fun TrackTitle(
     playing: Boolean,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
+    maxLines: Int = 1,
 ) {
     Label(
         name,
@@ -59,6 +60,7 @@ internal fun TrackTitle(
         color =
             if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
+        maxLines = maxLines,
     )
 }
 

@@ -254,7 +254,6 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     val w = maxWidth
     val h = maxHeight
     val dockW = if (compact) w - dock.sideInset * 2 else minOf(w - 24.dp, 1024.dp)
-    val scope = rememberCoroutineScope()
     val dockH = dock.height
     val dockY = h - dockH - dock.bottom
     val p = progress.coerceIn(0f, 1f)
@@ -299,18 +298,28 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 )
             }
         }
-        val split = w >= 780.dp && !s.lyrics
+        val landscape = w >= 600.dp && h <= 540.dp && w >= h * 1.35f
+        val split = !landscape && w >= 780.dp && !s.lyrics
         val short = h < 660.dp
         val controlBudget = if (short) 265.dp else 320.dp
-        val stageWidth = if (split) minOf(w, 1120.dp) else w
-        val gap = 64.dp
-        val lane = if (split) (stageWidth - gap) / 2 else w
+        val stageWidth = when {
+            landscape -> minOf(w - 48.dp, 1000.dp)
+            split -> minOf(w, 1120.dp)
+            else -> w
+        }
+        val gap = if (landscape) 28.dp else 64.dp
+        val lane = when {
+            landscape -> (stageWidth - gap) * .45f
+            split -> (stageWidth - gap) / 2
+            else -> w
+        }
         val stageLeft = (w - stageWidth) / 2
-        val artSize =
+        val artSize = if (landscape) minOf(lane, (h - 84.dp).coerceAtLeast(48.dp), 414.dp) else
             minOf(lane - 48.dp, h * .46f, (h - controlBudget - 60.dp).coerceAtLeast(52.dp), 414.dp)
         // The dock and the expanded sleeve share one image. Decode for the final physical size.
         val coverPixels = with(LocalDensity.current) { ((artSize.roundToPx() + 127) / 128).coerceAtLeast(1) * 128 }
-        val artTop = ((h - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
+        val artTop = if (landscape) (h - artSize) / 2 else
+            ((h - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
         val artLeft = stageLeft + (lane - artSize) / 2
         val start = if (compact) 40.dp else 52.dp
         val artTravel = LinearOutSlowInEasing.transform(((p - .16f) / .84f).coerceIn(0f, 1f))
@@ -344,129 +353,24 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 VolumeControl(s, inDock = false)
             }
             val center = sleeveLeft + sleeve / 2
-            val controlsWidth = minOf(lane - 40.dp, 380.dp, center * 2, (width - center) * 2)
+            val controlsWidth = if (landscape) minOf(stageWidth - lane - gap, 452.dp) else
+                minOf(lane - 40.dp, 380.dp, center * 2, (width - center) * 2)
             val controlTop = sleeveTop + sleeve + if (short) 6.dp else 16.dp
-            val scale = ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
-            Column(
+            val controlArea = if (landscape) {
+                val controlsLeft = stageLeft + lane + gap + (stageWidth - lane - gap - controlsWidth) / 2
+                Modifier.offset(x = controlsLeft * (width / w)).width(controlsWidth * (width / w))
+                    .fillMaxHeight().padding(top = 48.dp, bottom = 12.dp)
+            } else {
+                val scale = ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
                 Modifier.offset(sleeveLeft + (sleeve - controlsWidth) / 2, controlTop)
-                    .width(controlsWidth)
-                    .graphicsLayer {
-                        alpha = expandedAlpha
+                    .width(controlsWidth).graphicsLayer {
                         transformOrigin = TransformOrigin(.5f, 0f)
                         scaleX = scale
                         scaleY = scale
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                TrackTitle(
-                    current.name,
-                    s.playing,
-                    Modifier.fillMaxWidth().testTag("stage-title"),
-                    style =
-                        MaterialTheme.typography.headlineLarge.copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
-                )
-                Row(
-                    Modifier.fillMaxWidth().testTag("stage-artist"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(Modifier.weight(1f, fill = false)) {
-                        PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
                     }
-                    current.albumId?.let { albumId ->
-                        if (current.album.isNotBlank()) {
-                            Label("·", MaterialTheme.typography.bodySmall, muted = true)
-                            Label(current.album, MaterialTheme.typography.bodySmall, muted = true,
-                                modifier = Modifier.weight(1f, fill = false)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(role = Role.Button, onClickLabel = "查看专辑") {
-                                        s.expansionTarget = 0f
-                                        s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
-                                    }.padding(horizontal = 8.dp, vertical = 6.dp))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(if (short) 2.dp else 10.dp))
-                Wave(fraction, morph.coerceIn(0f, 1f), phase, Modifier.fillMaxWidth()) {
-                    s.seekMs((it * current.durationMs).toLong())
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    ElapsedTime(s)
-                    TimeLabel(current.seconds)
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Action(
-                        Glyph.Previous,
-                        "上一首",
-                        { s.skip(-1) },
-                        tone = ActionTone.Primary,
-                        shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
-                        size = 56.dp,
-                        iconSize = 28.dp,
-                    )
-                    Transport(s.playing, morph.coerceIn(0f, 1f), phase, 80.dp) {
-                        s.togglePlayback()
-                    }
-                    Action(
-                        Glyph.Next,
-                        "下一首",
-                        { s.skip(1) },
-                        tone = ActionTone.Primary,
-                        shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
-                        size = 56.dp,
-                        iconSize = 28.dp,
-                    )
-                }
-                Row(
-                    Modifier.padding(top = if (short) 2.dp else 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val liked = s.isLiked(current.id)
-                    IconToggleButton(
-                        checked = liked,
-                        onCheckedChange = { scope.launch { s.favorite() } },
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" },
-                    ) {
-                        Symbol(
-                            Glyph.Heart,
-                            Modifier.size(26.dp),
-                            if (liked) cs.primary else cs.onSurface,
-                            filled = liked,
-                        )
-                    }
-                    if (s.lyrics) {
-                        FilledTonalButton(onClick = { s.lyrics = false },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "返回封面" },
-                            contentPadding = PaddingValues(horizontal = 14.dp)) {
-                            Symbol(Glyph.Cover, Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("封面")
-                        }
-                    } else Action(Glyph.Lyrics, "切换歌词", { s.lyrics = true },
-                        tone = ActionTone.Ghost, size = 48.dp, iconSize = 26.dp)
-                    Action(
-                        Glyph.Info,
-                        "音频信息",
-                        { s.audioInfo = true },
-                        tone = ActionTone.Ghost,
-                        size = 48.dp,
-                        iconSize = 26.dp,
-                    )
-                    Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
-                    Action(
-                        Glyph.Queue,
-                        "待播队列",
-                        { s.queue = true },
-                        tone = ActionTone.Ghost,
-                        size = 48.dp,
-                        iconSize = 26.dp,
-                    )
-                }
+            }
+            Box(controlArea.alpha(expandedAlpha), contentAlignment = Alignment.Center) {
+                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape)
             }
         }
         var swipe by remember { mutableFloatStateOf(0f) }
@@ -530,10 +434,12 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
         }
         if (focusLyrics) {
-            val readingWidth = minOf(width - 24.dp, 568.dp)
+            val readingWidth = if (landscape) lane * (width / w) else minOf(width - 24.dp, 568.dp)
             val readingTop = 56.dp
-            Box(Modifier.offset((width - readingWidth) / 2, readingTop)
-                .size(readingWidth, (sleeveTop + sleeve - readingTop).coerceAtLeast(0.dp))
+            val readingLeft = if (landscape) stageLeft * (width / w) else (width - readingWidth) / 2
+            val readingBottom = if (landscape) height - 12.dp else sleeveTop + sleeve
+            Box(Modifier.offset(readingLeft, readingTop)
+                .size(readingWidth, (readingBottom - readingTop).coerceAtLeast(0.dp))
                 .alpha(expandedAlpha), contentAlignment = Alignment.Center) {
                 Lyrics(s, true)
             }
@@ -548,6 +454,134 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls, showVolume = dockW >= 432.dp)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
+        }
+    }
+}
+
+@Composable
+private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
+    fraction: () -> Float, short: Boolean, landscape: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier = if (landscape) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        TrackTitle(
+            current.name,
+            s.playing,
+            Modifier.fillMaxWidth().testTag("stage-title"),
+            style =
+                (if (landscape) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
+                    .copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
+            maxLines = if (landscape) 2 else 1,
+        )
+        Row(
+            Modifier.fillMaxWidth().testTag("stage-artist"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.weight(1f, fill = false)) {
+                PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
+            }
+            current.albumId?.let { albumId ->
+                if (current.album.isNotBlank()) {
+                    Label("·", MaterialTheme.typography.bodySmall, muted = true)
+                    Label(current.album, MaterialTheme.typography.bodySmall, muted = true,
+                        modifier = Modifier.weight(1f, fill = false)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClickLabel = "查看专辑") {
+                                s.expansionTarget = 0f
+                                s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
+                            }.padding(horizontal = 8.dp, vertical = 6.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(if (short) 2.dp else 10.dp))
+        Wave(fraction, morph, phase, Modifier.fillMaxWidth()) {
+            s.seekMs((it * current.durationMs).toLong())
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            ElapsedTime(s)
+            TimeLabel(current.seconds)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Action(
+                Glyph.Previous,
+                "上一首",
+                { s.skip(-1) },
+                tone = ActionTone.Primary,
+                shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
+                size = 56.dp,
+                iconSize = 28.dp,
+            )
+            Transport(s.playing, morph, phase, 80.dp) {
+                s.togglePlayback()
+            }
+            Action(
+                Glyph.Next,
+                "下一首",
+                { s.skip(1) },
+                tone = ActionTone.Primary,
+                shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
+                size = 56.dp,
+                iconSize = 28.dp,
+            )
+        }
+        Row(
+            Modifier.padding(top = if (short) 2.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val liked = s.isLiked(current.id)
+            IconToggleButton(
+                checked = liked,
+                onCheckedChange = { scope.launch { s.favorite() } },
+                modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" },
+            ) {
+                Symbol(
+                    Glyph.Heart,
+                    Modifier.size(26.dp),
+                    if (liked) cs.primary else cs.onSurface,
+                    filled = liked,
+                )
+            }
+            TextButton(
+                onClick = { s.lyrics = !s.lyrics },
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = if (s.lyrics) "返回封面" else "切换歌词"
+                },
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = if (s.lyrics) cs.secondaryContainer else Color.Transparent,
+                    contentColor = if (s.lyrics) cs.onSecondaryContainer else cs.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Symbol(if (s.lyrics) Glyph.Cover else Glyph.Lyrics, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (s.lyrics) "封面" else "歌词")
+            }
+            Action(
+                Glyph.Info,
+                "音频信息",
+                { s.audioInfo = true },
+                tone = ActionTone.Ghost,
+                size = 48.dp,
+                iconSize = 26.dp,
+            )
+            Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
+            Action(
+                Glyph.Queue,
+                "待播队列",
+                { s.queue = true },
+                tone = ActionTone.Ghost,
+                size = 48.dp,
+                iconSize = 26.dp,
+            )
         }
     }
 }
