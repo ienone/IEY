@@ -151,14 +151,11 @@ fun Symbol(
                     }
                 }
                 Glyph.Discard -> {
-                    drawRoundRect(
-                        color,
-                        Offset(5f, 5f),
-                        Size(14f, 14f),
-                        androidx.compose.ui.geometry.CornerRadius(4f),
-                        style = medium,
-                    )
-                    poly(9f, 12f, 15f, 12f, stroke = medium)
+                    poly(4f, 6f, 20f, 6f, stroke = medium)
+                    poly(9f, 6f, 10f, 3f, 14f, 3f, 15f, 6f, stroke = medium)
+                    poly(6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f, stroke = medium)
+                    poly(10f, 10f, 10.5f, 16f, stroke = medium)
+                    poly(14f, 10f, 13.5f, 16f, stroke = medium)
                 }
                 Glyph.Home -> {
                     poly(

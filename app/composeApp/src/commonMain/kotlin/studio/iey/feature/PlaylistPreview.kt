@@ -286,8 +286,8 @@ private fun StackedDeck(
                     index.toFloat() / lists.lastIndex,
                     if (reduced) snap() else motion.fastSpatialSpec(),
                 )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 32.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 44.dp)
                 Box(Modifier.size(56.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
                     Spacer(
                         Modifier.offset(x = 44.dp * progress.coerceIn(0f, 1f))
@@ -295,7 +295,7 @@ private fun StackedDeck(
                             .background(colors.primary, CircleShape)
                     )
                 }
-                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 32.dp)
+                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 44.dp)
             }
         }
     }

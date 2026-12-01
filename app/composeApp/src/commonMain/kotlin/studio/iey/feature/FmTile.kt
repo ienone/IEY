@@ -51,19 +51,20 @@ internal fun RadioTile(
             .clip(RoundedCornerShape(20.dp))
             .background(colors.paper)
     ) {
-        Row(
-            Modifier.align(Alignment.Center).fillMaxWidth()
-                .padding(start = if (compact) 14.dp else 20.dp, end = if (compact) 48.dp else 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!compact && sleeve != null) FmCover(sleeve, 90.dp) { sampled = it }
-            FmWaveform(
-                s.audio, song?.id, s.fmActive,
-                playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name,
-                colors.wave, compact,
-                Modifier.weight(1f).height(if (compact) 22.dp else 80.dp),
-            )
+        val animateWave = playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+        if (compact) {
+            FmWaveform(s.audio, song?.id, s.fmActive, animateWave, colors.wave, true,
+                Modifier.align(Alignment.TopStart).padding(start = 14.dp, end = 58.dp, top = 34.dp)
+                    .fillMaxWidth().height(16.dp))
+        } else if (song != null) {
+            Row(Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (sleeve != null) FmCover(sleeve, 90.dp) { sampled = it }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Label(song.name, MaterialTheme.typography.titleLarge, color = colors.ink, maxLines = 2)
+                    Label(song.artist, MaterialTheme.typography.bodyMedium, color = colors.ink)
+                }
+            }
         }
         Row(
             Modifier.padding(start = if (compact) 14.dp else 20.dp, top = if (compact) 10.dp else 16.dp),
@@ -74,12 +75,12 @@ internal fun RadioTile(
             Label("私人 FM", if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 color = colors.ink)
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 6.dp)) {
+        Box(Modifier.align(Alignment.TopEnd).padding(end = if (compact) 4.dp else 10.dp, top = if (compact) 2.dp else 6.dp)) {
             Transport(
                 playing,
                 morph,
                 0f,
-                if (compact) 38.dp else 72.dp,
+                if (compact) 48.dp else 72.dp,
                 description = if (playing) "暂停私人 FM" else "播放私人 FM",
                 radio = true,
                 fill = button,
@@ -92,21 +93,22 @@ internal fun RadioTile(
             var showActions by remember { mutableStateOf(false) }
             Box(Modifier.align(Alignment.BottomStart)) {
                 Row(
-                    Modifier.clickable(enabled = song != null, role = Role.Button) {
+                    Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = song != null, role = Role.Button, onClickLabel = "曲目操作") {
                             showActions = true
                         }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Label(
-                        song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
-                        MaterialTheme.typography.labelMedium,
-                        color = colors.ink,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Label(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
+                            MaterialTheme.typography.labelMedium, color = colors.ink)
+                        if (song != null) Label(song.artist, MaterialTheme.typography.labelSmall,
+                            color = colors.ink.copy(alpha = .85f))
+                    }
                     if (song != null)
-                        Symbol(Glyph.Down, Modifier.size(12.dp), colors.ink)
+                        Symbol(Glyph.Down, Modifier.size(16.dp), colors.ink)
                 }
                 DropdownMenu(
                     expanded = showActions && song != null,
@@ -118,9 +120,8 @@ internal fun RadioTile(
                             Label(song.name, MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 3)
                             Label(song.artist, MaterialTheme.typography.bodySmall, color = colors.ink)
                         }
-                        Row(Modifier.padding(horizontal = 8.dp)) {
-                            FmTrackActions(s, song, scope, colors.ink) { showActions = false }
-                        }
+                        HorizontalDivider(color = colors.ink.copy(alpha = .16f))
+                        FmTrackActions(s, song, scope, colors) { showActions = false }
                     }
                 }
             }
@@ -133,19 +134,9 @@ internal fun RadioTile(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (song != null) {
-                    Column(Modifier.weight(1f).padding(start = 2.dp)) {
-                        Label(
-                            song.name,
-                            MaterialTheme.typography.titleLarge,
-                            color = colors.ink,
-                        )
-                        Label(
-                            song.artist,
-                            MaterialTheme.typography.bodySmall,
-                            color = colors.ink,
-                        )
-                    }
-                    FmTrackActions(s, song, scope, colors.ink)
+                    FmWaveform(s.audio, song.id, s.fmActive, animateWave, colors.wave, false,
+                        Modifier.weight(1f).padding(end = 10.dp).height(40.dp))
+                    FmTrackActions(s, song, scope, colors)
                 } else
                     Label(
                         if (s.fmLoading) "正在调频" else s.fmStatus,
@@ -161,34 +152,55 @@ private fun FmTrackActions(
     s: PlayerState,
     song: TrackSummary,
     scope: CoroutineScope,
-    ink: Color,
-    onAction: () -> Unit = {},
+    colors: FmPalette,
+    dismissMenu: (() -> Unit)? = null,
 ) {
     val liked = s.isLiked(song.id)
-    FmAction(Glyph.Heart, if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", ink, liked) {
+    FmAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢", if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", colors, dismissMenu, liked) {
         scope.launch { s.favorite(song) }
-        onAction()
     }
-    FmAction(Glyph.Discard, "丢弃 FM 曲目", ink) {
+    FmAction(Glyph.Discard, "丢弃这首歌", "丢弃 FM 曲目", colors, dismissMenu) {
         scope.launch { s.advanceFm(true) }
-        onAction()
     }
-    FmAction(Glyph.Next, "下一首 FM", ink) {
+    FmAction(Glyph.Next, "下一首", "下一首 FM", colors, dismissMenu) {
         scope.launch { s.advanceFm(false) }
-        onAction()
     }
 }
 
 @Composable
-private fun FmAction(icon: Glyph, label: String, ink: Color, filled: Boolean = true, click: () -> Unit) {
-    Box(
-        Modifier.size(32.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = click)
-            .semantics { contentDescription = label },
-        Alignment.Center,
+private fun FmAction(
+    icon: Glyph,
+    title: String,
+    label: String,
+    colors: FmPalette,
+    dismissMenu: (() -> Unit)?,
+    filled: Boolean = true,
+    click: () -> Unit,
+) {
+    if (dismissMenu != null) {
+        DropdownMenuItem(
+            text = { Label(title, color = colors.ink) },
+            leadingIcon = { Symbol(icon, Modifier.size(24.dp), colors.ink, filled) },
+            onClick = { dismissMenu(); click() },
+        )
+        return
+    }
+    val selected = icon == Glyph.Heart && filled
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(title) } },
+        state = rememberTooltipState(),
     ) {
-        Symbol(icon, Modifier.size(18.dp), ink, filled)
+        Box(
+            Modifier.size(48.dp)
+                .clip(CircleShape)
+                .background(if (selected) colors.play else colors.ink.copy(alpha = .10f))
+                .clickable(role = Role.Button, onClick = click)
+                .semantics { contentDescription = label },
+            Alignment.Center,
+        ) {
+            Symbol(icon, Modifier.size(24.dp), if (selected) colors.onButton else colors.ink, filled)
+        }
     }
 }
 
@@ -224,13 +236,13 @@ private fun FmWaveform(
         val gap = size.width / bins
         val stroke = (gap * .56f).coerceAtMost(3.5.dp.toPx())
         // Limit gain on quiet introductions while keeping the dynamics within this window visible.
-        val reference = max(48, samples.maxOfOrNull { it.toInt() and 255 } ?: 0)
+        val reference = max(72, samples.maxOfOrNull { it.toInt() and 255 } ?: 0)
         for (i in 0 until bins) {
             val first = i * samples.size / bins
             val end = (i + 1) * samples.size / bins
             var level = 0
             for (j in first until end) level = max(level, samples[j].toInt() and 255)
-            val amplitude = sqrt(level.toFloat() / reference)
+            val amplitude = level.toFloat() / reference
             val x = (i + .5f) * gap
             val half = amplitude * (size.height - stroke) * .5f
             if (level == 0) drawCircle(ink.copy(alpha = .46f), stroke / 2, Offset(x, center.y))

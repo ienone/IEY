@@ -495,10 +495,10 @@ internal fun SectionTitle(
     action: () -> Unit,
 ) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp))
+        Modifier.clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = action)
-            .heightIn(min = 40.dp)
-            .padding(end = 4.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

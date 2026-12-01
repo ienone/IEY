@@ -283,7 +283,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         }
         val split = w >= 780.dp && !s.lyrics
         val short = h < 660.dp
-        val controlBudget = if (short) 253.dp else 310.dp
+        val controlBudget = if (short) 265.dp else 320.dp
         val stageWidth = if (split) minOf(w, 1120.dp) else w
         val gap = 64.dp
         val lane = if (split) (stageWidth - gap) / 2 else w
@@ -360,11 +360,12 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                             Label("·", MaterialTheme.typography.bodySmall, muted = true)
                             Label(current.album, MaterialTheme.typography.bodySmall, muted = true,
                                 modifier = Modifier.weight(1f, fill = false)
+                                    .clip(RoundedCornerShape(10.dp))
                                     .clickable(role = Role.Button, onClickLabel = "查看专辑") {
                                         s.expansionTarget = 0f
                                         s.searchActive = false
                                         s.open("album/$albumId")
-                                    }.padding(vertical = 2.dp))
+                                    }.padding(horizontal = 8.dp, vertical = 6.dp))
                         }
                     }
                 }
@@ -516,7 +517,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 val controls =
                     Modifier.fillMaxSize()
                         .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
-                        .padding(start = start + 22.dp, end = 12.dp)
+                        .padding(start = start + if (compact) 17.dp else 22.dp, end = if (compact) 7.dp else 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls)
                 else FloatingPlayerDock(s, morph, phase, controls)
             }
@@ -536,15 +537,16 @@ private fun MiniPlayer(
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Column(Modifier.weight(1f).testTag("dock-title")) {
             Label(
                 s.track?.name.orEmpty(),
                 MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
+                modifier = Modifier.padding(start = 8.dp),
             )
-            PlayerArtistLink(s, s.track, MaterialTheme.typography.labelSmall)
+            PlayerArtistLink(s, s.track, MaterialTheme.typography.labelSmall, inMiniPlayer = true)
             Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),
@@ -561,11 +563,11 @@ private fun MiniPlayer(
             s.playing,
             morph.coerceIn(0f, 1f),
             phase,
-            40.dp,
+            48.dp,
         ) {
             s.togglePlayback()
         }
-        Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 36.dp)
+        Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 48.dp)
         VolumeControl(s, inDock = true)
     }
 }
@@ -584,7 +586,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
         ) {
             DockTitle(s)
             val liked = s.isLiked(song.id)
-            DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked) {
+            if (roomy) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked) {
                 scope.launch { s.favorite() }
             }
             if (roomy)
@@ -623,10 +625,26 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: Float, modif
             }
             DockAction(Glyph.Next, "下一首") { s.skip(1) }
             VolumeControl(s, inDock = true)
-            DockAction(Glyph.Queue, "待播队列") { s.queue = true }
-            DockAction(Glyph.Lyrics, "打开歌词") {
-                s.lyrics = true
-                s.expansionTarget = 1f
+            if (roomy) {
+                DockAction(Glyph.Queue, "待播队列") { s.queue = true }
+                DockAction(Glyph.Lyrics, "打开歌词") {
+                    s.lyrics = true
+                    s.expansionTarget = 1f
+                }
+            } else {
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    DockAction(Glyph.Menu, "更多播放操作") { menu = true }
+                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
+                            leadingIcon = { Symbol(Glyph.Heart, filled = liked) },
+                            onClick = { menu = false; scope.launch { s.favorite() } })
+                        DropdownMenuItem(text = { Text("待播队列") }, leadingIcon = { Symbol(Glyph.Queue) },
+                            onClick = { menu = false; s.queue = true })
+                        DropdownMenuItem(text = { Text("打开歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
+                            onClick = { menu = false; s.lyrics = true; s.expansionTarget = 1f })
+                    }
+                }
             }
         }
     }
@@ -677,13 +695,13 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
 @Composable
 private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, click: () -> Unit) {
     Box(
-        Modifier.size(34.dp)
+        Modifier.size(48.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .clickable(role = Role.Button, onClick = click)
             .semantics { contentDescription = label },
         Alignment.Center,
     ) {
-        Symbol(icon, Modifier.size(19.dp), MaterialTheme.colorScheme.onSurface, filled)
+        Symbol(icon, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface, filled)
     }
 }
 
@@ -694,6 +712,7 @@ private fun RowScope.DockTitle(s: PlayerState) {
             s.track?.name.orEmpty(),
             MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(start = 8.dp),
         )
         PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall)
     }
