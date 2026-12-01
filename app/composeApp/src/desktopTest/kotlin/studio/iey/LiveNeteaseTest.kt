@@ -1391,6 +1391,99 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountTrackActionsPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val query = "あたらよ"
+            val results = repo.searchTracks(query, limit = 8)
+            for (width in listOf(390, 700, 1280)) {
+                DesktopAudioController().use { audio ->
+                    val s = PlayerState(repository = repo, audio = audio, root = Tab.Search, darkMode = width != 700)
+                    s.signedIn(name)
+                    s.adjustVolume(0f)
+                    s.query = query
+                    val scene = appScene(s, width, 850, ui)
+                    fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                    fun label(value: String) = scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } ||
+                            value in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    }
+                    fun tap(node: SemanticsNode?) {
+                        val button = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitUiFrame { s.daily.isNotEmpty() && tag("track-row-${results.first().id}") != null }
+                        val song = results.first { it.id != s.track?.id && it.albumId != null && it.artistRefs.isNotEmpty() }
+                        val active = checkNotNull(s.track)
+                        s.play(active, listOf(active))
+                        scene.awaitUiFrame { s.playing }
+                        s.togglePlayback()
+                        scene.awaitUiFrame { !s.playing }
+                        val position = s.positionMs
+                        suspend fun openMenu(target: TrackSummary = song) {
+                            val row = checkNotNull(tag("track-row-${target.id}"))
+                            when (width) {
+                                390 -> check(row.config[SemanticsActions.OnLongClick].action!!.invoke())
+                                700 -> tap(label("${target.name}的更多操作"))
+                                else -> {
+                                    val point = row.boundsInRoot.center
+                                    scene.sendPointerEvent(PointerEventType.Move, point, type = PointerType.Mouse)
+                                    scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Mouse,
+                                        buttons = androidx.compose.ui.input.pointer.PointerButtons(isSecondaryPressed = true))
+                                    scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Mouse,
+                                        buttons = androidx.compose.ui.input.pointer.PointerButtons())
+                                }
+                            }
+                            scene.awaitUiFrame { tag("song-actions") != null && label("下一首播放") != null }
+                        }
+                        openMenu()
+                        val settle = System.nanoTime() + 650_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= settle }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "song-actions-$width.png")))
+                        tap(label("下一首播放"))
+                        scene.awaitUiFrame { s.nextInQueue.firstOrNull()?.id == song.id && tag("song-actions") == null }
+                        assertFalse(s.playing)
+                        assertEquals(active.id, s.track?.id)
+                        assertEquals(position, s.positionMs)
+                        openMenu()
+                        tap(label("查看专辑"))
+                        scene.awaitUiFrame { s.stack.last() == "album/${song.albumId}" && tag("album-cover") != null }
+                        s.pop()
+                        scene.awaitUiFrame { tag("album-cover") == null && tag("track-row-${song.id}") != null }
+                        openMenu()
+                        tap(label("歌曲评论"))
+                        scene.awaitUiFrame { s.commentsTrack?.id == song.id && tag("comments-panel") != null }
+                        assertEquals(active.id, s.track?.id)
+                        tap(label("关闭"))
+                        scene.awaitUiFrame { tag("comments-panel") == null }
+                        val other = results.first { it.id != song.id && it.id != active.id }
+                        openMenu(other)
+                        tap(label("添加到播放队列"))
+                        scene.awaitUiFrame {
+                            s.nextInQueue.lastOrNull()?.id == other.id &&
+                                label("已将《${other.name}》加入队列") != null &&
+                                label("下一首播放《${song.name}》") == null && label("查看队列") != null
+                        }
+                        tap(label("查看队列"))
+                        scene.awaitUiFrame { tag("queue-panel") != null && label("编辑") != null }
+                        tap(label("编辑"))
+                        scene.awaitUiFrame { label("${other.name}的队列操作") != null }
+                        tap(label("${other.name}的队列操作"))
+                        scene.awaitUiFrame { label("从队列移除") != null }
+                        tap(label("从队列移除"))
+                        scene.awaitUiFrame { s.nextInQueue.size == 1 }
+                        assertEquals(song.id, s.nextInQueue.single().id)
+                        assertEquals(active.id, s.track?.id)
+                        assertEquals(position, s.positionMs)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountDesktopStartupPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

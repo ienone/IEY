@@ -4,6 +4,7 @@ import androidx.compose.animation.SharedTransitionScope
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -221,23 +222,27 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
     val base = if (current) colors.secondaryContainer else colors.surface
     val sleeve = track.sleeve
     val accent = s.trackPalette(sleeve)?.c0 ?: colors.primary
-    Row(
-        modifier.clip(RoundedCornerShape(14.dp)).background(if (hovered) lerp(base, accent, .20f) else base)
-            .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current,
-                role = Role.Button, onClick = play)
-            .heightIn(min = 72.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Label(rank.toString(), MaterialTheme.typography.labelLarge, muted = true, modifier = Modifier.width(20.dp))
-        Artwork(sleeve, Modifier.size(52.dp), radius = 9.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
-        Column(Modifier.weight(1f)) {
-            TrackTitle(track.name, current && s.playing)
-            val album = track.album.trim()
-            if (album.isNotEmpty() && !album.equals(track.name.trim(), ignoreCase = true)) {
-                Label(album, MaterialTheme.typography.bodySmall, muted = true)
+    SongActions(s, track, modifier) { openMenu ->
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (hovered) lerp(base, accent, .20f) else base)
+                .combinedClickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current,
+                    onLongClick = openMenu, onLongClickLabel = "歌曲操作",
+                    role = Role.Button, onClick = play)
+                .heightIn(min = 72.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Label(rank.toString(), MaterialTheme.typography.labelLarge, muted = true, modifier = Modifier.width(20.dp))
+            Artwork(sleeve, Modifier.size(52.dp), radius = 9.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
+            Column(Modifier.weight(1f)) {
+                TrackTitle(track.name, current && s.playing)
+                val album = track.album.trim()
+                if (album.isNotEmpty() && !album.equals(track.name.trim(), ignoreCase = true)) {
+                    Label(album, MaterialTheme.typography.bodySmall, muted = true)
+                }
             }
+            TimeLabel(track.seconds)
+            SongActionButton(track, openMenu)
         }
-        TimeLabel(track.seconds)
     }
 }
 

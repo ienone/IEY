@@ -230,31 +230,34 @@ private fun StatsPage(s: PlayerState) {
         var visible by rememberSaveable { mutableIntStateOf(10) }
         TonalGroup {
             stats.ranking.take(visible).forEachIndexed { index, entry ->
-                Row(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = Role.Button) { s.play(entry.track, tracks) }
-                        .heightIn(min = 56.dp)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Label(
-                        (index + 1).toString().padStart(2, '0'),
-                        MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(30.dp),
-                    )
-                    Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
-                    Column(Modifier.weight(1f)) {
-                        TrackTitle(entry.track.name, s.playing && s.track?.id == entry.track.id)
+                SongActions(s, entry.track) { menu ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(entry.track, tracks) }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Label(
-                            entry.track.artist,
-                            MaterialTheme.typography.bodySmall,
-                            muted = true,
+                            (index + 1).toString().padStart(2, '0'),
+                            MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(30.dp),
                         )
+                        Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
+                        Column(Modifier.weight(1f)) {
+                            TrackTitle(entry.track.name, s.playing && s.track?.id == entry.track.id)
+                            Label(
+                                entry.track.artist,
+                                MaterialTheme.typography.bodySmall,
+                                muted = true,
+                            )
+                        }
+                        Label("${entry.plays} 次", MaterialTheme.typography.bodySmall, muted = true)
+                        SongActionButton(entry.track, menu)
                     }
-                    Label("${entry.plays} 次", MaterialTheme.typography.bodySmall, muted = true)
                 }
             }
         }
@@ -383,7 +386,6 @@ internal fun TrackRow(
     val accent = (s.trackPalette(sleeve) ?: sleeve.palette).c0
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
-    val light = animateFloatAsState(if (hovered) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
     val base = if (current) colors.secondaryContainer else colors.surfaceContainer
     val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
     val progress =
@@ -398,61 +400,70 @@ internal fun TrackRow(
             addPath(path)
         }
     }
-    SegmentedListItem(
-        onClick = {
-            onChoose?.invoke()
-            s.play(song, sequence, source)
-        },
-        shapes = ListItemDefaults.shapes(shape = shape),
-        modifier =
-            Modifier.fillMaxWidth()
-                .height(t.row)
-                .testTag("track-row-${song.id}")
-                .clip(shape)
-                .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
-        interactionSource = interactions,
-        verticalAlignment = Alignment.CenterVertically,
-        colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-        contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp),
-        leadingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = if (current) colors.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Artwork(
-                        sleeve,
-                        Modifier.size(40.dp),
-                        shape = thumbnail,
-                        onPalette = { s.cacheTrackPalette(sleeve, it) },
-                    )
-                    if (current) TrackSignal(playing, s.reduced)
-                }
-            }
-        },
-        supportingContent =
-            if (wideColumns) null
-            else {
-                { Label(song.artist, MaterialTheme.typography.bodySmall, muted = true) }
+    SongActions(s, song) { openMenu ->
+        val light = animateFloatAsState(if (hovered || openMenu.expanded) 1f else 0f,
+            MaterialTheme.motionScheme.fastEffectsSpec())
+        SegmentedListItem(
+            onClick = {
+                onChoose?.invoke()
+                s.play(song, sequence, source)
             },
-        trailingContent = {
-            TimeLabel(song.seconds, Modifier.width(if (wideColumns) 56.dp else 48.dp))
-        },
-    ) {
-        if (wideColumns) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TrackTitle(song.name, playing, Modifier.weight(titleColumnWeight))
-                Label(
-                    song.artist,
-                    MaterialTheme.typography.bodySmall,
-                    muted = true,
-                    modifier = Modifier.weight(1f - titleColumnWeight),
-                )
-            }
-        } else TrackTitle(song.name, playing)
+            onLongClick = openMenu,
+            onLongClickLabel = "歌曲操作",
+            shapes = ListItemDefaults.shapes(shape = shape),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(t.row)
+                    .testTag("track-row-${song.id}")
+                    .clip(shape)
+                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
+            interactionSource = interactions,
+            verticalAlignment = Alignment.CenterVertically,
+            colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
+            contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp),
+            leadingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = if (current) colors.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
+                    Box(contentAlignment = Alignment.BottomEnd) {
+                        Artwork(
+                            sleeve,
+                            Modifier.size(40.dp),
+                            shape = thumbnail,
+                            onPalette = { s.cacheTrackPalette(sleeve, it) },
+                        )
+                        if (current) TrackSignal(playing, s.reduced)
+                    }
+                }
+            },
+            supportingContent =
+                if (wideColumns) null
+                else {
+                    { Label(song.artist, MaterialTheme.typography.bodySmall, muted = true) }
+                },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TimeLabel(song.seconds, Modifier.width(if (wideColumns) 56.dp else 38.dp))
+                    SongActionButton(song, openMenu)
+                }
+            },
+        ) {
+            if (wideColumns) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TrackTitle(song.name, playing, Modifier.weight(titleColumnWeight))
+                    Label(
+                        song.artist,
+                        MaterialTheme.typography.bodySmall,
+                        muted = true,
+                        modifier = Modifier.weight(1f - titleColumnWeight),
+                    )
+                }
+            } else TrackTitle(song.name, playing)
+        }
     }
 }
 

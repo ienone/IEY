@@ -7,6 +7,7 @@ package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -156,17 +157,20 @@ private fun LibraryHistory(s: PlayerState, limit: Int) {
         if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retry++ }
         recent.take(limit).forEach { track ->
             val current = track.id == s.track?.id
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button) { s.play(track, recent, "recent") }
-                .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(track.sleeve, Modifier.size(42.dp), radius = 9.dp)
-                Column(Modifier.weight(1f)) {
-                    TrackTitle(track.name, current && s.playing, style = MaterialTheme.typography.titleSmall)
-                    Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+            SongActions(s, track) { openMenu ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作") { s.play(track, recent, "recent") }
+                    .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(track.sleeve, Modifier.size(42.dp), radius = 9.dp)
+                    Column(Modifier.weight(1f)) {
+                        TrackTitle(track.name, current && s.playing, style = MaterialTheme.typography.titleSmall)
+                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
+                    if (current && s.playing) Symbol(Glyph.Stats, Modifier.size(15.dp), colors.primary)
+                    if (track.durationMs > 0) TimeLabel((track.durationMs / 1000).toInt())
+                    SongActionButton(track, openMenu)
                 }
-                if (current && s.playing) Symbol(Glyph.Stats, Modifier.size(15.dp), colors.primary)
-                if (track.durationMs > 0) TimeLabel((track.durationMs / 1000).toInt())
             }
         }
     }

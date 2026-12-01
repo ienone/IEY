@@ -2,6 +2,7 @@ package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -157,20 +158,23 @@ private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int
     val active = s.track?.id == song.id
     val top = if (index == 0) 20.dp else 4.dp
     val bottom = if (index == last) 20.dp else 4.dp
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
-        .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
-        .clickable(role = Role.Button, onClick = play).testTag("album-track-${song.id}")
-        .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) {
-            if (active && s.playing) Symbol(Glyph.Stats, Modifier.size(18.dp), cs.primary)
-            else Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                color = if (active) cs.primary else cs.onSurfaceVariant)
+    SongActions(s, song, modifier) { openMenu ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
+            .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
+            .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play).testTag("album-track-${song.id}")
+            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                if (active && s.playing) Symbol(Glyph.Stats, Modifier.size(18.dp), cs.primary)
+                else Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                    color = if (active) cs.primary else cs.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                TrackTitle(song.name, active && s.playing)
+                if (song.artists.isNotEmpty() && song.artists != credits) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+            }
+            TimeLabel(song.seconds)
+            SongActionButton(song, openMenu)
         }
-        Column(Modifier.weight(1f)) {
-            TrackTitle(song.name, active && s.playing)
-            if (song.artists.isNotEmpty() && song.artists != credits) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-        }
-        TimeLabel(song.seconds)
     }
 }
