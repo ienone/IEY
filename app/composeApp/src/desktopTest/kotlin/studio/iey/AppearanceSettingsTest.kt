@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import studio.iey.data.Quality
+import studio.iey.data.PlaybackMode
 import studio.iey.data.IeyRepository
 import studio.iey.data.LocalIeyRepository
 import kotlinx.coroutines.runBlocking
@@ -163,10 +164,12 @@ class AppearanceSettingsTest {
         }
         val initial = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
         initial.preferQuality(Quality.Hires)
+        initial.changePlaybackMode(PlaybackMode.RepeatTrack)
         initial.adjustVolume(.42f)
         initial.saveVolume()
         val reopened = PlayerState(repository = repo, playbackPreferences = DesktopPlaybackPreferences(node))
         assertEquals(.42f, reopened.volume)
+        assertEquals(PlaybackMode.RepeatTrack, reopened.playbackMode)
         runBlocking { reopened.loadStream(LocalIeyRepository.dailySongs().first().id) }
         assertEquals(Quality.Hires, requested)
         reopened.toggleMute()

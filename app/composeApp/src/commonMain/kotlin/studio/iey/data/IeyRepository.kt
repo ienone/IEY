@@ -52,7 +52,16 @@ enum class Quality(val label: String) {
     Hires("Hi-Res"), Jyeffect("高清环绕声"), Sky("沉浸环绕声"), Vivid("臻音"), Jymaster("超清母带"),
 }
 
+enum class PlaybackMode(val label: String) {
+    ListLoop("列表循环"), InOrder("顺序播放"), RepeatTrack("单曲循环"), Shuffle("随机播放");
+
+    companion object {
+        fun restore(name: String?) = entries.find { it.name == name } ?: ListLoop
+    }
+}
+
 interface PlaybackPreferences {
+    var mode: PlaybackMode
     var quality: Quality?
     var volume: Float
     var muted: Boolean

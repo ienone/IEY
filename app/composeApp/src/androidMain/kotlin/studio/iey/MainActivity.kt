@@ -19,6 +19,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
+import studio.iey.data.PlaybackMode
+import studio.iey.data.PlaybackPreferences
+import studio.iey.data.Quality
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
 import studio.iey.feature.LocalPhotoStatusBar
@@ -62,10 +65,26 @@ private class AndroidSearchHistory(private val preferences: SharedPreferences) :
     }
 }
 
+private class AndroidPlaybackPreferences(private val preferences: SharedPreferences) : PlaybackPreferences {
+    override var mode: PlaybackMode
+        get() = PlaybackMode.restore(preferences.getString("mode", null))
+        set(value) = preferences.edit().putString("mode", value.name).apply()
+    override var quality: Quality?
+        get() = Quality.entries.find { it.name == preferences.getString("quality", null) }
+        set(value) = preferences.edit().putString("quality", value?.name).apply()
+    override var volume: Float
+        get() = preferences.getFloat("volume", 1f)
+        set(value) = preferences.edit().putFloat("volume", value).apply()
+    override var muted: Boolean
+        get() = preferences.getBoolean("muted", false)
+        set(value) = preferences.edit().putBoolean("muted", value).apply()
+}
+
 class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     val state = PlayerState(
         darkMode = (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
         appearanceStore = AndroidAppearanceStore(app.getSharedPreferences("appearance", Context.MODE_PRIVATE)),
+        playbackPreferences = AndroidPlaybackPreferences(app.getSharedPreferences("playback", Context.MODE_PRIVATE)),
         searchHistoryStore = AndroidSearchHistory(app.getSharedPreferences("search", Context.MODE_PRIVATE)),
     )
 }

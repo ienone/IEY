@@ -463,7 +463,8 @@ class VisualAcceptanceTest {
             repeat(6) { advance() }
             scene.tap("随机播放")
             advance()
-            assertEquals("shuffle/9000", state.queueSource)
+            assertEquals("playlist/9000", state.queueSource)
+            assertEquals(PlaybackMode.Shuffle, state.playbackMode)
             assertEquals(tracks.map { it.id }.toSet(), state.upcoming.map { it.id }.toSet())
             assertEquals(tracks.size, state.upcoming.size)
             assertTrue(state.playing)

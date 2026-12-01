@@ -200,7 +200,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                 request.play &&
                     (status == PlaybackState.Ended || trial != null && position >= trial.endMs)
             ) {
-                player.skip(1)
+                player.finishTrack()
                 return
             }
             // Wake immediately for controls, otherwise sample the device at 5 Hz.

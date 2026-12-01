@@ -61,8 +61,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 detail = list
             }
             if (shuffleAt != null && shuffleAt == s.selectionVersion) {
-                val shuffled = list?.tracks.orEmpty().shuffled()
-                if (shuffled.isNotEmpty()) s.play(shuffled.first(), shuffled, "shuffle/$id")
+                s.startShuffled(list?.tracks.orEmpty(), source)
             }
             shuffleAt = null
             status = ""

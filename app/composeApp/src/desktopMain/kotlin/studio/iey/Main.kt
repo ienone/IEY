@@ -18,6 +18,7 @@ import studio.iey.data.MacSessionKeychain
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.data.PlaybackPreferences
+import studio.iey.data.PlaybackMode
 import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
@@ -101,6 +102,9 @@ internal class DesktopSearchHistory(
 internal class DesktopPlaybackPreferences(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/playback"),
 ) : PlaybackPreferences {
+    override var mode: PlaybackMode
+        get() = PlaybackMode.restore(preferences.get("mode", null))
+        set(value) = preferences.put("mode", value.name)
     override var quality: Quality?
         get() = Quality.entries.find { it.name == preferences.get("quality", null) }
         set(value) {
@@ -136,7 +140,7 @@ fun main(args: Array<String>) = runBlocking {
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
-            PlayerState(appearanceStore = appearance, searchHistoryStore = searches)
+            PlayerState(appearanceStore = appearance, playbackPreferences = DesktopPlaybackPreferences(), searchHistoryStore = searches)
         } else {
             println("IEY 网易云桌面模式 $library")
             PlayerState(

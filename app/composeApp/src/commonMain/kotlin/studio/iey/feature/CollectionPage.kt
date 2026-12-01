@@ -112,8 +112,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
                             Text(if (playing) "暂停" else if (current) "继续播放" else if (needle.isBlank()) "播放全部" else "播放结果")
                         }
                         if (visible.size > 1) Action(Glyph.Shuffle, "随机播放", {
-                            val shuffled = visible.shuffled()
-                            s.play(shuffled.first(), shuffled, source)
+                            s.startShuffled(visible, source)
                         }, ActionTone.Tonal, size = 48.dp)
                     }
                     Spacer(Modifier.weight(1f))
