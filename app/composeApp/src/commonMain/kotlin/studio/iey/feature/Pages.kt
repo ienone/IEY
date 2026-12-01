@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -369,28 +370,27 @@ private fun PersonalPage(route: String, s: PlayerState, t: IeyDensityTokens) {
     PageTitle(libraryLinks.first { it.route == route }.title, s)
     if (route == "stats") {
         val stats = s.stats
-        TonalGroup {
-            Label("本周播放时长（本机）", MaterialTheme.typography.titleMedium)
-            Label("${stats.totalSeconds / 60} 分钟", MaterialTheme.typography.headlineLarge)
-            Spacer(Modifier.height(16.dp))
-            WeekBars(stats, s.date.dayOfWeek.ordinal)
-        }
+        ListeningWeek(stats, s.date.dayOfWeek.ordinal, s.reduced)
         if (stats.ranking.isNotEmpty()) {
-            Label("本周常听", MaterialTheme.typography.titleLarge)
-            val tracks = stats.ranking.map { it.track }
+            Label("本周播放次数排行", MaterialTheme.typography.titleLarge)
+            val tracks = remember(stats.ranking) { stats.ranking.map { it.track } }
+            var visible by rememberSaveable { mutableIntStateOf(10) }
             TonalGroup {
-                stats.ranking.forEachIndexed { index, entry ->
+                stats.ranking.take(visible).forEachIndexed { index, entry ->
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { s.play(entry.track, tracks) }
-                            .padding(vertical = 6.dp),
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(role = Role.Button) { s.play(entry.track, tracks) }
+                            .heightIn(min = 56.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Label(
-                            (index + 1).toString(),
-                            MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.width(26.dp),
+                            (index + 1).toString().padStart(2, '0'),
+                            MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(30.dp),
                         )
                         Artwork(entry.track.sleeve, Modifier.size(40.dp), radius = 8.dp)
                         Column(Modifier.weight(1f)) {
@@ -405,6 +405,7 @@ private fun PersonalPage(route: String, s: PlayerState, t: IeyDensityTokens) {
                     }
                 }
             }
+            if (visible < tracks.size) TextButton(onClick = { visible += 20 }) { Text("查看更多排名") }
         }
         s.feedStatus[Feed.Stats]?.let { StatusLine(it) { s.retry++ } }
     } else {

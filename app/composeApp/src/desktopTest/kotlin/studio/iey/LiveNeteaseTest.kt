@@ -783,7 +783,10 @@ class LiveNeteaseTest {
         RustIeyRepository(IeyCore()).use { repo ->
             val name = runBlocking { repo.restoreSession(stored) }
             DesktopAudioController(DesktopAudioEngine()).use { audio ->
-                val player = PlayerState(repository = repo, audio = audio)
+                val deviceTime = object : ListeningTimeStore by DesktopListeningTime() {
+                    override fun save(day: kotlinx.datetime.LocalDate, seconds: Long) = Unit
+                }
+                val player = PlayerState(repository = repo, audio = audio, listeningTime = deviceTime)
                 player.adjustVolume(0f)
                 player.signedIn(name)
                 for ((width, height) in listOf(1440 to 900, 700 to 850, 390 to 844)) {
@@ -810,6 +813,17 @@ class LiveNeteaseTest {
                         scene.awaitFrame { player.recent.isNotEmpty() && player.libraryPlaylists.isNotEmpty() &&
                             tagged("library-favorite-play") != null }
                         save("library")
+                        click(scene.artwork("library-stats"))
+                        scene.awaitFrame { tagged("stats-day-0") != null }
+                        save("stats-week")
+                        val today = player.date.dayOfWeek.ordinal
+                        click(scene.artwork("stats-day-$today"))
+                        assertTrue(scene.artwork("stats-day-$today").config[SemanticsProperties.Selected])
+                        save("stats-day")
+                        click(label("本周合计"))
+                        assertFalse(scene.artwork("stats-day-$today").config[SemanticsProperties.Selected])
+                        player.pop()
+                        scene.awaitFrame { tagged("library-favorite-play") != null && tagged("stats-day-0") == null }
                         click(scene.artwork("library-favorite-play"))
                         assertEquals("liked", player.queueSource)
                         val recent = player.recent.lastOrNull { tagged("library-recent-${it.id}") != null } ?: error("缺少最近播放")
