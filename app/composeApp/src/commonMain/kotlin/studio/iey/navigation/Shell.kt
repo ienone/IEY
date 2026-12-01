@@ -46,7 +46,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             delay(60_000)
         }
     }
-    LaunchedEffect(s, s.queueSource) {
+    LaunchedEffect(s, s.queueSource, s.playlistQueueVersion) {
         s.queueSource?.substringAfter("playlist/", "")?.toULongOrNull()?.let {
             s.completePreviewQueue(it)
         }
@@ -374,10 +374,13 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             onBackCompleted = { s.queue = false },
                         )
                         AudioInfoOverlay(s, compact)
-                        LaunchedEffect(s.favoriteNotice) {
-                            s.favoriteNotice?.let {
-                                host.showSnackbar(it)
-                                s.favoriteNotice = null
+                        LaunchedEffect(s.notice) {
+                            s.notice?.let { notice ->
+                                val result = host.showSnackbar(notice.message,
+                                    actionLabel = if (notice.openQueue) "查看队列" else null,
+                                    duration = if (notice.openQueue) SnackbarDuration.Long else SnackbarDuration.Short)
+                                if (notice.openQueue && result == SnackbarResult.ActionPerformed) s.queue = true
+                                s.notice = null
                             }
                         }
                         LaunchedEffect(s.playbackError) {

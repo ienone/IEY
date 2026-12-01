@@ -21,6 +21,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import kotlin.test.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.NoHandle
@@ -139,6 +141,45 @@ class PlayerInteractionTest {
             assertTrue("track-row-2400" in rows())
             assertTrue(rows().size < 30)
         }
+    }
+
+    @Test
+    fun addingNextAndRemovingTracksWhileAPlaylistLoadsPreservesOrderAndPosition() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(10)
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val offsets = mutableListOf<Int>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+                offsets += offset
+                started.complete(Unit)
+                release.await()
+                return PlaylistDetail(PlaylistSummary(id, "整张歌单", songs.size.toLong(), null), null,
+                    songs.size, offset, songs.drop(offset).take(2))
+            }
+        }
+        val s = PlayerState(repository = repo)
+        val current = songs[1]
+        s.play(current, songs.take(4), "playlist/42")
+        s.syncPlayback(29_500, false)
+        val pending = async { s.completePreviewQueue(42u) }
+        started.await()
+        val extra = songs.first().copy(id = 9000u, name = "队尾")
+        s.queueSong(songs[8], playNext = true)
+        s.queueSong(extra, playNext = false)
+        s.removeQueuedSong(s.nextInQueue.indexOf(songs[0]))
+        release.complete(Unit)
+        pending.await()
+        assertEquals(listOf(4, 6, 8), offsets)
+        assertEquals(listOf(songs[8]) + songs.subList(2, 8) + songs[9] + extra, s.nextInQueue)
+        assertEquals(current, s.track)
+        assertFalse(s.playing)
+        assertEquals(29_500L, s.positionMs)
+        s.queueSong(songs[5], playNext = true)
+        assertEquals(songs[5], s.nextInQueue.first())
+        assertEquals(s.upcoming.size, s.upcoming.distinctBy { it.id }.size)
+        s.skip(1)
+        assertEquals(songs[5], s.track)
     }
 
     @Test

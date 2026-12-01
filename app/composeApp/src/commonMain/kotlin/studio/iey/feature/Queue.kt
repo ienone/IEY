@@ -38,7 +38,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
     val song = s.track
     val queue = s.upcoming
     val upcoming = s.nextInQueue
-    val editable = !s.fmActive && upcoming.size > 1
+    val editable = !s.fmActive && upcoming.isNotEmpty()
     var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
     val unique = remember(upcoming) { upcoming.distinctBy { it.id }.size == upcoming.size }
     val shape = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -128,6 +128,10 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                                 if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
                                 if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
                                 if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
+                                DropdownMenuItem(text = { Text("从队列移除") }, leadingIcon = { Symbol(Glyph.Close) }, onClick = {
+                                    actions = false
+                                    s.removeQueuedSong(index)
+                                })
                             }
                         }
                     }
