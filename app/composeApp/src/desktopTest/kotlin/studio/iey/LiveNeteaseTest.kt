@@ -1298,9 +1298,6 @@ class LiveNeteaseTest {
                         node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
                     labels.any { "音量" in it || "静音" in it }
                 })
-                val dockVolume = checkNotNull(scene.findNode { node ->
-                    "调节音量" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                })
                 if (width >= 1000) {
                     val avatar = scene.artwork("account-avatar")
                     val actual = scene.cdnCover("account-avatar", checkNotNull(player.account?.avatarUrl))
@@ -1316,7 +1313,17 @@ class LiveNeteaseTest {
                     check(ImageIO.write(scene.capture(), "png", File(output, "settings-light-$width.png")))
                     player.dark = true
                 }
-                assertTrue(dockVolume.config[SemanticsActions.OnClick].action!!.invoke())
+                fun volume() = scene.findNode { node ->
+                    "调节音量" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                }
+                if (volume() == null) {
+                    val title = scene.artwork("dock-title").boundsInRoot
+                    val point = Offset(title.center.x, title.top + 3f)
+                    scene.sendPointerEvent(PointerEventType.Press, point)
+                    scene.sendPointerEvent(PointerEventType.Release, point)
+                    scene.awaitFrame { hasTag("stage-title") && volume() != null }
+                }
+                assertTrue(assertNotNull(volume()).config[SemanticsActions.OnClick].action!!.invoke())
                 scene.awaitFrame { scene.findNode { node ->
                     "播放音量" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() &&
                         SemanticsActions.SetProgress in node.config

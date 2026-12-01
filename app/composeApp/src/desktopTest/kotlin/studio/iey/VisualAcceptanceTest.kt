@@ -598,6 +598,26 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun dockGivesTitlesAndSeekingRoomAtIntermediateWidths() {
+        for (width in listOf(390, 700, 1440)) {
+            val state = PlayerState()
+            frame(width, 850, verify = {
+                fun tag(id: String) = nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == id }
+                val title = assertNotNull(tag("dock-title")).boundsInRoot
+                assertTrue(title.width >= 200f, "歌名宽度 $width = ${title.width}")
+                if (width >= 600) {
+                    val seek = assertNotNull(tag("dock-seek"))
+                    assertTrue(seek.boundsInRoot.width >= 130f, "进度条宽度 $width = ${seek.boundsInRoot.width}")
+                    assertEquals(48f, seek.boundsInRoot.height)
+                    assertTrue(seek.config[SemanticsActions.SetProgress].action!!.invoke(.4f))
+                    assertEquals((state.track!!.durationMs * .4f).toLong(), state.positionMs)
+                    assertEquals(0f, state.expansionTarget)
+                }
+            }) { IeyApp(state, runClock = false) }
+        }
+    }
+
+    @Test
     fun reducedMotionSettlesPlayerImmediatelyAndKeepsInteractiveBack() {
         val state = PlayerState()
         val gesture = Gesture()
