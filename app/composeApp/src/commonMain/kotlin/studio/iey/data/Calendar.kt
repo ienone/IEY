@@ -7,9 +7,14 @@ import kotlinx.datetime.todayIn
 
 internal fun today() = Clock.System.todayIn(TimeZone.currentSystemDefault())
 
-/** Actual listening on this device. A weekday slot expires when its date changes. */
+internal fun recordedDate(value: String?): LocalDate? =
+    value?.let { try { LocalDate.parse(it) } catch (_: IllegalArgumentException) { null } }
+
+/** Actual listening time on this device, keyed by local calendar date. */
 interface ListeningTimeStore {
     fun seconds(day: LocalDate): Long
 
     fun save(day: LocalDate, seconds: Long)
+
+    fun firstRecordedDay(): LocalDate? = null
 }

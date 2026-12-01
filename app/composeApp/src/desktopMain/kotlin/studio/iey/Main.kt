@@ -23,6 +23,7 @@ import studio.iey.data.PlaybackMode
 import studio.iey.data.FilePlaybackSessions
 import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
+import studio.iey.data.recordedDate
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.LocalPlaybackKeyboard
@@ -52,16 +53,26 @@ internal fun configureRustLibrary(): File? {
     return directory.resolve(name)
 }
 
-internal class DesktopListeningTime : ListeningTimeStore {
-    private val preferences = Preferences.userRoot().node("studio/iey/listening")
-
+internal class DesktopListeningTime(private val preferences: Preferences = Preferences.userRoot().node("studio/iey/listening")) : ListeningTimeStore {
     override fun seconds(day: LocalDate): Long {
+        val saved = preferences.getLong("day.$day", -1L)
+        if (saved >= 0) return saved
         val slot = preferences.get(day.dayOfWeek.name, "").split('/')
         return if (slot.first() == day.toString()) slot.getOrNull(1)?.toLongOrNull() ?: 0L else 0L
     }
 
     override fun save(day: LocalDate, seconds: Long) {
-        preferences.put(day.dayOfWeek.name, "$day/$seconds")
+        if (seconds <= 0L) return
+        val first = recordedDate(preferences.get("firstDay", null))
+        if (first == null || day < first) preferences.put("firstDay", day.toString())
+        preferences.putLong("day.$day", seconds)
+    }
+
+    override fun firstRecordedDay(): LocalDate? {
+        val old = kotlinx.datetime.DayOfWeek.entries.mapNotNull {
+            recordedDate(preferences.get(it.name, "").substringBefore('/'))
+        }
+        return (old + listOfNotNull(recordedDate(preferences.get("firstDay", null)))).minOrNull()
     }
 }
 

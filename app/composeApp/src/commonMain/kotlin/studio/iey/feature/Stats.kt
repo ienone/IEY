@@ -27,6 +27,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import studio.iey.data.*
 import studio.iey.navigation.Feed
 import studio.iey.navigation.PlayerState
@@ -53,7 +56,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     val weekScroll = rememberLazyListState()
     val lifetimeScroll = rememberLazyListState()
     val scroll = if (lifetime) lifetimeScroll else weekScroll
-    val chart: @Composable () -> Unit = { ListeningWeek(s.stats, s.date.dayOfWeek.ordinal, s.reduced) }
+    val chart: @Composable () -> Unit = { ListeningWeek(s) }
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,30 +179,50 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ListeningWeek(stats: PlayStats, today: Int, reduced: Boolean) {
+private fun ListeningWeek(s: PlayerState) {
     val cs = MaterialTheme.colorScheme
-    var selected by rememberSaveable(today) { mutableStateOf<Int?>(null) }
+    val date = s.date
+    val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
+    val first = remember(s, date) { s.firstListeningDay() }?.let { it.minus(it.dayOfWeek.ordinal, DateTimeUnit.DAY) }
+    var weeksBack by rememberSaveable(monday.toString()) { mutableIntStateOf(0) }
+    val start = monday.minus(weeksBack * 7, DateTimeUnit.DAY)
+    val end = start.plus(6, DateTimeUnit.DAY)
+    val current = weeksBack == 0
+    val today = if (current) date.dayOfWeek.ordinal else 6
+    val secondsByDay = if (current) s.stats.secondsByDay else remember(s, start) { s.storedWeek(start) }
+    var selected by rememberSaveable(date.toString(), weeksBack) { mutableStateOf<Int?>(null) }
     val day = selected
     val days = "一二三四五六日"
     Surface(shape = RoundedCornerShape(28.dp), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            val range = "${start.month.ordinal + 1}月${start.day}日 – ${end.month.ordinal + 1}月${end.day}日"
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Label(range, MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("stats-week-range"))
+                if (first != null && first < monday) {
+                    IconButton(onClick = { weeksBack++ }, enabled = start > first, modifier = Modifier.size(48.dp)
+                        .semantics { contentDescription = "上一周" }) { Symbol(Glyph.Back, Modifier.size(18.dp)) }
+                    IconButton(onClick = { weeksBack-- }, enabled = !current, modifier = Modifier.size(48.dp)
+                        .semantics { contentDescription = "下一周" }) { Symbol(Glyph.Forward, Modifier.size(18.dp)) }
+                }
+            }
             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Label((if (day == null) "本周" else "星期${days[day]}") + " · 本机播放时长",
+                    Label((if (day != null) "星期${days[day]}" else if (current) "本周" else "当周") + " · 本机播放时长",
                         MaterialTheme.typography.labelLarge)
-                    Label(listeningDuration(if (day == null) stats.totalSeconds else stats.secondsByDay[day]),
+                    Label(listeningDuration(if (day == null) secondsByDay.sum() else secondsByDay[day]),
                         MaterialTheme.typography.headlineLarge, maxLines = 2)
                 }
-                if (day != null) TextButton(onClick = { selected = null }) { Text("本周合计") }
+                if (day != null) TextButton(onClick = { selected = null }) { Text(if (current) "本周合计" else "当周合计") }
             }
-            val peak = stats.secondsByDay.max().coerceAtLeast(1)
+            val peak = secondsByDay.max().coerceAtLeast(1)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val chartWidth = maxOf(maxWidth, 44.dp * 7)
                 Row(Modifier.horizontalScroll(rememberScrollState()).width(chartWidth).selectableGroup()) {
-                    stats.secondsByDay.forEachIndexed { index, seconds ->
+                    secondsByDay.forEachIndexed { index, seconds ->
                         val chosen = index == selected
                         val height by animateDpAsState(
-                            72.dp * (seconds.toFloat() / peak), if (reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            72.dp * (seconds.toFloat() / peak), if (s.reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
                         )
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                             .background(if (chosen) cs.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent)
@@ -209,8 +232,9 @@ internal fun ListeningWeek(stats: PlayStats, today: Int, reduced: Boolean) {
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Column(Modifier.height(96.dp), verticalArrangement = Arrangement.Bottom,
                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (day == null && seconds > 0L && seconds == peak) {
+                                if (day == null && (current && index == today || seconds > 0L && seconds == peak)) {
                                     val amount = when {
+                                        seconds == 0L -> "0分"
                                         seconds >= 3600 -> "${seconds / 3600}时"
                                         seconds >= 60 -> "${seconds / 60}分"
                                         else -> "${seconds}秒"
@@ -225,7 +249,7 @@ internal fun ListeningWeek(stats: PlayStats, today: Int, reduced: Boolean) {
                                     .height(if (seconds == 0L) 4.dp else height.coerceIn(8.dp, 72.dp))
                                     .background(bar, CircleShape))
                             }
-                            Label(if (index == today) "今天" else days[index].toString(), MaterialTheme.typography.labelMedium,
+                            Label(if (current && index == today) "今天" else days[index].toString(), MaterialTheme.typography.labelMedium,
                                 color = if (chosen) cs.onSurface else cs.onSecondaryContainer)
                         }
                     }
