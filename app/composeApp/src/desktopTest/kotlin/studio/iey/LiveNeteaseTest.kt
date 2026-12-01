@@ -669,6 +669,31 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountFmQueuesFreshRecommendationsPreview() = runBlocking {
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val batches = mutableListOf<List<TrackSummary>>()
+            val recording = object : IeyRepository by repo {
+                override suspend fun personalFm() = repo.personalFm().also(batches::add)
+            }
+            val player = PlayerState(repository = recording)
+            player.signedIn(name)
+            player.toggleFm()
+            val first = batches.single()
+            assertTrue(first.isNotEmpty())
+            repeat(player.upcoming.size - 1) { player.skip(1) }
+            val ending = player.track?.id
+            assertTrue(player.nextInQueue.isEmpty())
+            player.skip(1)
+            player.finishFmStep()
+            assertEquals(2, batches.size)
+            assertNotEquals(ending, player.track?.id)
+            assertTrue(batches.last().any { it.id == player.track?.id })
+            assertEquals(player.upcoming.distinctBy(TrackSummary::id), player.upcoming)
+        }
+    }
+
+    @Test
     fun accountFmPreview() {
         val stored = checkNotNull(MacSessionKeychain.read())
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }

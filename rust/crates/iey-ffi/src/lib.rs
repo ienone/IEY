@@ -197,6 +197,16 @@ impl IeyCore {
     pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.personal_fm().await?)
     }
+    pub async fn discard_fm_track(
+        &self,
+        song_id: u64,
+        listened_seconds: u32,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .discard_fm_track(song_id, listened_seconds)
+            .await?)
+    }
     pub async fn toplists(&self) -> Result<Vec<PlaylistSummary>, BridgeError> {
         Ok(self.inner.toplists().await?)
     }

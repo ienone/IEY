@@ -159,10 +159,10 @@ private fun FmTrackActions(
     FmAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢", if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", colors, dismissMenu, liked) {
         scope.launch { s.favorite(song) }
     }
-    FmAction(Glyph.Discard, "丢弃这首歌", "丢弃 FM 曲目", colors, dismissMenu) {
+    FmAction(Glyph.Discard, "丢弃这首歌", "丢弃 FM 曲目", colors, dismissMenu, enabled = !s.fmLoading) {
         scope.launch { s.advanceFm(true) }
     }
-    FmAction(Glyph.Next, "下一首", "下一首 FM", colors, dismissMenu) {
+    FmAction(Glyph.Next, "下一首", "下一首 FM", colors, dismissMenu, enabled = !s.fmLoading) {
         scope.launch { s.advanceFm(false) }
     }
 }
@@ -175,13 +175,15 @@ private fun FmAction(
     colors: FmPalette,
     dismissMenu: (() -> Unit)?,
     filled: Boolean = true,
+    enabled: Boolean = true,
     click: () -> Unit,
 ) {
+    val ink = if (enabled) colors.ink else colors.ink.copy(alpha = .38f)
     if (dismissMenu != null) {
         DropdownMenuItem(
-            text = { Label(title, color = colors.ink) },
-            leadingIcon = { Symbol(icon, Modifier.size(24.dp), colors.ink, filled) },
-            onClick = { dismissMenu(); click() },
+            text = { Label(title, color = ink) },
+            leadingIcon = { Symbol(icon, Modifier.size(24.dp), ink, filled) },
+            enabled = enabled, onClick = { dismissMenu(); click() },
         )
         return
     }
@@ -195,11 +197,11 @@ private fun FmAction(
             Modifier.size(48.dp)
                 .clip(CircleShape)
                 .background(if (selected) colors.play else colors.ink.copy(alpha = .10f))
-                .clickable(role = Role.Button, onClick = click)
+                .clickable(enabled = enabled, role = Role.Button, onClick = click)
                 .semantics { contentDescription = label },
             Alignment.Center,
         ) {
-            Symbol(icon, Modifier.size(24.dp), if (selected) colors.onButton else colors.ink, filled)
+            Symbol(icon, Modifier.size(24.dp), if (selected) colors.onButton else ink, filled)
         }
     }
 }

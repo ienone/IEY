@@ -70,7 +70,11 @@ class PlayerState(
 
     internal val nextInQueue by derivedStateOf {
         val current = upcoming.indexOfFirst { it.id == track?.id }
-        if (current < 0) upcoming else upcoming.drop(current + 1) + upcoming.take(current)
+        when {
+            current < 0 -> upcoming
+            fmActive -> upcoming.drop(current + 1)
+            else -> upcoming.drop(current + 1) + upcoming.take(current)
+        }
     }
 
     var track by mutableStateOf<TrackSummary?>(null)
@@ -280,6 +284,8 @@ class PlayerState(
     private var fmSongs by mutableStateOf(emptyList<TrackSummary>())
     private val discardedFm = mutableSetOf<ULong>()
     private val fmLock = Mutex()
+    internal var pendingFmNext by mutableStateOf<Int?>(null)
+        private set
     private var fmIndex by mutableIntStateOf(0)
     internal val fmTrack
         get() = if (fmActive) track else fmSongs.getOrNull(fmIndex)
@@ -296,7 +302,7 @@ class PlayerState(
                 sessionRequest(
                     repository::personalFm,
                     { batch ->
-                        fmSongs = batch.filterNot { it.id in discardedFm }
+                        fmSongs = batch.distinctBy { it.id }.filterNot { it.id in discardedFm }
                         fmIndex = 0
                         fmStatus = if (fmSongs.isEmpty()) "暂无 FM 曲目" else ""
                     },
@@ -322,22 +328,71 @@ class PlayerState(
 
     internal suspend fun advanceFm(discard: Boolean) {
         val current = fmTrack ?: return
-        val index = fmSongs.indexOfFirst { it.id == current.id }
-        if (discard) {
-            discardedFm += current.id
-            fmSongs = fmSongs.filterNot { it.id == current.id }
-        }
-        fmIndex = if (fmSongs.isEmpty()) 0 else (index + if (discard) 0 else 1).mod(fmSongs.size)
         val version = selectionVersion
-        if (fmSongs.isEmpty()) {
-            if (fmActive) {
-                if (playing) togglePlayback()
-                fmActive = false
-                upcoming = emptyList()
+        val generation = accountGeneration
+        fmLock.withLock {
+            if (version != selectionVersion || generation != accountGeneration || current.id != fmTrack?.id) return
+            if (discard && nickname == null && repository is AccountLoginRepository) {
+                requestLogin()
+                return
             }
-            prepareFm()
+            fmLoading = true
+            try {
+                if (discard) {
+                    var accepted = false
+                    val listened = if (fmActive) seconds.coerceAtLeast(0).toUInt() else 0u
+                    sessionRequest({ repository.discardFmTrack(current.id, listened) }, { accepted = true }, {
+                        notice = PlayerNotice("这首歌未能从私人 FM 移除，请重试")
+                    })
+                    if (!accepted) return
+                    discardedFm += current.id
+                }
+                if (version != selectionVersion || generation != accountGeneration) return
+                val index = fmSongs.indexOfFirst { it.id == current.id }
+                val played = fmSongs.take(index + 1).filterNot { it.id in discardedFm }
+                var pending = fmSongs.drop(index + 1).filterNot { it.id in discardedFm }
+                if (pending.isEmpty()) {
+                    var fresh = emptyList<TrackSummary>()
+                    var failed = false
+                    sessionRequest(repository::personalFm, { fresh = it.distinctBy(TrackSummary::id) }, { failed = true })
+                    if (version != selectionVersion || generation != accountGeneration) return
+                    val eligible = fresh.filterNot { it.id == current.id || it.id in discardedFm }
+                    val heard = played.mapTo(mutableSetOf()) { it.id }
+                    pending = eligible.filterNot { it.id in heard }.ifEmpty { eligible }
+                    if (pending.isEmpty()) {
+                        fmStatus = if (failed) "私人 FM 加载失败" else "暂时没有新的 FM 推荐"
+                        notice = PlayerNotice(fmStatus)
+                        if (discard) {
+                            if (fmActive) {
+                                audio?.stop()
+                                playing = false
+                                fmActive = false
+                                queueSource = null
+                                upcoming = emptyList()
+                            }
+                            fmSongs = emptyList()
+                            fmIndex = 0
+                        }
+                        return
+                    }
+                }
+                val pendingIds = pending.mapTo(mutableSetOf()) { it.id }
+                fmSongs = played.filterNot { it.id in pendingIds }.takeLast(30) + pending
+                fmStatus = ""
+                play(pending.first(), fmSongs, "fm")
+            } finally {
+                if (generation == accountGeneration) fmLoading = false
+            }
         }
-        if (version == selectionVersion) fmSongs.getOrNull(fmIndex)?.let { play(it, fmSongs, "fm") }
+    }
+
+    internal suspend fun finishFmStep() {
+        val version = pendingFmNext ?: return
+        try {
+            if (fmActive && version == selectionVersion) advanceFm(false)
+        } finally {
+            if (pendingFmNext == version) pendingFmNext = null
+        }
     }
 
     internal var queueSource by mutableStateOf<String?>("daily")
@@ -557,6 +612,7 @@ class PlayerState(
     }
 
     fun play(song: TrackSummary, sequence: List<TrackSummary>, source: String? = null) {
+        pendingFmNext = null
         selectionVersion++
         val retainPlaylist =
             source != null &&
@@ -650,6 +706,8 @@ class PlayerState(
         stream?.availability.let { it == Availability.Playable || it == Availability.TrialOnly }
 
     fun togglePlayback() {
+        selectionVersion++
+        pendingFmNext = null
         if (audio == null) {
             if (playing || canPlay()) playing = !playing
         } else
@@ -662,7 +720,12 @@ class PlayerState(
     fun skip(delta: Int) {
         if (upcoming.isEmpty()) return
         val position = upcoming.indexOfFirst { it.id == track?.id }
-        play(upcoming[(position + delta).mod(upcoming.size)], upcoming, queueSource)
+        if (fmActive && position + delta > upcoming.lastIndex) {
+            pendingFmNext = selectionVersion
+            return
+        }
+        val target = if (fmActive) (position + delta).coerceAtLeast(0) else (position + delta).mod(upcoming.size)
+        play(upcoming[target], upcoming, queueSource)
     }
 
     internal fun moveQueuedSong(fromIndex: Int, toIndex: Int) {
@@ -787,9 +850,10 @@ class PlayerState(
                 (resolution.trialRange?.let { (it.endMs / 1000).toInt() }
                     ?: track?.seconds
                     ?: return)
-        )
+        ) {
+            playing = false
             skip(1)
-        else positionMs += 1000
+        } else positionMs += 1000
     }
 
     suspend fun favorite(song: TrackSummary? = track) {

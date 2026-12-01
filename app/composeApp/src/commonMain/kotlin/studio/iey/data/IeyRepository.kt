@@ -126,6 +126,8 @@ interface IeyRepository {
 
     suspend fun personalFm(): List<TrackSummary>
 
+    suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt)
+
     suspend fun toplists(): List<ChartPreview>
 
     suspend fun recentSongs(): List<TrackSummary>

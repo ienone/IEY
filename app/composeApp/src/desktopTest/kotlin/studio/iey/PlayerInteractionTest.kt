@@ -144,6 +144,68 @@ class PlayerInteractionTest {
     }
 
     @Test
+    fun fmAdvancesIntoAnotherBatchAndReportsOnlyAnExplicitDiscard() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(6)
+        var batches = 0
+        val feedback = mutableListOf<Pair<ULong, UInt>>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun personalFm() = if (batches++ == 0) songs.take(2) else listOf(songs[0], songs[1], songs[2], songs[2], songs[3])
+            override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) {
+                feedback += id to listenedSeconds
+            }
+        }
+        val s = PlayerState(repository = repo)
+        s.toggleFm()
+        s.skip(1)
+        assertEquals(songs[1], s.track)
+        assertTrue(s.nextInQueue.isEmpty())
+        s.skip(1)
+        s.finishFmStep()
+        assertEquals(songs[2], s.track)
+        assertEquals(listOf(songs[3]), s.nextInQueue)
+        assertTrue(feedback.isEmpty())
+        s.syncPlayback(17_250L, true)
+        s.advanceFm(discard = true)
+        assertEquals(listOf(songs[2].id to 17u), feedback)
+        assertEquals(songs[3], s.track)
+        assertFalse(songs[2] in s.upcoming)
+        s.skip(-1)
+        assertEquals(songs[1], s.track)
+    }
+
+    @Test
+    fun aFailedFmWriteAndALateBatchDoNotReplaceTheUsersSelection() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(5)
+        val fetching = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var requests = 0
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun personalFm(): List<TrackSummary> {
+                if (requests++ == 0) return songs.take(1)
+                fetching.complete(Unit)
+                release.await()
+                return songs.drop(1)
+            }
+            override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) = error("offline")
+        }
+        val s = PlayerState(repository = repo)
+        s.toggleFm()
+        s.advanceFm(discard = true)
+        assertEquals(songs.first(), s.track)
+        assertTrue(s.notice?.message.orEmpty().contains("未能"))
+        s.skip(1)
+        val pending = async { s.finishFmStep() }
+        fetching.await()
+        s.play(songs.last(), songs, "daily")
+        release.complete(Unit)
+        pending.await()
+        assertEquals(songs.last(), s.track)
+        assertEquals("daily", s.queueSource)
+        assertFalse(s.fmActive)
+        assertNull(s.pendingFmNext)
+    }
+
+    @Test
     fun addingNextAndRemovingTracksWhileAPlaylistLoadsPreservesOrderAndPosition() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(10)
         val started = CompletableDeferred<Unit>()
