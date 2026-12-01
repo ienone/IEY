@@ -13,7 +13,7 @@ class DesktopStartupTest {
     private class Window(restore: suspend () -> String?, discard: suspend () -> Unit = {}) : AutoCloseable {
         val state = PlayerState()
         val scene = ImageComposeScene(720, 500, coroutineContext = Dispatchers.Unconfined) {
-            DesktopSessionGate(state, loginRequested = false, restore, discard) {
+            AccountSessionGate(state, loginRequested = false, restore, discard) {
                 Text(state.nickname ?: "访客浏览")
             }
         }

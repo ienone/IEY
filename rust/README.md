@@ -17,6 +17,20 @@ kotlinc bindings/kotlin/studio/iey/bindings/iey_ffi.kt crates/iey-ffi/tests/kotl
 java -Djna.library.path="$PWD/target/release" -cp "target/binding-smoke.jar:$JNA_JAR:$COROUTINES_JAR" BindingSmokeKt
 ```
 
+## Android 构建与调试
+
+Android 与桌面端共用 Rust 曲库、登录和音源解析。播放由 Media3 前台服务负责，系统媒体控件与 IEY 操作同一条队列。Android 使用系统 Keystore 保护本机登录记录。
+
+安装 Android SDK 36、NDK `28.2.13676358` 后，在项目根目录运行
+
+```sh
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+cd app
+./gradlew :composeApp:assembleDebug
+```
+
+Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :composeApp:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新两端共用的 Kotlin 绑定。
+
 ## Kotlin 接口
 
 | 对象 | 同步 | `suspend` |

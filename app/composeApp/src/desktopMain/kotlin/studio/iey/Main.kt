@@ -125,7 +125,7 @@ internal class DesktopPlaybackPreferences(
 
 internal suspend fun restoreDesktopSession(repository: RustIeyRepository): String? {
     val stored = withContext(Dispatchers.IO) {
-        try { MacSessionKeychain.read() } catch (error: Exception) { throw KeychainReadFailure(error) }
+        try { MacSessionKeychain.read() } catch (error: Exception) { throw SessionStorageFailure(error) }
     }
     return stored?.let { repository.restoreSession(it) }
 }
@@ -188,7 +188,7 @@ fun main(args: Array<String>) = runBlocking {
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard) {
                     if (repository != null && keychain != null) {
-                        DesktopSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
+                        AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
                             discardInMemory = repository::abandonRestoration) { IeyApp(state) }
                     } else IeyApp(state)
                 }
