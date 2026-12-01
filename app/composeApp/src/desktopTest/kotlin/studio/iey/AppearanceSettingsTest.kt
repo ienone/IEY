@@ -12,6 +12,8 @@ import studio.iey.data.IeyRepository
 import studio.iey.data.LocalIeyRepository
 import kotlinx.coroutines.runBlocking
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.Tab
+import studio.iey.theme.LyricSize
 import studio.iey.theme.AppPalette
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.ambientScheme
@@ -60,6 +62,11 @@ class AppearanceSettingsTest {
             initial.reduced = true
             initial.style = BackgroundStyle.FullAmbientFlow
             initial.appPalette = AppPalette.Iris
+            initial.startupTab = Tab.Library
+            initial.lyricSize = LyricSize.Large
+            initial.lyricWordTiming = false
+            initial.lyricTranslations = false
+            assertEquals(Tab.Home, initial.tab)
             node.flush()
 
             val reopened = PlayerState(appearanceStore = DesktopAppearanceStore(Preferences.userRoot().node(node.absolutePath())))
@@ -67,6 +74,11 @@ class AppearanceSettingsTest {
             assertTrue(reopened.reduced)
             assertEquals(BackgroundStyle.FullAmbientFlow, reopened.style)
             assertEquals(AppPalette.Iris, reopened.appPalette)
+            assertEquals(Tab.Library, reopened.tab)
+            assertEquals(listOf(Tab.Library.name), reopened.stack.toList())
+            assertEquals(LyricSize.Large, reopened.lyricSize)
+            assertFalse(reopened.lyricWordTiming)
+            assertFalse(reopened.lyricTranslations)
         }
     }
 
@@ -75,12 +87,17 @@ class AppearanceSettingsTest {
         withTestPreferences { node ->
             node.put("style", "obsolete")
             node.put("palette", "obsolete")
+            node.put("startupTab", "Search")
+            node.put("lyricSize", "obsolete")
             node.putBoolean("reducedMotion", true)
             val state = PlayerState(darkMode = false, appearanceStore = DesktopAppearanceStore(node))
             assertFalse(state.dark)
             assertTrue(state.reduced)
             assertEquals(BackgroundStyle.PlayerStageOnly, state.style)
             assertEquals(AppPalette.Ocean, state.appPalette)
+            assertEquals(Tab.Home, state.tab)
+            assertEquals(LyricSize.Standard, state.lyricSize)
+            assertTrue(state.lyricTranslations && state.lyricWordTiming)
         }
     }
 

@@ -94,9 +94,9 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                 ) {
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
-                    val size = if (active) (if (compact) 26 else 36) else (if (compact) 18 else 24)
+                    val size = s.lyricSize.scale * if (active) (if (compact) 26 else 36) else (if (compact) 18 else 24)
                     val text =
-                        if (active && line.words.isNotEmpty()) {
+                        if (active && s.lyricWordTiming && line.words.isNotEmpty()) {
                             val position = s.positionMs
                             buildAnnotatedString {
                                 for (word in line.words) {
@@ -115,12 +115,12 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     )
                     val translation = line.translation
-                    if (!translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
+                    if (s.lyricTranslations && !translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
                         Text(
                             translation,
                             Modifier.padding(top = 3.dp),
-                            fontSize = if (compact) 14.sp else 16.sp,
-                            lineHeight = if (compact) 19.sp else 23.sp,
+                            fontSize = (s.lyricSize.scale * if (compact) 14 else 16).sp,
+                            lineHeight = (s.lyricSize.scale * if (compact) 19 else 23).sp,
                             color = if (active) ink else ink.copy(alpha = .68f),
                         )
                     }

@@ -109,6 +109,7 @@ internal fun SharedTransitionScope.Pages(
             route == Tab.Library.name -> LibraryPage(s, t)
             route == Tab.Search.name -> SearchPage(s, t)
             route == Tab.Profile.name -> ProfilePage(s)
+            route.startsWith("settings/") -> ProfilePage(s, SettingsPane.entries.firstOrNull { it.route == route })
         }
     }
 }
@@ -310,7 +311,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
         }
         if (!compact) {
             Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 40.dp)
-            val inSettings = s.stack.lastOrNull() == Tab.Profile.name
+            val inSettings = s.stack.lastOrNull().let { it == Tab.Profile.name || it?.startsWith("settings/") == true }
             IconButton(
                 onClick = { s.open(Tab.Profile.name) },
                 modifier = Modifier.size(40.dp).semantics {
