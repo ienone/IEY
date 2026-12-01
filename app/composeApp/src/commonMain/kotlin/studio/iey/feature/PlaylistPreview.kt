@@ -6,6 +6,11 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +27,46 @@ import kotlin.math.abs
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
+
+@Composable
+internal fun CompactPlaylistShelf(s: PlayerState) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("推荐歌单") { s.open("playlists") }
+        if (s.playlists.isEmpty()) {
+            StatusLine(s.playlistsStatus) { s.retry++ }
+            return@Column
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val state = rememberLazyListState()
+            val width = minOf(maxWidth - 22.dp, 282.dp)
+            val scale = LocalDensity.current.fontScale
+            val cover = if (scale > 1.4f) 76.dp else 92.dp
+            LazyRow(Modifier.fillMaxWidth().testTag("home-playlists"), state = state,
+                flingBehavior = rememberSnapFlingBehavior(state, snapPosition = SnapPosition.Start),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(s.playlists, key = { it.id.toString() }) { list ->
+                    val sleeve = list.sleeve
+                    var palette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
+                    val colors = remember(palette, s.dark) { palette?.fmPalette(s.dark) }
+                    Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
+                        .background(colors?.paper ?: MaterialTheme.colorScheme.surfaceContainer)
+                        .clickable(role = Role.Button) { s.openPlaylist(list) }
+                        .testTag("home-playlist-${list.id}").padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(sleeve, Modifier.size(cover), radius = 15.dp, onPalette = { palette = it })
+                        Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val ink = colors?.ink ?: MaterialTheme.colorScheme.onSurface
+                            Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3)
+                            if (list.trackCount > 0) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium,
+                                color = ink.copy(alpha = .82f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {

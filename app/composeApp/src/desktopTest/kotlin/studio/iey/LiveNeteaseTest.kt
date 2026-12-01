@@ -1784,6 +1784,38 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountCompactHomeShelfPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val audio = DesktopAudioController()
+            val s = PlayerState(repository = repo, audio = audio)
+            s.signedIn(checkNotNull(restoreDesktopSession(repo)))
+            val scene = appScene(s, 390, 820, ui)
+            fun tag(name: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == name }
+            AutoCloseable { scene.close(); audio.close() }.use {
+                scene.awaitUiFrame { s.playlists.size > 3 && s.daily.isNotEmpty() && s.fmTrack != null && s.recent.isNotEmpty() && s.feedStatus[Feed.Likes] == null && s.account != null && tag("home-playlists") != null }
+                val first = s.playlists.first()
+                scene.awaitUiFrame { s.trackPalette(s.daily.first().sleeve) != null }
+                check(ImageIO.write(scene.capture(), "png", File(output, "home-returning-390.png")))
+                val scroll = scene.artwork("home-scroll").config[SemanticsActions.ScrollBy].action!!
+                check(scroll.invoke(0f, 720f))
+                scene.awaitUiFrame {
+                    val card = tag("home-playlist-${first.id}")?.boundsInRoot
+                    card != null && card.height >= 92f && card.bottom <= scene.artwork("player-surface").boundsInRoot.top
+                }
+                check(ImageIO.write(scene.capture(), "png", File(output, "home-playlist-shelf-390.png")))
+                check(scene.artwork("home-playlists").config[SemanticsActions.ScrollToIndex].action!!.invoke(3))
+                val target = s.playlists[3]
+                scene.awaitUiFrame { tag("home-playlist-${target.id}")?.boundsInRoot?.width ?: 0f > 165f }
+                check(scene.artwork("home-playlist-${target.id}").config[SemanticsActions.OnClick].action!!.invoke())
+                scene.awaitUiFrame { s.stack.last() == "list/${target.id}" && tag("home-playlists") == null }
+                s.pop()
+                scene.awaitUiFrame { tag("home-playlist-${target.id}")?.boundsInRoot?.width ?: 0f > 165f }
+            }
+        }
+    }
+
+    @Test
     fun accountSavedPlaylistsPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
