@@ -83,6 +83,41 @@ impl IeyCore {
             .restore(iey_core::Credentials::deserialize(&stored)?)
             .await?)
     }
+    pub async fn dialing_regions(&self) -> Result<Vec<DialingRegion>, BridgeError> {
+        Ok(self.inner.dialing_regions().await?)
+    }
+    pub async fn send_login_code(&self, phone: String, country: String) -> Result<(), BridgeError> {
+        Ok(self.inner.send_login_code(&phone, &country).await?)
+    }
+    pub async fn login_phone_code(
+        &self,
+        phone: String,
+        country: String,
+        captcha: String,
+    ) -> Result<UserProfile, BridgeError> {
+        Ok(self
+            .inner
+            .login_phone_code(&phone, &country, &captcha)
+            .await?)
+    }
+    pub async fn login_phone_password(
+        &self,
+        phone: String,
+        country: String,
+        password: String,
+    ) -> Result<UserProfile, BridgeError> {
+        Ok(self
+            .inner
+            .login_phone_password(&phone, &country, &password)
+            .await?)
+    }
+    pub async fn login_email(
+        &self,
+        email: String,
+        password: String,
+    ) -> Result<UserProfile, BridgeError> {
+        Ok(self.inner.login_email(&email, &password).await?)
+    }
     pub async fn start_qr_login(&self) -> Result<Arc<QrChallenge>, BridgeError> {
         Ok(Arc::new(QrChallenge {
             inner: self.inner.start_qr_login().await?,

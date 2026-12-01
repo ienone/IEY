@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
+import studio.iey.data.MacSessionKeychain
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
@@ -47,9 +48,20 @@ private class DesktopListeningTime : ListeningTimeStore {
     }
 }
 
-fun main() = runBlocking {
+fun main(args: Array<String>) = runBlocking {
     val library = configureRustLibrary()
-    val repository = library?.let { withContext(Dispatchers.IO) { RustIeyRepository(IeyCore()) } }
+    val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
+    val repository = library?.let {
+        withContext(Dispatchers.IO) { RustIeyRepository(IeyCore(), keychain?.let { it::save }) }
+    }
+    val restored = if (repository != null && keychain != null) {
+        try {
+            withContext(Dispatchers.IO) { keychain.read() }?.let { repository.restoreSession(it) }
+        } catch (error: Exception) {
+            System.err.println("IEY 会话恢复失败（${error.javaClass.simpleName}），保留已存凭证")
+            null
+        }
+    } else null
     val audio = repository?.let { DesktopAudioController() }
     val state =
         if (repository == null) {
@@ -63,6 +75,8 @@ fun main() = runBlocking {
                 listeningTime = DesktopListeningTime(),
             )
         }
+    if (restored != null) state.signedIn(restored)
+    else if ("--login" in args && repository != null) state.requestLogin()
     try {
         awaitApplication {
             Window(

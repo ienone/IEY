@@ -477,7 +477,20 @@ class PlayerState(
         playbackError = message
     }
 
+    var loginVisible by mutableStateOf(false)
+        private set
+    internal var smsSentAt by mutableStateOf<kotlin.time.TimeMark?>(null)
+
+    fun requestLogin() { if (nickname == null) loginVisible = true }
+    fun dismissLogin() { loginVisible = false }
+
+    internal fun completeLogin(result: LoginStatus.Authorized) {
+        signedIn(result.nickname)
+        if (result.storageFailed) favoriteNotice = "已登录，但会话未能保存到钥匙串"
+    }
+
     fun signedIn(name: String) {
+        dismissLogin()
         if (!fmActive) {
             fmSongs = emptyList()
             fmIndex = 0
@@ -504,8 +517,7 @@ class PlayerState(
     suspend fun favorite(song: TrackSummary? = track) {
         song ?: return
         if (repository is QrLoginRepository && nickname == null) {
-            expansionTarget = 0f
-            open("login")
+            requestLogin()
             return
         }
         likesLock.withLock {

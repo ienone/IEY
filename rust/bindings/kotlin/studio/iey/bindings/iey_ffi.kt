@@ -661,11 +661,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_export_credentials(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_login_email(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_code(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_password(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_logout(
     ): Int
@@ -692,6 +700,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_playlists(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_tracks(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_send_login_code(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
     ): Int
@@ -728,189 +738,199 @@ internal object UniffiLib {
         
     }
     external fun uniffi_iey_ffi_fn_clone_desktopaudioengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_free_desktopaudioengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_constructor_desktopaudioengine_new(uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_pause(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_play(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_seek_ms(`ptr`: Long,`ms`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,`volume`: Float,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_desktopaudioengine_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_free_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_constructor_ieycore_new(uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_artist_top_songs(`ptr`: Long,`artistId`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_logout(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_ieycore_lyrics(`ptr`: Long,`id`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_personal_fm(`ptr`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_personalized_new_songs(`ptr`: Long,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_personalized_playlists(`ptr`: Long,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challenge`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_search_playlists(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_toplists(`ptr`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_user_play_record(`ptr`: Long,`userId`: Long,`week`: Byte,
-    ): Long
-    external fun uniffi_iey_ffi_fn_method_ieycore_user_playlists(`ptr`: Long,`userId`: Long,
-    ): Long
-    external fun uniffi_iey_ffi_fn_clone_qrchallenge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_iey_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
-    external fun ffi_iey_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_iey_ffi_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_u8(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_u8(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_iey_ffi_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_i8(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_i8(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Byte
-    external fun ffi_iey_ffi_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_u16(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_u16(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_iey_ffi_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_i16(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_i16(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Short
-    external fun ffi_iey_ffi_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_u32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_u32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_iey_ffi_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_i32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_i32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Int
-    external fun ffi_iey_ffi_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_u64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_u64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun ffi_iey_ffi_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_i64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_i64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Long
-    external fun ffi_iey_ffi_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_f32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_f32(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Float
-    external fun ffi_iey_ffi_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_f64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_f64(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Double
-    external fun ffi_iey_ffi_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_rust_buffer(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_rust_buffer(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): RustBuffer.ByValue
-    external fun ffi_iey_ffi_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_cancel_void(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_free_void(`handle`: Long,
-    ): Unit
-    external fun ffi_iey_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
+): Long
+external fun uniffi_iey_ffi_fn_free_desktopaudioengine(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_desktopaudioengine_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_pause(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_play(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_seek_ms(`ptr`: Long,`ms`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,`volume`: Float,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_ieycore_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_artist_top_songs(`ptr`: Long,`artistId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_dialing_regions(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_login_email(`ptr`: Long,`email`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_login_phone_code(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,`captcha`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_login_phone_password(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_logout(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_ieycore_lyrics(`ptr`: Long,`id`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_personal_fm(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_personalized_new_songs(`ptr`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_personalized_playlists(`ptr`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challenge`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_search_playlists(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_send_login_code(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_toplists(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_user_play_record(`ptr`: Long,`userId`: Long,`week`: Byte,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_user_playlists(`ptr`: Long,`userId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_clone_qrchallenge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_iey_ffi_rustbuffer_free(`buf`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun ffi_iey_ffi_rustbuffer_reserve(`buf`: RustBuffer.ByValue,`additional`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_iey_ffi_rust_future_poll_u8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_u8(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_u8(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_u8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_iey_ffi_rust_future_poll_i8(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_i8(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_i8(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_i8(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun ffi_iey_ffi_rust_future_poll_u16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_u16(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_u16(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_u16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_iey_ffi_rust_future_poll_i16(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_i16(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_i16(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_i16(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Short
+external fun ffi_iey_ffi_rust_future_poll_u32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_u32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_u32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_u32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_iey_ffi_rust_future_poll_i32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_i32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_i32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_i32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun ffi_iey_ffi_rust_future_poll_u64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_u64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_u64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_u64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun ffi_iey_ffi_rust_future_poll_i64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_i64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_i64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_i64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun ffi_iey_ffi_rust_future_poll_f32(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_f32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_f32(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_f32(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Float
+external fun ffi_iey_ffi_rust_future_poll_f64(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_f64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_f64(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_f64(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Double
+external fun ffi_iey_ffi_rust_future_poll_rust_buffer(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_rust_buffer(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_rust_buffer(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_rust_buffer(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun ffi_iey_ffi_rust_future_poll_void(`handle`: Long,`callback`: UniffiRustFutureContinuationCallback,`callbackData`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_cancel_void(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_free_void(`handle`: Long,
+): Unit
+external fun ffi_iey_ffi_rust_future_complete_void(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 
-        
+    
 }
 
 private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
@@ -951,6 +971,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs() != 25202) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_dialing_regions() != 44611) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_export_credentials() != 36604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -958,6 +981,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_likelist() != 48065) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_login_email() != 22941) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_login_phone_code() != 32198) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_login_phone_password() != 11088) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_logout() != 59998) {
@@ -997,6 +1029,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_tracks() != 29432) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_send_login_code() != 37116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_session_epoch() != 52575) {
@@ -1829,11 +1864,19 @@ public interface IeyCoreInterface {
     
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
     
+    suspend fun `dialingRegions`(): List<DialingRegion>
+    
     fun `exportCredentials`(): kotlin.String?
     
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
+    
+    suspend fun `loginEmail`(`email`: kotlin.String, `password`: kotlin.String): UserProfile
+    
+    suspend fun `loginPhoneCode`(`phone`: kotlin.String, `country`: kotlin.String, `captcha`: kotlin.String): UserProfile
+    
+    suspend fun `loginPhonePassword`(`phone`: kotlin.String, `country`: kotlin.String, `password`: kotlin.String): UserProfile
     
     fun `logout`()
     
@@ -1860,6 +1903,8 @@ public interface IeyCoreInterface {
     suspend fun `searchPlaylists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<PlaylistSummary>
     
     suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
+    
+    suspend fun `sendLoginCode`(`phone`: kotlin.String, `country`: kotlin.String)
     
     fun `sessionEpoch`(): kotlin.ULong
     
@@ -2042,6 +2087,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `dialingRegions`() : List<DialingRegion> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_dialing_regions(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeDialingRegion.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
     @Throws(BridgeException::class)override fun `exportCredentials`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithHandle {
@@ -2093,6 +2159,69 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceULong.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `loginEmail`(`email`: kotlin.String, `password`: kotlin.String) : UserProfile {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_login_email(
+                uniffiHandle,
+                FfiConverterString.lower(`email`),FfiConverterString.lower(`password`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeUserProfile.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `loginPhoneCode`(`phone`: kotlin.String, `country`: kotlin.String, `captcha`: kotlin.String) : UserProfile {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_login_phone_code(
+                uniffiHandle,
+                FfiConverterString.lower(`phone`),FfiConverterString.lower(`country`),FfiConverterString.lower(`captcha`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeUserProfile.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `loginPhonePassword`(`phone`: kotlin.String, `country`: kotlin.String, `password`: kotlin.String) : UserProfile {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_login_phone_password(
+                uniffiHandle,
+                FfiConverterString.lower(`phone`),FfiConverterString.lower(`country`),FfiConverterString.lower(`password`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeUserProfile.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2351,6 +2480,28 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `sendLoginCode`(`phone`: kotlin.String, `country`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_send_login_code(
+                uniffiHandle,
+                FfiConverterString.lower(`phone`),FfiConverterString.lower(`country`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2840,6 +2991,54 @@ public object FfiConverterTypeArtistDetail: FfiConverterRustBuffer<ArtistDetail>
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+    }
+}
+
+
+
+data class DialingRegion (
+    val `zh`: kotlin.String
+    , 
+    val `en`: kotlin.String
+    , 
+    val `code`: kotlin.String
+    , 
+    val `locale`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDialingRegion: FfiConverterRustBuffer<DialingRegion> {
+    override fun read(buf: ByteBuffer): DialingRegion {
+        return DialingRegion(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DialingRegion) = (
+            FfiConverterString.allocationSize(value.`zh`) +
+            FfiConverterString.allocationSize(value.`en`) +
+            FfiConverterString.allocationSize(value.`code`) +
+            FfiConverterString.allocationSize(value.`locale`)
+    )
+
+    override fun write(value: DialingRegion, buf: ByteBuffer) {
+            FfiConverterString.write(value.`zh`, buf)
+            FfiConverterString.write(value.`en`, buf)
+            FfiConverterString.write(value.`code`, buf)
+            FfiConverterString.write(value.`locale`, buf)
     }
 }
 
@@ -4074,6 +4273,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDialingRegion: FfiConverterRustBuffer<List<DialingRegion>> {
+    override fun read(buf: ByteBuffer): List<DialingRegion> {
+        val len = buf.getInt()
+        return List<DialingRegion>(len) {
+            FfiConverterTypeDialingRegion.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DialingRegion>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDialingRegion.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DialingRegion>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDialingRegion.write(it, buf)
         }
     }
 }

@@ -9,6 +9,14 @@ pub struct UserProfile {
     #[serde(rename = "avatarUrl")]
     pub avatar_url: Option<String>,
 }
+#[derive(Clone, Deserialize)]
+pub struct DialingRegion {
+    pub zh: String,
+    pub en: String,
+    pub code: String,
+    pub locale: String,
+}
+
 /// Treat the serialized value as a bearer secret. Persist in platform secure storage.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Credentials {
@@ -86,7 +94,18 @@ pub enum QrLoginState {
 #[derive(Clone, Debug)]
 pub struct QrChallenge {
     epoch: u64,
+    key: String,
     pub url: String,
+}
+
+impl Session {
+    fn qr_phase(&mut self, challenge: &QrChallenge) -> Result<&mut QrLoginState> {
+        self.qr
+            .as_mut()
+            .filter(|(key, _)| key == &challenge.key)
+            .map(|(_, phase)| phase)
+            .ok_or(IeyError::NoChallenge)
+    }
 }
 
 impl IeyCore {
@@ -128,6 +147,93 @@ impl IeyCore {
         self.authorize(epoch, credentials, profile.clone())?;
         Ok(profile)
     }
+    pub async fn dialing_regions(&self) -> Result<Vec<DialingRegion>> {
+        #[derive(Deserialize)]
+        struct Group {
+            #[serde(rename = "countryList")]
+            countries: Vec<DialingRegion>,
+        }
+        #[derive(Deserialize)]
+        struct Regions {
+            data: Vec<Group>,
+        }
+        let response = self
+            .client
+            .countries_code_list(&Query::new())
+            .await
+            .map_err(sdk_error)?;
+        let regions: Regions = decode(success(response)?)?;
+        Ok(regions
+            .data
+            .into_iter()
+            .flat_map(|group| group.countries)
+            .collect())
+    }
+
+    pub async fn send_login_code(&self, phone: &str, country: &str) -> Result<()> {
+        let epoch = self.session_epoch()?;
+        let query = Query::new().param("phone", phone).param("ctcode", country);
+        self.response(epoch, self.client.captcha_sent(&query).await)?;
+        Ok(())
+    }
+
+    pub async fn login_phone_code(
+        &self,
+        phone: &str,
+        country: &str,
+        captcha: &str,
+    ) -> Result<UserProfile> {
+        let q = Query::new()
+            .param("phone", phone)
+            .param("countrycode", country)
+            .param("captcha", captcha);
+        self.login_phone(q).await
+    }
+
+    pub async fn login_phone_password(
+        &self,
+        phone: &str,
+        country: &str,
+        password: &str,
+    ) -> Result<UserProfile> {
+        let q = Query::new()
+            .param("phone", phone)
+            .param("countrycode", country)
+            .param("password", password);
+        self.login_phone(q).await
+    }
+
+    async fn login_phone(&self, query: Query) -> Result<UserProfile> {
+        let epoch = self.session_epoch()?;
+        self.finish_login(epoch, self.client.login_cellphone(&query).await)
+            .await
+    }
+
+    pub async fn login_email(&self, email: &str, password: &str) -> Result<UserProfile> {
+        let epoch = self.session_epoch()?;
+        let query = Query::new()
+            .param("email", email)
+            .param("password", password);
+        self.finish_login(epoch, self.client.login(&query).await)
+            .await
+    }
+
+    async fn finish_login(
+        &self,
+        epoch: u64,
+        response: ncm_api_rs::error::Result<ApiResponse>,
+    ) -> Result<UserProfile> {
+        let response = response.map_err(sdk_error)?;
+        match code(&response.body)? {
+            200 => (),
+            other => return Err(IeyError::Upstream(other)),
+        }
+        let credentials = Credentials::from_confirmation(&response)?;
+        let profile = self.verify(epoch, &credentials).await?;
+        self.authorize(epoch, credentials, profile.clone())?;
+        Ok(profile)
+    }
+
     pub async fn start_qr_login(&self) -> Result<QrChallenge> {
         let epoch = self.session_epoch()?;
         let q = Query::new();
@@ -149,28 +255,27 @@ impl IeyCore {
             .ok_or_else(|| invalid("missing QR URL"))?
             .to_owned();
         let mut state = self.current(epoch)?;
-        state.advance()?;
         state.qr = Some((key.to_owned(), QrLoginState::WaitingScan));
         Ok(QrChallenge {
-            epoch: state.epoch,
+            epoch,
+            key: key.to_owned(),
             url,
         })
     }
     pub async fn poll_qr_login(&self, challenge: &QrChallenge) -> Result<QrLoginState> {
         let epoch = challenge.epoch;
-        let key = {
-            let state = self.current(epoch)?;
-            let (key, phase) = state.qr.as_ref().ok_or(IeyError::NoChallenge)?;
+        {
+            let mut state = self.current(epoch)?;
+            let phase = state.qr_phase(challenge)?;
             if *phase == QrLoginState::Expired {
                 return Ok(phase.clone());
             }
-            key.clone()
-        };
+        }
         let response = self
             .client
             .request(
                 "/api/login/qrcode/client/login",
-                serde_json::json!({"key":key,"type":3}),
+                serde_json::json!({"key":challenge.key,"type":3}),
                 ncm_api_rs::RequestOption::default(),
             )
             .await;
@@ -182,15 +287,15 @@ impl IeyCore {
         if code == 803 {
             let credentials = Credentials::from_confirmation(&response)?;
             let profile = self.verify(epoch, &credentials).await?;
-            self.authorize_qr(epoch, credentials, profile.clone())?;
+            self.authorize_qr(challenge, credentials, profile.clone())?;
             return Ok(QrLoginState::Authorized(profile));
         }
-        self.update_qr_phase(epoch, code)
+        self.update_qr_phase(challenge, code)
     }
 
-    fn update_qr_phase(&self, epoch: u64, code: i64) -> Result<QrLoginState> {
-        let mut state = self.current(epoch)?;
-        let (_, phase) = state.qr.as_mut().ok_or(IeyError::NoChallenge)?;
+    fn update_qr_phase(&self, challenge: &QrChallenge, code: i64) -> Result<QrLoginState> {
+        let mut state = self.current(challenge.epoch)?;
+        let phase = state.qr_phase(challenge)?;
         *phase = match (code, &*phase) {
             (800, _) | (801 | 802, QrLoginState::Expired) => QrLoginState::Expired,
             (802, _) | (801, QrLoginState::WaitingConfirm) => QrLoginState::WaitingConfirm,
@@ -202,14 +307,14 @@ impl IeyCore {
 
     fn authorize_qr(
         &self,
-        epoch: u64,
+        challenge: &QrChallenge,
         credentials: Credentials,
         profile: UserProfile,
     ) -> Result<()> {
-        let mut state = self.current(epoch)?;
+        let mut state = self.current(challenge.epoch)?;
         if !matches!(
-            &state.qr,
-            Some((_, QrLoginState::WaitingScan | QrLoginState::WaitingConfirm))
+            state.qr_phase(challenge)?,
+            QrLoginState::WaitingScan | QrLoginState::WaitingConfirm
         ) {
             return Err(IeyError::NoChallenge);
         }
@@ -277,6 +382,19 @@ mod tests {
     fn out_of_order_polls_preserve_confirmation_and_expiry() {
         let core = IeyCore::new();
         core.state().unwrap().qr = Some(("key".into(), QrLoginState::WaitingScan));
+        let stale = QrChallenge {
+            epoch: 0,
+            key: "old".into(),
+            url: String::new(),
+        };
+        assert!(matches!(
+            core.update_qr_phase(&stale, 800),
+            Err(IeyError::NoChallenge)
+        ));
+        let active = QrChallenge {
+            key: "key".into(),
+            ..stale
+        };
         for (code, expected) in [
             (801, QrLoginState::WaitingScan),
             (802, QrLoginState::WaitingConfirm),
@@ -284,15 +402,15 @@ mod tests {
             (800, QrLoginState::Expired),
             (802, QrLoginState::Expired),
         ] {
-            assert_eq!(core.update_qr_phase(0, code).unwrap(), expected);
+            assert_eq!(core.update_qr_phase(&active, code).unwrap(), expected);
         }
         assert!(matches!(
-            core.update_qr_phase(0, 502),
+            core.update_qr_phase(&active, 502),
             Err(IeyError::Upstream(502))
         ));
         assert!(matches!(
             core.authorize_qr(
-                0,
+                &active,
                 Credentials {
                     cookie: "MUSIC_U=test".into()
                 },

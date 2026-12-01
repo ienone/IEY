@@ -93,7 +93,6 @@ internal fun SharedTransitionScope.Pages(
                 if (s.daily.isEmpty()) StatusLine(s.songsStatus) { s.retry++ }
                 else GroupedTracks(s.daily, s, t, "daily")
             }
-            route == "login" -> QrLoginPage(s)
             route == Tab.Home.name -> HomePage(s, t, transport)
             route == Tab.Discover.name -> DiscoverPage(s, t)
             route in libraryLinks.map { it.route } -> PersonalPage(route, s, t)
@@ -310,7 +309,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
             Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 40.dp)
             val account = s.account
             Surface(
-                onClick = { s.open(if (s.nickname == null) "login" else Tab.Profile.name) },
+                onClick = { if (s.nickname == null) s.requestLogin() else s.open(Tab.Profile.name) },
                 shape = CircleShape,
                 color = cs.surfaceContainerHigh,
             ) {
@@ -333,7 +332,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
                             Symbol(Glyph.Profile, Modifier.size(16.dp), cs.onSecondaryContainer)
                         }
                     Label(
-                        s.nickname ?: "扫码登录",
+                        s.nickname ?: "登录",
                         MaterialTheme.typography.labelLarge,
                         modifier = Modifier.widthIn(max = 80.dp),
                     )
@@ -434,7 +433,7 @@ private fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToken
     Label("自建与收藏歌单", MaterialTheme.typography.titleLarge)
     if (s.userLists.isNotEmpty()) SleeveGallery(s.userLists, s, all = true)
     else if (s.nickname == null && s.repository is QrLoginRepository) {
-        TextButton(onClick = { s.open("login") }) { Text("扫码登录后查看歌单") }
+        TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
     } else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
 }
 
@@ -488,7 +487,7 @@ private fun PersonalPage(route: String, s: PlayerState, t: IeyDensityTokens) {
             Label("本次使用", MaterialTheme.typography.labelLarge, muted = true)
         if (songs.isNotEmpty()) GroupedTracks(songs, s, t, route)
         else if (liked && s.repository is QrLoginRepository && s.nickname == null)
-            TextButton(onClick = { s.open("login") }) { Text("扫码登录后查看喜欢的音乐") }
+            TextButton(onClick = s::requestLogin) { Text("登录后查看喜欢的音乐") }
         else
             StatusLine(
                 s.feedStatus[if (liked) Feed.Likes else Feed.Recent]
@@ -540,7 +539,7 @@ private fun ProfilePage(s: PlayerState) {
     Label("我的", MaterialTheme.typography.headlineLarge)
     Row(
         Modifier.fillMaxWidth()
-            .clickable(role = Role.Button) { s.open("login") }
+            .clickable(enabled = s.nickname == null, role = Role.Button, onClick = s::requestLogin)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -552,14 +551,14 @@ private fun ProfilePage(s: PlayerState) {
             Symbol(Glyph.Profile, Modifier.size(26.dp), cs.onPrimary)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Label(s.nickname ?: "扫码登录网易云", MaterialTheme.typography.titleLarge)
+            Label(s.nickname ?: "登录网易云", MaterialTheme.typography.titleLarge)
             Label(
                 if (s.nickname == null) "登录后查看你的每日推荐" else "已登录网易云音乐",
                 MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
         }
-        Symbol(Glyph.Forward, color = cs.onSurface)
+        if (s.nickname == null) Symbol(Glyph.Forward, color = cs.onSurface)
     }
     HorizontalDivider(color = cs.outlineVariant)
     Label("外观与流光", MaterialTheme.typography.titleLarge)

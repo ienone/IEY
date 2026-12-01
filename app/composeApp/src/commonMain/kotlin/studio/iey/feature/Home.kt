@@ -106,7 +106,9 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 ) { s.open("daily") }
                 SectionPlay(s, songs, "daily", "今日推荐", 48.dp, Modifier.testTag("daily-play"))
                 Spacer(Modifier.weight(1f))
-                Label(
+                if (s.nickname == null && s.repository is QrLoginRepository) {
+                    TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+                } else Label(
                     "${date.month.ordinal + 1}月${date.day}日  星期${"一二三四五六日"[date.dayOfWeek.ordinal]}",
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     muted = true,
