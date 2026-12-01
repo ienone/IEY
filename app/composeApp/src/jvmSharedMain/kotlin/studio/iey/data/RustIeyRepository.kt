@@ -133,9 +133,21 @@ class RustIeyRepository(
         }
 
     override suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int) = withContext(Dispatchers.IO) {
-        val type = when (kind) { SavedMedia.Albums -> RustKind.ALBUM; SavedMedia.Artists -> RustKind.ARTIST }
-        val page = core.savedCatalog(type, offset.pageValue(), limit.pageValue())
+        val page = core.savedCatalog(kind.rustKind(), offset.pageValue(), limit.pageValue())
         CatalogSlice(page.items.map { it.toEntry() }, page.more, page.total?.toInt())
+    }
+
+    override suspend fun catalogSaved(kind: SavedMedia, id: ULong) = withContext(Dispatchers.IO) {
+        core.catalogSaved(kind.rustKind(), id)
+    }
+
+    override suspend fun setCatalogSaved(owner: ULong, kind: SavedMedia, id: ULong, saved: Boolean) = withContext(Dispatchers.IO) {
+        core.setCatalogSaved(owner, kind.rustKind(), id, saved)
+    }
+
+    private fun SavedMedia.rustKind() = when (this) {
+        SavedMedia.Albums -> RustKind.ALBUM
+        SavedMedia.Artists -> RustKind.ARTIST
     }
 
     override suspend fun artistAlbums(id: ULong, offset: Int, limit: Int) = withContext(Dispatchers.IO) {

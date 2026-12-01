@@ -59,7 +59,7 @@ internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: Cat
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (!detail.biography.isNullOrBlank()) Column { ArtistBiography(detail.biography) }
-                ArtistPlayButton(s, detail, source)
+                ArtistActions(s, detail, source)
                 ArtistCatalog(s, detail, source)
             }
         }

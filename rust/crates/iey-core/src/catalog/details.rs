@@ -128,6 +128,51 @@ fn saved_page<T: DeserializeOwned + Into<CatalogEntry>>(
 }
 
 impl IeyCore {
+    pub async fn catalog_saved(&self, kind: CatalogKind, id: u64) -> Result<bool> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        let query = query.param("id", &id.to_string());
+        let body = self.response(
+            epoch,
+            match kind {
+                CatalogKind::Album => self.client.album_detail_dynamic(&query).await,
+                CatalogKind::Artist => self.client.artist_detail_dynamic(&query).await,
+            },
+        )?;
+        let data = body.get("data").filter(|v| v.is_object()).unwrap_or(&body);
+        data["isSub"]
+            .as_bool()
+            .or_else(|| data["followed"].as_bool())
+            .ok_or_else(|| invalid("missing collection state"))
+    }
+
+    pub async fn set_catalog_saved(
+        &self,
+        owner: u64,
+        kind: CatalogKind,
+        id: u64,
+        saved: bool,
+    ) -> Result<()> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        if self
+            .current(epoch)?
+            .account
+            .as_ref()
+            .map(|(_, profile)| profile.user_id)
+            != Some(owner)
+        {
+            return Err(IeyError::StaleSession);
+        }
+        let query = query
+            .param("id", &id.to_string())
+            .param("t", if saved { "1" } else { "2" });
+        let response = match kind {
+            CatalogKind::Album => self.client.album_sub(&query).await,
+            CatalogKind::Artist => self.client.artist_sub(&query).await,
+        };
+        self.response(epoch, response)?;
+        Ok(())
+    }
+
     pub async fn saved_catalog(
         &self,
         kind: CatalogKind,

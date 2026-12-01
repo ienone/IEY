@@ -113,6 +113,8 @@ data class CatalogSlice<T>(val items: List<T>, val more: Boolean, val total: Int
 
 interface SavedCatalogRepository {
     suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
+    suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean
+    suspend fun setCatalogSaved(owner: ULong, kind: SavedMedia, id: ULong, saved: Boolean)
 }
 
 data class CatalogDetail(

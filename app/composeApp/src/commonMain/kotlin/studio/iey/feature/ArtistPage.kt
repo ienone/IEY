@@ -165,23 +165,25 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
             Spacer(Modifier.height(8.dp))
             ArtistName(artist.name)
             ArtistBiography(detail.biography)
-            if (detail.tracks.isNotEmpty()) Spacer(Modifier.height(12.dp))
-            ArtistPlayButton(s, detail, source)
+            Spacer(Modifier.height(12.dp))
+            ArtistActions(s, detail, source)
         }
     }
 }
 
 @Composable
-internal fun ArtistPlayButton(s: PlayerState, detail: CatalogDetail, source: String) {
-    if (detail.tracks.isEmpty()) return
+internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String) {
     val current = s.queueSource == source
     val playing = current && s.playing
-    Button(onClick = {
-        if (current) s.togglePlayback() else s.play(detail.tracks.first(), detail.tracks, source)
-    }) {
-        Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(19.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(if (playing) "暂停" else "播放热门歌曲")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (detail.tracks.isNotEmpty()) Button(onClick = {
+            if (current) s.togglePlayback() else s.play(detail.tracks.first(), detail.tracks, source)
+        }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(19.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (playing) "暂停" else "播放热门歌曲")
+        }
+        SaveCatalogButton(s, SavedMedia.Artists, detail.entry)
     }
 }
 
