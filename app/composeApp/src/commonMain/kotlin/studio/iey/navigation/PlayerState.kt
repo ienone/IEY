@@ -37,6 +37,7 @@ internal enum class Feed {
     Likes,
     Recent,
     Stats,
+    AllTimeRanking,
     Lists,
     Charts,
     NewSongs,
@@ -197,6 +198,9 @@ class PlayerState(
         private set
 
     private var weekly by mutableStateOf<PlayStats?>(null)
+    internal val weeklyRanking get() = weekly?.ranking.orEmpty()
+    internal var allTimeRanking by mutableStateOf<List<ListeningRank>?>(null)
+        private set
 
     private fun storedWeek(): List<Long> {
         val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
@@ -221,6 +225,7 @@ class PlayerState(
         val monday = now.minus(now.dayOfWeek.ordinal, DateTimeUnit.DAY)
         val changedWeek = date !in monday..monday.plus(6, DateTimeUnit.DAY)
         date = now
+        allTimeRanking = null
         if (changedWeek) {
             deviceSeconds = storedWeek()
             weekly = null
@@ -318,6 +323,11 @@ class PlayerState(
     }
 
     internal suspend fun loadStats() = load(Feed.Stats, repository::playStats) { weekly = it }
+
+    internal suspend fun loadAllTimeRanking() {
+        val source = repository as? ListeningRankRepository ?: return
+        if (nickname != null && allTimeRanking == null) load(Feed.AllTimeRanking, source::allTimeRanking) { allTimeRanking = it }
+    }
 
     internal suspend fun loadCharts() = load(Feed.Charts, repository::toplists) { charts = it }
 
@@ -1005,6 +1015,8 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        weekly = null
+        allTimeRanking = null
         account = null
         savedCatalog = null
         recorded = emptyList()
@@ -1048,6 +1060,7 @@ class PlayerState(
             recorded = emptyList()
             history = ListeningHistory(historyStore)
             weekly = null
+            allTimeRanking = null
             daily = emptyList()
             playlists = emptyList()
             discardedFm.clear()
