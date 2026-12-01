@@ -3,6 +3,8 @@ package studio.iey.navigation
 import androidx.compose.runtime.*
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -197,9 +199,18 @@ class PlayerState(
     internal var selectionVersion = 0
         private set
 
+    private var accountGeneration = 0L
+
+    private suspend fun <T> sessionRequest(loader: suspend () -> T, accept: (T) -> Unit, failure: () -> Unit) {
+        val generation = accountGeneration
+        request(loader, { if (accountGeneration == generation) accept(it) }, {
+            if (accountGeneration == generation) failure()
+        })
+    }
+
     private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
         feedStatus[feed] = "正在加载"
-        request(
+        sessionRequest(
             loader,
             {
                 accept(it)
@@ -210,8 +221,9 @@ class PlayerState(
     }
 
     internal suspend fun loadLibrary() = coroutineScope {
+        val generation = accountGeneration
         launch {
-            request(
+            sessionRequest(
                 repository::listener,
                 {
                     account = it
@@ -224,6 +236,7 @@ class PlayerState(
         launch {
             load(Feed.Lists, repository::userPlaylists) { userLists = it }
             likesLock.withLock {
+                if (generation != accountGeneration) return@withLock
                 load(Feed.Likes, { repository.likedSongs(userLists) }) { collection ->
                     val offline = repository !is QrLoginRepository
                     val merged =
@@ -271,12 +284,13 @@ class PlayerState(
     internal var fmStatus by mutableStateOf("")
         private set
 
-    internal suspend fun prepareFm() =
+    internal suspend fun prepareFm() {
+        val generation = accountGeneration
         fmLock.withLock {
-            if (fmSongs.isNotEmpty()) return@withLock
+            if (generation != accountGeneration || fmSongs.isNotEmpty()) return@withLock
             fmLoading = true
             try {
-                request(
+                sessionRequest(
                     repository::personalFm,
                     { batch ->
                         fmSongs = batch.filterNot { it.id in discardedFm }
@@ -286,9 +300,10 @@ class PlayerState(
                     { fmStatus = "私人 FM 加载失败" },
                 )
             } finally {
-                fmLoading = false
+                if (generation == accountGeneration) fmLoading = false
             }
         }
+    }
 
     internal suspend fun toggleFm() {
         if (fmActive) {
@@ -434,7 +449,7 @@ class PlayerState(
 
     suspend fun loadDaily() {
         songsStatus = "正在加载曲目"
-        request(
+        sessionRequest(
             { repository.dailySongs() },
             {
                 daily = it
@@ -451,7 +466,7 @@ class PlayerState(
 
     suspend fun loadPlaylists() {
         playlistsStatus = "正在加载歌单"
-        request(
+        sessionRequest(
             { repository.personalizedPlaylists() },
             {
                 playlists = it
@@ -462,14 +477,14 @@ class PlayerState(
     }
 
     suspend fun loadLyrics(id: ULong) =
-        request(
+        sessionRequest(
             { repository.lyrics(id) },
             { if (track?.id == id) verses = it },
             { if (track?.id == id) lyricsFailed = true },
         )
 
     suspend fun loadStream(id: ULong) =
-        request(
+        sessionRequest(
             { repository.streamInfo(id, preferredQuality) },
             {
                 if (track?.id == id) {
@@ -539,7 +554,7 @@ class PlayerState(
         while (queueSource == source) {
             val offset = upcoming.size
             var page: PlaylistDetail? = null
-            request(
+            sessionRequest(
                 { repository.playlistDetail(id, offset, 100) },
                 { page = it },
                 { if (queueSource == source) playbackError = "歌单后续曲目加载失败" },
@@ -618,7 +633,9 @@ class PlayerState(
     }
 
     fun signedIn(name: String) {
+        accountGeneration++
         dismissLogin()
+        fmLoading = false
         if (!fmActive) {
             fmSongs = emptyList()
             fmIndex = 0
@@ -626,6 +643,54 @@ class PlayerState(
         discardedFm.clear()
         nickname = name
         retry++
+    }
+
+    internal suspend fun signOut() {
+        val sessions = repository as? AccountLoginRepository ?: return
+        // Finish clearing both layers even if the settings pane leaves composition.
+        withContext(NonCancellable) {
+            sessions.signOut()
+            accountGeneration++
+            selectionVersion++
+            audio?.stop()
+            nickname = null
+            account = null
+            userLists = emptyList()
+            likedIds = emptySet()
+            favorites.clear()
+            favoriteEdits.clear()
+            recorded = emptyList()
+            sessionRecent.clear()
+            weekly = null
+            daily = emptyList()
+            playlists = emptyList()
+            discardedFm.clear()
+            fmSongs = emptyList()
+            fmIndex = 0
+            fmLoading = false
+            fmActive = false
+            fmStatus = ""
+            upcoming = emptyList()
+            queueSource = null
+            track = null
+            stream = null
+            verses = null
+            lyricsFailed = false
+            sampledCover = null
+            trackPalettes.clear()
+            playing = false
+            positionMs = 0
+            playbackError = null
+            commentsTrack = null
+            queue = false
+            audioInfo = false
+            expansionTarget = 0f
+            smsSentAt = null
+            feedStatus.clear()
+            favoriteNotice = "已退出登录"
+            selectTab(Tab.Profile)
+            retry++
+        }
     }
 
     fun tick() {
@@ -648,9 +713,11 @@ class PlayerState(
             requestLogin()
             return
         }
+        val generation = accountGeneration
         likesLock.withLock {
+            if (generation != accountGeneration) return@withLock
             val added = !isLiked(song.id)
-            request(
+            sessionRequest(
                 { repository.setLiked(song.id, added) },
                 {
                     likedIds = if (added) likedIds + song.id else likedIds - song.id

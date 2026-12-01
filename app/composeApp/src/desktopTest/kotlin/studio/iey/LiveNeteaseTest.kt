@@ -1214,6 +1214,62 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountSignOutPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        // Restore a real account into a separate core. Its credential store exists only in memory.
+        var stored = MacSessionKeychain.read()
+        var attempts = 0
+        RustIeyRepository(IeyCore(), removeSession = {
+            if (++attempts == 1) error("test deletion failure")
+            stored = null
+        }).use { repo ->
+            val name = runBlocking { repo.restoreSession(checkNotNull(stored)) }
+            DesktopAudioController().use { audio ->
+                val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
+                s.signedIn(name)
+                s.query = "海阔天空"
+                s.rememberSearch()
+                s.adjustVolume(0f)
+                val scene = appScene(s, 1280, 850)
+                fun label(text: String) = scene.findNode { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+                }
+                fun click(text: String) {
+                    val item = generateSequence(checkNotNull(label(text))) { it.parent }
+                        .first { SemanticsActions.OnClick in it.config }
+                    check(item.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitFrame { s.account?.avatarUrl != null && s.userLists.isNotEmpty() && s.favorites.isNotEmpty() && s.daily.isNotEmpty() }
+                    click("退出登录")
+                    scene.awaitFrame { label("退出登录？") != null }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "account-signout-1280.png")))
+                    click("取消")
+                    scene.awaitFrame { label("退出登录？") == null }
+                    assertEquals(0, attempts)
+                    click("退出登录")
+                    scene.awaitFrame { label("退出") != null }
+                    click("退出")
+                    scene.awaitFrame { label("重试") != null }
+                    assertEquals(name, runBlocking { repo.listener() }?.nickname)
+                    assertNotNull(stored)
+                    click("重试")
+                    scene.awaitFrame { label("尚未登录") != null && s.daily.isNotEmpty() }
+                    assertNull(stored)
+                    assertNull(runBlocking { repo.listener() })
+                    assertNull(s.account)
+                    assertFalse(s.playing)
+                    assertTrue(s.favorites.isEmpty() && s.userLists.isEmpty() && s.recent.isEmpty())
+                    assertEquals("推荐新歌", s.recommendationTitle)
+                    assertEquals(listOf("海阔天空"), s.searchHistory.terms)
+                    click("登录网易云")
+                    scene.awaitFrame { s.loginVisible }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountSettingsPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

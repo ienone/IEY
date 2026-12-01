@@ -111,7 +111,9 @@ fun main(args: Array<String>) = runBlocking {
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
     val repository = library?.let {
-        withContext(Dispatchers.IO) { RustIeyRepository(IeyCore(), keychain?.let { it::save }) }
+        withContext(Dispatchers.IO) {
+            RustIeyRepository(IeyCore(), keychain?.let { it::save }, keychain?.let { it::remove })
+        }
     }
     val restored = if (repository != null && keychain != null) {
         try {

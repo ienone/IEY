@@ -22,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import studio.iey.data.AccountLoginRepository
 import studio.iey.data.Quality
 import studio.iey.data.QrLoginRepository
 import studio.iey.navigation.PlayerState
@@ -194,6 +197,7 @@ internal fun AccountAvatar(avatarUrl: String?, modifier: Modifier, iconSize: Dp)
 private fun AccountRow(s: PlayerState) {
     val name = s.account?.nickname ?: s.nickname
     val canLogin = name == null && s.repository is QrLoginRepository
+    var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).testTag("profile-account").padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AccountAvatar(s.account?.avatarUrl, Modifier.size(40.dp).testTag("account-avatar"), 22.dp)
@@ -202,6 +206,40 @@ private fun AccountRow(s: PlayerState) {
             if (canLogin || name != null) Label("网易云音乐账号", MaterialTheme.typography.bodySmall, muted = true)
         }
         if (canLogin) TextButton(onClick = s::requestLogin) { Text("登录网易云") }
+        else if (name != null && s.repository is AccountLoginRepository) {
+            TextButton(onClick = { confirm = true }) { Text("退出登录") }
+        }
+    }
+    if (confirm && name != null) {
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = { if (!busy) confirm = false },
+            title = { Text("退出登录？") },
+            text = {
+                Text(if (failed) "本机登录信息未能清除，请重试。"
+                    else "将在这台设备上退出「$name」并停止播放。")
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    failed = false
+                    scope.launch {
+                        try {
+                            s.signOut()
+                            confirm = false
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            failed = true
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { Text(if (busy) "正在退出" else if (failed) "重试" else "退出") }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirm = false }) { Text("取消") } },
+        )
     }
 }
 
