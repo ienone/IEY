@@ -365,75 +365,97 @@ private fun PageTitle(title: String, s: PlayerState) {
 
 @Composable
 private fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityTokens) {
-    Label(if (t.size == SizeClass.Compact) "曲库" else "音乐库", MaterialTheme.typography.headlineLarge)
+    val compact = t.size == SizeClass.Compact
     val cs = MaterialTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 550.dp
-        val showDetail = maxWidth >= 820.dp
-        val liked = libraryLinks.first()
-        val quickLink: @Composable (LibraryLink, Modifier) -> Unit = { item, modifier ->
-            val recent = item.route == "recent"
-            val bg = if (recent) cs.secondaryContainer else cs.tertiaryContainer
-            val ink = if (recent) cs.onSecondaryContainer else cs.onTertiaryContainer
-            Surface(
-                onClick = { s.open(item.route) }, modifier = modifier, color = bg,
-                contentColor = ink, shape = RoundedCornerShape(20.dp),
-            ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Symbol(item.icon, Modifier.size(19.dp), ink)
-                    Column(Modifier.weight(1f)) {
-                        Label(item.title, MaterialTheme.typography.labelLarge)
-                        Label(if (recent) "${s.recent.size} 首" else "${s.stats.totalSeconds / 60} 分钟",
-                            if (narrow) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
-                    }
-                    if (showDetail && recent && s.recent.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy((-12).dp)) {
-                            s.recent.take(3).forEach { track ->
-                                Artwork(track.sleeve, Modifier.size(36.dp).border(2.dp, bg, CircleShape),
-                                    shape = CircleShape)
-                            }
-                        }
-                    } else if (showDetail && !recent) {
-                        Box(Modifier.width(86.dp)) {
-                            WeekBars(s.stats, s.date.dayOfWeek.ordinal)
-                        }
-                    }
-                }
-            }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label(if (compact) "曲库" else "音乐库", MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = { s.open("stats") }) {
+            Symbol(Glyph.Stats, Modifier.size(17.dp), cs.primary)
+            Spacer(Modifier.width(6.dp))
+            Text("听歌统计")
         }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Surface(
-                onClick = { s.open(liked.route) },
-                modifier = Modifier.weight(if (narrow) 1.12f else 1.2f).fillMaxHeight(),
-                color = cs.primaryContainer, contentColor = cs.onPrimaryContainer,
-                shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 8.dp, bottomEnd = 8.dp),
-            ) {
-                Box(Modifier.fillMaxSize().padding(16.dp)) {
-                    Symbol(Glyph.Heart, Modifier.align(Alignment.TopEnd).size(if (narrow) 34.dp else 46.dp),
-                        cs.primary, filled = true)
-                    Column(Modifier.align(Alignment.BottomStart)) {
-                        Label("${s.likedCount}", MaterialTheme.typography.displayMedium.copy(
-                            fontSize = if (narrow) 38.sp else 44.sp, fontWeight = FontWeight.Black))
-                        Label(liked.title, MaterialTheme.typography.labelLarge)
+    }
+
+    val needsLogin = s.nickname == null && s.repository is QrLoginRepository
+    val favorites = s.favorites.toList()
+    val covers = remember(favorites) { favorites.distinctBy { it.coverUrl }.filter { !it.coverUrl.isNullOrBlank() }.take(5) }
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.secondaryContainer)) {
+        val small = maxWidth < 520.dp
+        val side = if (small) 104.dp else 132.dp
+        val count = ((maxWidth * .54f) / side).toInt().coerceIn(1, 5)
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+            if (needsLogin) s.requestLogin() else s.open("liked")
+        }.padding(start = if (small) 16.dp else 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Symbol(Glyph.Heart, Modifier.size(16.dp), cs.onSecondaryContainer, filled = true)
+                    Label(if (s.likedCount > 0) "${s.likedCount} 首" else "个人收藏", MaterialTheme.typography.labelMedium,
+                        color = cs.onSecondaryContainer)
+                }
+                Label("我喜欢的音乐", if (small) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
+                    color = cs.onSecondaryContainer)
+                if (favorites.isNotEmpty()) {
+                    val current = s.queueSource == "liked" && s.track != null
+                    val pause = current && s.playing
+                    FilledTonalButton(onClick = {
+                        if (current) s.togglePlayback() else s.play(favorites.first(), favorites, "liked")
+                    }, modifier = Modifier.testTag("library-favorite-play"),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = cs.onSecondaryContainer, contentColor = cs.secondaryContainer)) {
+                        Symbol(if (pause) Glyph.Pause else Glyph.Play, Modifier.size(15.dp), LocalContentColor.current)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (pause) "暂停" else if (current) "继续播放" else "播放全部")
                     }
+                } else {
+                    Label(if (needsLogin) "登录查看" else s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
+                        MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
                 }
             }
-            if (narrow) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    libraryLinks.drop(1).forEach { quickLink(it, Modifier.fillMaxWidth()) }
+            if (covers.isEmpty()) {
+                Box(Modifier.size(side).clip(RoundedCornerShape(18.dp)).background(cs.secondary), contentAlignment = Alignment.Center) {
+                    Symbol(Glyph.Heart, Modifier.size(side * .42f), cs.onSecondary, filled = true)
                 }
-            } else libraryLinks.drop(1).forEach {
-                quickLink(it, Modifier.weight(1f).heightIn(min = 112.dp).fillMaxHeight())
+            } else covers.take(count).forEach { track ->
+                Artwork(track.sleeve, Modifier.size(side), radius = 17.dp)
             }
         }
     }
-    SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
-    if (s.libraryPlaylists.isNotEmpty()) SleeveGallery(s.libraryPlaylists, s, all = true)
-    else if (s.nickname == null && s.repository is QrLoginRepository) {
-        TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
-    } else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
+        if (s.libraryPlaylists.isNotEmpty()) SleeveGallery(s.libraryPlaylists, s, libraryShelf = true)
+        else if (needsLogin) TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
+        else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("最近播放") { s.open("recent") }
+        val recent = s.recent
+        if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retry++ }
+        else BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth >= 840.dp) 3 else if (maxWidth >= 510.dp) 2 else 1
+            Column {
+                recent.take(if (columns == 1) 4 else columns * 2).chunked(columns).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        row.forEach { track ->
+                            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                                s.play(track, recent, "recent")
+                            }.testTag("library-recent-${track.id}").padding(4.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Artwork(track.sleeve, Modifier.size(44.dp), radius = 8.dp)
+                                Column(Modifier.weight(1f)) {
+                                    TrackTitle(track.name, s.track?.id == track.id && s.playing, style = MaterialTheme.typography.titleSmall)
+                                    Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                }
+                            }
+                        }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

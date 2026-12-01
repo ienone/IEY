@@ -3555,6 +3555,8 @@ data class SongComment (
     val `timeMs`: kotlin.ULong
     , 
     val `quote`: kotlin.String?
+    ,
+    val `avatarUrl`: kotlin.String?
     
 ){
     
@@ -3577,6 +3579,7 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3586,7 +3589,8 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterString.allocationSize(value.`content`) +
             FfiConverterULong.allocationSize(value.`likes`) +
             FfiConverterULong.allocationSize(value.`timeMs`) +
-            FfiConverterOptionalString.allocationSize(value.`quote`)
+            FfiConverterOptionalString.allocationSize(value.`quote`) +
+            FfiConverterOptionalString.allocationSize(value.`avatarUrl`)
     )
 
     override fun write(value: SongComment, buf: ByteBuffer) {
@@ -3596,6 +3600,7 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.write(value.`likes`, buf)
             FfiConverterULong.write(value.`timeMs`, buf)
             FfiConverterOptionalString.write(value.`quote`, buf)
+            FfiConverterOptionalString.write(value.`avatarUrl`, buf)
     }
 }
 

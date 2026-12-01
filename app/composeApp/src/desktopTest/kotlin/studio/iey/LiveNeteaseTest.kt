@@ -658,6 +658,86 @@ class LiveNeteaseTest {
         }
     }
 
+    @Test
+    fun accountBrowsePreview() {
+        val stored = checkNotNull(MacSessionKeychain.read())
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = runBlocking { repo.restoreSession(stored) }
+            DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                val player = PlayerState(repository = repo, audio = audio)
+                player.adjustVolume(0f)
+                player.signedIn(name)
+                for ((width, height) in listOf(1440 to 900, 700 to 850, 390 to 844)) {
+                    player.dark = width != 700
+                    player.selectTab(Tab.Library)
+                    player.expansionTarget = 0f
+                    val scene = appScene(player, width, height)
+                    fun tagged(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+                    fun click(node: SemanticsNode) {
+                        val control = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(control.config[SemanticsActions.OnClick].action!!.invoke())
+                        scene.render(System.nanoTime()).close()
+                    }
+                    fun label(value: String) = checkNotNull(scene.findNode { node ->
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } ||
+                            value in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    })
+                    fun save(page: String) {
+                        val until = System.nanoTime() + 850_000_000L
+                        scene.awaitFrame { System.nanoTime() >= until }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "$page-$width.png")))
+                    }
+                    try {
+                        scene.awaitFrame { player.recent.isNotEmpty() && player.libraryPlaylists.isNotEmpty() &&
+                            tagged("library-favorite-play") != null }
+                        save("library")
+                        click(scene.artwork("library-favorite-play"))
+                        assertEquals("liked", player.queueSource)
+                        val recent = player.recent.lastOrNull { tagged("library-recent-${it.id}") != null } ?: error("缺少最近播放")
+                        click(scene.artwork("library-recent-${recent.id}"))
+                        assertEquals(recent.id, player.track?.id)
+                        assertEquals("recent", player.queueSource)
+                        player.selectTab(Tab.Discover)
+                        scene.awaitFrame { player.charts.isNotEmpty() && tagged("chart-open-${player.charts.first().playlist.id}") != null }
+                        if (width < 600) click(label(player.charts[1].playlist.name))
+                        val chart = player.charts[if (width < 600) 1 else 0]
+                        scene.awaitFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                        save("discover")
+                        val song = chart.tracks[1]
+                        click(scene.artwork("chart-song-${chart.playlist.id}-${song.id}"))
+                        assertEquals(song.id, player.track?.id)
+                        assertEquals("playlist/${chart.playlist.id}", player.queueSource)
+                        scene.awaitFrame { player.upcoming.size > chart.tracks.size }
+                        assertEquals(song.id, player.track?.id)
+                        click(scene.artwork("chart-open-${chart.playlist.id}"))
+                        assertEquals("list/${chart.playlist.id}", player.stack.last())
+                        player.expansionTarget = 1f
+                        scene.awaitFrame { tagged("stage-title") != null }
+                        click(label("歌曲评论"))
+                        scene.awaitFrame { tagged("comment-row") != null }
+                        val panel = scene.artwork("comments-panel").boundsInRoot
+                        if (width >= 600) {
+                            assertEquals(460f, panel.width, 1f)
+                            assertEquals(width - 12f, panel.right, 1f)
+                        } else assertTrue(panel.width >= width - 2)
+                        save("comments")
+                        click(label("最新"))
+                        scene.awaitFrame { tagged("comment-row") != null }
+                        if (width == 1440) {
+                            val outside = Offset(panel.left - 24f, panel.center.y)
+                            scene.sendPointerEvent(PointerEventType.Press, outside)
+                            scene.sendPointerEvent(PointerEventType.Release, outside)
+                        } else click(label("关闭"))
+                        scene.awaitFrame { player.commentsTrack == null }
+                    } finally {
+                        scene.close()
+                    }
+                }
+            }
+        }
+    }
+
     private fun verifyArtistLayout(repo: IeyRepository, player: PlayerState, output: File) {
         val artist = runBlocking { repo.searchArtists("あたらよ").first { it.name == "あたらよ" } }
         val releases = runBlocking { repo.artistAlbums(artist.id, 0, 5) }

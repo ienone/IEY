@@ -92,6 +92,7 @@ enum class Glyph {
     Comment,
     Down,
     Back,
+    Close,
     Forward,
     Lyrics,
     Info,
@@ -333,6 +334,10 @@ fun Symbol(
                     drawCircle(color, 9f, Offset(12f, 12f), style = medium)
                     drawCircle(color, 1.25f, Offset(12f, 8f))
                     poly(12f, 12f, 12f, 16f, stroke = medium)
+                }
+                Glyph.Close -> {
+                    poly(6f, 6f, 18f, 18f, stroke = medium)
+                    poly(6f, 18f, 18f, 6f, stroke = medium)
                 }
                 Glyph.Back ->
                     poly(
