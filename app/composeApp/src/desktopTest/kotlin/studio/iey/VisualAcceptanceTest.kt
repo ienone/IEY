@@ -872,7 +872,7 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun discoveryRendersPublishedSleevesThroughCoil() {
+    fun discoveryRendersPublishedSleevesThroughCoil() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/covers/") { exchange ->
             val path = exchange.requestURI.path.replace("-600.jpg", ".jpg")
@@ -918,11 +918,11 @@ class VisualAcceptanceTest {
                         initialPositionSeconds = 94,
                     )
                 val scene =
-                    scene(width, height, Gesture(), remoteArtwork = true) {
+                    scene(width, height, Gesture(), remoteArtwork = true, context = coroutineContext.minusKey(kotlinx.coroutines.Job)) {
                         IeyApp(state, runClock = false)
                     }
-                try {
-                    repeat(5) { scene.render(System.nanoTime()).close() }
+                AutoCloseable { scene.close() }.use {
+                    repeat(5) { yield(); scene.render(System.nanoTime()).close() }
                     val leadCover =
                         scene
                             .nodes()
@@ -935,7 +935,7 @@ class VisualAcceptanceTest {
                     assertTrue(frame.width > frame.height, "The lead playlist should have landscape artwork")
                     var matches = false
                     while (!matches && System.nanoTime() - startTime < 8_000_000_000L) {
-                        Thread.sleep(35)
+                        kotlinx.coroutines.delay(35)
                         val capture =
                             scene.render(System.nanoTime()).use { image ->
                                 image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
@@ -964,7 +964,7 @@ class VisualAcceptanceTest {
                             val deadline = System.nanoTime() + 8_000_000_000L
                             var loaded = false
                             while (!loaded && System.nanoTime() < deadline) {
-                                Thread.sleep(32)
+                                kotlinx.coroutines.delay(32)
                                 val home =
                                     scene.render(System.nanoTime()).use { image ->
                                         image.encodeToData()!!.use {
@@ -1019,8 +1019,6 @@ class VisualAcceptanceTest {
                         matches,
                         "The rendered playlist cover must match the album JPEG: $name",
                     )
-                } finally {
-                    scene.close()
                 }
             }
         } finally {
