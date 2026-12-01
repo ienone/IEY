@@ -91,7 +91,7 @@ private fun SharedTransitionScope.PlaylistTile(
 ) {
     Column(
         modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) {
-            s.open("list/${list.id}")
+            s.openPlaylist(list)
         }
     ) {
         Artwork(
@@ -154,7 +154,7 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                 alpha = ((info.size - 100.dp.toPx()) / 34.dp.toPx()).coerceIn(0f, 1f)
             }
             Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
-                .clickable(role = Role.Button) { s.open("list/${list.id}") }
+                .clickable(role = Role.Button) { s.openPlaylist(list) }
                 .semantics { contentDescription = list.name }) {
                 Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"), radius = 0.dp)
                 Box(Modifier.matchParentSize().then(captionVisibility).background(Brush.verticalGradient(
@@ -186,7 +186,7 @@ private fun ChartCountdown(s: PlayerState) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Label("官方排行榜", MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
-            TextButton(onClick = { s.open("list/${selected.playlist.id}") },
+            TextButton(onClick = { s.openPlaylist(selected.playlist) },
                 modifier = Modifier.testTag("chart-open-${selected.playlist.id}")) {
                 Text("完整榜单")
                 Spacer(Modifier.width(4.dp))

@@ -371,7 +371,7 @@ class VisualAcceptanceTest {
         val time = labels("3:49").single().boundsInRoot
         if (width >= 840) {
             assertEquals(name.center.y, artist.center.y, 1f)
-            assertEquals(.65f, name.width / (name.width + artist.width), .002f)
+            assertEquals(.49f, name.width / (name.width + artist.width), .002f)
             assertTrue(name.right < artist.left && artist.right < time.left)
             assertEquals(56f, time.width)
         } else {
@@ -404,6 +404,7 @@ class VisualAcceptanceTest {
         val current = daily.first()
         val first = daily[1]
         val tracks = listOf(first) + List(49) { first.copy(id = (12000 + it).toULong()) } + current
+        val offsets = mutableListOf<Int>()
         val repo =
             object : IeyRepository by LocalIeyRepository {
                 override suspend fun streamInfo(id: ULong, quality: Quality) =
@@ -415,12 +416,14 @@ class VisualAcceptanceTest {
                     limit: Int,
                 ): PlaylistDetail {
                     val info = PlaylistSummary(id, "分页歌单", tracks.size.toLong())
+                    offsets += offset
                     return PlaylistDetail(
                         info,
                         null,
                         tracks.size,
                         offset,
                         tracks.drop(offset).take(limit),
+                        trackIds = if (offset == 0) tracks.mapTo(mutableSetOf()) { it.id } else null,
                     )
                 }
             }
@@ -440,6 +443,7 @@ class VisualAcceptanceTest {
             }
         try {
             advance()
+            assertEquals(listOf(0), offsets, "显示稍后页中歌曲的播放状态无需逐页请求详情")
             scene.tap("暂停歌单")
             advance()
             assertFalse(state.playing)

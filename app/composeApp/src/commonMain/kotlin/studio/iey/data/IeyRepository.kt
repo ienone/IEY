@@ -30,6 +30,9 @@ data class PlaylistDetail(
     val totalTracks: Int,
     val offset: Int,
     val tracks: List<TrackSummary>,
+    val creatorName: String? = null,
+    val description: String? = null,
+    val trackIds: Set<ULong>? = null,
 )
 
 data class WordTiming(val startMs: Long, val durationMs: Long, val text: String)

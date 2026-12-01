@@ -281,7 +281,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                                             route,
                                                             s,
                                                             t,
-                                                            transport,
                                                             reserved - viewportBottom,
                                                         )
                                                     }
@@ -477,7 +476,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable(role = Role.Button) { s.open("list/${list.id}") }
+                            .clickable(role = Role.Button) { s.openPlaylist(list) }
                             .heightIn(min = 48.dp)
                             .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,

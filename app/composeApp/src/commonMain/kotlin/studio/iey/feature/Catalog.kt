@@ -105,7 +105,7 @@ private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
     lists.forEach { list ->
         SearchResultRow(list.name, "${list.trackCount} 首", list.sleeve) {
             s.rememberSearch()
-            s.open("list/${list.id}")
+            s.openPlaylist(list)
         }
     }
 }

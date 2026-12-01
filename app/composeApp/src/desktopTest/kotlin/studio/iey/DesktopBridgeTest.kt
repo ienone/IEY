@@ -217,7 +217,7 @@ class DesktopBridgeTest {
                     limit: UInt,
                 ): RustDetail {
                     assertEquals(list.id, id)
-                    return RustDetail(list, null, 2u, 0u, listOf(first, second))
+                    return RustDetail(list, null, 2u, 0u, listOf(first, second), null, null, null)
                 }
 
                 override suspend fun recentHistory(limit: UInt) = listOf(studio.iey.bindings.RecentPlay(first, 1_796_042_400_000L))

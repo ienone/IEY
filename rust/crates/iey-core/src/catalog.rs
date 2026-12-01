@@ -91,6 +91,9 @@ pub struct PlaylistDetail {
     pub total_tracks: usize,
     pub offset: usize,
     pub tracks: Vec<TrackSummary>,
+    pub creator_name: Option<String>,
+    pub description: Option<String>,
+    pub track_ids: Option<Vec<u64>>,
 }
 
 fn page(len: usize, offset: usize, limit: usize) -> Range<usize> {
@@ -152,11 +155,17 @@ impl IeyCore {
             id: u64,
         }
         #[derive(Deserialize)]
+        struct Creator {
+            nickname: Option<String>,
+        }
+        #[derive(Deserialize)]
         struct Details {
             #[serde(flatten)]
             summary: PlaylistSummary,
             #[serde(rename = "trackIds")]
             ids: Vec<TrackId>,
+            creator: Option<Creator>,
+            description: Option<String>,
         }
         let (epoch, q) = self.snapshot()?;
         let mut body = self.response(
@@ -196,6 +205,10 @@ impl IeyCore {
             total_tracks: details.ids.len(),
             offset: range.start,
             tracks,
+            creator_name: details.creator.and_then(|creator| creator.nickname),
+            description: details.description,
+            track_ids: (offset == 0 && range.end < details.ids.len())
+                .then(|| details.ids.into_iter().map(|track| track.id).collect()),
         })
     }
 }
