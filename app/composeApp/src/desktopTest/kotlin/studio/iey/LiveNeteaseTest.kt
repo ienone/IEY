@@ -895,6 +895,69 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountQueuePreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val account = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                for ((width, height) in listOf(1440 to 900, 390 to 844)) {
+                    val player = PlayerState(repository = repo, audio = audio)
+                    player.adjustVolume(0f)
+                    player.signedIn(account)
+                    val scene = appScene(player, width, height)
+                    fun byTag(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+                    fun byDescription(text: String) = scene.findNode { text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    fun byText(text: String) = scene.findNode {
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { item -> item.text == text }
+                    }
+                    fun click(node: SemanticsNode) {
+                        val action = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(action.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    try {
+                        scene.awaitFrame { player.daily.size >= 5 && player.track != null && byTag("dock-title") != null }
+                        if (width < 600) {
+                            val title = scene.artwork("dock-title").boundsInRoot
+                            val point = Offset(title.center.x, title.top + 3f)
+                            scene.sendPointerEvent(PointerEventType.Press, point)
+                            scene.sendPointerEvent(PointerEventType.Release, point)
+                        }
+                        scene.awaitFrame { byDescription("待播队列") != null }
+                        click(checkNotNull(byDescription("待播队列")))
+                        val current = player.track!!.id
+                        val third = player.nextInQueue[2]
+                        scene.awaitFrame { byText("编辑") != null }
+                        click(checkNotNull(byText("编辑")))
+                        scene.awaitFrame { byDescription("${third.name}的队列操作") != null }
+                        click(checkNotNull(byDescription("${third.name}的队列操作")))
+                        scene.awaitFrame { byText("下一首播放") != null }
+                        click(checkNotNull(byText("下一首播放")))
+                        scene.awaitFrame {
+                            val i = player.upcoming.indexOfFirst { it.id == current }
+                            player.upcoming[(i + 1) % player.upcoming.size].id == third.id
+                        }
+                        assertEquals(current, player.track?.id)
+                        click(checkNotNull(byText("完成")))
+                        val settled = System.nanoTime() + 800_000_000L
+                        scene.awaitFrame { System.nanoTime() >= settled }
+                        check(ImageIO.write(scene.capture(), "png", File(output, "queue-$width.png")))
+                        if (width < 600) {
+                            val start = checkNotNull(byTag("queue-heading")).boundsInRoot.center
+                            scene.sendPointerEvent(PointerEventType.Press, start)
+                            for (step in 1..10) {
+                                scene.sendPointerEvent(PointerEventType.Move, start + Offset(0f, step * 15f))
+                                scene.render(System.nanoTime()).close()
+                            }
+                            scene.sendPointerEvent(PointerEventType.Release, start + Offset(0f, 150f))
+                        } else click(checkNotNull(byDescription("关闭队列")))
+                        scene.awaitFrame { byTag("queue-panel") == null }
+                    } finally { scene.close() }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountSettingsPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

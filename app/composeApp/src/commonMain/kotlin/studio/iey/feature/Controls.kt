@@ -100,6 +100,7 @@ enum class Glyph {
     Volume,
     Muted,
     Menu,
+    More,
     Radio,
     Sun,
     Heart,
@@ -346,6 +347,9 @@ fun Symbol(
                         19.4f,
                         stroke = Stroke(2.8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
+                Glyph.More -> {
+                    for (i in 0..2) drawCircle(color, 1.7f, Offset(5f + 7f * i, 12f))
+                }
                 Glyph.Menu -> {
                     drawRoundRect(color, Offset(3f, 5.2f), Size(18f, 2.8f), CornerRadius(1.4f))
                     drawRoundRect(color, Offset(3f, 10.6f), Size(13f, 2.8f), CornerRadius(1.4f))

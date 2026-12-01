@@ -60,6 +60,11 @@ class PlayerState(
     var upcoming by mutableStateOf(emptyList<TrackSummary>())
         private set
 
+    internal val nextInQueue by derivedStateOf {
+        val current = upcoming.indexOfFirst { it.id == track?.id }
+        if (current < 0) upcoming else upcoming.drop(current + 1) + upcoming.take(current)
+    }
+
     var track by mutableStateOf<TrackSummary?>(null)
         private set
 
@@ -526,6 +531,18 @@ class PlayerState(
         if (upcoming.isEmpty()) return
         val position = upcoming.indexOfFirst { it.id == track?.id }
         play(upcoming[(position + delta).mod(upcoming.size)], upcoming, queueSource)
+    }
+
+    internal fun moveQueuedSong(fromIndex: Int, toIndex: Int) {
+        val next = nextInQueue
+        if (fmActive || fromIndex !in next.indices || toIndex !in next.indices || fromIndex == toIndex) return
+        val anchor = upcoming.indexOfFirst { it.id == track?.id }
+        if (anchor < 0) return
+        val order = next.toMutableList()
+        order.add(toIndex, order.removeAt(fromIndex))
+        // The first songs after the anchor occupy the physical tail of the cyclic queue.
+        val tailSize = upcoming.lastIndex - anchor
+        upcoming = order.drop(tailSize) + upcoming[anchor] + order.take(tailSize)
     }
 
     fun seek(time: Int) = seekMs(time * 1000L)
