@@ -655,6 +655,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_snapshot(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_artist_albums(
@@ -762,6 +764,8 @@ external fun uniffi_iey_ffi_fn_method_desktopaudioengine_seek_ms(`ptr`: Long,`ms
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,`volume`: Float,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -976,6 +980,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_snapshot() != 26031) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform() != 37291) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_album_detail() != 41993) {
@@ -1455,6 +1462,25 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     }
 }
 
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
 
 // This template implements a class for working with a Rust struct via a handle
 // to the live Rust struct on the other side of the FFI.
@@ -1565,6 +1591,8 @@ public interface DesktopAudioEngineInterface {
     
     fun `snapshot`(): PlaybackSnapshot
     
+    fun `waveform`(): kotlin.ByteArray
+
     companion object
 }
 
@@ -1749,6 +1777,19 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
     )
     }
     
+
+    override fun `waveform`(): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(
+        it,
+        _status)
+}
+    }
+    )
+    }
+
 
     
 

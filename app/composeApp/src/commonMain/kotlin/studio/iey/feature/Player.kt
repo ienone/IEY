@@ -54,7 +54,6 @@ internal fun Transport(
     val pressed by interactions.collectIsPressedAsState()
     val scale by
         animateFloatAsState(if (pressed) .95f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
-    val colors = MaterialTheme.colorScheme
     val progress = rememberUpdatedState(morph)
     val outline = remember(shape) {
         androidx.compose.foundation.shape.GenericShape { bounds, _ ->
@@ -82,14 +81,14 @@ internal fun Transport(
                 rotationZ = angle
             }
             .clip(outline)
-            .background(if (radio) colors.tertiary else fill)
+            .background(fill)
             .indication(interactions, LocalIndication.current),
         contentAlignment = Alignment.Center,
     ) {
         Symbol(
             if (playing) Glyph.Pause else Glyph.Play,
             Modifier.size(size * .42f).rotate(-angle),
-            if (radio) colors.onTertiary else ink,
+            ink,
         )
     }
 }

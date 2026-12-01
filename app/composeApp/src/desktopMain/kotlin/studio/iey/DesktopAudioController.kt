@@ -32,6 +32,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
     )
 
     private val requests = MutableStateFlow<Request?>(null)
+    @Volatile private var loadedSelection: Selection? = null
     private var generation = 0L
     private var outputVolume = 1f
 
@@ -49,6 +50,12 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
 
     override fun play(id: ULong) {
         requests.value = Request(Selection(id, ++generation), play = true)
+    }
+
+    override fun waveform(id: ULong): ByteArray? {
+        val selection = requests.value?.selection ?: return null
+        if (selection.id != id || selection != loadedSelection) return null
+        return device.value.waveform().takeIf { requests.value?.selection == selection }
     }
 
     override fun toggle(id: ULong) {
@@ -88,6 +95,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                             engine.loadUrl(url)
                             engine.snapshot().durationMs?.toLong()
                         }
+                    loadedSelection = selection
                     follow(player, selection, stream, duration)
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -106,6 +114,8 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                                 error.message.orEmpty().ifBlank { error.javaClass.simpleName }
                         )
                     }
+                } finally {
+                    loadedSelection = null
                 }
             }
     }

@@ -52,6 +52,35 @@ private fun Color.tone(lightness: Float, chromaLimit: Float): Color {
         .convert(ColorSpaces.Srgb)
 }
 
+internal data class FmPalette(
+    val paper: Color,
+    val ink: Color,
+    val wave: Color,
+    val play: Color,
+    val pause: Color,
+    val onButton: Color,
+)
+
+internal fun AmbientPalette.fmPalette(dark: Boolean): FmPalette {
+    // c0 is the prominent cover color. Pick a companion from the actual cover by hue/chroma distance.
+    val lead = c0.convert(ColorSpaces.Oklab)
+    val companion = listOf(c1, c2, c3).maxBy {
+        val lab = it.convert(ColorSpaces.Oklab)
+        hypot(lab.green - lead.green, lab.blue - lead.blue) + .5f * hypot(lab.green, lab.blue)
+    }
+    // White type and black linework are common companions. Tint these with the lead
+    // so a monochrome detail on a colorful cover doesn't make pause look disabled.
+    val accent = lerp(c0, companion, .65f)
+    return FmPalette(
+        paper = c0.tone(if (dark) .28f else .94f, .085f),
+        ink = c0.tone(if (dark) .96f else .20f, .025f),
+        wave = companion.tone(if (dark) .82f else .44f, .16f),
+        play = c0.tone(if (dark) .88f else .40f, .17f),
+        pause = accent.tone(if (dark) .76f else .49f, .14f),
+        onButton = c0.tone(if (dark) .17f else .98f, .022f),
+    )
+}
+
 private val ieyTypography =
     Typography().let { base ->
         base.copy(

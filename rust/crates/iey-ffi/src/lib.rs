@@ -278,6 +278,9 @@ impl DesktopAudioEngine {
     pub fn set_volume(&self, volume: f32) -> Result<(), BridgeError> {
         Ok(self.inner.set_volume(volume)?)
     }
+    pub fn waveform(&self) -> Vec<u8> {
+        self.inner.waveform()
+    }
     pub fn snapshot(&self) -> PlaybackSnapshot {
         self.inner.snapshot()
     }

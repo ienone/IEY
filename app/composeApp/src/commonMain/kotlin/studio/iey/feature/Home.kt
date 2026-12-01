@@ -19,14 +19,12 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun HomePage(s: PlayerState, t: IeyDensityTokens, transport: TransportMotion) {
+internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
     val compact = t.size == SizeClass.Compact
     DailyCarousel(s, compact)
     LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
@@ -35,7 +33,7 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens, transport: TransportM
             Modifier.fillMaxWidth().height(94.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            RadioTile(s, transport, Modifier.weight(.58f).fillMaxHeight(), compact = true)
+            RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
             LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
         }
         RecentPanel(s, t)
@@ -46,12 +44,12 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens, transport: TransportM
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    RadioTile(s, transport, Modifier.weight(.43f).fillMaxHeight())
+                    RadioTile(s, Modifier.weight(.43f).fillMaxHeight())
                     Box(Modifier.weight(.57f)) { RecentPanel(s, t) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
-                    RadioTile(s, transport)
+                    RadioTile(s)
                     RecentPanel(s, t)
                 }
             }
@@ -218,189 +216,6 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun RadioTile(
-    s: PlayerState,
-    transport: TransportMotion,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
-    val cs = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
-    val song = s.fmTrack
-    val playing = s.fmActive && s.playing
-    val phase = rememberMotionPhase(playing && !s.reduced && s.expansionTarget == 0f)
-    val morph by
-        animateFloatAsState(if (playing) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
-    Box(
-        modifier
-            .fillMaxWidth()
-            .then(if (compact) Modifier else Modifier.heightIn(min = 174.dp))
-            .testTag("fm-panel")
-            .clip(RoundedCornerShape(20.dp))
-            .background(cs.tertiaryContainer)
-    ) {
-        Box(
-            Modifier.align(Alignment.CenterEnd)
-                .offset(x = if (compact) 26.dp else 52.dp, y = (-18).dp)
-                .size(if (compact) 102.dp else 212.dp)
-                .graphicsLayer { rotationZ = (phase.value * 4) % 360 }
-                .background(cs.tertiary.copy(alpha = .11f), MaterialShapes.SoftBurst.toShape())
-        )
-        Canvas(
-            Modifier.align(Alignment.Center)
-                .fillMaxWidth()
-                .padding(start = if (compact) 14.dp else 20.dp, end = if (compact) 42.dp else 20.dp)
-                .height(if (compact) 20.dp else 72.dp)
-        ) {
-            val ticks = if (compact) 34 else 57
-            val mid = .46f + .04f * sin(phase.value * .5f)
-            repeat(ticks) { i ->
-                val x = i.toFloat() / (ticks - 1)
-                val envelope = exp(-((x - mid) * 7).pow(2))
-                val amplitude = .16f + .84f * abs(sin(x * 46f + phase.value * 2f))
-                val half =
-                    (if (compact) 1.dp else 2.dp).toPx() +
-                        (if (i % 4 == 0) (if (compact) 2.dp else 4.dp).toPx() else 0f) +
-                        size.height * .36f * envelope * amplitude
-                drawLine(
-                    cs.onTertiaryContainer.copy(alpha = .23f + .50f * envelope),
-                    Offset(x * size.width, center.y - half),
-                    Offset(x * size.width, center.y + half),
-                    (if (compact) 1.5.dp else 2.dp).toPx(),
-                    StrokeCap.Round,
-                )
-            }
-            drawLine(
-                cs.tertiary,
-                Offset(mid * size.width, 1f),
-                Offset(mid * size.width, size.height - 1f),
-                (if (compact) 2.dp else 3.dp).toPx(),
-                StrokeCap.Round,
-            )
-        }
-        Label(
-            "私人 FM",
-            if (compact) MaterialTheme.typography.titleMedium
-            else MaterialTheme.typography.titleLarge,
-            color = cs.onTertiaryContainer,
-            modifier =
-                Modifier.padding(
-                    start = if (compact) 14.dp else 20.dp,
-                    top = if (compact) 10.dp else 16.dp,
-                ),
-        )
-        Box(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 6.dp)) {
-            Transport(
-                playing,
-                morph,
-                if (playing) transport.phase else 0f,
-                if (compact) 38.dp else 72.dp,
-                description = if (playing) "暂停私人 FM" else "播放私人 FM",
-                radio = true,
-            ) {
-                scope.launch { s.toggleFm() }
-            }
-        }
-        if (compact) {
-            var showActions by remember { mutableStateOf(false) }
-            Box(Modifier.align(Alignment.BottomStart)) {
-                Row(
-                    Modifier.clickable(enabled = song != null, role = Role.Button) {
-                            showActions = true
-                        }
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Label(
-                        song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
-                        MaterialTheme.typography.labelMedium,
-                        color = cs.onTertiaryContainer,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (song != null)
-                        Symbol(Glyph.Down, Modifier.size(12.dp), cs.onTertiaryContainer)
-                }
-                DropdownMenu(
-                    expanded = showActions && song != null,
-                    onDismissRequest = { showActions = false },
-                    containerColor = cs.tertiaryContainer,
-                ) {
-                    if (song != null)
-                        Row(Modifier.padding(horizontal = 8.dp)) {
-                            FmTrackActions(s, song, scope) { showActions = false }
-                        }
-                }
-            }
-        } else
-            Row(
-                Modifier.align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(start = 18.dp, end = 12.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                if (song != null) {
-                    Artwork(song.sleeve, Modifier.size(38.dp), radius = 9.dp)
-                    Column(Modifier.weight(1f).padding(start = 3.dp)) {
-                        Label(
-                            song.name,
-                            MaterialTheme.typography.titleSmall,
-                            color = cs.onTertiaryContainer,
-                        )
-                        Label(
-                            song.artist,
-                            MaterialTheme.typography.bodySmall,
-                            color = cs.onTertiaryContainer,
-                        )
-                    }
-                    FmTrackActions(s, song, scope)
-                } else
-                    Label(
-                        if (s.fmLoading) "正在调频" else s.fmStatus,
-                        MaterialTheme.typography.bodySmall,
-                        color = cs.onTertiaryContainer,
-                    )
-            }
-    }
-}
-
-@Composable
-private fun FmTrackActions(
-    s: PlayerState,
-    song: TrackSummary,
-    scope: CoroutineScope,
-    onAction: () -> Unit = {},
-) {
-    val liked = s.isLiked(song.id)
-    FmAction(Glyph.Heart, if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", liked) {
-        scope.launch { s.favorite(song) }
-        onAction()
-    }
-    FmAction(Glyph.Discard, "丢弃 FM 曲目") {
-        scope.launch { s.advanceFm(true) }
-        onAction()
-    }
-    FmAction(Glyph.Next, "下一首 FM") {
-        scope.launch { s.advanceFm(false) }
-        onAction()
-    }
-}
-
-@Composable
-private fun FmAction(icon: Glyph, label: String, filled: Boolean = true, click: () -> Unit) {
-    Box(
-        Modifier.size(32.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = click)
-            .semantics { contentDescription = label },
-        Alignment.Center,
-    ) {
-        Symbol(icon, Modifier.size(18.dp), MaterialTheme.colorScheme.onTertiaryContainer, filled)
     }
 }
 

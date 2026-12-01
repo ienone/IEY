@@ -66,6 +66,7 @@ fun Artwork(
     shape: Shape? = null,
     decodePixels: Int? = null,
     onAspectRatio: ((Float) -> Unit)? = null,
+    sampleFallback: Boolean = true,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
@@ -74,7 +75,7 @@ fun Artwork(
     var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
     val accept by rememberUpdatedState(onPalette)
     if (onPalette != null) {
-        val source = if (remote) decoded else Sleeve(sleeve.id, null) to print
+        val source = if (remote) decoded else if (sampleFallback) Sleeve(sleeve.id, null) to print else null
         LaunchedEffect(cache, source) {
             if (source != null)
                 cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
@@ -106,7 +107,7 @@ fun Artwork(
                     placeholder = remember(sleeve.design) { ColorPainter(sleeve.palette.c3) },
                     error = print,
                     contentScale = ContentScale.Crop,
-                    onError = { if (onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
+                    onError = { if (sampleFallback && onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
                     onSuccess = {
                         val image = it.result.image
                         if (onAspectRatio != null && image.width > 0 && image.height > 0)

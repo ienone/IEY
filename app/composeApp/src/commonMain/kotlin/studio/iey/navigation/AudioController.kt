@@ -7,6 +7,9 @@ interface AudioController {
 
     fun seek(id: ULong, positionMs: Long)
 
+    /** Oldest-to-newest stereo RMS levels (unsigned bytes), for this playing selection only. */
+    fun waveform(id: ULong): ByteArray? = null
+
     fun setVolume(volume: Float)
 
     suspend fun synchronize(player: PlayerState)
