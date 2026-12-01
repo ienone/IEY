@@ -100,23 +100,17 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    SectionTitle(
-                        "今日推荐",
-                        MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = if (narrow) 26.sp else 30.sp,
-                            lineHeight = 34.sp,
-                        ),
-                    ) {
-                        s.open("daily")
-                    }
-                    Label(
-                        "${date.month.ordinal + 1}月${date.day}日  星期${"一二三四五六日"[date.dayOfWeek.ordinal]}",
-                        MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        muted = true,
-                    )
-                }
+                SectionTitle(
+                    "今日推荐",
+                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                ) { s.open("daily") }
                 SectionPlay(s, songs, "daily", "今日推荐", 48.dp, Modifier.testTag("daily-play"))
+                Spacer(Modifier.weight(1f))
+                Label(
+                    "${date.month.ordinal + 1}月${date.day}日  星期${"一二三四五六日"[date.dayOfWeek.ordinal]}",
+                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    muted = true,
+                )
             }
             if (songs.isEmpty()) {
                 StatusLine(s.songsStatus) { s.retry++ }
@@ -187,30 +181,45 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                             radius = 0.dp,
                             onPalette = { s.cacheTrackPalette(sleeve, it) },
                         )
+                        val lead = state.currentItem == index
+                        val palette = s.trackPalette(sleeve) ?: sleeve.palette
+                        val paper = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
                         Column(
                             Modifier.align(Alignment.BottomStart)
+                                .fillMaxWidth(if (lead) .91f else 1f)
                                 .graphicsLayer {
-                                    alpha =
-                                        ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(
-                                            0f,
-                                            1f,
-                                        )
+                                    alpha = ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f)
                                 }
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .then(
+                                    if (lead) Modifier.background(
+                                        paper.primaryContainer,
+                                        RoundedCornerShape(topEnd = 30.dp),
+                                    ) else Modifier
+                                )
+                                .padding(
+                                    horizontal = if (lead) 16.dp else 12.dp,
+                                    vertical = if (lead && !compact) 12.dp else 7.dp,
+                                )
                         ) {
-                            Label(
-                                track.name,
-                                MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White,
-                            )
-                            Label(
-                                track.artist,
-                                MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = .94f),
-                            )
+                            if (lead) {
+                                Label(track.artist, MaterialTheme.typography.labelMedium,
+                                    color = paper.onPrimaryContainer)
+                                Label(
+                                    track.name,
+                                    MaterialTheme.typography.headlineLarge.copy(
+                                        fontSize = if (compact) 24.sp else 36.sp,
+                                        lineHeight = if (compact) 28.sp else 40.sp,
+                                        fontWeight = FontWeight.Black,
+                                    ),
+                                    color = paper.onPrimaryContainer,
+                                    maxLines = 2,
+                                )
+                            } else {
+                                Label(track.name, MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold), color = Color.White)
+                                Label(track.artist, MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = .94f))
+                            }
                         }
                     }
                 }

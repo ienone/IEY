@@ -327,7 +327,7 @@ class LiveNeteaseTest {
                                 matches(
                                     queueButton.center.x - 12,
                                     queueButton.center.y,
-                                    scheme.primary,
+                                    scheme.surfaceContainerHigh,
                                 ) &&
                                 matches(
                                     frame.width / 2f,

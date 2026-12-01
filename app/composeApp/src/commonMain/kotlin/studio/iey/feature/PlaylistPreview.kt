@@ -25,8 +25,8 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
-    val lists = s.playlists
+internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens, library: Boolean = false) {
+    val lists = if (library) s.userLists else s.playlists
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
@@ -46,9 +46,10 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
     val songs = detail?.tracks.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("推荐歌单") { s.open("playlists") }
+            if (library) SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
+            else SectionTitle("推荐歌单") { s.open("playlists") }
             Spacer(Modifier.weight(1f))
-            SectionPlay(s, songs, source, "推荐歌单")
+            SectionPlay(s, songs, source, if (library) selected?.name.orEmpty() else "推荐歌单")
         }
         if (selected == null) {
             StatusLine(s.playlistsStatus) { s.retry++ }
