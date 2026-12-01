@@ -5,6 +5,7 @@ mod render;
 mod source;
 #[cfg(test)]
 mod tests;
+mod waveform;
 mod worker;
 
 use render::{Renderer, Signals};
@@ -186,6 +187,9 @@ impl DesktopAudioEngine {
             .volume
             .store(volume.to_bits(), Ordering::Relaxed);
         Ok(())
+    }
+    pub fn waveform(&self) -> Vec<u8> {
+        self.shared.signals.waveform()
     }
     pub fn snapshot(&self) -> PlaybackSnapshot {
         let t = self.shared.lock();

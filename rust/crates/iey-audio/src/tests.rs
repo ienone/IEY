@@ -41,6 +41,27 @@ fn ring_discards_old_pcm_holds_paused_frames_and_silences_underrun() {
 }
 
 #[test]
+fn waveform_follows_consumed_pcm_before_mute_and_rejects_stale_epochs() {
+    let signals = Arc::new(Signals::default());
+    signals.gate.store(3, Ordering::SeqCst);
+    signals.volume.store(0f32.to_bits(), Ordering::Relaxed);
+    let (mut producer, consumer) = RingBuffer::new(4);
+    let mut renderer = Renderer::new(signals.clone(), consumer);
+    for block in 0..4 {
+        producer.push(packet(1, block * 240, 240, 0.5)).unwrap();
+    }
+    assert!(signals.waveform().is_empty());
+    let mut out = [[0.; 2]; 960];
+    renderer.render(&mut out);
+    assert_eq!(out[959], [0.; 2]);
+    assert_eq!(signals.waveform().last(), Some(&128));
+    signals.gate.store(5, Ordering::SeqCst);
+    assert!(signals.waveform().is_empty());
+    renderer.render(&mut out);
+    assert!(signals.waveform().is_empty());
+}
+
+#[test]
 fn volume_changes_ramp_to_target() {
     let signals = Arc::new(Signals::default());
     signals.gate.store(3, Ordering::SeqCst);

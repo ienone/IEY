@@ -1,7 +1,8 @@
+use crate::waveform::{Envelope, BINS};
 use rtrb::Consumer;
 use std::sync::{
     atomic::{
-        AtomicU32, AtomicU64,
+        AtomicBool, AtomicU32, AtomicU64,
         Ordering::{Relaxed, SeqCst},
     },
     Arc,
@@ -20,6 +21,9 @@ pub(crate) struct Signals {
     pub volume: AtomicU32,
     pub ended: AtomicU64,
     sequence: AtomicU64,
+    requested: AtomicBool,
+    wave_epoch: AtomicU64,
+    wave_words: [AtomicU64; BINS / 8],
     clock_epoch: AtomicU64,
     clock_frame: AtomicU64,
 }
@@ -30,17 +34,44 @@ impl Default for Signals {
             volume: 1f32.to_bits().into(),
             ended: 0.into(),
             sequence: 0.into(),
+            requested: false.into(),
+            wave_epoch: 0.into(),
+            wave_words: Default::default(),
             clock_epoch: 0.into(),
             clock_frame: 0.into(),
         }
     }
 }
 impl Signals {
-    fn publish(&self, epoch: u64, frame: u64) {
+    fn publish(&self, epoch: u64, frame: u64, levels: Option<&[u8; BINS]>) {
         self.sequence.fetch_add(1, SeqCst);
+        if let Some(levels) = levels {
+            for (word, chunk) in self.wave_words.iter().zip(levels.chunks_exact(8)) {
+                word.store(u64::from_le_bytes(chunk.try_into().unwrap()), SeqCst);
+            }
+            self.wave_epoch.store(epoch, SeqCst);
+        }
         self.clock_frame.store(frame, SeqCst);
         self.clock_epoch.store(epoch, SeqCst);
         self.sequence.fetch_add(1, SeqCst);
+    }
+    pub fn waveform(&self) -> Vec<u8> {
+        self.requested.store(true, Relaxed);
+        let mut frame = [0; BINS];
+        loop {
+            let before = self.sequence.load(SeqCst);
+            let epoch = self.wave_epoch.load(SeqCst);
+            for (chunk, word) in frame.chunks_exact_mut(8).zip(&self.wave_words) {
+                chunk.copy_from_slice(&word.load(SeqCst).to_le_bytes());
+            }
+            if before & 1 == 0 && self.sequence.load(SeqCst) == before {
+                return if epoch != 0 && epoch == self.gate.load(SeqCst) >> 1 {
+                    frame.to_vec()
+                } else {
+                    Vec::new()
+                };
+            }
+        }
     }
     pub fn position(&self, epoch: u64, fallback: u64) -> u64 {
         loop {
@@ -60,6 +91,7 @@ pub(crate) struct Renderer {
     current: Option<Packet>,
     offset: usize,
     gain: f32,
+    envelope: Envelope,
 }
 impl Renderer {
     pub fn new(signals: Arc<Signals>, consumer: Consumer<Packet>) -> Self {
@@ -69,12 +101,18 @@ impl Renderer {
             current: None,
             offset: 0,
             gain: 1.0,
+            envelope: Envelope::default(),
         }
     }
     pub fn render(&mut self, output: &mut [[f32; 2]]) {
         output.fill([0.; 2]);
         let gate = self.signals.gate.load(SeqCst);
         let epoch = gate >> 1;
+        let requested = self.signals.requested.swap(false, Relaxed);
+        let capture = self.envelope.begin(epoch, requested, output.len());
+        if !capture && self.signals.wave_epoch.load(Relaxed) != 0 {
+            self.signals.wave_epoch.store(0, SeqCst);
+        }
         if self.current.as_ref().is_some_and(|p| p.epoch < epoch) {
             self.current = None;
         }
@@ -115,10 +153,11 @@ impl Renderer {
                 break;
             };
             let count = (packet.len - self.offset).min(output.len() - written);
-            for (out, source) in output[written..written + count]
-                .iter_mut()
-                .zip(&packet.pcm[self.offset..self.offset + count])
-            {
+            let input = &packet.pcm[self.offset..self.offset + count];
+            if capture {
+                self.envelope.push(input);
+            }
+            for (out, source) in output[written..written + count].iter_mut().zip(input) {
                 self.gain += (target - self.gain).clamp(-1.0 / 240.0, 1.0 / 240.0);
                 *out = [source[0] * self.gain, source[1] * self.gain];
             }
@@ -130,7 +169,8 @@ impl Renderer {
             }
         }
         if let Some(frame) = position {
-            self.signals.publish(epoch, frame);
+            self.signals
+                .publish(epoch, frame, requested.then_some(&self.envelope.levels));
         }
         if ended {
             self.signals.ended.store(epoch, SeqCst);

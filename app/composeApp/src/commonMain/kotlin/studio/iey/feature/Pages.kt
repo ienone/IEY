@@ -89,7 +89,7 @@ internal fun SharedTransitionScope.Pages(
                 if (s.daily.isEmpty()) StatusLine(s.songsStatus) { s.retry++ }
                 else GroupedTracks(s.daily, s, t, "daily")
             }
-            route == Tab.Home.name -> HomePage(s, t, transport)
+            route == Tab.Home.name -> HomePage(s, t)
             route == Tab.Discover.name -> DiscoverPage(s, t)
             route in libraryLinks.map { it.route } -> PersonalPage(route, s, t)
             route == "new" -> {

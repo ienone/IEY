@@ -659,6 +659,116 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountFmPreview() {
+        val stored = checkNotNull(MacSessionKeychain.read())
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = runBlocking { repo.restoreSession(stored) }
+            for (width in listOf(1440, 390)) {
+                DesktopAudioController(DesktopAudioEngine()).use { audio ->
+                    var reads = 0
+                    var signal = byteArrayOf()
+                    val meter = object : AudioController by audio {
+                        override fun waveform(id: ULong): ByteArray? {
+                            reads++
+                            return audio.waveform(id)?.also { signal = it }
+                        }
+                    }
+                    val player = PlayerState(repository = repo, audio = meter, darkMode = width == 1440)
+                    player.signedIn(name)
+                    player.adjustVolume(0f)
+                    val scene = appScene(player, width, if (width == 1440) 900 else 844)
+                    fun named(label: String) = checkNotNull(scene.findNode {
+                        label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    })
+                    fun tap(label: String) {
+                        val control = named(label)
+                        check(control.config[SemanticsActions.OnClick].action!!.invoke())
+                    }
+                    fun waitMs(ms: Long) {
+                        val end = System.nanoTime() + ms * 1_000_000L
+                        scene.awaitFrame { System.nanoTime() >= end }
+                    }
+                    fun crop(tag: String): BufferedImage {
+                        val b = scene.artwork(tag).boundsInRoot
+                        return scene.capture().getSubimage(b.left.roundToInt(), b.top.roundToInt(),
+                            b.width.roundToInt(), b.height.roundToInt())
+                    }
+                    fun buttonColor(label: String): Int {
+                        val b = named(label).boundsInRoot
+                        return scene.capture().getRGB((b.center.x + b.width * .24f).roundToInt(), b.center.y.roundToInt())
+                    }
+                    fun waveHash(): Int = crop("fm-waveform").let {
+                        it.getRGB(0, 0, it.width, it.height, null, 0, it.width).contentHashCode()
+                    }
+                    fun save(state: String) {
+                        val image = crop("fm-panel")
+                        // Empty spots across the panel should be the exact same solid fill.
+                        val paper = image.getRGB(image.width / 2, 3)
+                        assertEquals(paper, image.getRGB(image.width / 2, image.height - 3))
+                        assertEquals(paper, image.getRGB(3, image.height / 2))
+                        assertEquals(paper, image.getRGB(image.width - 3, image.height / 2))
+                        check(ImageIO.write(image, "png", File(output, "fm-$width-$state.png")))
+                    }
+                    try {
+                        scene.awaitFrame {
+                            player.fmTrack?.coverUrl != null &&
+                                scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == "fm-cover" } != null
+                        }
+                        val art = scene.artwork("fm-cover")
+                        val expected = scene.cdnCover("fm-cover", player.fmTrack!!.coverUrl!!)
+                        scene.awaitFrame { coverError(scene.capture(), art, expected) < 25.0 }
+                        waitMs(450)
+                        save("ready")
+                        val restColor = buttonColor("播放私人 FM")
+                        tap("播放私人 FM")
+                        scene.awaitFrame { player.playing && player.positionMs > 1800 && signal.size == 64 && signal.any { it != 0.toByte() } }
+                        val first = waveHash()
+                        scene.awaitFrame { waveHash() != first }
+                        save("playing")
+                        assertNotEquals(restColor, buttonColor("暂停私人 FM"))
+                        if (width == 1440) {
+                            val frames = File(output, "fm-motion").apply { mkdirs() }
+                            repeat(32) { index ->
+                                check(ImageIO.write(crop("fm-panel"), "png", File(frames, "%03d.png".format(index))))
+                                waitMs(45)
+                            }
+                        }
+                        tap("暂停私人 FM")
+                        scene.awaitFrame { !player.playing }
+                        waitMs(550)
+                        val frozen = waveHash()
+                        val atPause = reads
+                        save("paused")
+                        waitMs(220)
+                        assertEquals(atPause, reads)
+                        assertEquals(frozen, waveHash())
+                        assertEquals(restColor, buttonColor("播放私人 FM"))
+                        if (width == 1440) {
+                            val previous = player.fmTrack!!.id
+                            tap("下一首 FM")
+                            scene.awaitFrame { player.playing && player.fmTrack?.id != previous && player.positionMs > 1600 }
+                            save("next")
+                            assertNull(audio.waveform(previous))
+                            player.expansionTarget = 1f
+                            waitMs(600)
+                            val hidden = reads
+                            waitMs(220)
+                            assertEquals(hidden, reads)
+                        }
+                    } finally {
+                        if (player.playing) {
+                            player.togglePlayback()
+                            scene.awaitFrame { !player.playing }
+                        }
+                        scene.close()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountBrowsePreview() {
         val stored = checkNotNull(MacSessionKeychain.read())
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }

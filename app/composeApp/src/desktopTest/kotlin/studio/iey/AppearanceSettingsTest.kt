@@ -1,6 +1,7 @@
 package studio.iey
 
 import java.util.UUID
+import androidx.compose.ui.graphics.Color
 import java.util.prefs.Preferences
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,8 +15,26 @@ import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppPalette
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.ambientScheme
+import studio.iey.theme.AmbientPalette
+import studio.iey.theme.fmPalette
 
 class AppearanceSettingsTest {
+    @Test
+    fun fmCoverRolesRemainReadableOnLightDarkAndMonochromeSleeves() {
+        val palettes = AppPalette.entries.map { it.palette } + listOf(
+            AmbientPalette(Color.White, Color.Black, Color.Gray, Color.LightGray),
+            AmbientPalette(Color.Yellow, Color.White, Color.Red, Color.DarkGray),
+        )
+        for (palette in palettes) for (dark in listOf(false, true)) {
+            val fm = palette.fmPalette(dark)
+            assertTrue(contrast(fm.ink, fm.paper) >= 4.5f)
+            assertTrue(contrast(fm.wave, fm.paper) >= 3f)
+            assertTrue(contrast(fm.onButton, fm.play) >= 4.5f)
+            assertTrue(contrast(fm.onButton, fm.pause) >= 4.5f)
+            assertTrue(fm.pause != fm.play)
+        }
+    }
+
     @Test
     fun paletteChoicesRemainDistinctAndReadableInBothModes() {
         for (dark in listOf(true, false)) {
