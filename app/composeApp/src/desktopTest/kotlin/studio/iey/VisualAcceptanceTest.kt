@@ -1367,6 +1367,17 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun artistFadeSamplesTheCoverOutsideItsBounds() {
+        val color = Color(0xff44a08f)
+        val frame = frame(140, 100) {
+            Box(Modifier.fillMaxSize().artworkFade(ArtworkFade.PortraitLeft, Color.Transparent, sourceLeft = 39.4.dp)) {
+                Canvas(Modifier.align(Alignment.CenterEnd).size(100.dp)) { drawRect(color) }
+            }
+        }
+        for (x in listOf(2, 22, 39, 40, 90)) assertEquals(color.toArgb(), frame.getRGB(x, 50))
+    }
+
+    @Test
     fun filteredPhotoStopsAtTheBiographyBackground() {
         val panel = Color(0xff243238)
         for (fade in listOf(ArtworkFade.PortraitLeft, ArtworkFade.PortraitBottom)) {
