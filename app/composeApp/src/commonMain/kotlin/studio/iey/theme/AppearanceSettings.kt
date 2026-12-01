@@ -7,6 +7,19 @@ enum class LyricSize(val label: String, val scale: Float) {
     Small("小", .84f), Standard("标准", 1f), Large("大", 1.24f),
 }
 
+enum class ThemeMode(val label: String) {
+    System("跟随系统"), Light("浅色"), Dark("深色");
+
+    companion object {
+        fun restore(value: String?, legacyDark: Boolean?): ThemeMode =
+            entries.firstOrNull { it.name == value } ?: when (legacyDark) {
+                true -> Dark
+                false -> Light
+                null -> System
+            }
+    }
+}
+
 enum class AppPalette(val label: String, val palette: AmbientPalette) {
     Ocean("海蓝", AmbientPalette(Color(0xff397dc3), Color(0xff268c8c), Color(0xffd38b47), Color(0xff354765))),
     Bamboo("竹青", AmbientPalette(Color(0xff388563), Color(0xff91a447), Color(0xffba6b87), Color(0xff304e44))),
@@ -15,7 +28,7 @@ enum class AppPalette(val label: String, val palette: AmbientPalette) {
 }
 
 data class AppearanceSettings(
-    val dark: Boolean = true,
+    val themeMode: ThemeMode = ThemeMode.System,
     val style: BackgroundStyle = BackgroundStyle.PlayerStageOnly,
     val reducedMotion: Boolean = false,
     val appPalette: AppPalette = AppPalette.Ocean,
@@ -38,6 +51,6 @@ data class AppearanceSettings(
 }
 
 interface AppearanceStore {
-    fun read(defaultDark: Boolean): AppearanceSettings
+    fun read(): AppearanceSettings
     fun save(settings: AppearanceSettings)
 }

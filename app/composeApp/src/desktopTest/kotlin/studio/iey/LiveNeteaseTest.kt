@@ -1350,6 +1350,17 @@ class LiveNeteaseTest {
                         val source = scene.cdnCover("account-avatar", checkNotNull(s.account?.avatarUrl))
                         scene.awaitFrame { coverError(scene.capture(), avatar, source) < 18 }
                         save("index")
+                        if (label("明暗模式") == null) click("外观与动效")
+                        scene.awaitFrame { label("跟随系统") != null }
+                        click("浅色")
+                        scene.awaitFrame { !s.dark }
+                        save("theme")
+                        click("跟随系统")
+                        scene.awaitFrame { s.dark }
+                        if (width < 1000) {
+                            s.pop()
+                            scene.awaitFrame { label("歌词显示") != null }
+                        }
                         click("歌词显示")
                         scene.awaitFrame { label("逐字高亮") != null && s.verses != null }
                         click("显示译文")

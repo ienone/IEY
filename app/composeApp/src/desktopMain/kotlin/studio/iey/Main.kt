@@ -1,5 +1,7 @@
 package studio.iey
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
@@ -21,6 +23,7 @@ import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
+import studio.iey.theme.ThemeMode
 
 internal fun configureRustLibrary(): File? {
     val name = System.mapLibraryName("iey_ffi")
@@ -58,8 +61,8 @@ internal class DesktopListeningTime : ListeningTimeStore {
 internal class DesktopAppearanceStore(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/appearance"),
 ) : AppearanceStore {
-    override fun read(defaultDark: Boolean) = AppearanceSettings(
-        dark = preferences.getBoolean("dark", defaultDark),
+    override fun read() = AppearanceSettings(
+        themeMode = ThemeMode.restore(preferences.get("themeMode", null), preferences.get("dark", null)?.toBooleanStrictOrNull()),
         style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
         appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
@@ -70,7 +73,7 @@ internal class DesktopAppearanceStore(
     )
 
     override fun save(settings: AppearanceSettings) {
-        preferences.putBoolean("dark", settings.dark)
+        preferences.put("themeMode", settings.themeMode.name)
         preferences.put("style", settings.style.name)
         preferences.putBoolean("reducedMotion", settings.reducedMotion)
         preferences.put("palette", settings.appPalette.name)
@@ -160,6 +163,8 @@ fun main(args: Array<String>) = runBlocking {
                 },
                 state = rememberWindowState(width = 1280.dp, height = 850.dp),
             ) {
+                val systemDark = isSystemInDarkTheme()
+                SideEffect { state.systemDark = systemDark }
                 IeyApp(state)
             }
         }

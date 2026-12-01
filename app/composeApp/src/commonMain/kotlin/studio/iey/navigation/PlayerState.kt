@@ -22,6 +22,7 @@ import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.LyricSize
+import studio.iey.theme.ThemeMode
 
 enum class Tab(val label: String, val icon: Glyph) {
     Home("首页", Glyph.Home),
@@ -52,7 +53,8 @@ class PlayerState(
     private val playbackPreferences: PlaybackPreferences? = null,
     private val searchHistoryStore: SearchHistoryStore? = null,
 ) {
-    private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
+    private var appearance by mutableStateOf(appearanceStore?.read() ?: AppearanceSettings())
+    internal var systemDark by mutableStateOf(darkMode)
     val stack = mutableStateListOf((root ?: appearance.startupTab).name)
     var tab by mutableStateOf(root ?: appearance.startupTab)
     var daily by mutableStateOf(emptyList<TrackSummary>())
@@ -393,9 +395,16 @@ class PlayerState(
     var lyricWordTiming: Boolean
         get() = appearance.lyricWordTiming
         set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
+    var themeMode: ThemeMode
+        get() = appearance.themeMode
+        set(value) = updateAppearance(appearance.copy(themeMode = value))
     var dark: Boolean
-        get() = appearance.dark
-        set(value) = updateAppearance(appearance.copy(dark = value))
+        get() = when (themeMode) {
+            ThemeMode.System -> systemDark
+            ThemeMode.Light -> false
+            ThemeMode.Dark -> true
+        }
+        set(value) { themeMode = if (value) ThemeMode.Dark else ThemeMode.Light }
     var reduced: Boolean
         get() = appearance.reducedMotion
         set(value) = updateAppearance(appearance.copy(reducedMotion = value))
