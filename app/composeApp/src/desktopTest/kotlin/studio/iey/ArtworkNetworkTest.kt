@@ -2,10 +2,12 @@
 
 package studio.iey
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.sun.net.httpserver.HttpServer
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
@@ -22,12 +24,13 @@ import studio.iey.feature.Sleeve
 class ArtworkNetworkTest {
     @Test
     fun coverDecodesOverHttpAndRevertsToLocalArtOnFailure() {
+        val paper = 0xff345678.toInt()
         val ink = 0xffee00aa.toInt()
         val bytes =
             ByteArrayOutputStream()
                 .also { output ->
-                    val cover = BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB)
-                    repeat(8) { row -> repeat(8) { col -> cover.setRGB(col, row, ink) } }
+                    val cover = BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB)
+                    for (row in 0..7) for (col in 3..7) cover.setRGB(col, row, ink)
                     ImageIO.write(cover, "png", output)
                 }
                 .toByteArray()
@@ -50,30 +53,39 @@ class ArtworkNetworkTest {
             ImageComposeScene(
                 64,
                 64,
-                content = { Artwork(Sleeve(6012uL, url.value), Modifier.fillMaxSize()) },
+                content = {
+                    Artwork(
+                        Sleeve(6012uL, url.value),
+                        Modifier.fillMaxSize().background(Color(paper)),
+                    )
+                },
             )
-        fun pixel() =
+        fun frame() =
             scene.render(System.nanoTime()).use { image ->
                 image.encodeToData()!!.use { data ->
-                    ImageIO.read(ByteArrayInputStream(data.bytes)).getRGB(32, 32)
+                    ImageIO.read(ByteArrayInputStream(data.bytes))
                 }
             }
-        fun awaitFrame(description: String, matches: (Int) -> Boolean) {
+        fun awaitFrame(description: String, matches: (BufferedImage) -> Boolean) {
             val start = System.nanoTime()
             while (System.nanoTime() - start < 8_000_000_000L) {
-                if (matches(pixel())) return
+                if (matches(frame())) return
                 Thread.sleep(16)
             }
-            assertTrue(matches(pixel()), description)
+            assertTrue(matches(frame()), description)
         }
         try {
-            val fallback = pixel()
+            val fallback = frame().getRGB(32, 32)
             assertNotEquals(ink, fallback)
             url.value = "$origin/cover.png"
-            awaitFrame("The real HTTP cover did not reach the canvas") { it == ink }
+            awaitFrame(
+                "The decoded cover should replace the fallback, including its transparent area"
+            ) {
+                it.getRGB(32, 32) == ink && it.getRGB(10, 32) == paper
+            }
             url.value = "$origin/missing"
             awaitFrame("The failed request did not restore the vector cover") {
-                missingRequested.get() && it == fallback
+                missingRequested.get() && it.getRGB(32, 32) == fallback
             }
         } finally {
             scene.close()
