@@ -203,6 +203,9 @@ impl IeyCore {
     pub async fn recent_songs(&self, limit: u32) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.recent_songs(limit as usize).await?)
     }
+    pub async fn recent_history(&self, limit: u32) -> Result<Vec<RecentPlay>, BridgeError> {
+        Ok(self.inner.recent_history(limit as usize).await?)
+    }
     pub async fn user_play_record(
         &self,
         user_id: u64,

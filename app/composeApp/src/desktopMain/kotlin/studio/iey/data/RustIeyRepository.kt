@@ -71,10 +71,12 @@ class RustIeyRepository(
                 .awaitAll()
         }
 
-    override suspend fun recentSongs() =
-        withContext(Dispatchers.IO) {
-            if (core.profile() == null) emptyList() else core.recentSongs(100u).map { it.toTrack() }
-        }
+    override suspend fun recentSongs() = recentHistory().map { it.track }
+
+    override suspend fun recentHistory() = withContext(Dispatchers.IO) {
+        if (core.profile() == null) emptyList()
+        else core.recentHistory(100u).map { RecentPlay(it.track.toTrack(), it.playedAtMs?.takeIf { time -> time > 0 }) }
+    }
 
     override suspend fun likedSongs(playlists: List<PlaylistSummary>) =
         withContext(Dispatchers.IO) {

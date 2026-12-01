@@ -220,7 +220,7 @@ class DesktopBridgeTest {
                     return RustDetail(list, null, 2u, 0u, listOf(first, second))
                 }
 
-                override suspend fun recentSongs(limit: UInt) = listOf(first)
+                override suspend fun recentHistory(limit: UInt) = listOf(studio.iey.bindings.RecentPlay(first, 1_796_042_400_000L))
 
                 override suspend fun dailyRecommendSongs() = listOf(second)
 
@@ -245,6 +245,7 @@ class DesktopBridgeTest {
             assertEquals("听众", state.nickname)
             assertEquals(listOf(second.id, first.id), state.favorites.map { it.id })
             assertEquals(first.id, state.recent.single().id)
+            assertEquals(1_796_042_400_000L, state.recentHistory.single().playedAtMs)
             assertEquals(7L, state.stats.ranking.single().plays)
             assertEquals(0L, state.stats.totalSeconds)
             state.countSecond()

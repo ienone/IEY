@@ -95,6 +95,8 @@ data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSum
 
 data class LikedSongs(val ids: Set<ULong>, val tracks: List<TrackSummary>)
 
+data class RecentPlay(val track: TrackSummary, val playedAtMs: Long? = null)
+
 data class ListeningRank(val track: TrackSummary, val plays: Long)
 
 data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRank> = emptyList()) {
@@ -123,6 +125,8 @@ interface IeyRepository {
     suspend fun toplists(): List<ChartPreview>
 
     suspend fun recentSongs(): List<TrackSummary>
+
+    suspend fun recentHistory(): List<RecentPlay> = recentSongs().map { RecentPlay(it) }
 
     suspend fun playStats(): PlayStats?
 
