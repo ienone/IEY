@@ -598,6 +598,48 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun reducedMotionSettlesPlayerImmediatelyAndKeepsInteractiveBack() {
+        val state = PlayerState()
+        val gesture = Gesture()
+        val scene = scene(390, 844, gesture) { IeyApp(state, runClock = false) }
+        var nanos = 0L
+        fun advance(frames: Int) = repeat(frames) {
+            nanos += 16_666_667L
+            scene.render(nanos).close()
+        }
+        fun height() = scene.nodes().single {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "player-surface"
+        }.boundsInRoot.height
+        AutoCloseable { scene.close() }.use {
+            advance(6)
+            val dockHeight = height()
+            state.expansionTarget = 1f
+            advance(3)
+            assertTrue(height() > dockHeight && height() < 844f, "默认播放器应呈现弹簧展开的中间帧")
+            state.reduced = true
+            advance(3)
+            assertEquals(844f, height())
+            gesture.start()
+            gesture.progress(.65f)
+            advance(2)
+            assertTrue(height() in (dockHeight + 1f)..843f)
+            gesture.progress(.25f)
+            advance(2)
+            val returning = height()
+            gesture.cancel()
+            advance(3)
+            assertTrue(returning < height())
+            assertEquals(844f, height())
+            state.expansionTarget = 0f
+            advance(3)
+            assertEquals(dockHeight, height())
+            state.expansionTarget = 1f
+            advance(3)
+            assertEquals(844f, height())
+        }
+    }
+
+    @Test
     fun compactDockFollowsPageScrollAndReturnsFromStageToBothShapes() {
         val state = PlayerState(initialPositionSeconds = 94)
         val back = Gesture()
