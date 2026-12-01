@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,11 +32,20 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
+import studio.iey.theme.AmbientPalette
+import studio.iey.theme.ArtworkFade
+import studio.iey.theme.ambientScheme
+import studio.iey.theme.artworkFade
 
 @Composable
 internal fun ArtistPage(s: PlayerState, detail: CatalogDetail) {
     val source = "artist/${detail.entry.id}"
     ArtistHeader(s, detail, source)
+    ArtistCatalog(s, detail, source)
+}
+
+@Composable
+internal fun ArtistCatalog(s: PlayerState, detail: CatalogDetail, source: String) {
     var section by rememberSaveable { mutableIntStateOf(0) }
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
@@ -97,62 +107,51 @@ internal fun ArtistPage(s: PlayerState, detail: CatalogDetail) {
 private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) {
     val colors = MaterialTheme.colorScheme
     val artist = detail.entry
-    val panel = lerp(colors.surfaceContainer, colors.primaryContainer, .28f)
     val sleeve = Sleeve(artist.id, artist.coverUrl)
-    val play: @Composable () -> Unit = {
-        if (detail.tracks.isNotEmpty()) {
-            val current = s.queueSource == source
-            val playing = current && s.playing
-            Button(onClick = {
-                if (current) s.togglePlayback() else s.play(detail.tracks.first(), detail.tracks, source)
-            }) {
-                Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(19.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (playing) "暂停" else "播放热门歌曲")
-            }
-        }
+    var portraitPalette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
+    val photoTone = remember(portraitPalette, s.dark) {
+        portraitPalette?.let { ambientScheme(it, s.dark).secondaryContainer }
     }
+    val panel by animateColorAsState(lerp(colors.surfaceContainer, photoTone ?: colors.primaryContainer, .55f))
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(panel)) {
         val wide = maxWidth >= 610.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val hasPhoto = !artist.coverUrl.isNullOrBlank()
-        val back: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
-                Label("歌手主页", MaterialTheme.typography.labelLarge)
-            }
-        }
         if (wide || !hasPhoto) {
-            val photoWidth = if (hasPhoto) maxWidth * .49f else 0.dp
-            if (hasPhoto) Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
-                Box(Modifier.width(photoWidth).fillMaxHeight()) {
-                    Artwork(sleeve, Modifier.fillMaxSize().testTag("catalog-portrait"), radius = 0.dp)
-                    Spacer(Modifier.fillMaxHeight().fillMaxWidth(.36f)
-                        .background(Brush.horizontalGradient(0f to panel, .24f to panel.copy(alpha = .94f),
-                            .66f to panel.copy(alpha = .43f), 1f to panel.copy(alpha = 0f))))
-                }
+            val photoWidth = if (hasPhoto) maxWidth * .57f else 0.dp
+            val bridge = lerp(panel, portraitPalette?.c1 ?: panel, if (s.dark) .17f else .13f)
+            if (hasPhoto) Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                0f to panel, .16f to panel, .44f to bridge, 1f to bridge
+            )), contentAlignment = Alignment.CenterEnd) {
+                Artwork(sleeve, Modifier.width(photoWidth).fillMaxHeight().testTag("catalog-portrait")
+                    .artworkFade(ArtworkFade.PortraitLeft, bridge), radius = 0.dp,
+                    onPalette = { portraitPalette = it })
             }
             Column(
-                Modifier.fillMaxWidth().padding(end = photoWidth * .94f).heightIn(min = if (wide) 236.dp else 160.dp)
+                Modifier.fillMaxWidth().padding(end = photoWidth * .80f).heightIn(min = if (wide) 236.dp else 160.dp)
                     .padding(horizontal = if (wide) 28.dp else 18.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
-                back()
+                Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
                 Spacer(Modifier.height(8.dp))
                 ArtistName(artist.name, wide)
                 ArtistBiography(detail.biography)
                 if (detail.tracks.isNotEmpty()) Spacer(Modifier.height(12.dp))
-                play()
+                ArtistPlayButton(s, detail, source)
             }
         } else {
             Column {
-                Box(Modifier.fillMaxWidth().heightIn(min = 160.dp)) {
-                    Artwork(sleeve, Modifier.matchParentSize().testTag("catalog-portrait"), radius = 0.dp)
+                Box(Modifier.fillMaxWidth().heightIn(min = 182.dp)) {
+                    Artwork(sleeve, Modifier.matchParentSize().testTag("catalog-portrait")
+                        .artworkFade(ArtworkFade.PortraitBottom, panel), radius = 0.dp,
+                        onPalette = { portraitPalette = it })
                     Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = .45f), Color.Transparent, Color.Black.copy(alpha = .84f)))))
-                    CompositionLocalProvider(LocalContentColor provides Color.White) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            back()
-                            Spacer(Modifier.height(52.dp))
+                        0f to Color.Black.copy(alpha = .49f), .43f to Color.Transparent)))
+                    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
+                        CompositionLocalProvider(LocalContentColor provides Color.White) {
+                            Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 40.dp)
+                        }
+                        Spacer(Modifier.height(84.dp))
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                             ArtistName(artist.name, false)
                         }
                     }
@@ -160,10 +159,24 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
                 Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp)) {
                     ArtistBiography(detail.biography)
                     if (!detail.biography.isNullOrBlank()) Spacer(Modifier.height(10.dp))
-                    play()
+                    ArtistPlayButton(s, detail, source)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ArtistPlayButton(s: PlayerState, detail: CatalogDetail, source: String) {
+    if (detail.tracks.isEmpty()) return
+    val current = s.queueSource == source
+    val playing = current && s.playing
+    Button(onClick = {
+        if (current) s.togglePlayback() else s.play(detail.tracks.first(), detail.tracks, source)
+    }) {
+        Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(19.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (playing) "暂停" else "播放热门歌曲")
     }
 }
 
@@ -174,7 +187,7 @@ private fun ArtistName(name: String, wide: Boolean) {
 }
 
 @Composable
-private fun ArtistBiography(biography: String?) {
+internal fun ArtistBiography(biography: String?) {
     if (biography.isNullOrBlank()) return
     var overflow by remember(biography) { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf(false) }

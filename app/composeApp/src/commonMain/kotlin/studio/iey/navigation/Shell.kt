@@ -95,8 +95,13 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         playing = s.style == BackgroundStyle.FullAmbientFlow,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    val portraitUnderStatusBar = maxWidth < 600.dp && s.stack.last().startsWith("artist/") &&
+                        s.expansionTarget == 0f
+                    val pageInsets = if (portraitUnderStatusBar) {
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    } else WindowInsets.safeDrawing
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                        Modifier.fillMaxSize().windowInsetsPadding(pageInsets)
                     ) {
                         val t = IeyDensityTokens.at(maxWidth)
                         val compact = t.size == SizeClass.Compact

@@ -7,14 +7,18 @@ import org.jetbrains.skia.ImageFilter
 import org.jetbrains.skia.RuntimeEffect
 import org.jetbrains.skia.RuntimeShaderBuilder
 
+// Compose 1.13 still maps progressive gradients to a zero-radius filter on Skiko (CMP-10799).
 private val coverProgram by lazy { RuntimeEffect.makeForShader(coverKernel) }
 
-internal actual fun coverBlurEffect(size: IntSize, step: Float): RenderEffect? =
+internal actual fun coverBlurEffect(size: IntSize, fade: ArtworkFade, radiusPx: Float): RenderEffect? =
     RuntimeShaderBuilder(coverProgram).use { shader ->
         shader.uniform("viewport", size.width.toFloat(), size.height.toFloat())
-        shader.uniform("axis", step, 0f)
+        val slope = fade.slope(size)
+        shader.uniform("ramp", if (fade.horizontal) slope else 0f, if (fade.horizontal) 0f else slope, fade.intercept)
+        shader.uniform("maxRadius", radiusPx)
+        shader.uniform("axis", 1f, 0f)
         ImageFilter.makeRuntimeShader(shader, "artwork", null).use { horizontal ->
-            shader.uniform("axis", 0f, step)
+            shader.uniform("axis", 0f, 1f)
             ImageFilter.makeRuntimeShader(shader, "artwork", horizontal).asComposeRenderEffect()
         }
     }

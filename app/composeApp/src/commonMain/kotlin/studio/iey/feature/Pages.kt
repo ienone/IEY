@@ -50,6 +50,10 @@ internal fun SharedTransitionScope.Pages(
 ) {
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
+    if (compact && route.startsWith("artist/")) {
+        CatalogPage(s, t, route.substringAfter('/').toULong(), artist = true, dockInset = dockInset)
+        return
+    }
     Column(
         Modifier.widthIn(max = t.maxContent)
             .fillMaxWidth()

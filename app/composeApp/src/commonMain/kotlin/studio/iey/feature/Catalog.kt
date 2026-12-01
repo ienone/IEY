@@ -168,12 +168,12 @@ private fun SearchResultRow(
 }
 
 @Composable
-internal fun CatalogPage(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean) {
-    key(s.repository, artist, id) { CatalogContent(s, t, id, artist) }
+internal fun CatalogPage(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean, dockInset: Dp = 0.dp) {
+    key(s.repository, artist, id) { CatalogContent(s, t, id, artist, dockInset) }
 }
 
 @Composable
-private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean) {
+private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artist: Boolean, dockInset: Dp) {
     val kind = if (artist) "歌手" else "专辑"
     var detail by remember { mutableStateOf<CatalogDetail?>(null) }
     var status by remember { mutableStateOf("正在加载") }
@@ -188,18 +188,22 @@ private fun CatalogContent(s: PlayerState, t: IeyDensityTokens, id: ULong, artis
     }
     val loaded = detail
     if (artist && loaded != null) {
-        ArtistPage(s, loaded)
+        if (t.size == SizeClass.Compact) CompactArtistPage(s, loaded, t.gutter, dockInset)
+        else ArtistPage(s, loaded)
         return
     }
+    val compactArtist = artist && t.size == SizeClass.Compact
     Row(
+        modifier = if (compactArtist) Modifier.fillMaxWidth().statusBarsPadding()
+            .heightIn(min = 56.dp).padding(horizontal = 4.dp) else Modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
-        Label(if (artist) "歌手主页" else "专辑", MaterialTheme.typography.titleMedium)
+        Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = if (compactArtist) 48.dp else 44.dp)
+        if (artist) StatusLine(status) { retry++ } else Label("专辑", MaterialTheme.typography.titleMedium)
     }
     if (loaded == null) {
-        StatusLine(status) { retry++ }
+        if (!artist) StatusLine(status) { retry++ }
         return
     }
     val compact = t.size == SizeClass.Compact
