@@ -722,6 +722,7 @@ class PlayerState(
         )
 
     fun selectTab(next: Tab) {
+        artistPages.clear()
         tab = next
         stack.clear()
         stack.add(next.name)
@@ -730,6 +731,9 @@ class PlayerState(
     fun open(route: String) {
         if (stack.last() != route) stack.add(route)
     }
+
+    private val artistPages = mutableMapOf<ULong, ArtistBrowse>()
+    internal fun artistBrowse(id: ULong) = artistPages.getOrPut(id) { ArtistBrowse(id, repository) }
 
     internal var playlistPreview by mutableStateOf<PlaylistSummary?>(null)
         private set
@@ -748,7 +752,11 @@ class PlayerState(
     }
 
     fun pop() {
-        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+        if (stack.size <= 1) return
+        val route = stack.removeAt(stack.lastIndex)
+        if (route.startsWith("artist/") && route !in stack) {
+            route.substringAfter('/').toULongOrNull()?.let(artistPages::remove)
+        }
     }
 
     private fun installQueue(songs: List<TrackSummary>, first: TrackSummary?, radio: Boolean) {

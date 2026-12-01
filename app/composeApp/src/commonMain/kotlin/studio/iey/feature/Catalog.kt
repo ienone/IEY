@@ -107,19 +107,15 @@ private fun SearchResultRow(
 @Composable
 internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensityTokens, id: ULong, dockInset: Dp) {
     key(s.repository, id) {
-        var detail by remember { mutableStateOf<CatalogDetail?>(null) }
-        var status by remember { mutableStateOf("正在加载") }
+        val browser = remember(s, id) { s.artistBrowse(id) }
         var retry by remember { mutableIntStateOf(0) }
-        LaunchedEffect(retry) {
-            status = "正在加载"
-            request({ s.repository.artistTopSongs(id) }, { detail = it }, { status = "歌手加载失败" })
-        }
-        val loaded = detail
-        if (loaded != null) ArtistPage(s, loaded, t, dockInset)
+        LaunchedEffect(browser, retry) { browser.load() }
+        val loaded = browser.detail
+        if (loaded != null) ArtistPage(s, loaded, browser, t, dockInset)
         else Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 48.dp)
-            StatusLine(status) { retry++ }
+            StatusLine(if (browser.failed) "歌手加载失败" else "正在加载") { retry++ }
         }
     }
 }
