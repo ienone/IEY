@@ -73,6 +73,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        studio.iey.feature.configureArtworkCache()
         enableEdgeToEdge()
         val player = ViewModelProvider(this)[PlayerViewModel::class.java].state
         setContent {

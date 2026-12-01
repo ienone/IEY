@@ -118,6 +118,7 @@ internal suspend fun restoreDesktopSession(repository: RustIeyRepository): Strin
 }
 
 fun main(args: Array<String>) = runBlocking {
+    studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
     val repository = library?.let {

@@ -36,6 +36,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     Lyrics("settings/lyrics", "歌词显示", Glyph.Lyrics),
     Playback("settings/playback", "启动与播放", Glyph.Play),
     Search("settings/search", "搜索记录", Glyph.History),
+    Storage("settings/storage", "存储空间", Glyph.Storage),
 }
 
 @Composable
@@ -83,6 +84,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                     Label(pane.title, MaterialTheme.typography.titleMedium)
                     val summary = when (pane) {
                         SettingsPane.Search -> if (s.searchHistory.enabled) "保存在本机" else "已关闭"
+                        SettingsPane.Storage -> "封面与头像缓存"
                         SettingsPane.Appearance -> s.themeMode.label + " · " + s.appPalette.label
                         SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
                         SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
@@ -99,6 +101,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
 @Composable
 private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
     when (pane) {
+        SettingsPane.Storage -> ArtworkStorageSettings()
         SettingsPane.Appearance -> {
             SettingsGroup("主题") {
                 ThemeModeRow(s)
@@ -171,14 +174,14 @@ private fun LyricPreviewHeadline(text: String, size: LyricSize) {
 }
 
 @Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     TonalGroup(contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(20.dp), content = content)
 }
 
 @Composable
-private fun RowDivider() {
+internal fun RowDivider() {
     HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.surface)
 }
 

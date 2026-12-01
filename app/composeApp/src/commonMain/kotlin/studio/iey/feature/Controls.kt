@@ -84,6 +84,7 @@ enum class Glyph {
     Moon,
     Discover,
     Library,
+    Storage,
     Search,
     Profile,
     Play,
@@ -247,6 +248,13 @@ fun Symbol(
                             Size(4.2f, 15.4f),
                             CornerRadius(2.0f),
                         )
+                    }
+                }
+                Glyph.Storage -> {
+                    repeat(2) { index ->
+                        val y = 4f + index * 9f
+                        drawRoundRect(color, Offset(3f, y), Size(18f, 7f), CornerRadius(2.5f), style = bold)
+                        drawCircle(color, 1.1f, Offset(17f, y + 3.5f))
                     }
                 }
                 Glyph.Search -> {
