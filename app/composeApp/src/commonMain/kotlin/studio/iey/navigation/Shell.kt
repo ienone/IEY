@@ -16,9 +16,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -158,11 +160,13 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 else -> 84.dp
                             }
                         val header = if (compact) 0.dp else 62.dp
-                        if (!compact) {
+                        val stageCoversPage = expansionProgress >= 1f && song != null
+                        val panelOpen = s.queue || s.audioInfo
+                        if (!compact && !stageCoversPage) {
                             Rail(
                                 s,
                                 roomy,
-                                Modifier.width(railWidth)
+                                Modifier.behindPanel(panelOpen).width(railWidth)
                                     .padding(top = header)
                                     .testTag("navigation-rail"),
                             )
@@ -170,7 +174,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 ((maxWidth - railWidth - edge - t.maxContent) / 2).coerceAtLeast(0.dp) + t.gutter
                             } else 0.dp
                             Box(
-                                Modifier.padding(start = railWidth + contentInset, end = edge)
+                                Modifier.behindPanel(panelOpen).padding(start = railWidth + contentInset, end = edge)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
@@ -181,7 +185,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
                         val inset = 1f - expansionProgress
                         BoxWithConstraints(
-                            Modifier.fillMaxSize()
+                            Modifier.behindPanel(panelOpen).fillMaxSize()
                                 .padding(
                                     start = railWidth * inset,
                                     top = header * inset,
@@ -201,6 +205,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         ) {
                             Column(
                                 Modifier.fillMaxSize()
+                                    .then(if (stageCoversPage) Modifier.layout { child, constraints ->
+                                        // Keep the scroll state and composition for the return gesture.
+                                        val page = child.measure(constraints)
+                                        layout(page.width, page.height) { }
+                                    } else Modifier)
                                     .padding(bottom = viewportBottom)
                                     .clipToBounds()
                                     .then(
@@ -401,6 +410,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
         }
     }
 }
+
+private fun Modifier.behindPanel(covered: Boolean): Modifier =
+    if (covered) clearAndSetSemantics { hideFromAccessibility() }
+        .focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+    else this
 
 @Composable
 private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifier {

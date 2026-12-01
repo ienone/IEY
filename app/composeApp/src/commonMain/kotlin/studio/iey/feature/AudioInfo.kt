@@ -11,6 +11,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -35,6 +39,9 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
     )
     if (visibility <= 0f) return
     val colors = MaterialTheme.colorScheme
+    val close = remember { FocusRequester() }
+    val input = LocalInputModeManager.current
+    LaunchedEffect(Unit) { if (input.inputMode == InputMode.Keyboard) close.requestFocus() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = .24f * visibility)).clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -69,6 +76,7 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
                     { s.audioInfo = false },
                     tone = ActionTone.Ghost,
                     size = 48.dp,
+                    modifier = Modifier.focusRequester(close),
                 )
             }
             HorizontalDivider(color = colors.outlineVariant)

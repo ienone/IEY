@@ -20,7 +20,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +41,9 @@ import studio.iey.navigation.PlayerState
 @Composable
 internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
+    val close = remember { FocusRequester() }
+    val input = LocalInputModeManager.current
+    LaunchedEffect(Unit) { if (input.inputMode == InputMode.Keyboard) close.requestFocus() }
     val song = s.track
     val queue = s.upcoming
     val upcoming = s.nextInQueue
@@ -70,7 +77,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp)
+                    Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
+                        modifier = Modifier.focusRequester(close))
                 }
             }
             if (song != null) {

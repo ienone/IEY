@@ -469,6 +469,7 @@ fun Action(
     shape: Shape = CircleShape,
     iconSize: Dp = size * .48f,
     contentColor: Color? = null,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) =
@@ -482,7 +483,7 @@ fun Action(
     val animBg by animateColorAsState(bg, MaterialTheme.motionScheme.fastEffectsSpec())
     val animFg by animateColorAsState(contentColor ?: fg, MaterialTheme.motionScheme.fastEffectsSpec())
     Box(
-        Modifier.size(size)
+        modifier.size(size)
             .clip(shape)
             .background(animBg)
             .clickable(role = Role.Button, onClick = click)
