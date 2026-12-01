@@ -97,7 +97,7 @@ class VisualAcceptanceTest {
         content: @Composable () -> Unit,
     ): BufferedImage {
         val scene = scene(w, h, gesture, content = content)
-        return try {
+        return AutoCloseable { scene.close() }.use {
             repeat(3) { scene.render(it * 16_666_667L).close() }
             scene.afterLayout()
             repeat(settleFrames - 1) { scene.render((3 + it) * 16_666_667L).close() }
@@ -109,8 +109,6 @@ class VisualAcceptanceTest {
                     ImageIO.read(ByteArrayInputStream(data.bytes))
                 }
             }
-        } finally {
-            scene.close()
         }
     }
 
@@ -1156,10 +1154,11 @@ class VisualAcceptanceTest {
                 assertEquals(value, state.query)
             }
             press("歌手")
-            assertTrue(scene.hasText("输入关键词搜索歌手"))
+            assertTrue(scene.hasText("最近听过的歌手"))
             enterSearch("青苔")
             waitForText("青苔与石")
             press("青苔与石")
+            assertEquals(listOf("青苔"), state.searchHistory.terms)
             assertTrue(state.stack.last().startsWith("artist/"))
             waitForText("热门歌曲")
             press("专辑")

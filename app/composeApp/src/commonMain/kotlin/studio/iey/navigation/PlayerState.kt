@@ -47,6 +47,7 @@ class PlayerState(
     private val listeningTime: ListeningTimeStore? = null,
     private val appearanceStore: AppearanceStore? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
+    private val searchHistoryStore: SearchHistoryStore? = null,
 ) {
     private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
     val stack = mutableStateListOf((root ?: appearance.startupTab).name)
@@ -399,7 +400,32 @@ class PlayerState(
 
     var audioInfo by mutableStateOf(false)
     var query by mutableStateOf("")
-    var searchActive by mutableStateOf(false)
+    var searchHistory by mutableStateOf(searchHistoryStore?.read() ?: SearchHistory())
+        private set
+    var searchFocusRequest by mutableIntStateOf(0)
+        private set
+
+    fun openSearch() {
+        searchFocusRequest++
+        open(Tab.Search.name)
+    }
+
+    fun consumeSearchFocus() { searchFocusRequest = 0 }
+
+    fun rememberSearch() = updateHistory(searchHistory.adding(query))
+
+    fun setSearchHistoryEnabled(enabled: Boolean) {
+        if (enabled != searchHistory.enabled) updateHistory(SearchHistory(enabled))
+    }
+
+    fun clearSearchHistory() = updateHistory(searchHistory.copy(terms = emptyList()))
+
+    private fun updateHistory(value: SearchHistory) {
+        if (value == searchHistory) return
+        searchHistoryStore?.save(value)
+        searchHistory = value
+    }
+
     var facet by mutableIntStateOf(0)
     val favorites = mutableStateListOf<TrackSummary>()
 

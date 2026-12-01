@@ -1,5 +1,6 @@
 package studio.iey
 
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
@@ -10,6 +11,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
 import studio.iey.data.MacSessionKeychain
+import studio.iey.data.SearchHistory
+import studio.iey.data.SearchHistoryStore
 import studio.iey.data.PlaybackPreferences
 import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
@@ -78,6 +81,16 @@ internal class DesktopAppearanceStore(
     }
 }
 
+internal class DesktopSearchHistory(
+    private val preferences: Preferences = Preferences.userRoot().node("studio/iey/search"),
+) : SearchHistoryStore {
+    override fun read() = SearchHistory.restore(preferences.getBoolean("enabled", true), preferences.get("terms", ""))
+    override fun save(value: SearchHistory) {
+        preferences.put("terms", value.terms.joinToString("\n"))
+        preferences.putBoolean("enabled", value.enabled)
+    }
+}
+
 internal class DesktopPlaybackPreferences(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/playback"),
 ) : PlaybackPreferences {
@@ -110,10 +123,11 @@ fun main(args: Array<String>) = runBlocking {
     } else null
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
+    val searches = DesktopSearchHistory()
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
-            PlayerState(appearanceStore = appearance)
+            PlayerState(appearanceStore = appearance, searchHistoryStore = searches)
         } else {
             println("IEY 网易云桌面模式 $library")
             PlayerState(
@@ -122,6 +136,7 @@ fun main(args: Array<String>) = runBlocking {
                 listeningTime = DesktopListeningTime(),
                 appearanceStore = appearance,
                 playbackPreferences = DesktopPlaybackPreferences(),
+                searchHistoryStore = searches,
             )
         }
     if (restored != null) state.signedIn(restored)
@@ -131,6 +146,16 @@ fun main(args: Array<String>) = runBlocking {
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "IEY 音乐",
+                onPreviewKeyEvent = { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.K
+                        && (event.isMetaPressed || event.isCtrlPressed) && !state.loginVisible && state.commentsTrack == null) {
+                        state.expansionTarget = 0f
+                        state.queue = false
+                        state.audioInfo = false
+                        state.openSearch()
+                        true
+                    } else false
+                },
                 state = rememberWindowState(width = 1280.dp, height = 850.dp),
             ) {
                 IeyApp(state)

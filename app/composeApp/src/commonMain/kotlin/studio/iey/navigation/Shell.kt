@@ -144,7 +144,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         }
                         val collapseProgress = if (compact) barScroll.state.collapsedFraction.coerceIn(0f, 1f) else 0f
                         val dock = PlayerDockLayout(compact, collapseProgress)
-                        val reserved = dock.contentBottom(song != null)
+                        val typing = compact && s.stack.last() == Tab.Search.name &&
+                            WindowInsets.ime.getBottom(LocalDensity.current) > 0 && expansionProgress == 0f
+                        val reserved = if (typing) 0.dp else dock.contentBottom(song != null)
                         val viewportBottom = reserved * (1f - collapseProgress)
                         val edge = if (compact) 0.dp else 14.dp
                         val railWidth =
@@ -162,8 +164,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .padding(top = header)
                                     .testTag("navigation-rail"),
                             )
+                            val contentInset = if (roomy) {
+                                ((maxWidth - railWidth - edge - t.maxContent) / 2).coerceAtLeast(0.dp) + t.gutter
+                            } else 0.dp
                             Box(
-                                Modifier.padding(start = railWidth, end = edge)
+                                Modifier.padding(start = railWidth + contentInset, end = edge)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
@@ -208,7 +213,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                         enabled =
                                             !s.queue &&
                                                 !s.audioInfo &&
-                                                !s.searchActive &&
                                                 s.expansionTarget == 0f
                                     )
                                 CompositionLocalProvider(
@@ -287,7 +291,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 }
                             }
 
-                            if (compact && collapseProgress < 1f && expansionProgress < .16f) {
+                            if (compact && !typing && collapseProgress < 1f && expansionProgress < .16f) {
                                 Box(
                                     Modifier.align(Alignment.BottomCenter)
                                         .offset(y = CompactTabsHeight * collapseProgress)
@@ -298,7 +302,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 }
                             }
 
-                            if (song != null) IeyTheme(
+                            if (song != null && !typing) IeyTheme(
                                 if (s.style == BackgroundStyle.PureTheme) s.appPalette.palette else s.ambientPalette,
                                 s.dark,
                             ) { playerPalette ->
@@ -332,25 +336,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             isBackEnabled =
                                 !s.audioInfo &&
                                     !s.queue &&
-                                    !s.searchActive &&
                                     s.expansionTarget > .5f,
                             onBackCompleted = { s.expansionTarget = 0f },
-                        )
-                        val searchEvent = rememberNavigationEventState(NavigationEventInfo.None)
-                        val searchGesture =
-                            (searchEvent.transitionState
-                                    as? NavigationEventTransitionState.InProgress)
-                                ?.latestEvent
-                                ?.progress
-                        val searchBack by
-                            animateFloatAsState(searchGesture ?: 0f, scheme.fastSpatialSpec())
-                        with(shared) {
-                            SearchOverlay(s, t, (searchGesture ?: searchBack).coerceIn(0f, 1f))
-                        }
-                        NavigationBackHandler(
-                            searchEvent,
-                            isBackEnabled = s.searchActive && !s.queue,
-                            onBackCompleted = { s.searchActive = false },
                         )
                         val queueOpen by
                             animateFloatAsState(

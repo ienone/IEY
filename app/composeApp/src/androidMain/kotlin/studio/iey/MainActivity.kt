@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
+import studio.iey.data.SearchHistory
+import studio.iey.data.SearchHistoryStore
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
 import studio.iey.feature.LocalPhotoStatusBar
@@ -43,13 +45,25 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
     }
 }
 
+private class AndroidSearchHistory(private val preferences: SharedPreferences) : SearchHistoryStore {
+    override fun read() = SearchHistory.restore(
+        preferences.getBoolean("enabled", true), preferences.getString("terms", "").orEmpty()
+    )
+    override fun save(value: SearchHistory) {
+        preferences.edit().putBoolean("enabled", value.enabled).putString("terms", value.terms.joinToString("\n")).apply()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val player = remember {
-                PlayerState(appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", MODE_PRIVATE)))
+                PlayerState(
+                    appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", MODE_PRIVATE)),
+                    searchHistoryStore = AndroidSearchHistory(getSharedPreferences("search", MODE_PRIVATE)),
+                )
             }
             val dark = player.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
