@@ -955,6 +955,74 @@ class LiveNeteaseTest {
     }
 
     @Test
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    fun accountCommentThreadPreview() {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
+            val song = runBlocking { repo.searchTracks("海阔天空 Beyond", 0, 50) }.first { it.id == 347230uL }
+            val hot = runBlocking { repo.comments(song.id, false, 1, "0") }
+            val index = hot.comments.indices.first { it > 0 && hot.comments[it].replyCount > 20 }
+            val parent = hot.comments[index]
+            val first = runBlocking { repo.commentReplies(song.id, parent.id, null) }
+            val next = runBlocking { repo.commentReplies(song.id, parent.id, checkNotNull(first.cursor).toLong()) }
+            val addition = next.comments.first { row -> first.comments.none { it.id == row.id } }
+            for ((width, height) in listOf(390 to 844, 1440 to 900)) {
+                val s = PlayerState(repository = repo, darkMode = width == 390, expanded = 1f)
+                s.signedIn(nickname)
+                s.play(song, listOf(song), "search/海阔天空")
+                s.syncPlayback(0, false)
+                val scene = appScene(s, width, height)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun label(value: String) = scene.findNode {
+                    value in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { line -> line.text == value }
+                }
+                fun click(node: SemanticsNode?) {
+                    val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                fun jump(tag: String, index: Int) = check(scene.artwork(tag).config[SemanticsActions.ScrollToIndex].action!!.invoke(index))
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitFrame { label("歌曲评论") != null }
+                    click(label("歌曲评论"))
+                    scene.awaitFrame { tag("comments-panel") != null }
+                    scene.awaitFrame { tag("comment-content-${hot.comments.first().id}") != null }
+                    val firstFrame = System.nanoTime() + 550_000_000L
+                    scene.awaitFrame { System.nanoTime() >= firstFrame }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "comment-list-$width.png")))
+                    jump("comments-list", index)
+                    val entry = "open-replies-${parent.id}"
+                    scene.awaitFrame { tag(entry) != null }
+                    val before = scene.artwork(entry).boundsInRoot.top
+                    click(tag(entry))
+                    scene.awaitFrame { tag("replies-list") != null && tag("comment-content-${first.comments.first().id}") != null }
+                    val settled = System.nanoTime() + 450_000_000L
+                    scene.awaitFrame { System.nanoTime() >= settled }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "comment-thread-$width.png")))
+                    jump("replies-list", first.comments.size + 1)
+                    scene.awaitFrame { label("加载更多回复") != null }
+                    click(label("加载更多回复"))
+                    scene.awaitFrame { tag("comment-content-${addition.id}") != null }
+                    if (width < 600) click(label("返回评论列表"))
+                    else {
+                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
+                            androidx.compose.ui.input.key.KeyEventType.KeyDown))
+                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
+                            androidx.compose.ui.input.key.KeyEventType.KeyUp))
+                    }
+                    scene.awaitFrame { tag(entry) != null && tag("replies-list") == null }
+                    assertEquals(before, scene.artwork(entry).boundsInRoot.top, 2f, "从回复返回应保留主评论位置")
+                    click(label("最新"))
+                    scene.awaitFrame { tag("comment-row") != null && tag(entry) == null }
+                    click(label("关闭"))
+                    scene.awaitFrame { s.commentsTrack == null }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountAlbumPreview() {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

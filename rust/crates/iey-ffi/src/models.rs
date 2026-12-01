@@ -208,6 +208,7 @@ struct SongComment {
     time_ms: u64,
     quote: Option<String>,
     avatar_url: Option<String>,
+    reply_count: u64,
 }
 
 #[uniffi::remote(Record)]

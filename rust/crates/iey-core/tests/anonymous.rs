@@ -167,3 +167,18 @@ async fn song_comments_browse_hot_and_latest_pages() -> Result<(), IeyError> {
     }
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn comment_thread_follows_server_time_to_distinct_replies() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    let song = 347230;
+    let hot = core.song_comments(song, false, 1, "0").await?;
+    let parent = hot.comments.iter().find(|row| row.reply_count > 20).expect("active discussion");
+    let first = core.comment_replies(song, parent.id, None).await?;
+    assert!(first.has_more && first.total_count >= 20);
+    let cursor = first.cursor.as_deref().unwrap().parse::<i64>().unwrap();
+    let next = core.comment_replies(song, parent.id, Some(cursor)).await?;
+    assert!(next.comments.iter().any(|reply| first.comments.iter().all(|seen| seen.id != reply.id)));
+    Ok(())
+}

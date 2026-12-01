@@ -165,6 +165,9 @@ interface IeyRepository {
     suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String): CommentPage =
         CommentPage(emptyList(), 0, false, null)
 
+    suspend fun commentReplies(id: ULong, parent: ULong, afterMs: Long?): CommentPage =
+        CommentPage(emptyList(), 0, false, null)
+
     suspend fun lyrics(id: ULong): LyricDocument
 
     suspend fun streamInfo(id: ULong, quality: Quality = defaultQuality): StreamResolution

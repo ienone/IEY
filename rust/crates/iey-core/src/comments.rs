@@ -10,6 +10,7 @@ pub struct SongComment {
     pub time_ms: u64,
     pub quote: Option<String>,
     pub avatar_url: Option<String>,
+    pub reply_count: u64,
 }
 
 #[derive(Deserialize)]
@@ -20,6 +21,8 @@ struct CommentRow {
     content: String,
     liked_count: u64,
     time: u64,
+    reply_count: Option<u64>,
+    show_floor_comment: Option<FloorSummary>,
     #[serde(default)]
     be_replied: Option<Vec<Reply>>,
 }
@@ -32,7 +35,15 @@ struct Author {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FloorSummary {
+    reply_count: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Reply {
+    be_replied_comment_id: Option<u64>,
     user: Option<Author>,
     content: Option<String>,
 }
@@ -58,6 +69,10 @@ impl From<CommentRow> for SongComment {
             time_ms: row.time,
             quote,
             avatar_url: row.user.avatar_url,
+            reply_count: row
+                .reply_count
+                .or_else(|| row.show_floor_comment.and_then(|floor| floor.reply_count))
+                .unwrap_or(0),
         }
     }
 }
@@ -89,5 +104,47 @@ impl IeyCore {
             .param("cursor", cursor);
         let mut body = self.response(epoch, self.client.comment_new(&query).await)?;
         decode(body["data"].take())
+    }
+
+    pub async fn comment_replies(
+        &self,
+        id: u64,
+        parent: u64,
+        after_ms: Option<i64>,
+    ) -> Result<SongComments> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Floor {
+            comments: Vec<CommentRow>,
+            total_count: u64,
+            has_more: bool,
+            time: Option<i64>,
+        }
+        let (epoch, query) = self.snapshot()?;
+        let query = query
+            .param("type", "0")
+            .param("id", &id.to_string())
+            .param("parentCommentId", &parent.to_string())
+            .param("time", &after_ms.unwrap_or(-1).to_string())
+            .param("limit", "20");
+        let mut body = self.response(epoch, self.client.comment_floor(&query).await)?;
+        let floor: Floor = decode(body["data"].take())?;
+        let next = floor.time.filter(|t| *t > 0 && Some(*t) != after_ms);
+        Ok(SongComments {
+            comments: floor
+                .comments
+                .into_iter()
+                .map(|mut row| {
+                    // The thread already displays its root above the replies.
+                    if let Some(quotes) = &mut row.be_replied {
+                        quotes.retain(|quote| quote.be_replied_comment_id != Some(parent));
+                    }
+                    SongComment::from(row)
+                })
+                .collect(),
+            total_count: floor.total_count,
+            has_more: floor.has_more && next.is_some(),
+            cursor: next.map(|t| t.to_string()),
+        })
     }
 }

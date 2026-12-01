@@ -242,6 +242,14 @@ impl IeyCore {
     ) -> Result<SongComments, BridgeError> {
         Ok(self.inner.song_comments(id, latest, page, &cursor).await?)
     }
+    pub async fn comment_replies(
+        &self,
+        id: u64,
+        parent: u64,
+        after_ms: Option<i64>,
+    ) -> Result<SongComments, BridgeError> {
+        Ok(self.inner.comment_replies(id, parent, after_ms).await?)
+    }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument, BridgeError> {
         Ok(self.inner.lyrics(id).await?)
     }

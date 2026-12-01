@@ -158,12 +158,12 @@ class RustIeyRepository(
 
     override suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String) =
         withContext(Dispatchers.IO) {
-            val result = core.songComments(id, latest, page.toUInt(), cursor)
-            CommentPage(
-                result.comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(), it.quote, cover(it.avatarUrl)) },
-                result.totalCount.toLong(), result.hasMore, result.cursor,
-            )
+            core.songComments(id, latest, page.toUInt(), cursor).toPage()
         }
+
+    override suspend fun commentReplies(id: ULong, parent: ULong, afterMs: Long?) = withContext(Dispatchers.IO) {
+        core.commentReplies(id, parent, afterMs).toPage()
+    }
 
     override suspend fun lyrics(id: ULong) =
         withContext(Dispatchers.IO) {
@@ -310,6 +310,12 @@ private fun cover(url: String?) =
     url?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
 
 private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artists, publishedMs, trackCount?.toInt())
+
+private fun studio.iey.bindings.SongComments.toPage() = CommentPage(
+    comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(),
+        it.quote, cover(it.avatarUrl), it.replyCount.toLong()) },
+    totalCount.toLong(), hasMore, cursor,
+)
 
 private fun RustTrack.toTrack() =
     TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl), artistRefs.map { ArtistRef(it.id, it.name) }, albumId)
