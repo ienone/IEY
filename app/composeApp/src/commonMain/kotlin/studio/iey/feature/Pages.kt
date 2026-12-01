@@ -100,11 +100,11 @@ internal fun SharedTransitionScope.Pages(
             }
             route == "userplaylists" -> {
                 PageTitle("自建与收藏歌单", s)
-                SleeveGallery(s.libraryPlaylists, s, all = true)
+                SleeveGallery(s.libraryPlaylists, s)
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)
-                SleeveGallery(s.playlists, s, all = true)
+                SleeveGallery(s.playlists, s)
             }
             route == Tab.Library.name -> LibraryPage(s, t)
             route == Tab.Search.name -> SearchPage(s, t)
@@ -360,101 +360,6 @@ private fun PageTitle(title: String, s: PlayerState) {
     ) {
         Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
         Label(title, MaterialTheme.typography.headlineLarge)
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityTokens) {
-    val compact = t.size == SizeClass.Compact
-    val cs = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(if (compact) "曲库" else "音乐库", MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-        TextButton(onClick = { s.open("stats") }) {
-            Symbol(Glyph.Stats, Modifier.size(17.dp), cs.primary)
-            Spacer(Modifier.width(6.dp))
-            Text("听歌统计")
-        }
-    }
-
-    val needsLogin = s.nickname == null && s.repository is QrLoginRepository
-    val favorites = s.favorites.toList()
-    val covers = remember(favorites) { favorites.distinctBy { it.coverUrl }.filter { !it.coverUrl.isNullOrBlank() }.take(5) }
-    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cs.secondaryContainer)) {
-        val small = maxWidth < 520.dp
-        val side = if (small) 104.dp else 132.dp
-        val count = ((maxWidth * .54f) / side).toInt().coerceIn(1, 5)
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
-            if (needsLogin) s.requestLogin() else s.open("liked")
-        }.padding(start = if (small) 16.dp else 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Symbol(Glyph.Heart, Modifier.size(16.dp), cs.onSecondaryContainer, filled = true)
-                    Label(if (s.likedCount > 0) "${s.likedCount} 首" else "个人收藏", MaterialTheme.typography.labelMedium,
-                        color = cs.onSecondaryContainer)
-                }
-                Label("我喜欢的音乐", if (small) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
-                    color = cs.onSecondaryContainer)
-                if (favorites.isNotEmpty()) {
-                    val current = s.queueSource == "liked" && s.track != null
-                    val pause = current && s.playing
-                    FilledTonalButton(onClick = {
-                        if (current) s.togglePlayback() else s.play(favorites.first(), favorites, "liked")
-                    }, modifier = Modifier.testTag("library-favorite-play"),
-                        contentPadding = PaddingValues(horizontal = 14.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = cs.onSecondaryContainer, contentColor = cs.secondaryContainer)) {
-                        Symbol(if (pause) Glyph.Pause else Glyph.Play, Modifier.size(15.dp), LocalContentColor.current)
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (pause) "暂停" else if (current) "继续播放" else "播放全部")
-                    }
-                } else {
-                    Label(if (needsLogin) "登录查看" else s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
-                        MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
-                }
-            }
-            if (covers.isEmpty()) {
-                Box(Modifier.size(side).clip(RoundedCornerShape(18.dp)).background(cs.secondary), contentAlignment = Alignment.Center) {
-                    Symbol(Glyph.Heart, Modifier.size(side * .42f), cs.onSecondary, filled = true)
-                }
-            } else covers.take(count).forEach { track ->
-                Artwork(track.sleeve, Modifier.size(side), radius = 17.dp)
-            }
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
-        if (s.libraryPlaylists.isNotEmpty()) SleeveGallery(s.libraryPlaylists, s, libraryShelf = true)
-        else if (needsLogin) TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
-        else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionTitle("最近播放") { s.open("recent") }
-        val recent = s.recent
-        if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retry++ }
-        else BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val columns = if (maxWidth >= 840.dp) 3 else if (maxWidth >= 510.dp) 2 else 1
-            Column {
-                recent.take(if (columns == 1) 4 else columns * 2).chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { track ->
-                            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
-                                s.play(track, recent, "recent")
-                            }.testTag("library-recent-${track.id}").padding(4.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Artwork(track.sleeve, Modifier.size(44.dp), radius = 8.dp)
-                                Column(Modifier.weight(1f)) {
-                                    TrackTitle(track.name, s.track?.id == track.id && s.playing, style = MaterialTheme.typography.titleSmall)
-                                    Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                                }
-                            }
-                        }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-            }
-        }
     }
 }
 
