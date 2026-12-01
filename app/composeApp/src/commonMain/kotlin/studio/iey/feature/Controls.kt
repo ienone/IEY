@@ -114,6 +114,7 @@ enum class Glyph {
     RepeatOne,
     InOrder,
     Sort,
+    DragHandle,
     Shuffle,
     Sparkle,
 }
@@ -150,6 +151,9 @@ fun Symbol(
         }
         scale(size.width / 24f, size.height / 24f, Offset.Zero) {
             when (icon) {
+                Glyph.DragHandle -> {
+                    for (x in listOf(9f, 15f)) for (y in listOf(6f, 12f, 18f)) drawCircle(color, 1.65f, Offset(x, y))
+                }
                 Glyph.Bookmark -> poly(6f, 3f, 18f, 3f, 18f, 21f, 12f, 17f, 6f, 21f, 6f, 3f, fill = filled)
                 Glyph.Volume, Glyph.Muted -> {
                     poly(2f, 9f, 6f, 9f, 12f, 4f, 12f, 20f, 6f, 15f, 2f, 15f, fill = true)
