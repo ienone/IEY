@@ -108,6 +108,9 @@ class PlayerState(
     internal fun trackPalette(sleeve: Sleeve) =
         trackPalettes[sleeve.id]?.takeIf { it.first == sleeve.sampleKey }?.second
 
+    internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
+        trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else appPalette.palette
+
     internal fun cacheTrackPalette(sleeve: Sleeve, palette: AmbientPalette) {
         trackPalettes[sleeve.id] = sleeve.sampleKey to palette
     }
@@ -117,9 +120,8 @@ class PlayerState(
     internal val sampledPalette
         get() = sampledCover?.takeIf { it.first == track?.sleeve }?.second
 
-    // Hold the displayed palette until the next cover is decoded.
     internal val ambientPalette
-        get() = sampledCover?.second ?: (track?.sleeve ?: Sleeve(0u, null)).palette
+        get() = track?.sleeve?.let(::artworkPalette) ?: appPalette.palette
 
     internal fun acceptPalette(sleeve: Sleeve, palette: AmbientPalette) {
         cacheTrackPalette(sleeve, palette)

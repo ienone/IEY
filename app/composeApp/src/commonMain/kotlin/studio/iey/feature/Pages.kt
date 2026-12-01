@@ -396,7 +396,7 @@ internal fun TrackRow(
     val bottom = if (last) 16.dp else 4.dp
     val shape = RoundedCornerShape(top, top, bottom, bottom)
     val sleeve = song.sleeve
-    val accent = (s.trackPalette(sleeve) ?: sleeve.palette).c0
+    val accent = s.artworkPalette(sleeve).c0
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()

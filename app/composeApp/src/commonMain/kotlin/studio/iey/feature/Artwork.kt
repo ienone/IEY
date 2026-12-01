@@ -3,6 +3,7 @@ package studio.iey.feature
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
@@ -31,8 +32,9 @@ import kotlinx.coroutines.withContext
 import studio.iey.theme.AmbientPalette
 
 internal val LocalRemoteArtwork = staticCompositionLocalOf { true }
+internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 
-// Scoped to a window. The key includes the URL so a refreshed cover replaces its print fallback.
+// Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache {
     private val samples = LinkedHashMap<Sleeve, AmbientPalette>()
     private val lock = Mutex()
@@ -59,7 +61,6 @@ internal fun playerCoverUrl(url: String, pixels: Int): String {
     return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
 }
 
-// Normalized print coordinates keep the same artwork at thumbnail and sleeve sizes.
 @Composable
 fun Artwork(
     sleeve: Sleeve,
@@ -72,13 +73,18 @@ fun Artwork(
     cropArtistMatte: Boolean = false,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
-    val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
+    val scheme = MaterialTheme.colorScheme
+    val demo = LocalDemoArtwork.current
+    val fallback = if (demo) remember(sleeve.design) { PrintedSleeve(sleeve) }
+        else remember(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, cropArtistMatte) {
+            MissingArtwork(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, portrait = cropArtistMatte)
+        }
     val remote = LocalRemoteArtwork.current && !sleeve.url.isNullOrBlank()
     val cache = LocalArtworkPalettes.current
     var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
     val accept by rememberUpdatedState(onPalette)
     if (onPalette != null) {
-        val source = if (remote) decoded else if (sampleFallback) Sleeve(sleeve.id, null) to print else null
+        val source = if (remote) decoded else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
         LaunchedEffect(cache, source) {
             if (source != null)
                 cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
@@ -112,10 +118,10 @@ fun Artwork(
                     request,
                     null,
                     Modifier.fillMaxSize(),
-                    placeholder = remember(sleeve.design) { ColorPainter(sleeve.palette.c3) },
-                    error = print,
+                    placeholder = remember(scheme.surfaceContainerHigh) { ColorPainter(scheme.surfaceContainerHigh) },
+                    error = fallback,
                     contentScale = ContentScale.Crop,
-                    onError = { if (sampleFallback && onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
+                    onError = { decoded = if (demo && sampleFallback && onPalette != null) Sleeve(sleeve.id, null) to fallback else null },
                     onSuccess = {
                         val image = it.result.image
                         if (onAspectRatio != null && image.width > 0 && image.height > 0)
@@ -125,7 +131,34 @@ fun Artwork(
                 )
             }
         } else {
-            Image(print, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Image(fallback, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        }
+    }
+}
+
+private class MissingArtwork(private val surface: Color, private val ink: Color, private val portrait: Boolean) : Painter() {
+    override val intrinsicSize = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        drawRect(surface)
+        val unit = (size.minDimension * .36f).coerceAtMost(72.dp.toPx()) / 24f
+        translate(center.x - 12f * unit, center.y - 12f * unit) {
+            scale(unit, unit, Offset.Zero) {
+                val stroke = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                if (portrait) {
+                    drawCircle(ink, 3.5f, Offset(12f, 7f), style = stroke)
+                    drawArc(ink, 185f, 170f, false, Offset(4f, 14f), Size(16f, 12f), style = stroke)
+                } else {
+                    drawOval(ink, Offset(2f, 16f), Size(6.5f, 4.5f))
+                    drawOval(ink, Offset(14f, 13f), Size(6.5f, 4.5f))
+                    drawPath(Path().apply {
+                        moveTo(7.6f, 18f)
+                        lineTo(7.6f, 6.5f)
+                        lineTo(19.6f, 3.5f)
+                        lineTo(19.6f, 15f)
+                    }, ink, style = stroke)
+                }
+            }
         }
     }
 }

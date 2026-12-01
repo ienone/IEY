@@ -94,7 +94,7 @@ class ArtworkNetworkTest {
     }
 
     @Test
-    fun coverDecodesOverHttpAndRevertsToLocalArtOnFailure() {
+    fun realCoversDecodeTransparentlyAndMissingArtworkNeverContributesFakeColors() {
         val paper = 0xff345678.toInt()
         val ink = 0xffee00aa.toInt()
         val bytes =
@@ -120,14 +120,17 @@ class ArtworkNetworkTest {
         server.start()
         val origin = "http://127.0.0.1:${server.address.port}"
         val url = mutableStateOf<String?>(null)
+        val id = mutableStateOf(6012uL)
+        val samples = java.util.concurrent.atomic.AtomicInteger()
         val scene =
             ImageComposeScene(
                 64,
                 64,
                 content = {
                     Artwork(
-                        Sleeve(6012uL, url.value),
+                        Sleeve(id.value, url.value),
                         Modifier.fillMaxSize().background(Color(paper)),
+                        onPalette = { samples.incrementAndGet() },
                     )
                 },
             )
@@ -148,16 +151,20 @@ class ArtworkNetworkTest {
         try {
             val fallback = frame().getRGB(32, 32)
             assertNotEquals(ink, fallback)
+            id.value = 9999uL
+            assertEquals(fallback, frame().getRGB(32, 32))
+            assertEquals(0, samples.get())
             url.value = "$origin/cover.png"
             awaitFrame(
                 "The decoded cover should replace the fallback, including its transparent area"
             ) {
-                it.getRGB(32, 32) == ink && it.getRGB(10, 32) == paper
+                it.getRGB(32, 32) == ink && it.getRGB(10, 32) == paper && samples.get() == 1
             }
             url.value = "$origin/missing"
-            awaitFrame("The failed request did not restore the vector cover") {
+            awaitFrame("缺失图片应回到同一占位图形") {
                 missingRequested.get() && it.getRGB(32, 32) == fallback
             }
+            assertEquals(1, samples.get())
         } finally {
             scene.close()
             server.stop(0)
