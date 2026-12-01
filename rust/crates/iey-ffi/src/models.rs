@@ -36,6 +36,8 @@ struct PlayRecordEntry {
 }
 #[uniffi::remote(Record)]
 struct CatalogEntry {
+    published_ms: Option<i64>,
+    track_count: Option<u32>,
     id: u64,
     name: String,
     cover_url: Option<String>,

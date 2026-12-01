@@ -606,6 +606,17 @@ class LiveNeteaseTest {
                         check(action.config[SemanticsActions.OnClick].action!!.invoke())
                         scene.render(System.nanoTime()).close()
                     }
+                    click("调节音量")
+                    scene.awaitFrame { named("播放音量") != null }
+                    val stageVolume = checkNotNull(named("播放音量"))
+                    assertTrue(stageVolume.config[SemanticsActions.SetProgress].action!!.invoke(.4f))
+                    assertEquals(.4f, player.volume)
+                    save("player-volume")
+                    click("静音")
+                    val outsideMenu = scene.artwork("stage-title").boundsInRoot.center
+                    scene.sendPointerEvent(PointerEventType.Press, outsideMenu)
+                    scene.sendPointerEvent(PointerEventType.Release, outsideMenu)
+                    scene.awaitFrame { named("播放音量") == null }
                     click("歌曲评论")
                     scene.awaitFrame { hasTag("comment-row") }
                     save("comments")
@@ -641,14 +652,90 @@ class LiveNeteaseTest {
                 } finally {
                     scene.close()
                 }
+                verifyArtistLayout(repo, player, output)
             }
         }
     }
 
-    private fun appScene(player: PlayerState) =
+    private fun verifyArtistLayout(repo: IeyRepository, player: PlayerState, output: File) {
+        val artist = runBlocking { repo.searchArtists("あたらよ").first { it.name == "あたらよ" } }
+        val releases = runBlocking { repo.artistAlbums(artist.id, 0, 5) }
+        check(releases.size >= 5 && releases.first().publishedMs != null)
+        for ((width, height) in listOf(1280 to 850, 390 to 844)) {
+            player.open("artist/${artist.id}")
+            val scene = appScene(player, width, height)
+            fun hasTag(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag } != null
+            fun save(section: String) {
+                val settled = System.nanoTime() + 600_000_000L
+                scene.awaitFrame { System.nanoTime() >= settled }
+                check(ImageIO.write(scene.capture(), "png", File(output, "atarayo-$width-$section.png")))
+            }
+            try {
+                scene.awaitFrame { hasTag("artist-bio") && hasTag("catalog-portrait") }
+                val portrait = scene.artwork("catalog-portrait")
+                val firstTrack = runBlocking { repo.artistTopSongs(artist.id) }.tracks.first()
+                scene.awaitFrame { player.trackPalette(firstTrack.sleeve) != null }
+                check(portrait.size.width >= width / 4)
+                if (width >= 1000) {
+                    val reference = scene.cdnCover("catalog-portrait", checkNotNull(artist.coverUrl))
+                    scene.awaitFrame { coverError(scene.capture(), portrait, reference) < 18 }
+                }
+                save("songs")
+                val tabText = checkNotNull(scene.findNode { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "专辑" }
+                })
+                val tab = generateSequence(tabText) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                check(tab.config[SemanticsActions.OnClick].action!!.invoke())
+                val firstTag = "release-art-${releases.first().id}"
+                scene.awaitFrame { hasTag(firstTag) }
+                val art = scene.artwork(firstTag)
+                val second = scene.artwork("release-art-${releases[1].id}")
+                check(art.size.width >= 136 && art.size.width == art.size.height)
+                check(art.positionInRoot.y == second.positionInRoot.y)
+                val reference = scene.cdnCover(firstTag, checkNotNull(releases.first().coverUrl))
+                scene.awaitFrame { coverError(scene.capture(), art, reference) < 16 }
+                save("albums")
+                player.selectTab(Tab.Profile)
+                scene.awaitFrame { hasTag("profile-account") && !hasTag(firstTag) }
+                val settings = scene.artwork("settings-list")
+                assertTrue(settings.subtree().none { node ->
+                    val labels = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() +
+                        node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                    labels.any { "音量" in it || "静音" in it }
+                })
+                val dockVolume = checkNotNull(scene.findNode { node ->
+                    "调节音量" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                })
+                if (width >= 1000) {
+                    val avatar = scene.artwork("account-avatar")
+                    val actual = scene.cdnCover("account-avatar", checkNotNull(player.account?.avatarUrl))
+                    scene.awaitFrame { coverError(scene.capture(), avatar, actual) < 16 }
+                }
+                val settled = System.nanoTime() + 650_000_000L
+                scene.awaitFrame { System.nanoTime() >= settled }
+                check(ImageIO.write(scene.capture(), "png", File(output, "settings-$width.png")))
+                if (width >= 1000) {
+                    player.dark = false
+                    val light = System.nanoTime() + 900_000_000L
+                    scene.awaitFrame { System.nanoTime() >= light }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "settings-light-$width.png")))
+                    player.dark = true
+                }
+                assertTrue(dockVolume.config[SemanticsActions.OnClick].action!!.invoke())
+                scene.awaitFrame { scene.findNode { node ->
+                    "播放音量" in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() &&
+                        SemanticsActions.SetProgress in node.config
+                } != null }
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900) =
         ImageComposeScene(
-            1440,
-            900,
+            width,
+            height,
             content = {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
                 CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {

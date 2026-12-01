@@ -18,9 +18,9 @@ data class AmbientPalette(val c0: Color, val c1: Color, val c2: Color, val c3: C
 }
 
 enum class BackgroundStyle(val label: String) {
-    PlayerStageOnly("仅播放舞台"),
-    FullAmbientFlow("全界面流光"),
-    PureTheme("纯净主题"),
+    PlayerStageOnly("仅播放器"),
+    FullAmbientFlow("整个应用"),
+    PureTheme("关闭"),
 }
 
 enum class SizeClass {

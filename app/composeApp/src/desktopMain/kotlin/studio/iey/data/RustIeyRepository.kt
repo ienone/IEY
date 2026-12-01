@@ -304,7 +304,7 @@ class RustIeyRepository(
 private fun cover(url: String?) =
     url?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
 
-private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artists)
+private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artists, publishedMs, trackCount?.toInt())
 
 private fun RustTrack.toTrack() =
     TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl), artistRefs.map { ArtistRef(it.id, it.name) }, albumId)

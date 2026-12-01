@@ -3160,6 +3160,10 @@ public object FfiConverterTypeArtistRef: FfiConverterRustBuffer<ArtistRef> {
 
 
 data class CatalogEntry (
+    val `publishedMs`: kotlin.Long?
+    ,
+    val `trackCount`: kotlin.UInt?
+    ,
     val `id`: kotlin.ULong
     , 
     val `name`: kotlin.String
@@ -3183,6 +3187,8 @@ data class CatalogEntry (
 public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry> {
     override fun read(buf: ByteBuffer): CatalogEntry {
         return CatalogEntry(
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalUInt.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -3191,6 +3197,8 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
     }
 
     override fun allocationSize(value: CatalogEntry) = (
+            FfiConverterOptionalLong.allocationSize(value.`publishedMs`) +
+            FfiConverterOptionalUInt.allocationSize(value.`trackCount`) +
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
@@ -3198,6 +3206,8 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
     )
 
     override fun write(value: CatalogEntry, buf: ByteBuffer) {
+            FfiConverterOptionalLong.write(value.`publishedMs`, buf)
+            FfiConverterOptionalUInt.write(value.`trackCount`, buf)
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
@@ -4399,6 +4409,38 @@ public object FfiConverterTypeQuality: FfiConverterRustBuffer<Quality> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalUInt: FfiConverterRustBuffer<kotlin.UInt?> {
+    override fun read(buf: ByteBuffer): kotlin.UInt? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterUInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.UInt?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterUInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.UInt?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterUInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
     override fun read(buf: ByteBuffer): kotlin.ULong? {
         if (buf.get().toInt() == 0) {
@@ -4421,6 +4463,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
         } else {
             buf.put(1)
             FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
         }
     }
 }

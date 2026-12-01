@@ -45,6 +45,7 @@ class PlayerState(
     val audio: AudioController? = null,
     private val listeningTime: ListeningTimeStore? = null,
     private val appearanceStore: AppearanceStore? = null,
+    private val playbackPreferences: PlaybackPreferences? = null,
 ) {
     val stack = mutableStateListOf(root.name)
     var tab by mutableStateOf(root)
@@ -319,9 +320,26 @@ class PlayerState(
     var playing by mutableStateOf(audio == null)
         private set
 
-    var volume by mutableFloatStateOf(1f)
+    var preferredQuality by mutableStateOf(playbackPreferences?.quality ?: repository.defaultQuality)
         private set
-    private var lastAudibleVolume = 1f
+
+    fun preferQuality(quality: Quality) {
+        preferredQuality = quality
+        playbackPreferences?.quality = quality
+    }
+
+    private var lastAudibleVolume = playbackPreferences?.volume?.takeIf { it > 0f && it <= 1f } ?: 1f
+    var volume by mutableFloatStateOf(if (playbackPreferences?.muted == true) 0f else lastAudibleVolume)
+        private set
+
+    init {
+        if (volume != 1f) audio?.setVolume(volume)
+    }
+
+    fun saveVolume() {
+        playbackPreferences?.volume = lastAudibleVolume
+        playbackPreferences?.muted = volume == 0f
+    }
 
     fun adjustVolume(value: Float) {
         if (!value.isFinite()) return
@@ -332,7 +350,10 @@ class PlayerState(
         audio?.setVolume(next)
     }
 
-    fun toggleMute() = adjustVolume(if (volume == 0f) lastAudibleVolume else 0f)
+    fun toggleMute() {
+        adjustVolume(if (volume == 0f) lastAudibleVolume else 0f)
+        saveVolume()
+    }
 
     private var appearance by mutableStateOf(appearanceStore?.read(darkMode) ?: AppearanceSettings(dark = darkMode))
     var dark: Boolean
@@ -402,7 +423,7 @@ class PlayerState(
 
     suspend fun loadStream(id: ULong) =
         request(
-            { repository.streamInfo(id) },
+            { repository.streamInfo(id, preferredQuality) },
             {
                 if (track?.id == id) {
                     stream = it
