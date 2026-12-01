@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.Tab
 import studio.iey.theme.LyricSize
+import studio.iey.theme.ThemeMode
 import studio.iey.theme.AppPalette
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.ambientScheme
@@ -21,6 +22,25 @@ import studio.iey.theme.AmbientPalette
 import studio.iey.theme.fmPalette
 
 class AppearanceSettingsTest {
+    @Test
+    fun manualThemeMigratesAndSystemChangesOnlyAffectFollowSystem() = withTestPreferences { node ->
+        fun reopen(systemDark: Boolean) = PlayerState(darkMode = systemDark, appearanceStore = DesktopAppearanceStore(node))
+        assertEquals(ThemeMode.System, reopen(false).themeMode)
+        node.putBoolean("dark", true)
+        val state = reopen(false)
+        assertEquals(ThemeMode.Dark, state.themeMode)
+        state.themeMode = ThemeMode.System
+        assertFalse(state.dark)
+        state.systemDark = true
+        assertTrue(state.dark)
+        assertFalse(reopen(false).dark)
+        state.dark = false
+        assertEquals(ThemeMode.Light, reopen(true).themeMode)
+        state.systemDark = false
+        state.systemDark = true
+        assertFalse(state.dark)
+    }
+
     @Test
     fun fmCoverRolesRemainReadableOnLightDarkAndMonochromeSleeves() {
         val palettes = AppPalette.entries.map { it.palette } + listOf(

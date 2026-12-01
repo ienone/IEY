@@ -1,16 +1,22 @@
 package studio.iey
 
 import android.content.SharedPreferences
+import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModelProvider
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.navigation.IeyApp
@@ -18,10 +24,12 @@ import studio.iey.navigation.PlayerState
 import studio.iey.feature.LocalPhotoStatusBar
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
+import studio.iey.theme.ThemeMode
 
 private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
-    override fun read(defaultDark: Boolean) = AppearanceSettings(
-        dark = preferences.getBoolean("dark", defaultDark),
+    override fun read() = AppearanceSettings(
+        themeMode = ThemeMode.restore(preferences.getString("themeMode", null),
+            if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null),
         style = AppearanceSettings.restoredStyle(preferences.getString("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
         appPalette = AppearanceSettings.restoredPalette(preferences.getString("palette", null)),
@@ -33,7 +41,7 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
 
     override fun save(settings: AppearanceSettings) {
         preferences.edit()
-            .putBoolean("dark", settings.dark)
+            .putString("themeMode", settings.themeMode.name)
             .putString("style", settings.style.name)
             .putBoolean("reducedMotion", settings.reducedMotion)
             .putString("palette", settings.appPalette.name)
@@ -54,22 +62,27 @@ private class AndroidSearchHistory(private val preferences: SharedPreferences) :
     }
 }
 
+class PlayerViewModel(app: Application) : AndroidViewModel(app) {
+    val state = PlayerState(
+        darkMode = (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
+        appearanceStore = AndroidAppearanceStore(app.getSharedPreferences("appearance", Context.MODE_PRIVATE)),
+        searchHistoryStore = AndroidSearchHistory(app.getSharedPreferences("search", Context.MODE_PRIVATE)),
+    )
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val player = ViewModelProvider(this)[PlayerViewModel::class.java].state
         setContent {
-            val player = remember {
-                PlayerState(
-                    appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", MODE_PRIVATE)),
-                    searchHistoryStore = AndroidSearchHistory(getSharedPreferences("search", MODE_PRIVATE)),
-                )
-            }
+            val systemDark = isSystemInDarkTheme()
             val dark = player.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
             val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
             val darkStatusIcons = !dark && !photoUnderIcons.value
             SideEffect {
+                player.systemDark = systemDark
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.isAppearanceLightStatusBars = darkStatusIcons
                 bars.isAppearanceLightNavigationBars = !dark

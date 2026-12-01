@@ -83,7 +83,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                     Label(pane.title, MaterialTheme.typography.titleMedium)
                     val summary = when (pane) {
                         SettingsPane.Search -> if (s.searchHistory.enabled) "保存在本机" else "已关闭"
-                        SettingsPane.Appearance -> (if (s.dark) "深色" else "浅色") + " · " + s.appPalette.label
+                        SettingsPane.Appearance -> s.themeMode.label + " · " + s.appPalette.label
                         SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
                         SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
                             if (s.audio == null) "" else " · " + s.preferredQuality.label
@@ -101,7 +101,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
     when (pane) {
         SettingsPane.Appearance -> {
             SettingsGroup("主题") {
-                SwitchRow("深色模式", s.dark, Modifier.testTag("theme-switch")) { s.dark = it }
+                ThemeModeRow(s)
                 RowDivider()
                 PaletteRow(s)
             }
@@ -244,14 +244,47 @@ private fun AccountRow(s: PlayerState) {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, switchModifier: Modifier = Modifier, description: String? = null, change: (Boolean) -> Unit) {
+private fun ThemeModeRow(s: PlayerState) {
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("theme-mode-row")) {
+        val available = maxWidth - 32.dp
+        val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        if (available < 300.dp * textScale) {
+            ChoiceRow("明暗模式", ThemeMode.entries, s.themeMode, { it.label }) { s.themeMode = it }
+            return@BoxWithConstraints
+        }
+        val groupWidth = 306.dp * textScale
+        val stacked = available < groupWidth + 88.dp * textScale
+        val chooser: @Composable () -> Unit = {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.width(if (stacked) available else groupWidth)) {
+                ThemeMode.entries.forEachIndexed { index, mode ->
+                    SegmentedButton(selected = s.themeMode == mode, onClick = { s.themeMode = mode },
+                        shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
+                        modifier = Modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 8.dp),
+                        label = { Text(mode.label, maxLines = 1) })
+                }
+            }
+        }
+        val padding = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        if (stacked) Column(padding, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Label("明暗模式", MaterialTheme.typography.bodyLarge)
+            chooser()
+        } else Row(padding, horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Label("明暗模式", MaterialTheme.typography.bodyLarge)
+            chooser()
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, description: String? = null, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)
         .heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 0.dp)) {
             Label(label, MaterialTheme.typography.bodyLarge, maxLines = 2)
             if (description != null) Label(description, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
         }
-        Switch(checked, onCheckedChange = null, modifier = switchModifier)
+        Switch(checked, onCheckedChange = null)
     }
 }
 
