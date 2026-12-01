@@ -53,6 +53,8 @@ struct AlbumDetail {
     id: u64,
     name: String,
     artists: Vec<String>,
+    artist_refs: Vec<ArtistRef>,
+    published_ms: Option<i64>,
     cover_url: Option<String>,
     tracks: Vec<TrackSummary>,
 }

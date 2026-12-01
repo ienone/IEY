@@ -3093,6 +3093,10 @@ data class AlbumDetail (
     , 
     val `artists`: List<kotlin.String>
     , 
+    val `artistRefs`: List<ArtistRef>
+    ,
+    val `publishedMs`: kotlin.Long?
+    ,
     val `coverUrl`: kotlin.String?
     , 
     val `tracks`: List<TrackSummary>
@@ -3115,6 +3119,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeArtistRef.read(buf),
+            FfiConverterOptionalLong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeTrackSummary.read(buf),
         )
@@ -3124,6 +3130,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterSequenceString.allocationSize(value.`artists`) +
+            FfiConverterSequenceTypeArtistRef.allocationSize(value.`artistRefs`) +
+            FfiConverterOptionalLong.allocationSize(value.`publishedMs`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
             FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
     )
@@ -3132,6 +3140,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterSequenceString.write(value.`artists`, buf)
+            FfiConverterSequenceTypeArtistRef.write(value.`artistRefs`, buf)
+            FfiConverterOptionalLong.write(value.`publishedMs`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
     }

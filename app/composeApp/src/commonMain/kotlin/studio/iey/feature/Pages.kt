@@ -57,7 +57,11 @@ internal fun SharedTransitionScope.Pages(
         return
     }
     if (route.startsWith("artist/")) {
-        CatalogPage(s, t, route.substringAfter('/').toULong(), artist = true, dockInset = dockInset)
+        ArtistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
+        return
+    }
+    if (route.startsWith("album/")) {
+        AlbumPage(s, t, route.substringAfter('/').toULong(), dockInset)
         return
     }
     Column(
@@ -82,8 +86,6 @@ internal fun SharedTransitionScope.Pages(
         when {
             route.startsWith("list/") ->
                 PlaylistDetailPage(route.substringAfter('/').toULong(), s, t, transport)
-            route.startsWith("album/") ->
-                CatalogPage(s, t, route.substringAfter('/').toULong(), artist = false)
             route == "daily" -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -89,6 +89,7 @@ data class CatalogDetail(
     val tracks: List<TrackSummary>,
     val biography: String? = null,
     val portraitUrl: String? = null,
+    val artistRefs: List<ArtistRef> = emptyList(),
 )
 
 data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSummary>)
