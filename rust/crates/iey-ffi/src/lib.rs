@@ -229,6 +229,13 @@ impl IeyCore {
     pub async fn like_track(&self, song_id: u64, like: bool) -> Result<(), BridgeError> {
         Ok(self.inner.like_track(song_id, like).await?)
     }
+    pub async fn set_playlist_saved(
+        &self,
+        playlist_id: u64,
+        saved: bool,
+    ) -> Result<(), BridgeError> {
+        Ok(self.inner.set_playlist_saved(playlist_id, saved).await?)
+    }
     pub async fn artist_albums(
         &self,
         id: u64,

@@ -156,6 +156,7 @@ interface IeyRepository {
     suspend fun likedSongs(playlists: List<PlaylistSummary>): LikedSongs
 
     suspend fun setLiked(id: ULong, liked: Boolean)
+    suspend fun setPlaylistSaved(id: ULong, saved: Boolean)
 
     suspend fun userPlaylists(): List<PlaylistSummary>
 

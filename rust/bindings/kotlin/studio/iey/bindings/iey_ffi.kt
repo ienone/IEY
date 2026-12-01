@@ -719,6 +719,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
@@ -840,6 +842,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keyword
 external fun uniffi_iey_ffi_fn_method_ieycore_send_login_code(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(`ptr`: Long,`playlistId`: Long,`saved`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
 ): Long
@@ -1088,6 +1092,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_session_epoch() != 52575) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved() != 27011) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_comments() != 29042) {
@@ -2010,6 +2017,8 @@ public interface IeyCoreInterface {
     
     fun `sessionEpoch`(): kotlin.ULong
     
+    suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
+
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
     
     suspend fun `startQrLogin`(): QrChallenge
@@ -2751,6 +2760,28 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
     
+
+
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(
+                uniffiHandle,
+                FfiConverterULong.lower(`playlistId`),FfiConverterBoolean.lower(`saved`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
 
     
     @Throws(BridgeException::class)

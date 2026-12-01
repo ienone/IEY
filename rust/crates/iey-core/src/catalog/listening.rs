@@ -89,6 +89,15 @@ impl IeyCore {
         self.response(epoch, self.client.like(&query).await)?;
         Ok(())
     }
+
+    pub async fn set_playlist_saved(&self, playlist_id: u64, saved: bool) -> Result<()> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        let query = query
+            .param("id", &playlist_id.to_string())
+            .param("t", if saved { "1" } else { "2" });
+        self.response(epoch, self.client.playlist_subscribe(&query).await)?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -160,6 +169,10 @@ mod tests {
         for like in [false, true] {
             assert!(matches!(
                 core.like_track(1, like).await,
+                Err(IeyError::LoginRequired)
+            ));
+            assert!(matches!(
+                core.set_playlist_saved(1, like).await,
                 Err(IeyError::LoginRequired)
             ));
         }

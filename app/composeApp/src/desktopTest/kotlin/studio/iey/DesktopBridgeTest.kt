@@ -201,6 +201,7 @@ class DesktopBridgeTest {
         val list = RustList(id = 55u, name = "我喜欢的音乐", trackCount = 2u, coverUrl = null, specialType = 5u,
             creatorId = 99uL, creatorName = "听众", subscribed = false)
         val writes = mutableListOf<Pair<ULong, Boolean>>()
+        val playlistWrites = mutableListOf<Pair<ULong, Boolean>>()
         val core =
             object : IeyCore(NoHandle) {
                 override fun profile() = UserProfile(99u, "听众", null)
@@ -239,6 +240,10 @@ class DesktopBridgeTest {
                 override suspend fun likeTrack(songId: ULong, like: Boolean) {
                     writes += songId to like
                 }
+                override suspend fun setPlaylistSaved(playlistId: ULong, saved: Boolean) {
+                    if (playlistId == 60uL) error("service unavailable")
+                    playlistWrites += playlistId to saved
+                }
             }
         RustIeyRepository(core).use { repo ->
             val state = PlayerState(repository = repo)
@@ -259,6 +264,22 @@ class DesktopBridgeTest {
             assertEquals(listOf(second.id to false), writes)
             assertFalse(state.isLiked(second.id))
             assertEquals(1, state.likedCount)
+            val own = state.libraryPlaylists.first()
+            state.savePlaylist(own, false)
+            assertTrue(playlistWrites.isEmpty())
+            val other = own.copy(id = 59u, libraryKind = null, creatorName = "作者")
+            state.savePlaylist(other, true)
+            state.savePlaylist(other, true)
+            assertTrue(state.isPlaylistSaved(other))
+            assertEquals(studio.iey.data.PlaylistKind.Saved, state.libraryPlaylists.last().libraryKind)
+            state.savePlaylist(other, false)
+            assertFalse(state.isPlaylistSaved(other))
+            assertEquals(listOf(59uL to true, 59uL to false), playlistWrites)
+            val unavailable = other.copy(id = 60u)
+            state.savePlaylist(unavailable, true)
+            assertFalse(state.isPlaylistSaved(unavailable))
+            assertNull(state.changingPlaylist)
+            assertTrue(state.notice?.message.orEmpty().contains("失败"))
         }
     }
 

@@ -141,6 +141,7 @@ object LocalIeyRepository : IeyRepository {
 
     // Offline edits belong to the current player, not the shared demo catalog.
     override suspend fun setLiked(id: ULong, liked: Boolean) = Unit
+    override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) = Unit
 
     override suspend fun userPlaylists() = selections.take(6).mapIndexed { index, list ->
         list.summary.copy(libraryKind = if (index < 3) PlaylistKind.Created else PlaylistKind.Saved)
