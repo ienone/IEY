@@ -36,6 +36,7 @@ import studio.iey.theme.*
 
 @Composable
 fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true) {
+    LaunchedEffect(s, s.resumeOwner, s.rememberPosition) { s.observePlaybackSession() }
     LaunchedEffect(s, s.retry) { s.loadDaily() }
     LaunchedEffect(s, s.retry) { s.loadPlaylists() }
     LaunchedEffect(s, s.retry) { s.loadLibrary() }

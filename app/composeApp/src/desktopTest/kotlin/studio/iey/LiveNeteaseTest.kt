@@ -21,6 +21,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URI
+import okio.Path.Companion.toOkioPath
 import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -1670,6 +1671,57 @@ class LiveNeteaseTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun accountResumePlaybackPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        val directory = java.nio.file.Files.createTempDirectory("iey-account-resume-").toFile()
+        try {
+            RustIeyRepository(IeyCore()).use { repo ->
+                val name = checkNotNull(restoreDesktopSession(repo))
+                var saved: List<TrackSummary> = emptyList()
+                var position = 0L
+                for (reopen in listOf(false, true)) DesktopAudioController().use { audio ->
+                    val player = PlayerState(repository = repo, audio = audio,
+                        sessionStore = FilePlaybackSessions(directory.toOkioPath()))
+                    player.signedIn(name)
+                    player.adjustVolume(0f)
+                    val scene = appScene(player, 1280, 850, ui)
+                    AutoCloseable { scene.close() }.use {
+                        scene.awaitUiFrame { player.account != null && player.daily.size > 4 }
+                        if (!reopen) {
+                            saved = player.daily.take(4)
+                            player.play(saved[1], saved, "daily")
+                            scene.awaitUiFrame { player.playing && player.stream != null }
+                            player.queueSong(saved[3], playNext = true)
+                            saved = player.upcoming
+                            player.seekMs(24_000)
+                            scene.awaitUiFrame { player.positionMs >= 24_000 }
+                            player.togglePlayback()
+                            scene.awaitUiFrame { !player.playing }
+                            position = player.positionMs
+                            player.savePlaybackOnExit()
+                        } else {
+                            scene.awaitUiFrame { player.positionMs == position && player.track?.id == saved[1].id }
+                            assertEquals(saved, player.upcoming)
+                            assertFalse(player.playing)
+                            assertNull(player.stream)
+                            player.queue = true
+                            scene.awaitUiFrame { scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == "queue-panel" } != null }
+                            val settled = System.nanoTime() + 420_000_000L
+                            scene.awaitUiFrame { System.nanoTime() >= settled }
+                            check(ImageIO.write(scene.capture(), "png", File(output, "resume-queue.png")))
+                            player.togglePlayback()
+                            scene.awaitUiFrame { player.playing && player.positionMs in position..(position + 3000) }
+                            assertEquals(saved[1].id, player.stream?.songId)
+                            player.togglePlayback()
+                            scene.awaitUiFrame { !player.playing }
+                        }
+                    }
+                }
+            }
+        } finally { directory.deleteRecursively() }
     }
 
     @Test

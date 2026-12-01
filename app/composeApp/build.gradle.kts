@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kmp)
     alias(libs.plugins.compiler)
+    alias(libs.plugins.serialization)
     alias(libs.plugins.cmp)
     alias(libs.plugins.android)
 }
@@ -14,6 +15,7 @@ kotlin {
             implementation(libs.foundationBaseline)
             implementation(libs.materialBaseline)
             implementation(libs.datetime)
+            implementation(libs.serialization.json)
             implementation(libs.events)
             implementation(libs.nav)
             implementation(libs.coil.compose)

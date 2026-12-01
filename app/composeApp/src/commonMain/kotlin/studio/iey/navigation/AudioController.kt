@@ -2,6 +2,10 @@ package studio.iey.navigation
 
 interface AudioController {
     fun play(id: ULong)
+    fun playFrom(id: ULong, positionMs: Long) {
+        play(id)
+        seek(id, positionMs)
+    }
 
     fun stop()
 

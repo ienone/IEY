@@ -8,6 +8,7 @@ agp = "9.1.1"
 coil = "3.3.0"
 
 [libraries]
+serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version = "1.8.1" }
 datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version = "0.7.1" }
 jna = { module = "net.java.dev.jna:jna", version = "5.15.0" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version = "1.10.2" }
@@ -24,6 +25,7 @@ foundation = { module = "org.jetbrains.compose.foundation:foundation", version.r
 activity = { module = "androidx.activity:activity-compose", version = "1.12.4" }
 
 [plugins]
+serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kmp = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 cmp = { id = "org.jetbrains.compose", version.ref = "compose" }

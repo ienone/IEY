@@ -60,6 +60,10 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
         requests.value = Request(Selection(id, ++generation), play = true)
     }
 
+    override fun playFrom(id: ULong, positionMs: Long) {
+        requests.value = Request(Selection(id, ++generation), play = true, seekMs = positionMs)
+    }
+
     override fun stop() {
         requests.value = null
     }

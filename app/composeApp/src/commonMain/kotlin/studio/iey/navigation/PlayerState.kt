@@ -5,6 +5,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -54,6 +55,7 @@ class PlayerState(
     private val appearanceStore: AppearanceStore? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
     private val searchHistoryStore: SearchHistoryStore? = null,
+    private val sessionStore: PlaybackSessionStore? = null,
 ) {
     private var appearance by mutableStateOf(appearanceStore?.read() ?: AppearanceSettings())
     internal var systemDark by mutableStateOf(darkMode)
@@ -69,8 +71,24 @@ class PlayerState(
         private set
     var playbackMode by mutableStateOf(playbackPreferences?.mode ?: PlaybackMode.ListLoop)
         private set
-    private var originalOrder: List<TrackSummary>? = null
+    private var originalOrder by mutableStateOf<List<TrackSummary>?>(null)
     private var stoppedAtQueueEnd = false
+    private var resumeSeek: Long? = null
+    private var resumeReadyOwner: String? = null
+    var rememberPosition by mutableStateOf(playbackPreferences?.rememberPosition ?: true)
+        private set
+    internal val canRememberPlayback get() = sessionStore != null
+    internal val resumeOwner: String?
+        get() = when {
+            sessionStore == null -> null
+            repository !is QrLoginRepository -> "local"
+            nickname == null -> "guest"
+            else -> account?.id?.toString()
+        }
+
+    private val savedQueue by derivedStateOf {
+        SavedQueue(upcoming, originalOrder?.map { it.id }, queueSource, playlistTracksFetched, manualPlaylistTracks.toSet())
+    }
 
     internal val nextInQueue by derivedStateOf {
         val current = upcoming.indexOfFirst { it.id == track?.id }
@@ -403,13 +421,13 @@ class PlayerState(
         private set
     internal var playlistQueueVersion by mutableIntStateOf(0)
         private set
-    private var playlistTracksFetched = 0
+    private var playlistTracksFetched by mutableIntStateOf(0)
     private val manualPlaylistTracks = mutableSetOf<ULong>()
 
     val recommendationTitle
         get() = if (repository is QrLoginRepository && nickname == null) "推荐新歌" else "每日推荐"
 
-    var playing by mutableStateOf(audio == null)
+    var playing by mutableStateOf(audio == null && sessionStore == null)
         private set
 
     var preferredQuality by mutableStateOf(playbackPreferences?.quality ?: repository.defaultQuality)
@@ -431,6 +449,84 @@ class PlayerState(
     fun saveVolume() {
         playbackPreferences?.volume = lastAudibleVolume
         playbackPreferences?.muted = volume == 0f
+    }
+
+    internal fun rememberPlayback(enabled: Boolean) {
+        playbackPreferences?.rememberPosition = enabled
+        rememberPosition = enabled
+    }
+
+    private fun checkpoint(periodic: Boolean): PlaybackSession? {
+        val song = track ?: return null
+        if (upcoming.isEmpty()) return null
+        val position = if (periodic && playing) positionMs / 15_000L * 15_000L else positionMs
+        return PlaybackSession(savedQueue, Playhead(song.id, position))
+    }
+
+    internal suspend fun savePlaybackOnExit() {
+        val owner = resumeOwner ?: return
+        if (!rememberPosition || resumeReadyOwner != owner) return
+        val saved = checkpoint(periodic = false) ?: return
+        try { sessionStore?.save(owner, saved) } catch (_: okio.IOException) { }
+    }
+
+    internal suspend fun observePlaybackSession() {
+        val store = sessionStore ?: return
+        val owner = resumeOwner ?: return
+        resumeReadyOwner = null
+        if (!rememberPosition) {
+            try { store.clear(owner) } catch (_: okio.IOException) { notice = PlayerNotice("上次播放记录未能清除") }
+            return
+        }
+        val version = selectionVersion
+        val saved = store.read(owner)
+        if (owner != resumeOwner || !rememberPosition) return
+        if (saved != null && version == 0 && selectionVersion == version) restorePlayback(saved)
+        resumeReadyOwner = owner
+        var reported = false
+        snapshotFlow { checkpoint(periodic = true) }.filterNotNull().collect { value ->
+            if (resumeOwner == owner && rememberPosition && resumeReadyOwner == owner) try {
+                store.save(owner, value)
+                reported = false
+            } catch (_: okio.IOException) {
+                if (!reported) notice = PlayerNotice("播放进度未能保存到本机")
+                reported = true
+            }
+        }
+    }
+
+    private fun restorePlayback(saved: PlaybackSession) {
+        val data = saved.queue
+        val song = data.tracks.firstOrNull { it.id == saved.head.songId } ?: return
+        val radio = data.source == "fm"
+        val originals = data.originalIds?.let { ids ->
+            val byId = data.tracks.associateBy { it.id }
+            ids.mapNotNull(byId::get).takeIf { it.size == data.tracks.size }
+        }
+        if (!radio && playbackMode == PlaybackMode.Shuffle && originals != null) {
+            upcoming = data.tracks
+            originalOrder = originals
+        } else installQueue(originals ?: data.tracks, song, radio)
+        queueSource = data.source
+        playlistTracksFetched = data.fetched
+        manualPlaylistTracks.clear()
+        manualPlaylistTracks.addAll(data.manualIds)
+        fmActive = radio
+        if (radio) {
+            fmSongs = data.tracks
+            fmIndex = data.tracks.indexOf(song)
+        }
+        if (track?.id != song.id) {
+            stream = null
+            verses = null
+        }
+        track = song
+        playbackError = null
+        lyricsFailed = false
+        playing = false
+        positionMs = saved.head.positionMs.coerceIn(0L, song.durationMs.coerceAtLeast(0L))
+        stoppedAtQueueEnd = positionMs > 0 && positionMs == song.durationMs
+        resumeSeek = positionMs.takeIf { audio != null && it > 0 && !stoppedAtQueueEnd }
     }
 
     fun adjustVolume(value: Float) {
@@ -578,7 +674,7 @@ class PlayerState(
                         it.availability == Availability.Playable ||
                             it.availability == Availability.TrialOnly
                     )
-                        seek(seconds)
+                        seekMs(positionMs)
                     else playing = false
                 }
             },
@@ -644,6 +740,7 @@ class PlayerState(
     private fun playSelection(song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean) {
         pendingFmNext = null
         stoppedAtQueueEnd = false
+        resumeSeek = null
         selectionVersion++
         val sameQueue = !replaceQueue && source == queueSource && (sequence === upcoming ||
             source?.startsWith("playlist/") == true && playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id } ||
@@ -760,7 +857,11 @@ class PlayerState(
         } else
             track?.let {
                 playbackError = null
-                audio.toggle(it.id)
+                val start = resumeSeek
+                if (start != null) {
+                    resumeSeek = null
+                    audio.playFrom(it.id, start)
+                } else audio.toggle(it.id)
             }
     }
 
@@ -817,6 +918,7 @@ class PlayerState(
         val trial = stream?.trialRange
         val target = time.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: song.durationMs)
         stoppedAtQueueEnd = false
+        resumeSeek = null
         if (audio == null) positionMs = target else audio.seek(song.id, target)
     }
 
@@ -865,6 +967,8 @@ class PlayerState(
         // Finish clearing both layers even if the settings pane leaves composition.
         withContext(NonCancellable) {
             sessions.signOut()
+            val previousOwner = resumeOwner
+            resumeReadyOwner = null
             accountGeneration++
             songSearch = SongSearch(query.trim())
             selectionVersion++
@@ -889,6 +993,7 @@ class PlayerState(
             upcoming = emptyList()
             originalOrder = null
             stoppedAtQueueEnd = false
+            resumeSeek = null
             queueSource = null
             manualPlaylistTracks.clear()
             playlistTracksFetched = 0
@@ -911,6 +1016,9 @@ class PlayerState(
             notice = PlayerNotice("已退出登录")
             selectTab(Tab.Profile)
             retry++
+            if (previousOwner != null) try { sessionStore?.clear(previousOwner) } catch (_: okio.IOException) {
+                notice = PlayerNotice("已退出登录，上次播放记录未能清除")
+            }
         }
     }
 
