@@ -33,6 +33,19 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
 
     private val requests = MutableStateFlow<Request?>(null)
     private var generation = 0L
+    private var outputVolume = 1f
+
+    @Synchronized
+    override fun setVolume(volume: Float) {
+        outputVolume = volume
+        // The native setter updates an atomic gain. Opening an output device stays on the IO dispatcher.
+        if (device.isInitialized()) device.value.setVolume(volume)
+    }
+
+    @Synchronized
+    private fun applyVolumeAfterOpen(engine: DesktopAudioEngine) {
+        if (outputVolume != 1f) engine.setVolume(outputVolume)
+    }
 
     override fun play(id: ULong) {
         requests.value = Request(Selection(id, ++generation), play = true)
@@ -70,8 +83,10 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                         }
                     val duration =
                         withContext(Dispatchers.IO) {
-                            device.value.loadUrl(url)
-                            device.value.snapshot().durationMs?.toLong()
+                            val engine = device.value
+                            applyVolumeAfterOpen(engine)
+                            engine.loadUrl(url)
+                            engine.snapshot().durationMs?.toLong()
                         }
                     follow(player, selection, stream, duration)
                 } catch (cancel: CancellationException) {

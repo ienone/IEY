@@ -9,6 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -73,7 +74,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                 }
         }
     }
-    IeyTheme(s.ambientPalette, s.dark) { palette ->
+    IeyTheme(s.appPalette.palette, s.dark) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
         val transport = rememberTransportMotion(s)
@@ -81,6 +82,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
             if (s.loginVisible) LoginDialog(s)
+            s.commentsTrack?.let { track -> SongCommentsDialog(track, s.repository) { s.commentsTrack = null } }
             SharedTransitionLayout {
                 val shared = this
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -88,10 +90,10 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         palette,
                         s.dark,
                         s.style,
-                        s.reduced,
-                        false,
-                        s.playing,
-                        Modifier.fillMaxSize(),
+                        reducedMotion = s.reduced,
+                        stage = false,
+                        playing = s.style == BackgroundStyle.FullAmbientFlow,
+                        modifier = Modifier.fillMaxSize(),
                     )
                     BoxWithConstraints(
                         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -295,11 +297,14 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 }
                             }
 
-                            if (song != null)
+                            if (song != null) IeyTheme(
+                                if (s.style == BackgroundStyle.PureTheme) s.appPalette.palette else s.ambientPalette,
+                                s.dark,
+                            ) { playerPalette ->
                                 NowPlayingStage(
                                     s,
                                     t,
-                                    palette,
+                                    playerPalette,
                                     dock,
                                     transport,
                                     expansionProgress,
@@ -319,6 +324,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                         }
                                     },
                                 )
+                            }
                         }
                         NavigationBackHandler(
                             stageEvent,
@@ -358,7 +364,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(Color.Black.copy(alpha = .42f * reveal))
-                                    .clickable { s.queue = false }
+                                    .clickable(interactionSource = null, indication = null, onClickLabel = "关闭队列") { s.queue = false }
                             )
                             val panelW = if (compact) maxWidth else minOf(maxWidth, 420.dp)
                             val panelH = if (compact) minOf(maxHeight * .82f, 500.dp) else maxHeight
@@ -373,7 +379,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .size(panelW, panelH)
                                     .clip(RoundedCornerShape(32.dp))
                                     .background(cs.surfaceContainer)
-                                    .verticalScroll(rememberScrollState())
                                     .padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
@@ -390,7 +395,15 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                         tone = ActionTone.Tonal,
                                     )
                                 }
-                                GroupedTracks(s.upcoming, s, t, s.queueSource)
+                                val tracks = s.upcoming
+                                val queueScroll = rememberLazyListState(
+                                    initialFirstVisibleItemIndex = tracks.indexOfFirst { it.id == s.track?.id }.coerceAtLeast(0),
+                                )
+                                LazyColumn(state = queueScroll, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    itemsIndexed(tracks) { index, track ->
+                                        TrackRow(track, s, t, tracks, s.queueSource, index == 0, index == tracks.lastIndex)
+                                    }
+                                }
                             }
                         }
                         NavigationBackHandler(
@@ -460,7 +473,7 @@ private fun compactScrollObserver(route: String, setCollapsed: (Boolean) -> Unit
 @Composable
 private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
     val tabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
-    val lists = s.userLists.ifEmpty { s.playlists }
+    val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.libraryPlaylists
     if (!roomy) {
         Column(
             modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
@@ -507,13 +520,11 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
         libraryLinks.forEach { item ->
             RailLink(item.title, item.icon, s.stack.last() == item.route) { s.open(item.route) }
         }
-        RailHeading(if (s.userLists.isEmpty()) "推荐歌单" else "我的歌单")
+        RailHeading(if (s.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单")
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
         ) {
-            s.userLists
-                .ifEmpty { s.playlists }
-                .forEach { list ->
+            lists.forEach { list ->
                     Row(
                         Modifier.fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
@@ -553,9 +564,9 @@ private fun RailHeading(title: String, action: (() -> Unit)? = null) {
         modifier =
             Modifier.then(
                     if (action == null) Modifier
-                    else Modifier.clickable(role = Role.Button, onClick = action)
+                    else Modifier.padding(start = 12.dp, top = 4.dp).clip(CircleShape).clickable(role = Role.Button, onClick = action)
                 )
-                .padding(start = 20.dp, top = 11.dp, bottom = 7.dp),
+                .padding(start = if (action == null) 20.dp else 8.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
     )
 }
 
@@ -600,15 +611,19 @@ private fun BottomTabs(s: PlayerState) {
     ) {
         listOf(Tab.Home, Tab.Discover, Tab.Library, Tab.Profile).forEach { t ->
             val selected = s.tab == t
+            val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { s.selectTab(t) },
+                Modifier.weight(1f).fillMaxHeight().clickable(
+                    interactionSource = interactions, indication = null, role = Role.Tab,
+                ) { s.selectTab(t) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
             ) {
                 Box(
                     Modifier.size(52.dp, 30.dp)
                         .clip(CircleShape)
-                        .background(if (selected) cs.primaryContainer else Color.Transparent),
+                        .background(if (selected) cs.primaryContainer else Color.Transparent)
+                        .indication(interactions, LocalIndication.current),
                     contentAlignment = Alignment.Center,
                 ) {
                     Symbol(

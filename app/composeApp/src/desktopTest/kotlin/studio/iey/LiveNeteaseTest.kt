@@ -402,8 +402,9 @@ class LiveNeteaseTest {
                                 }!!
                                 .boundsInRoot
                         val background = Color(frame.getRGB(frame.width / 2, frame.height - 5))
+                        val global = ambientScheme(player.appPalette.palette, player.dark)
                         val settled =
-                            matches(dailyButton.left + 11, dailyButton.center.y, scheme.primary) &&
+                            matches(dailyButton.left + 11, dailyButton.center.y, global.primary) &&
                                 matches(
                                     queueButton.center.x - 12,
                                     queueButton.center.y,
@@ -412,12 +413,12 @@ class LiveNeteaseTest {
                                 matches(
                                     frame.width / 2f,
                                     frame.height - 5f,
-                                    scheme.surfaceContainerLow,
+                                    global.surfaceContainerLow,
                                 ) &&
                                 matches(
                                     dailyButton.right + 12,
                                     dailyButton.center.y,
-                                    scheme.surface,
+                                    global.surface,
                                 )
                         if (settled && errors.values.all { it < 16 }) {
                             val file =
@@ -535,17 +536,23 @@ class LiveNeteaseTest {
             val name = runBlocking { repo.restoreSession(stored) }
             val engine = DesktopAudioEngine()
             DesktopAudioController(engine).use { audio ->
-                engine.setVolume(0f)
                 val player = PlayerState(repository = repo, audio = audio)
+                player.adjustVolume(0f)
                 player.signedIn(name)
                 val scene = appScene(player)
                 fun save(page: String) {
+                    val settled = System.nanoTime() + 800_000_000L
+                    scene.awaitFrame { System.nanoTime() >= settled }
                     check(ImageIO.write(scene.capture(), "png", File(output, "$page.png")))
                 }
                 fun hasTag(tag: String) =
                     scene.findNode { node ->
                         node.config.getOrNull(SemanticsProperties.TestTag) == tag
                     } != null
+                fun awaitArtwork(tag: String, url: String) {
+                    val reference = scene.cdnCover(tag, url)
+                    scene.awaitFrame { coverError(scene.capture(), scene.artwork(tag), reference) < 16 }
+                }
                 try {
                     scene.awaitFrame {
                         player.account != null &&
@@ -566,7 +573,19 @@ class LiveNeteaseTest {
                             player.positionMs > 500 &&
                             hasTag("stage-title") &&
                             !hasTag("paused-record") &&
-                            player.sampledPalette != null
+                            player.sampledPalette != null &&
+                            scene.artwork("stage-art").boundsInRoot.width >= 410f
+                    }
+                    val stageArt = scene.artwork("stage-art")
+                    val original = scene.cdnCover("stage-art", checkNotNull(song.coverUrl))
+                    val sourceDetail = edgeDetail(original)
+                    val bounds = stageArt.boundsInRoot
+                    scene.awaitFrame {
+                        val frame = scene.capture()
+                        val displayed = frame.getSubimage(bounds.left.roundToInt(), bounds.top.roundToInt(),
+                            original.width, original.height)
+                        coverError(frame, stageArt, original) < 16 &&
+                            edgeDetail(displayed) >= .65 * sourceDetail
                     }
                     save("playing")
                     player.togglePlayback()
@@ -577,6 +596,48 @@ class LiveNeteaseTest {
                                 scene.artwork("travel-sleeve").boundsInRoot.width * .83f
                     }
                     save("paused")
+                    fun named(label: String) = scene.findNode { node ->
+                        label in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+                    }
+                    fun click(label: String) {
+                        val node = checkNotNull(named(label)) { "找不到 $label" }
+                        val action = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(action.config[SemanticsActions.OnClick].action!!.invoke())
+                        scene.render(System.nanoTime()).close()
+                    }
+                    click("歌曲评论")
+                    scene.awaitFrame { hasTag("comment-row") }
+                    save("comments")
+                    click("最新")
+                    scene.awaitFrame { hasTag("comment-row") }
+                    click("关闭")
+                    scene.awaitFrame { player.commentsTrack == null }
+                    val artistLink = checkNotNull(scene.findNode { it.config.getOrNull(SemanticsActions.OnClick)?.label == "查看歌手主页" })
+                    check(artistLink.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.render(System.nanoTime()).close()
+                    if (song.artistRefs.size > 1) {
+                        scene.awaitFrame { named(song.artistRefs.first().name) != null }
+                        click(song.artistRefs.first().name)
+                    }
+                    scene.awaitFrame { named("播放热门歌曲") != null && !hasTag("stage-title") }
+                    val artist = runBlocking { repo.artistTopSongs(song.artistRefs.first().id) }
+                    artist.entry.coverUrl?.let { awaitArtwork("catalog-portrait", it) }
+                    save("artist")
+                    click("设置")
+                    scene.awaitFrame { named("海蓝") != null && named(name) != null }
+                    awaitArtwork("account-avatar", checkNotNull(player.account?.avatarUrl))
+                    save("settings")
+                    click("音乐库")
+                    scene.awaitFrame {
+                        named("自建与收藏歌单") != null &&
+                            player.libraryPlaylists.firstOrNull()?.let { hasTag("playlist-art-${it.id}") } == true
+                    }
+                    for (list in player.libraryPlaylists.take(4)) {
+                        list.coverUrl?.let { awaitArtwork("playlist-art-${list.id}", it) }
+                    }
+                    save("library")
+
                 } finally {
                     scene.close()
                 }
@@ -656,6 +717,23 @@ class LiveNeteaseTest {
             g.dispose()
         }
         return expected
+    }
+
+    // Compare adjacent texels across the central artwork, excluding corners and the frame.
+    private fun edgeDetail(image: BufferedImage): Double {
+        var total = 0L
+        var count = 0
+        for (y in image.height / 8 until image.height * 7 / 8 step 2) {
+            for (x in image.width / 8 until image.width * 7 / 8 step 2) {
+                val value = image.getRGB(x, y)
+                val next = image.getRGB(x + 1, y + 1)
+                for (shift in 0..16 step 8) {
+                    total += abs((value shr shift and 255) - (next shr shift and 255))
+                    count++
+                }
+            }
+        }
+        return total.toDouble() / count
     }
 
     private fun coverError(

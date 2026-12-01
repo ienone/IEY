@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import studio.iey.bindings.Availability as RustAvailability
 import studio.iey.bindings.BridgeException
+import studio.iey.bindings.CatalogEntry as RustEntry
 import studio.iey.bindings.IeyCore
 import studio.iey.bindings.PlaylistSummary as RustPlaylist
 import studio.iey.bindings.QrChallenge
@@ -80,7 +81,7 @@ class RustIeyRepository(
             val ids = core.profile()?.let { core.likelist(it.userId) }.orEmpty()
             // NetEase puts the user's default liked playlist first. The likelist supplies
             // authoritative membership/order even for songs without playable metadata.
-            val defaultList = playlists.firstOrNull()
+            val defaultList = playlists.firstOrNull { it.isLikedPlaylist } ?: playlists.firstOrNull()
             val tracks =
                 if (ids.isEmpty() || defaultList == null) emptyMap()
                 else playlistDetail(defaultList.id, 0, Int.MAX_VALUE).tracks.associateBy { it.id }
@@ -101,14 +102,42 @@ class RustIeyRepository(
             }
         }
 
-    override suspend fun search(keywords: String, offset: Int, limit: Int) =
+    override suspend fun searchTracks(keywords: String, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) {
-            val tracks = async {
-                core.searchTracks(keywords, offset.pageValue(), limit.pageValue())
-            }
-            val lists = core.searchPlaylists(keywords, offset.pageValue(), limit.pageValue())
-            SearchResult(tracks.await().map { it.toTrack() }, lists.map { it.toPlaylist() })
+            core.searchTracks(keywords, offset.pageValue(), limit.pageValue()).map { it.toTrack() }
         }
+
+    override suspend fun searchPlaylists(keywords: String, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) {
+            core.searchPlaylists(keywords, offset.pageValue(), limit.pageValue()).map { it.toPlaylist() }
+        }
+
+    override suspend fun searchArtists(keywords: String, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) {
+            core.searchArtists(keywords, offset.pageValue(), limit.pageValue()).map { it.toEntry() }
+        }
+
+    override suspend fun searchAlbums(keywords: String, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) {
+            core.searchAlbums(keywords, offset.pageValue(), limit.pageValue()).map { it.toEntry() }
+        }
+
+    override suspend fun artistAlbums(id: ULong, offset: Int, limit: Int) = withContext(Dispatchers.IO) {
+        core.artistAlbums(id, offset.pageValue(), limit.pageValue()).map { it.toEntry() }
+    }
+
+    override suspend fun artistTopSongs(id: ULong) = withContext(Dispatchers.IO) {
+        val detail = core.artistTopSongs(id)
+        CatalogDetail(CatalogEntry(detail.id, detail.name, cover(detail.coverUrl)), detail.tracks.map { it.toTrack() }, detail.biography)
+    }
+
+    override suspend fun albumDetail(id: ULong) = withContext(Dispatchers.IO) {
+        val detail = core.albumDetail(id)
+        CatalogDetail(
+            CatalogEntry(detail.id, detail.name, cover(detail.coverUrl), detail.artists),
+            detail.tracks.map { it.toTrack() },
+        )
+    }
 
     override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) {
@@ -119,6 +148,15 @@ class RustIeyRepository(
                 page.totalTracks.toInt(),
                 page.offset.toInt(),
                 page.tracks.map { it.toTrack() },
+            )
+        }
+
+    override suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String) =
+        withContext(Dispatchers.IO) {
+            val result = core.songComments(id, latest, page.toUInt(), cursor)
+            CommentPage(
+                result.comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(), it.quote) },
+                result.totalCount.toLong(), result.hasMore, result.cursor,
             )
         }
 
@@ -266,11 +304,13 @@ class RustIeyRepository(
 private fun cover(url: String?) =
     url?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
 
+private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artists)
+
 private fun RustTrack.toTrack() =
-    TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl))
+    TrackSummary(id, name, artists, album, durationMs.toLong(), cover(coverUrl), artistRefs.map { ArtistRef(it.id, it.name) }, albumId)
 
 private fun RustPlaylist.toPlaylist() =
-    PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl))
+    PlaylistSummary(id, name, trackCount.toLong(), cover(coverUrl), specialType == 5u)
 
 private fun Int.pageValue(): UInt {
     require(this >= 0) { "分页参数不能为负数" }

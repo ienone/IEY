@@ -31,7 +31,7 @@ import studio.iey.navigation.PlayerState
 class DesktopBridgeTest {
     @Test
     fun authorizedSessionChangesRecommendations() = runBlocking {
-        val song = RustTrack(1u, "新歌", listOf("歌手"), "专辑", null, 8000u)
+        val song = RustTrack(1u, "新歌", listOf("歌手"), "专辑", null, 8000u, emptyList(), null)
         val core =
             object : IeyCore(NoHandle) {
                 var account: UserProfile? = null
@@ -196,9 +196,9 @@ class DesktopBridgeTest {
 
     @Test
     fun accountFeedsAndHeartWritesUseTheAuthenticatedListener() = runBlocking {
-        val first = RustTrack(12u, "潮汐", listOf("南方"), "深蓝", null, 240000u)
+        val first = RustTrack(12u, "潮汐", listOf("南方"), "深蓝", null, 240000u, emptyList(), null)
         val second = first.copy(id = 13u, name = "回声")
-        val list = RustList(55u, "我喜欢的音乐", 2u, null)
+        val list = RustList(id = 55u, name = "我喜欢的音乐", trackCount = 2u, coverUrl = null, specialType = 5u)
         val writes = mutableListOf<Pair<ULong, Boolean>>()
         val core =
             object : IeyCore(NoHandle) {

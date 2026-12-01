@@ -89,12 +89,15 @@ enum class Glyph {
     Next,
     Previous,
     Queue,
+    Comment,
     Down,
     Back,
     Forward,
     Lyrics,
     Info,
     Cover,
+    Volume,
+    Muted,
     Menu,
     Radio,
     Sun,
@@ -136,6 +139,16 @@ fun Symbol(
         }
         scale(size.width / 24f, size.height / 24f, Offset.Zero) {
             when (icon) {
+                Glyph.Volume, Glyph.Muted -> {
+                    poly(2f, 9f, 6f, 9f, 12f, 4f, 12f, 20f, 6f, 15f, 2f, 15f, fill = true)
+                    if (icon == Glyph.Volume) {
+                        drawArc(color, -47f, 94f, false, Offset(5f, 5f), Size(13f, 14f), style = medium)
+                        drawArc(color, -45f, 90f, false, Offset(2f, 1f), Size(20f, 22f), style = medium)
+                    } else {
+                        poly(16f, 9f, 22f, 15f, stroke = medium)
+                        poly(22f, 9f, 16f, 15f, stroke = medium)
+                    }
+                }
                 Glyph.Discard -> {
                     drawRoundRect(
                         color,
@@ -281,6 +294,10 @@ fun Symbol(
                     poly(19.5f, 5.2f, 8.8f, 12f, 19.5f, 18.8f, fill = true)
                     drawRoundRect(color, Offset(4.0f, 5.2f), Size(3.2f, 13.6f), CornerRadius(1.6f))
                 }
+                Glyph.Comment -> {
+                    poly(4f, 4f, 20f, 4f, 20f, 16f, 11f, 16f, 6f, 20f, 6f, 16f, 4f, 16f, 4f, 4f)
+                    poly(8f, 9f, 16f, 9f, stroke = medium)
+                }
                 Glyph.Queue -> {
                     drawRoundRect(color, Offset(3f, 5f), Size(18f, 2.8f), CornerRadius(1.4f))
                     drawRoundRect(color, Offset(3f, 10.6f), Size(14f, 2.8f), CornerRadius(1.4f))
@@ -302,24 +319,11 @@ fun Symbol(
                     poly(14f, 6f, 20f, 12f, 14f, 18f, stroke = medium)
                 }
                 Glyph.Lyrics -> {
-                    val bubble =
-                        Path().apply {
-                            moveTo(6f, 4f)
-                            lineTo(18f, 4f)
-                            quadraticTo(21f, 4f, 21f, 7f)
-                            lineTo(21f, 14f)
-                            quadraticTo(21f, 17f, 18f, 17f)
-                            lineTo(10f, 17f)
-                            lineTo(5f, 21f)
-                            lineTo(5f, 17f)
-                            quadraticTo(3f, 17f, 3f, 14f)
-                            lineTo(3f, 7f)
-                            quadraticTo(3f, 4f, 6f, 4f)
-                            close()
-                        }
-                    drawPath(bubble, color, style = medium)
-                    poly(8f, 9f, 8f, 12f, 10f, 10f, stroke = medium)
-                    poly(14f, 9f, 14f, 12f, 16f, 10f, stroke = medium)
+                    poly(3f, 6f, 13f, 6f, stroke = medium)
+                    poly(3f, 11f, 10f, 11f, stroke = medium)
+                    poly(3f, 16f, 7f, 16f, stroke = medium)
+                    poly(17f, 17f, 17f, 7f, 21f, 9f, stroke = medium)
+                    drawOval(color, Offset(10.5f, 15f), Size(7.5f, 5.5f))
                 }
                 Glyph.Cover -> {
                     drawCircle(color, 9f, Offset(12f, 12f), style = medium)

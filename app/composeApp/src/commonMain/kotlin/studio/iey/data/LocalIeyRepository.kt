@@ -20,7 +20,7 @@ object LocalIeyRepository : IeyRepository {
             cover?.let { "https://chriszabriskie.com/img/covers/$it-600.jpg" },
         )
 
-    private val songs =
+    private val rawSongs =
         listOf(
             song(6000, "落日航线", "林间电台", "落日之后", 256),
             song(6001, "潜入深蓝", "岛屿信号", "深蓝潜行", 232),
@@ -48,6 +48,17 @@ object LocalIeyRepository : IeyRepository {
             ),
             song(6017, "Readers! Do You Read?", "Chris Zabriskie", "Reappear", 305, "reappear"),
         )
+
+    private val artistIds = rawSongs.flatMap { it.artists }.distinct().mapIndexed { index, name ->
+        name to index.toULong() + 1u
+    }.toMap()
+    private val albumIds = rawSongs.groupBy { it.album }.mapValues { (_, tracks) -> tracks.first().id }
+    private val songs = rawSongs.map { song ->
+        song.copy(
+            artistRefs = song.artists.map { ArtistRef(artistIds.getValue(it), it) },
+            albumId = albumIds.getValue(song.album),
+        )
+    }
 
     private data class Selection(val summary: PlaylistSummary, val tracks: List<TrackSummary>)
 
@@ -131,22 +142,39 @@ object LocalIeyRepository : IeyRepository {
 
     override suspend fun userPlaylists() = selections.take(6).map { it.summary }
 
-    override suspend fun search(keywords: String, offset: Int, limit: Int): SearchResult {
-        val query = keywords.trim()
-        return SearchResult(
-            songs
-                .filter { track ->
-                    (track.artists + track.name + track.album).any { it.contains(query, true) }
-                }
-                .drop(offset)
-                .take(limit),
-            selections
-                .map { it.summary }
-                .filter { it.name.contains(query, true) }
-                .drop(offset)
-                .take(limit),
-        )
+    override suspend fun searchTracks(keywords: String, offset: Int, limit: Int) =
+        songs.filter { track ->
+            (track.artists + track.name + track.album).any { it.contains(keywords.trim(), true) }
+        }.drop(offset).take(limit)
+
+    override suspend fun searchPlaylists(keywords: String, offset: Int, limit: Int) =
+        selections.map { it.summary }.filter { it.name.contains(keywords.trim(), true) }.drop(offset).take(limit)
+
+    private val albums = songs.groupBy { it.album }.map { (name, tracks) ->
+        val first = tracks.first()
+        CatalogDetail(CatalogEntry(first.id, name, first.coverUrl, tracks.flatMap { it.artists }.distinct()), tracks)
     }
+
+    private val artists = artistIds.map { (name, id) ->
+        val tracks = songs.filter { name in it.artists }
+        CatalogDetail(CatalogEntry(id, name, null), tracks)
+    }
+
+    override suspend fun searchAlbums(keywords: String, offset: Int, limit: Int) =
+        albums.map { it.entry }.filter { entry ->
+            (entry.artists + entry.name).any { it.contains(keywords.trim(), true) }
+        }.drop(offset).take(limit)
+
+    override suspend fun searchArtists(keywords: String, offset: Int, limit: Int) =
+        artists.map { it.entry }.filter { it.name.contains(keywords.trim(), true) }.drop(offset).take(limit)
+
+    override suspend fun artistAlbums(id: ULong, offset: Int, limit: Int) =
+        albums.filter { album -> album.tracks.any { track -> track.artistRefs.any { it.id == id } } }
+            .map { it.entry }.drop(offset).take(limit)
+
+    override suspend fun albumDetail(id: ULong) = albums.first { it.entry.id == id }
+
+    override suspend fun artistTopSongs(id: ULong) = artists.first { it.entry.id == id }
 
     override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
         val list = (selections + charts).first { it.summary.id == id }

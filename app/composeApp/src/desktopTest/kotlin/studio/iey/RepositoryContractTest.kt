@@ -31,6 +31,15 @@ class RepositoryContractTest {
             assertTrue(repository.playlistDetail(list.id, full.totalTracks + 1).tracks.isEmpty())
         }
         val recordings = repository.search("cHrIs").tracks
+        val artist = repository.searchArtists("cHrIs").single()
+        val artistPage = repository.artistTopSongs(artist.id)
+        assertEquals(recordings, artistPage.tracks)
+        assertTrue(artistPage.tracks.all { track -> track.artistRefs.any { it.id == artist.id } })
+        val releases = repository.artistAlbums(artist.id)
+        assertEquals(releases.drop(2).take(2), repository.artistAlbums(artist.id, 2, 2))
+        val album = repository.searchAlbums(releases.first().name).first()
+        assertEquals(releases.first(), album)
+        assertTrue(repository.albumDetail(album.id).tracks.all { it.albumId == album.id })
         assertEquals(6, recordings.size)
         assertTrue(recordings.all { it.coverUrl?.startsWith("https://") == true })
         assertEquals(recordings.drop(2).take(2), repository.search("Chris", 2, 2).tracks)

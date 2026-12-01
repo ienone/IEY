@@ -61,6 +61,47 @@ async fn anonymous_artist_top_songs() -> Result<(), IeyError> {
 
 #[tokio::test]
 #[ignore = "contacts the live NetEase API anonymously"]
+async fn search_opens_real_artist_and_album_catalogs() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    let artist = core
+        .search_artists("陈奕迅", 0, 5)
+        .await?
+        .into_iter()
+        .find(|entry| entry.id == 2116)
+        .expect("陈奕迅 search result");
+    cover_url(artist.cover_url.as_deref());
+    let profile = core.artist_top_songs(artist.id).await?;
+    assert!(profile.tracks.iter().any(|track| track
+        .artist_refs
+        .iter()
+        .any(|credit| credit.id == artist.id)));
+    let releases = core.artist_albums(artist.id, 0, 3).await?;
+    assert!(!releases.is_empty());
+    let album = core
+        .search_albums("U87", 0, 5)
+        .await?
+        .into_iter()
+        .find(|entry| entry.artists.iter().any(|name| name == "陈奕迅"))
+        .expect("U87 album result");
+    let detail = core.album_detail(album.id).await?;
+    assert_eq!(album.name, detail.name);
+    assert!(detail
+        .tracks
+        .iter()
+        .any(|track| track.album_id == Some(album.id)));
+    println!(
+        "{} · {} 首热门歌曲，{} 张返回专辑；《{}》{} 首",
+        artist.name,
+        profile.tracks.len(),
+        releases.len(),
+        album.name,
+        detail.tracks.len()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
 async fn anonymous_search_lyrics_stream() -> Result<(), IeyError> {
     let core = IeyCore::new();
     let playlists = core.personalized_playlists(3).await?;
@@ -102,5 +143,27 @@ async fn anonymous_search_lyrics_stream() -> Result<(), IeyError> {
         "347230 音源 {:?}，实际音质 {:?}",
         stream.availability, stream.actual_quality
     );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn song_comments_browse_hot_and_latest_pages() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    for latest in [false, true] {
+        let first = core.song_comments(347230, latest, 1, "0").await?;
+        assert!(first.total_count > 20 && first.has_more);
+        assert!(first
+            .comments
+            .iter()
+            .all(|row| !row.content.is_empty() && !row.author.is_empty()));
+        let next = core
+            .song_comments(347230, latest, 2, first.cursor.as_deref().unwrap_or("0"))
+            .await?;
+        assert!(next
+            .comments
+            .iter()
+            .any(|row| first.comments.iter().all(|previous| previous.id != row.id)));
+    }
     Ok(())
 }

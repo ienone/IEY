@@ -9,6 +9,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.selection.selectableGroup
@@ -70,18 +71,8 @@ internal fun SharedTransitionScope.Pages(
         when {
             route.startsWith("list/") ->
                 PlaylistDetailPage(route.substringAfter('/').toULong(), s, t, transport)
-            route.startsWith("artist/") || route.startsWith("album/") -> {
-                val name = route.substringAfter('/')
-                Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
-                Label(name, MaterialTheme.typography.headlineLarge)
-                RepositorySearch(s, name) { result ->
-                    val songs =
-                        result.tracks.filter {
-                            if (route.startsWith("album/")) it.album == name else name in it.artists
-                        }
-                    if (songs.isEmpty()) Label("暂无曲目", muted = true) else GroupedTracks(songs, s, t)
-                }
-            }
+            route.startsWith("artist/") || route.startsWith("album/") ->
+                CatalogPage(s, t, route.substringAfter('/').toULong(), artist = route.startsWith("artist/"))
             route == "daily" -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -104,7 +95,7 @@ internal fun SharedTransitionScope.Pages(
             }
             route == "userplaylists" -> {
                 PageTitle("自建与收藏歌单", s)
-                SleeveGallery(s.userLists, s, all = true)
+                SleeveGallery(s.libraryPlaylists, s, all = true)
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)
@@ -132,28 +123,36 @@ private fun SharedTransitionScope.PlaylistDetailPage(
     var retry by remember(id) { mutableIntStateOf(0) }
     var status by remember(id) { mutableStateOf("") }
     val currentId = s.track?.id
-    LaunchedEffect(s.repository, id, visibleCount, retry, currentId) {
+    val source = "playlist/$id"
+    var shuffleRequest by remember(id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(s.repository, id, visibleCount, retry, currentId, shuffleRequest) {
         var loaded = detail
         while (loaded == null || loaded.tracks.size < loaded.totalTracks) {
             val tracks = loaded?.tracks.orEmpty()
             val visiblePage = tracks.size < visibleCount
-            if (!visiblePage && (currentId == null || tracks.any { it.id == currentId })) break
+            val needsShuffle = shuffleRequest != null && shuffleRequest == s.selectionVersion
+            if (!visiblePage && !needsShuffle && (currentId == null || tracks.any { it.id == currentId })) break
             // A song started elsewhere can belong to a later page. Cache that lookup
             // without adding hundreds of off-screen rows to the composition.
-            status = if (visiblePage) "正在加载歌单" else ""
+            status = if (needsShuffle) "正在准备随机播放" else if (visiblePage) "正在加载歌单" else ""
             var next: PlaylistDetail? = null
             request(
                 {
                     s.repository.playlistDetail(id, tracks.size, if (visiblePage) pageSize else 500)
                 },
                 { next = it },
-                { if (visiblePage) status = "歌单加载失败" },
+                { if (visiblePage || needsShuffle) status = "歌单加载失败" },
             )
             val page = next ?: return@LaunchedEffect
             loaded = page.copy(tracks = tracks + page.tracks)
             detail = loaded
             if (page.tracks.isEmpty()) break
         }
+        if (shuffleRequest != null && shuffleRequest == s.selectionVersion && loaded != null) {
+            val shuffled = loaded.tracks.shuffled()
+            if (shuffled.isNotEmpty()) s.play(shuffled.first(), shuffled, "shuffle/$id")
+        }
+        shuffleRequest = null
         status = ""
     }
     val list =
@@ -204,7 +203,7 @@ private fun SharedTransitionScope.PlaylistDetailPage(
                         ) {
                             if (containsCurrent) s.togglePlayback()
                             else {
-                                s.play(visibleTracks.first(), visibleTracks)
+                                s.play(list.tracks.first(), list.tracks, source)
                                 s.expansionTarget = 1f
                             }
                         }
@@ -212,8 +211,7 @@ private fun SharedTransitionScope.PlaylistDetailPage(
                             Glyph.Shuffle,
                             "随机播放",
                             {
-                                val shuffled = visibleTracks.shuffled()
-                                s.play(shuffled.first(), shuffled)
+                                shuffleRequest = s.selectionVersion
                             },
                             tone = ActionTone.Ghost,
                         )
@@ -228,7 +226,7 @@ private fun SharedTransitionScope.PlaylistDetailPage(
             modifier = Modifier.padding(vertical = 10.dp),
         )
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            TrackRows(visibleTracks, s, t, wideColumns = maxWidth >= 840.dp)
+            TrackRows(visibleTracks, s, t, list.tracks, wideColumns = maxWidth >= 840.dp, source = source)
         }
         if (status.isNotEmpty()) StatusLine(status) { retry++ }
         else if (visibleTracks.size < list.totalTracks)
@@ -307,6 +305,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
         }
         if (!compact) {
             Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 40.dp)
+            Action(Glyph.Settings, "设置", { s.open(Tab.Profile.name) }, tone = ActionTone.Ghost, size = 40.dp)
             val account = s.account
             Surface(
                 onClick = { if (s.nickname == null) s.requestLogin() else s.open(Tab.Profile.name) },
@@ -318,19 +317,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    if (account?.avatarUrl != null)
-                        Artwork(
-                            Sleeve(account.id, account.avatarUrl),
-                            Modifier.size(27.dp),
-                            shape = CircleShape,
-                        )
-                    else
-                        Box(
-                            Modifier.size(27.dp).background(cs.secondaryContainer, CircleShape),
-                            Alignment.Center,
-                        ) {
-                            Symbol(Glyph.Profile, Modifier.size(16.dp), cs.onSecondaryContainer)
-                        }
+                    AccountAvatar(account?.avatarUrl, Modifier.size(27.dp), 16.dp)
                     Label(
                         s.nickname ?: "登录",
                         MaterialTheme.typography.labelLarge,
@@ -426,12 +413,8 @@ private fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToken
             }
         }
     }
-    if (s.userLists.isNotEmpty() && t.size == SizeClass.Expanded) {
-        PlaylistPreview(s, t, library = true)
-        return
-    }
-    Label("自建与收藏歌单", MaterialTheme.typography.titleLarge)
-    if (s.userLists.isNotEmpty()) SleeveGallery(s.userLists, s, all = true)
+    SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
+    if (s.libraryPlaylists.isNotEmpty()) SleeveGallery(s.libraryPlaylists, s, all = true)
     else if (s.nickname == null && s.repository is QrLoginRepository) {
         TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
     } else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
@@ -534,66 +517,6 @@ private fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityTokens
 }
 
 @Composable
-private fun ProfilePage(s: PlayerState) {
-    val cs = MaterialTheme.colorScheme
-    Label("我的", MaterialTheme.typography.headlineLarge)
-    Row(
-        Modifier.fillMaxWidth()
-            .clickable(enabled = s.nickname == null, role = Role.Button, onClick = s::requestLogin)
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Box(
-            Modifier.size(56.dp).clip(MaterialShapes.SoftBurst.toShape()).background(cs.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Symbol(Glyph.Profile, Modifier.size(26.dp), cs.onPrimary)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Label(s.nickname ?: "登录网易云", MaterialTheme.typography.titleLarge)
-            Label(
-                if (s.nickname == null) "登录后查看你的每日推荐" else "已登录网易云音乐",
-                MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        if (s.nickname == null) Symbol(Glyph.Forward, color = cs.onSurface)
-    }
-    HorizontalDivider(color = cs.outlineVariant)
-    Label("外观与流光", MaterialTheme.typography.titleLarge)
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = cs.surfaceContainerHigh.copy(alpha = 0.76f),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Toggle("夜间深邃模式", s.dark) { s.dark = it }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("背景流光范围", MaterialTheme.typography.titleMedium)
-                Facets(
-                    BackgroundStyle.entries.map { it.label },
-                    BackgroundStyle.entries.indexOf(s.style),
-                ) {
-                    s.style = BackgroundStyle.entries[it]
-                }
-            }
-            Toggle("减弱背景流动", s.reduced) { s.reduced = it }
-        }
-    }
-}
-
-@Composable
-private fun Toggle(name: String, on: Boolean, set: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(name, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-        Switch(on, set)
-    }
-}
-
-@Composable
 internal fun Facets(labels: List<String>, selected: Int, onClick: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -675,125 +598,99 @@ internal fun TrackRows(
     source: String? = null,
     segmented: Boolean = t.size != SizeClass.Compact,
 ) {
-    val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
         songs.forEachIndexed { index, song ->
-            val current = s.track?.id == song.id
-            val playing = current && s.playing
-            val top = if (index == 0) 16.dp else 4.dp
-            val bottom = if (index == songs.lastIndex) 16.dp else 4.dp
-            val shape = RoundedCornerShape(top, top, bottom, bottom)
             key(song.id) {
-                val sleeve = song.sleeve
-                val accent = (s.trackPalette(sleeve) ?: sleeve.palette).c0
-                var hovered by remember { mutableStateOf(false) }
-                val point = remember { mutableStateOf(Offset.Zero) }
-                val light =
-                    animateFloatAsState(
-                        if (hovered) 1f else 0f,
-                        MaterialTheme.motionScheme.fastEffectsSpec(),
-                    )
-                val base = if (current) colors.secondaryContainer else colors.surfaceContainer
-                val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
-                val progress =
-                    animateFloatAsState(
-                        if (current) 1f else 0f,
-                        MaterialTheme.motionScheme.fastSpatialSpec(),
-                    )
-                val thumbnail = remember {
-                    GenericShape { size, _ ->
-                        val path = morph.toPath(progress.value.coerceIn(0f, 1f))
-                        path.transform(Matrix().apply { scale(size.width, size.height) })
-                        addPath(path)
-                    }
-                }
-                SegmentedListItem(
-                    onClick = { s.play(song, sequence, source) },
-                    shapes = ListItemDefaults.shapes(shape = shape),
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .height(t.row)
-                            .testTag("track-row-${song.id}")
-                            .clip(shape)
-                            .pointerInput(song.id) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        val mouse =
-                                            event.changes.firstOrNull {
-                                                it.type == PointerType.Mouse
-                                            } ?: continue
-                                        if (event.type == PointerEventType.Exit) hovered = false
-                                        else if (
-                                            event.type == PointerEventType.Enter ||
-                                                event.type == PointerEventType.Move
-                                        ) {
-                                            point.value = mouse.position
-                                            hovered = true
-                                        }
-                                    }
-                                }
-                            }
-                            .drawBehind {
-                                val amount = light.value
-                                drawRect(lerp(base, accent, amount * if (current) .10f else .23f))
-                                if (amount > .001f) {
-                                    val radius = 90.dp.toPx()
-                                    val center = point.value
-                                    drawCircle(
-                                        Brush.radialGradient(
-                                            listOf(
-                                                accent.copy(alpha = amount * .21f),
-                                                accent.copy(alpha = 0f),
-                                            ),
-                                            center,
-                                            radius,
-                                        ),
-                                        radius,
-                                        center,
-                                    )
-                                }
-                            },
-                    colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-                    contentPadding = PaddingValues(horizontal = if (segmented) 10.dp else 4.dp),
-                    leadingContent = {
-                        Box(contentAlignment = Alignment.BottomEnd) {
-                            Artwork(
-                                sleeve,
-                                Modifier.size(40.dp),
-                                shape = thumbnail,
-                                onPalette = { s.cacheTrackPalette(sleeve, it) },
-                            )
-                            if (current) TrackSignal(playing, s.reduced)
-                        }
-                    },
-                    supportingContent =
-                        if (wideColumns) null
-                        else {
-                            { Label(song.artist, MaterialTheme.typography.bodySmall, muted = true) }
-                        },
-                    trailingContent = {
-                        TimeLabel(song.seconds, Modifier.width(if (wideColumns) 56.dp else 48.dp))
-                    },
-                ) {
-                    if (wideColumns) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TrackTitle(song.name, playing, Modifier.weight(.65f))
-                            Label(
-                                song.artist,
-                                MaterialTheme.typography.bodySmall,
-                                muted = true,
-                                modifier = Modifier.weight(.35f),
-                            )
-                        }
-                    } else TrackTitle(song.name, playing)
-                }
+                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented)
             }
         }
+    }
+}
+
+@Composable
+internal fun TrackRow(
+    song: TrackSummary,
+    s: PlayerState,
+    t: IeyDensityTokens,
+    sequence: List<TrackSummary>,
+    source: String?,
+    first: Boolean,
+    last: Boolean,
+    wideColumns: Boolean = false,
+    segmented: Boolean = t.size != SizeClass.Compact,
+) {
+    val colors = MaterialTheme.colorScheme
+    val current = s.track?.id == song.id
+    val playing = current && s.playing
+    val top = if (first) 16.dp else 4.dp
+    val bottom = if (last) 16.dp else 4.dp
+    val shape = RoundedCornerShape(top, top, bottom, bottom)
+    val sleeve = song.sleeve
+    val accent = (s.trackPalette(sleeve) ?: sleeve.palette).c0
+    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val hovered by interactions.collectIsHoveredAsState()
+    val light = animateFloatAsState(if (hovered) 1f else 0f, MaterialTheme.motionScheme.fastEffectsSpec())
+    val base = if (current) colors.secondaryContainer else colors.surfaceContainer
+    val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
+    val progress =
+        animateFloatAsState(
+            if (current) 1f else 0f,
+            MaterialTheme.motionScheme.fastSpatialSpec(),
+        )
+    val thumbnail = remember {
+        GenericShape { size, _ ->
+            val path = morph.toPath(progress.value.coerceIn(0f, 1f))
+            path.transform(Matrix().apply { scale(size.width, size.height) })
+            addPath(path)
+        }
+    }
+    SegmentedListItem(
+        onClick = { s.play(song, sequence, source) },
+        shapes = ListItemDefaults.shapes(shape = shape),
+        modifier =
+            Modifier.fillMaxWidth()
+                .height(t.row)
+                .testTag("track-row-${song.id}")
+                .clip(shape)
+                .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
+        interactionSource = interactions,
+        colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
+        contentPadding = PaddingValues(horizontal = if (segmented) 10.dp else 4.dp),
+        leadingContent = {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Artwork(
+                    sleeve,
+                    Modifier.size(40.dp),
+                    shape = thumbnail,
+                    onPalette = { s.cacheTrackPalette(sleeve, it) },
+                )
+                if (current) TrackSignal(playing, s.reduced)
+            }
+        },
+        supportingContent =
+            if (wideColumns) null
+            else {
+                { Label(song.artist, MaterialTheme.typography.bodySmall, muted = true) }
+            },
+        trailingContent = {
+            TimeLabel(song.seconds, Modifier.width(if (wideColumns) 56.dp else 48.dp))
+        },
+    ) {
+        if (wideColumns) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TrackTitle(song.name, playing, Modifier.weight(.65f))
+                Label(
+                    song.artist,
+                    MaterialTheme.typography.bodySmall,
+                    muted = true,
+                    modifier = Modifier.weight(.35f),
+                )
+            }
+        } else TrackTitle(song.name, playing)
     }
 }
 
@@ -824,81 +721,7 @@ private fun TrackSignal(playing: Boolean, reduced: Boolean) {
 }
 
 @Composable
-private fun SearchResults(s: PlayerState, t: IeyDensityTokens) {
-    ConnectedButtonGroup(listOf("单曲", "歌单", "歌手", "专辑"), s.facet) { s.facet = it }
-    val show: @Composable (SearchResult) -> Unit = { result ->
-        val names =
-            when (s.facet) {
-                2 -> result.tracks.flatMap { it.artists }.distinct()
-                3 -> result.tracks.map { it.album }.filter { it.isNotBlank() }.distinct()
-                else -> emptyList()
-            }
-        TonalGroup(segmented = s.facet == 0 && t.size != SizeClass.Compact) {
-            when {
-                s.facet == 0 && result.tracks.isNotEmpty() -> TrackRows(result.tracks, s, t)
-                s.facet == 1 && result.playlists.isNotEmpty() ->
-                    result.playlists.forEach { list ->
-                        SearchResultRow(list.name, "${list.trackCount} 首", list.sleeve) {
-                            s.searchActive = false
-                            s.open("list/${list.id}")
-                        }
-                    }
-                names.isNotEmpty() ->
-                    names.forEach { name ->
-                        val album = s.facet == 3
-                        val songs =
-                            result.tracks.filter {
-                                if (album) it.album == name else name in it.artists
-                            }
-                        SearchResultRow(
-                            name,
-                            if (album) songs.first().artist else "${songs.size} 首相关单曲",
-                            songs.first().sleeve,
-                            round = !album,
-                        ) {
-                            s.searchActive = false
-                            s.open(if (album) "album/$name" else "artist/$name")
-                        }
-                    }
-                else -> Label("没有找到匹配的结果", muted = true)
-            }
-        }
-    }
-    if (s.query.isBlank()) show(SearchResult(s.daily, s.playlists))
-    else RepositorySearch(s, s.query.trim(), show)
-}
-
-@Composable
-private fun SearchResultRow(
-    title: String,
-    subtitle: String,
-    sleeve: Sleeve,
-    round: Boolean = false,
-    open: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = open)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Artwork(
-            sleeve,
-            Modifier.size(40.dp),
-            shape = if (round) CircleShape else RoundedCornerShape(8.dp),
-        )
-        Column(Modifier.weight(1f)) {
-            Label(title, MaterialTheme.typography.titleMedium)
-            Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
-        }
-        Symbol(Glyph.Forward, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (Int) -> Unit) {
+internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -920,23 +743,6 @@ private fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (I
             }
         }
     }
-}
-
-@Composable
-private fun RepositorySearch(
-    s: PlayerState,
-    query: String,
-    content: @Composable (SearchResult) -> Unit,
-) {
-    var result by remember(query) { mutableStateOf<SearchResult?>(null) }
-    var status by remember(query) { mutableStateOf("正在搜索") }
-    var retry by remember(query) { mutableIntStateOf(0) }
-    LaunchedEffect(s.repository, query, retry) {
-        status = "正在搜索"
-        kotlinx.coroutines.delay(180)
-        request({ s.repository.search(query) }, { result = it }, { status = "搜索失败" })
-    }
-    result?.let { content(it) } ?: StatusLine(status) { retry++ }
 }
 
 @Composable

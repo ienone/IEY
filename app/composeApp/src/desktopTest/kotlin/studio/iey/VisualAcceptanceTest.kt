@@ -188,12 +188,17 @@ class VisualAcceptanceTest {
                             nodes().singleOrNull {
                                 it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-stack"
                             }
-                        val lines =
-                            stack?.children.orEmpty().filter {
-                                it.config.getOrNull(SemanticsProperties.Text) != null
+                        if (stack != null) {
+                            val viewport = stack.boundsInRoot
+                            val lines = stack.subtree().filter {
+                                it.config.getOrNull(SemanticsProperties.TestTag)
+                                    ?.startsWith("lyric-text-") == true &&
+                                    it.boundsInRoot.top > viewport.top + 2 &&
+                                    it.boundsInRoot.bottom < viewport.bottom
                             }
-                        if (lines.size == 5)
-                            outerLines = listOf(lines.first(), lines.last()).map { it.boundsInRoot }
+                            outerLines = listOfNotNull(lines.firstOrNull(), lines.lastOrNull())
+                                .distinct().map { it.boundsInRoot }
+                        }
                     }
                     if (checkLayout) {
                         verifyPlayerGeometry()
@@ -401,6 +406,9 @@ class VisualAcceptanceTest {
         val tracks = listOf(first) + List(49) { first.copy(id = (12000 + it).toULong()) } + current
         val repo =
             object : IeyRepository by LocalIeyRepository {
+                override suspend fun streamInfo(id: ULong, quality: Quality) =
+                    LocalIeyRepository.streamInfo(first.id, quality).copy(songId = id)
+
                 override suspend fun playlistDetail(
                     id: ULong,
                     offset: Int,
@@ -446,7 +454,14 @@ class VisualAcceptanceTest {
             scene.tap("播放歌单")
             advance()
             assertEquals(first.id, state.track?.id)
-            assertEquals(tracks.take(50), state.upcoming)
+            assertEquals(tracks, state.upcoming)
+            state.expansionTarget = 0f
+            repeat(6) { advance() }
+            scene.tap("随机播放")
+            advance()
+            assertEquals("shuffle/9000", state.queueSource)
+            assertEquals(tracks.map { it.id }.toSet(), state.upcoming.map { it.id }.toSet())
+            assertEquals(tracks.size, state.upcoming.size)
             assertTrue(state.playing)
         } finally {
             scene.close()
@@ -705,6 +720,12 @@ class VisualAcceptanceTest {
                 }
             tap(title.boundsInRoot.center)
             assertEquals("daily", state.stack.last())
+            val deadline = System.nanoTime() + 3_000_000_000L
+            while (tag("daily-card-0") != null && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+                settle()
+            }
+            assertNull(tag("daily-card-0"), "等待首页退出再操作歌单")
             drag(listPoint, Offset(0f, -180f))
             assertNull(tag("bottom-tabs"), "曲目列表也应驱动收折")
             back.finish()
@@ -1076,6 +1097,14 @@ class VisualAcceptanceTest {
             assertTrue(control.config[SemanticsActions.OnClick].action!!.invoke())
             settle()
         }
+        fun waitForText(label: String) {
+            val until = System.nanoTime() + 3_000_000_000L
+            while (!scene.hasText(label) && System.nanoTime() < until) {
+                Thread.sleep(20)
+                settle()
+            }
+            assertTrue(scene.hasText(label), "在 ${state.stack.last()} 等待 $label")
+        }
         try {
             settle()
             press("发现")
@@ -1090,7 +1119,8 @@ class VisualAcceptanceTest {
             state.pop()
             settle()
             press("听歌统计")
-            assertTrue(scene.hasText("本周常听"))
+            assertEquals("stats", state.stack.last())
+            waitForText("本周常听")
             press("首页")
             for ((title, route) in
                 listOf("今日推荐" to "daily", "最近听过" to "recent", "推荐歌单" to "playlists")) {
@@ -1118,22 +1148,39 @@ class VisualAcceptanceTest {
                 settle()
                 assertEquals(value, state.query)
             }
-            enterSearch("春日")
-            enterSearch("")
             press("歌手")
-            assertTrue(scene.hasText("青苔与石"))
+            assertTrue(scene.hasText("输入关键词搜索歌手"))
+            enterSearch("青苔")
+            waitForText("青苔与石")
+            press("青苔与石")
+            assertTrue(state.stack.last().startsWith("artist/"))
+            waitForText("热门歌曲")
             press("专辑")
+            waitForText("山野手记")
+            press("山野手记")
+            assertEquals("album/6003", state.stack.last())
+            waitForText("林雾")
+            state.pop()
+            settle()
+            waitForText("山野手记")
+            state.pop()
+            settle()
+            press("专辑")
+            enterSearch("春日")
+            waitForText("春日通信")
             press("春日通信")
-            assertEquals("album/春日通信", state.stack.last())
+            assertEquals("album/6002", state.stack.last())
+            waitForText("花房来信")
             gesture.start()
             gesture.progress(.6f)
             settle()
             gesture.cancel()
             settle()
-            assertEquals("album/春日通信", state.stack.last())
+            assertEquals("album/6002", state.stack.last())
             gesture.finish()
             settle()
             press("歌单")
+            enterSearch("")
             assertTrue(scene.hasText("午夜放映室"))
         } finally {
             scene.close()
@@ -1232,6 +1279,25 @@ class VisualAcceptanceTest {
             scene.sendPointerEvent(PointerEventType.Release, third.center + Offset(0f, 90f))
             settle()
             assertEquals(first, cover(2), "下拖应返回上一张")
+            // Keep the mouse inside the cover. One continuous drag crosses two sleeves,
+            // then a separate reverse drag at the same pointer location goes back twice.
+            val start = first.center - Offset(0f, 60f)
+            val end = start + Offset(0f, 120f)
+            fun mouse(type: PointerEventType, point: Offset, down: Boolean) {
+                scene.sendPointerEvent(type, point, type = PointerType.Mouse,
+                    buttons = androidx.compose.ui.input.pointer.PointerButtons(isPrimaryPressed = down))
+                settle()
+            }
+            mouse(PointerEventType.Move, start, false)
+            mouse(PointerEventType.Press, start, true)
+            mouse(PointerEventType.Move, end, true)
+            mouse(PointerEventType.Release, end, false)
+            assertEquals(first, cover(0))
+            mouse(PointerEventType.Press, end, true)
+            mouse(PointerEventType.Move, start, true)
+            mouse(PointerEventType.Release, start, false)
+            assertEquals(first, cover(2))
+
             press(Offset(first.center.x, first.bottom + 18f))
             assertEquals(first, cover(4), "第二层露边应切至对应歌单")
             press(cover(4).center)
@@ -1283,7 +1349,7 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun trackHoverUsesItsCoverAndTheLightFollowsTheMouse() {
+    fun trackHoverColorsOnlyThatItemAndNeverRetintsTheShell() {
         val player = PlayerState().apply { reduced = true }
         val scene = scene(1440, 900, Gesture()) { IeyApp(player, runClock = false) }
         var time = 0L
@@ -1321,14 +1387,11 @@ class VisualAcceptanceTest {
             assertTrue(
                 distance(color(hovered, left), accent) < distance(color(original, left), accent)
             )
+            for (point in listOf(Offset(9f, 72f), Offset(880f, 29f), Offset(1410f, 790f), row.center.copy(y = row.top - 5f))) {
+                assertEquals(color(original, point), color(hovered, point), "悬停改变了行外的像素 $point")
+            }
             move(right)
-            val shifted = capture()
-            assertTrue(
-                distance(color(hovered, left), accent) < distance(color(shifted, left), accent)
-            )
-            assertTrue(
-                distance(color(shifted, right), accent) < distance(color(hovered, right), accent)
-            )
+            assertEquals(color(hovered, left), color(capture(), left))
             move(Offset(3f, 3f))
             assertEquals(color(original, left), color(capture(), left))
         } finally {

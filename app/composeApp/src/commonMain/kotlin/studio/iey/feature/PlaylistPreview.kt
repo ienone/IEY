@@ -5,7 +5,6 @@ package studio.iey.feature
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
@@ -25,8 +24,8 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens, library: Boolean = false) {
-    val lists = if (library) s.userLists else s.playlists
+internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
+    val lists = s.playlists
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
@@ -46,10 +45,9 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens, library: Boole
     val songs = detail?.tracks.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (library) SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
-            else SectionTitle("推荐歌单") { s.open("playlists") }
+            SectionTitle("推荐歌单") { s.open("playlists") }
             Spacer(Modifier.weight(1f))
-            SectionPlay(s, songs, source, if (library) selected?.name.orEmpty() else "推荐歌单")
+            SectionPlay(s, songs, source, "推荐歌单")
         }
         if (selected == null) {
             StatusLine(s.playlistsStatus) { s.retry++ }
@@ -65,7 +63,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens, library: Boole
                     detail?.totalTracks,
                     s.reduced,
                     coverSize,
-                    select = { selection = it },
+                    advance = { delta -> selection = (selection + delta).mod(lists.size) },
                     open = { s.open("list/${selected.id}") },
                 )
             }
@@ -117,7 +115,7 @@ private fun StackedDeck(
     count: Int?,
     reduced: Boolean,
     cover: Dp,
-    select: (Int) -> Unit,
+    advance: (Int) -> Unit,
     open: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -129,10 +127,9 @@ private fun StackedDeck(
     val step by
         rememberUpdatedState<(Int) -> Unit> { delta ->
             direction = if (delta > 0) 1 else -1
-            select((index + delta).mod(lists.size))
+            advance(delta)
         }
-    val threshold = with(LocalDensity.current) { 32.dp.toPx() }
-    var drag by remember { mutableFloatStateOf(0f) }
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     Column(
         Modifier.width(cover),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -142,38 +139,60 @@ private fun StackedDeck(
             Modifier.fillMaxWidth()
                 .height(cover + reveal * depth)
                 .testTag("playlist-deck")
-                .pointerInput(depth) {
+                .pointerInput(depth, threshold) {
                     if (depth == 0) return@pointerInput
                     awaitPointerEventScope {
-                        var lastWheel = -1000L
+                        var lastWheel = Long.MIN_VALUE
+                        var lastStep = 0L
                         var lastDirection = 0
+                        var wheelTravel = 0f
+                        var pressedId: PointerId? = null
+                        var origin = 0f
+                        var carried = 0f
+                        var dragging = false
                         while (true) {
-                            val event = awaitPointerEvent()
-                            if (event.type != PointerEventType.Scroll) continue
-                            val wheel = event.changes.first()
-                            val dy = wheel.scrollDelta.y
-                            if (dy == 0f || wheel.isConsumed) continue
-                            val sign = if (dy > 0f) 1 else -1
-                            // A trackpad swipe emits a burst followed by momentum events.
-                            if (wheel.uptimeMillis - lastWheel > 160 || sign != lastDirection)
-                                step(sign)
-                            lastWheel = wheel.uptimeMillis
-                            lastDirection = sign
-                            wheel.consume()
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (event.type == PointerEventType.Scroll) {
+                                val dy = change.scrollDelta.y
+                                if (dy == 0f || change.isConsumed) continue
+                                val sign = if (dy > 0f) 1 else -1
+                                val now = change.uptimeMillis
+                                val newGesture = lastDirection != sign || now - lastWheel > 160
+                                wheelTravel += abs(dy)
+                                if (newGesture || (now - lastStep >= 140 && wheelTravel >= 3f)) {
+                                    step(sign)
+                                    lastStep = now
+                                    wheelTravel = 0f
+                                }
+                                lastWheel = now
+                                lastDirection = sign
+                                change.consume()
+                            } else if (change.pressed && !change.previousPressed) {
+                                pressedId = change.id
+                                origin = change.position.y
+                                carried = 0f
+                                dragging = false
+                            } else if (change.id == pressedId) {
+                                if (change.pressed) {
+                                    carried += change.position.y - change.previousPosition.y
+                                    if (abs(change.position.y - origin) > viewConfiguration.touchSlop) dragging = true
+                                    if (dragging) {
+                                        change.consume()
+                                        while (abs(carried) >= threshold) {
+                                            val sign = if (carried > 0) 1 else -1
+                                            step(-sign)
+                                            carried -= sign * threshold
+                                        }
+                                    }
+                                } else {
+                                    if (dragging) change.consume()
+                                    pressedId = null
+                                }
+                            }
                         }
                     }
-                }
-                .draggable(
-                    state = rememberDraggableState { drag += it },
-                    orientation = Orientation.Vertical,
-                    enabled = depth > 0,
-                    onDragStarted = { drag = 0f },
-                    onDragStopped = { velocity ->
-                        if (abs(drag) >= threshold || abs(velocity) >= threshold * 12)
-                            step(if (drag < 0f) 1 else -1)
-                        drag = 0f
-                    },
-                ),
+                },
             contentAlignment = Alignment.TopCenter,
         ) {
             for (layer in depth downTo 1) {
@@ -200,10 +219,6 @@ private fun StackedDeck(
             }
             Box(
                 Modifier.size(cover)
-                    .graphicsLayer {
-                        if (!reduced)
-                            translationY = (drag / threshold).coerceIn(-1f, 1f) * 6.dp.toPx()
-                    }
                     .clip(RoundedCornerShape(24.dp))
                     .clickable(role = Role.Button, onClick = open)
                     .semantics {
@@ -271,12 +286,16 @@ private fun StackedDeck(
                     index.toFloat() / lists.lastIndex,
                     if (reduced) snap() else motion.fastSpatialSpec(),
                 )
-            Box(Modifier.size(56.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
-                Spacer(
-                    Modifier.offset(x = 44.dp * progress.coerceIn(0f, 1f))
-                        .size(12.dp, 4.dp)
-                        .background(colors.primary, CircleShape)
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 32.dp)
+                Box(Modifier.size(56.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
+                    Spacer(
+                        Modifier.offset(x = 44.dp * progress.coerceIn(0f, 1f))
+                            .size(12.dp, 4.dp)
+                            .background(colors.primary, CircleShape)
+                    )
+                }
+                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 32.dp)
             }
         }
     }
