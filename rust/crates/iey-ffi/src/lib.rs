@@ -164,6 +164,18 @@ impl IeyCore {
     ) -> Result<SavedCatalogPage, BridgeError> {
         Ok(self.inner.saved_catalog(kind, offset, limit).await?)
     }
+    pub async fn catalog_saved(&self, kind: CatalogKind, id: u64) -> Result<bool, BridgeError> {
+        Ok(self.inner.catalog_saved(kind, id).await?)
+    }
+    pub async fn set_catalog_saved(
+        &self,
+        owner: u64,
+        kind: CatalogKind,
+        id: u64,
+        saved: bool,
+    ) -> Result<(), BridgeError> {
+        Ok(self.inner.set_catalog_saved(owner, kind, id, saved).await?)
+    }
     pub async fn search_albums(
         &self,
         keywords: String,

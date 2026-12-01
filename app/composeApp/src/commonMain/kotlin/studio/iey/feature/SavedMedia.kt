@@ -14,20 +14,83 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.CatalogPage
 import studio.iey.navigation.Feed
+import studio.iey.navigation.PlayerNotice
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.request
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
 private val SavedMedia.title get() = "收藏的$label"
 private fun SavedMedia.count(number: Int) = "$number " + if (this == SavedMedia.Artists) "位" else "张"
+
+@Composable
+internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry, color: Color = MaterialTheme.colorScheme.onSurface) {
+    if (s.repository !is SavedCatalogRepository) return
+    val library = s.savedCatalog
+    val id = item.id
+    val saved = library?.isSaved(kind, id)
+    val editing = library?.isEditing(kind, id) == true
+    val guest = s.nickname == null
+    var attempt by remember(library, kind, id) { mutableIntStateOf(0) }
+    var failed by remember(library, kind, id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(library, kind, id, attempt, saved == null, editing) {
+        if (library != null && saved == null && !editing) {
+            failed = false
+            request({ library.readMembership(kind, id) }, {}, { failed = true })
+        }
+    }
+    val retryAccount = library == null && s.feedStatus[Feed.Account] == "加载失败"
+    val retry = !guest && saved == null && (failed || retryAccount)
+    val waiting = editing || (!guest && saved == null && !retry)
+    val action = when {
+        retry -> "重新读取收藏状态"
+        saved == true -> "取消收藏${kind.label}"
+        else -> "收藏${kind.label}"
+    }
+    OutlinedButton(onClick = {
+        when {
+            guest -> s.requestLogin()
+            retryAccount -> s.retry++
+            retry -> attempt++
+            library != null && saved != null -> scope.launch {
+                request({ library.setSaved(kind, id, !saved) }, {
+                    if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
+                }, {
+                    if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
+                    attempt++
+                })
+            }
+        }
+    }, enabled = !waiting, colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+        modifier = Modifier.heightIn(min = 48.dp).testTag("save-${kind.route}-$id").semantics {
+            contentDescription = action
+            stateDescription = when {
+                editing -> "正在更新"
+                saved == true -> "已收藏"
+                waiting -> "正在读取"
+                retry -> "读取失败"
+                else -> "未收藏"
+            }
+        }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+        if (waiting) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+        else Symbol(Glyph.Bookmark, Modifier.size(18.dp), filled = saved == true)
+        Spacer(Modifier.width(6.dp))
+        Text(when { retry -> "重试"; saved == true -> "已收藏"; else -> "收藏${kind.label}" })
+    }
+}
 
 @Composable
 internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
@@ -49,9 +112,12 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                 }
                 if (page.items.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-                    val artistWidth = ((maxWidth - 24.dp) / 3.55f).coerceIn(78.dp, 96.dp) * scale
+                    val visible = page.items.take(8)
+                    val fitWidth = (maxWidth - 8.dp * (visible.size - 1)) / visible.size
+                    val artistWidth = if (fitWidth >= 78.dp * scale) minOf(96.dp * scale, fitWidth)
+                        else ((maxWidth - 24.dp) / 3.55f).coerceIn(78.dp, 96.dp) * scale
                     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(page.items.take(8), key = { it.id.toString() }) { item ->
+                        items(visible, key = { it.id.toString() }) { item ->
                             if (kind == SavedMedia.Artists) SavedArtist(s, item, Modifier.width(artistWidth), small = true)
                             else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
                         }

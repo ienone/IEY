@@ -1918,8 +1918,10 @@ class LiveNeteaseTest {
         RustIeyRepository(IeyCore()).use { repo ->
             val name = checkNotNull(restoreDesktopSession(repo))
             for (width in listOf(390, 700, 1440)) {
-                val s = PlayerState(repository = repo, root = Tab.Library)
+                val audio = DesktopAudioController()
+                val s = PlayerState(repository = repo, root = Tab.Library, audio = audio)
                 s.signedIn(name)
+                s.adjustVolume(0f)
                 val scene = appScene(s, width, 900, ui)
                 fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
                 fun label(value: String) = scene.findNode { node ->
@@ -1934,7 +1936,7 @@ class LiveNeteaseTest {
                     scene.awaitUiFrame { System.nanoTime() >= settled }
                     check(ImageIO.write(scene.capture(), "png", File(output, "$page-$width.png")))
                 }
-                AutoCloseable { scene.close() }.use {
+                AutoCloseable { scene.close(); audio.close() }.use {
                     scene.awaitUiFrame { s.savedCatalog?.pages?.values?.all { it.items.isNotEmpty() || it.complete } == true }
                     val library = checkNotNull(s.savedCatalog)
                     val artists = library.pages.getValue(SavedMedia.Artists)
@@ -1954,6 +1956,10 @@ class LiveNeteaseTest {
                         capture("saved-artists")
                         click(tag(artist))
                         scene.awaitUiFrame { s.stack.last() == "artist/${first.id}" && tag("artist-header") != null }
+                        val button = "save-saved-artists-${first.id}"
+                        scene.awaitUiFrame { tag(button)?.config?.getOrNull(SemanticsProperties.StateDescription) == "已收藏" }
+                        assertTrue(tag(button)!!.boundsInRoot.height >= 47f)
+                        capture("saved-artist-detail")
                         s.pop()
                         scene.awaitUiFrame { tag(artist) != null && tag("artist-header") == null }
                     }
@@ -1969,6 +1975,10 @@ class LiveNeteaseTest {
                             scene.awaitUiFrame { tag(art) != null && label("最近听过的专辑") != null }
                             click(tag(art))
                             scene.awaitUiFrame { tag("album-title") != null && s.stack.last() == "album/${heard.albumId}" }
+                            val button = "save-saved-albums-${heard.albumId}"
+                            scene.awaitUiFrame { tag(button)?.config?.getOrNull(SemanticsProperties.StateDescription) == "未收藏" }
+                            assertTrue(tag(button)!!.boundsInRoot.height >= 47f)
+                            capture("unsaved-album-detail")
                             s.pop()
                             scene.awaitUiFrame { label("查找专辑") != null && tag("album-title") == null }
                         }
@@ -1980,6 +1990,25 @@ class LiveNeteaseTest {
                         click(tag("release-art-${first.id}"))
                         scene.awaitUiFrame { s.stack.last() == "album/${first.id}" }
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountCatalogMembershipPreview() = runBlocking {
+        RustIeyRepository(IeyCore()).use { repo ->
+            checkNotNull(restoreDesktopSession(repo))
+            for (kind in SavedMedia.entries) {
+                val page = repo.savedCatalog(kind, 0, 100)
+                page.items.firstOrNull()?.let { assertTrue(repo.catalogSaved(kind, it.id), "已收藏的${kind.label}") }
+                val search = when (kind) {
+                    SavedMedia.Albums -> repo.searchAlbums("夜", 0, 12)
+                    SavedMedia.Artists -> repo.searchArtists("坂本龍一", 0, 10)
+                }
+                if (!page.more) {
+                    val outside = search.firstOrNull { result -> page.items.none { it.id == result.id } }
+                    outside?.let { assertFalse(repo.catalogSaved(kind, it.id), "未收藏的${kind.label}") }
                 }
             }
         }

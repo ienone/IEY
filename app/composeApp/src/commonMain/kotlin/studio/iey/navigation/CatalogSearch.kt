@@ -4,6 +4,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.*
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import studio.iey.data.*
 
 internal class CatalogSearch(val query: String, repository: IeyRepository) {
@@ -31,11 +33,53 @@ internal fun <T> catalogList(id: (T) -> ULong, fetch: suspend (Int, Int) -> List
     CatalogSlice(items, items.size == limit)
 }
 
-internal class SavedCatalogLibrary(val owner: ULong, repository: SavedCatalogRepository) {
-    val pages = SavedMedia.entries.associateWith { kind ->
+internal class SavedCatalogLibrary(val owner: ULong, private val repository: SavedCatalogRepository) {
+    private fun newPage(kind: SavedMedia) =
         CatalogPage(CatalogEntry::id) { offset, limit -> repository.savedCatalog(kind, offset, limit) }
-    }
+    val pages = SavedMedia.entries.map { it to newPage(it) }.toMutableStateMap()
     val scrolls = SavedMedia.entries.associateWith { LazyGridState() }
+    private val membership = mutableStateMapOf<Pair<SavedMedia, ULong>, Boolean>()
+    private val editing = mutableStateMapOf<Pair<SavedMedia, ULong>, Boolean>()
+
+    fun isSaved(kind: SavedMedia, id: ULong): Boolean? {
+        membership[kind to id]?.let { return it }
+        val page = pages.getValue(kind)
+        return when {
+            page.items.any { it.id == id } -> true
+            page.complete -> false
+            else -> null
+        }
+    }
+
+    fun isEditing(kind: SavedMedia, id: ULong) = editing.containsKey(kind to id)
+
+    suspend fun readMembership(kind: SavedMedia, id: ULong) {
+        if (isSaved(kind, id) != null) return
+        val saved = repository.catalogSaved(kind, id)
+        if (isSaved(kind, id) == null) membership[kind to id] = saved
+    }
+
+    suspend fun setSaved(kind: SavedMedia, id: ULong, saved: Boolean) {
+        val key = kind to id
+        val current = isSaved(kind, id) ?: return
+        if (current == saved || isEditing(kind, id)) return
+        editing[key] = true
+        try {
+            withContext(NonCancellable) {
+                membership.remove(key)
+                try {
+                    repository.setCatalogSaved(owner, kind, id, saved)
+                    membership[key] = saved
+                } finally {
+                    // A subscription shifts upstream offsets. An interrupted response can also
+                    // have reached the server; re-read its state before offering another edit.
+                    pages[kind] = newPage(kind)
+                }
+            }
+        } finally {
+            editing.remove(key)
+        }
+    }
 }
 
 internal class CatalogPage<T>(

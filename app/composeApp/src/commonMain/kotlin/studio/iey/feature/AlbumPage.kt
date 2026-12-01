@@ -115,18 +115,19 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                     }
                     if (info.isNotEmpty()) Text(info, color = colors.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("album-metadata"))
-                    if (data.isNotEmpty()) {
+                    if (data.isNotEmpty() || s.repository is SavedCatalogRepository) {
                         Spacer(Modifier.height(if (narrow) 12.dp else 18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val current = s.queueSource == source
                             val playing = current && s.playing
-                            Button(onClick = { if (current) s.togglePlayback() else s.play(data.first(), data, source) },
+                            if (data.isNotEmpty()) Button(onClick = { if (current) s.togglePlayback() else s.play(data.first(), data, source) },
                                 modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.primary, contentColor = colors.onPrimary)) {
                                 Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(20.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (playing) "暂停" else if (current) "继续播放" else "播放专辑")
                             }
+                            SaveCatalogButton(s, SavedMedia.Albums, release, colors.onSecondaryContainer)
                             if (data.size > 1) Action(Glyph.Shuffle, "随机播放专辑", {
                                 s.startShuffled(data, source)
                             }, tone = ActionTone.Ghost, size = 48.dp, contentColor = colors.onSecondaryContainer)
