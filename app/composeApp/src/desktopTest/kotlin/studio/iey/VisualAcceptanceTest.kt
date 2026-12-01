@@ -80,6 +80,7 @@ class VisualAcceptanceTest {
                 }
                 CompositionLocalProvider(
                     LocalRemoteArtwork provides remoteArtwork,
+                    LocalDemoArtwork provides true,
                     LocalNavigationEventDispatcherOwner provides owner,
                 ) {
                     content()

@@ -103,6 +103,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
             val coverSize = minOf(248.dp, maxWidth)
             val deck: @Composable () -> Unit = {
                 StackedDeck(
+                    s,
                     lists,
                     index,
                     detail?.totalTracks,
@@ -155,6 +156,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
 
 @Composable
 private fun StackedDeck(
+    s: PlayerState,
     lists: List<PlaylistSummary>,
     index: Int,
     count: Int?,
@@ -296,15 +298,14 @@ private fun StackedDeck(
                     label = "歌单切换",
                 ) { list ->
                     val sleeve = list.sleeve
-                    var palette by remember(sleeve) { mutableStateOf(sleeve.palette) }
                     Box(Modifier.size(cover)) {
                         Artwork(
                             sleeve,
                             Modifier.fillMaxSize()
                                 .testTag("deck-cover-${list.id}")
-                                .progressiveBottomBlur(palette),
+                                .progressiveBottomBlur(s.artworkPalette(sleeve)),
                             radius = 0.dp,
-                            onPalette = { palette = it },
+                            onPalette = { s.cacheTrackPalette(sleeve, it) },
                         )
                         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                             Label(

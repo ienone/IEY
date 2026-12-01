@@ -195,7 +195,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                     .wrapContentSize(unbounded = true)
                                     .requiredSize(fullWidth, height)
                                     .testTag("hero-cover-$index")
-                                    .progressiveBottomBlur(s.trackPalette(sleeve) ?: sleeve.palette),
+                                    .progressiveBottomBlur(s.artworkPalette(sleeve)),
                                 radius = 0.dp,
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )

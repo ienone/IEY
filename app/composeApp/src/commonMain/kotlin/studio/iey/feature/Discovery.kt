@@ -218,7 +218,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
             Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 charts.forEach { chart ->
                     val sleeve = chart.playlist.sleeve
-                    val palette = s.trackPalette(sleeve) ?: sleeve.palette
+                    val palette = s.artworkPalette(sleeve)
                     val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
                     val active = chart.playlist.id == selected.playlist.id
                     val tab = if (small) Modifier.weight(1f) else Modifier
@@ -238,7 +238,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
             }
         }
         Crossfade(selected, animationSpec = if (s.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec()) { chart ->
-            val palette = s.trackPalette(chart.playlist.sleeve) ?: chart.playlist.sleeve.palette
+            val palette = s.artworkPalette(chart.playlist.sleeve)
             val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
             if (chart.tracks.isNotEmpty()) ChartSongs(chart, tones, s)
             else Label("暂无上榜歌曲", muted = true)

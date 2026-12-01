@@ -57,6 +57,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
         val cs = MaterialTheme.colorScheme
         val transport = rememberTransportMotion(s)
         CompositionLocalProvider(
+            LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
             if (s.loginVisible) LoginDialog(s)
