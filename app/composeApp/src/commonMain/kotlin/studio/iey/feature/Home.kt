@@ -41,7 +41,11 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
                 LikedTile(s, Modifier.fillMaxWidth(), horizontal = true)
             }
         }
-        RecentPanel(s, t)
+        val guest = s.nickname == null && s.repository is QrLoginRepository
+        val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] == "加载失败"
+        if (!guest && showRecent) RecentPanel(s, t)
+        CompactPlaylistShelf(s)
+        if (guest && showRecent) RecentPanel(s, t)
     } else
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 650.dp) {
@@ -59,7 +63,7 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
                 }
             }
         }
-    PlaylistPreview(s, t)
+    if (!compact) PlaylistPreview(s, t)
 }
 
 @Composable
@@ -95,12 +99,14 @@ internal fun SectionPlay(
 private fun DailyCarousel(s: PlayerState, compact: Boolean) {
     val songs = s.daily
     val date = s.date
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
         val narrow = width < 520.dp
         val largeText = compact && width < 300.dp * LocalDensity.current.fontScale
         val dateOrLogin: @Composable () -> Unit = {
-            if (s.nickname == null && s.repository is QrLoginRepository) {
+            if (guest) {
                 TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
             } else {
                 val day = "${date.month.ordinal + 1}月${date.day}日"
@@ -115,17 +121,14 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SectionTitle(
-                    "今日推荐",
+                    heading,
                     MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 ) { s.open("daily") }
-                if (largeText) Spacer(Modifier.weight(1f))
-                SectionPlay(s, songs, "daily", "今日推荐", 48.dp, Modifier.testTag("daily-play"))
-                if (!largeText) {
-                    Spacer(Modifier.weight(1f))
-                    dateOrLogin()
-                }
+                Spacer(Modifier.weight(1f))
+                if (!largeText && !(compact && guest)) dateOrLogin()
+                SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
-            if (largeText) dateOrLogin()
+            if (largeText && !guest) dateOrLogin()
             if (songs.isEmpty()) {
                 StatusLine(s.songsStatus) { s.retry++ }
                 return@Column
@@ -238,12 +241,14 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
 @Composable
 private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = false) {
     val cs = MaterialTheme.colorScheme
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val subtitle = if (guest) "登录后同步" else "${s.likedCount} 首"
     Box(
         modifier
             .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
             .background(cs.secondaryContainer)
-            .clickable { s.open("liked") }
+            .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
     ) {
         Box(
             Modifier.align(Alignment.BottomEnd)
@@ -256,14 +261,14 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer,
                 modifier = Modifier.weight(1f), maxLines = 2)
-            Label("${s.likedCount} 首", MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            Label(subtitle, MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
         } else Column(
             Modifier.fillMaxHeight().padding(horizontal = 13.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
             Label(
-                "${s.likedCount} 首",
+                subtitle,
                 MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = cs.onSecondaryContainer,
             )
@@ -282,7 +287,7 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("最近听过") { s.open("recent") }
             Spacer(Modifier.weight(1f))
-            SectionPlay(s, songs, "recent", "最近听过")
+            if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近听过")
         }
         if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放") { s.retry++ }
         else

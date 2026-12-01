@@ -125,6 +125,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             WindowInsets.ime.getBottom(LocalDensity.current) > 0 && expansionProgress == 0f
                         val reserved = if (typing) 0.dp else dock.contentBottom(song != null)
                         val viewportBottom = reserved * (1f - collapseProgress)
+                        // Navigation retains each entry's content as the window and the mini player change.
+                        val pageDockInset = rememberUpdatedState(reserved - viewportBottom)
+                        val pageDensity = rememberUpdatedState(t)
                         val edge = if (compact) 0.dp else 14.dp
                         val railWidth =
                             when {
@@ -264,8 +267,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                                         Pages(
                                                             route,
                                                             s,
-                                                            t,
-                                                            reserved - viewportBottom,
+                                                            pageDensity.value,
+                                                            pageDockInset.value,
                                                         )
                                                     }
                                                 }
