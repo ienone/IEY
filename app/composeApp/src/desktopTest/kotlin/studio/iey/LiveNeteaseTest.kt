@@ -779,11 +779,10 @@ class LiveNeteaseTest {
     }
 
     @Test
-    fun accountBrowsePreview() {
-        val stored = checkNotNull(MacSessionKeychain.read())
+    fun accountBrowsePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->
-            val name = runBlocking { repo.restoreSession(stored) }
+            val name = checkNotNull(restoreDesktopSession(repo))
             DesktopAudioController(DesktopAudioEngine()).use { audio ->
                 val deviceTime = object : ListeningTimeStore by DesktopListeningTime() {
                     override fun save(day: kotlinx.datetime.LocalDate, seconds: Long) = Unit
@@ -795,7 +794,7 @@ class LiveNeteaseTest {
                     player.dark = width != 700
                     player.selectTab(Tab.Library)
                     player.expansionTarget = 0f
-                    val scene = appScene(player, width, height)
+                    val scene = appScene(player, width, height, ui)
                     fun tagged(tag: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
                     fun click(node: SemanticsNode) {
                         val control = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
@@ -806,17 +805,17 @@ class LiveNeteaseTest {
                         node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } ||
                             value in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
                     })
-                    fun save(page: String) {
+                    suspend fun save(page: String) {
                         val until = System.nanoTime() + 850_000_000L
-                        scene.awaitFrame { System.nanoTime() >= until }
+                        scene.awaitUiFrame { System.nanoTime() >= until }
                         check(ImageIO.write(scene.capture(), "png", File(output, "$page-$width.png")))
                     }
                     try {
-                        scene.awaitFrame { player.recent.isNotEmpty() && player.libraryPlaylists.isNotEmpty() &&
+                        scene.awaitUiFrame { player.recent.isNotEmpty() && player.libraryPlaylists.isNotEmpty() &&
                             tagged("library-favorite-play") != null }
                         save("library")
                         click(scene.artwork("library-stats"))
-                        scene.awaitFrame { tagged("stats-day-0") != null }
+                        scene.awaitUiFrame { tagged("stats-day-0") != null }
                         save("stats-week")
                         val today = player.date.dayOfWeek.ordinal
                         click(scene.artwork("stats-day-$today"))
@@ -825,7 +824,7 @@ class LiveNeteaseTest {
                         click(label("本周合计"))
                         assertFalse(scene.artwork("stats-day-$today").config[SemanticsProperties.Selected])
                         player.pop()
-                        scene.awaitFrame { tagged("library-favorite-play") != null && tagged("stats-day-0") == null }
+                        scene.awaitUiFrame { tagged("library-favorite-play") != null && tagged("stats-day-0") == null }
                         click(scene.artwork("library-favorite-play"))
                         assertEquals("liked", player.queueSource)
                         val recent = player.recent.lastOrNull { tagged("library-recent-${it.id}") != null } ?: error("缺少最近播放")
@@ -833,12 +832,18 @@ class LiveNeteaseTest {
                         assertEquals(recent.id, player.track?.id)
                         assertEquals("recent", player.queueSource)
                         player.selectTab(Tab.Discover)
-                        scene.awaitFrame { player.charts.isNotEmpty() && tagged("chart-open-${player.charts.first().playlist.id}") != null }
+                        scene.awaitUiFrame { player.charts.isNotEmpty() && tagged("chart-open-${player.charts.first().playlist.id}") != null }
                         if (width < 600) click(label(player.charts[1].playlist.name))
                         val chart = player.charts[if (width < 600) 1 else 0]
-                        scene.awaitFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                        scene.awaitUiFrame { tagged("chart-open-${chart.playlist.id}") != null }
                         save("discover")
                         if (width == 390 && player.playlists.size >= 3) {
+                            val viewport = scene.artwork("page-viewport").boundsInRoot
+                            player.playlists.take(2).forEach { list ->
+                                val title = scene.artwork("playlist-title-${list.id}")
+                                assertTrue(title.positionInRoot.y + title.size.height <= viewport.bottom,
+                                    "首屏应显示前两张推荐歌单的标题")
+                            }
                             val shelf = scene.artwork("discover-sleeves").boundsInRoot
                             val start = Offset(shelf.right - 14f, shelf.center.y)
                             val end = Offset(shelf.left + 34f, shelf.center.y)
@@ -846,34 +851,42 @@ class LiveNeteaseTest {
                                 scene.sendPointerEvent(type, point, type = PointerType.Touch)
                                 scene.render(System.nanoTime()).close()
                             }
+                            fun at(point: Offset) = player.playlists.indexOfFirst { list ->
+                                tagged("shelf-playlist-${list.id}")?.boundsInRoot?.contains(point) == true
+                            }
+                            var leading = at(end)
+                            assertEquals(0, leading)
                             repeat(2) {
                                 touch(PointerEventType.Press, start)
                                 for (step in 1..10) touch(PointerEventType.Move, start + (end - start) * (step / 10f))
-                                Thread.sleep(140)
+                                delay(140)
                                 touch(PointerEventType.Release, end)
                                 val finish = System.nanoTime() + 470_000_000L
-                                scene.awaitFrame { System.nanoTime() >= finish }
+                                scene.awaitUiFrame { System.nanoTime() >= finish }
+                                val next = at(end)
+                                assertTrue(next > leading, "连续滑动后歌单应继续前进")
+                                leading = next
                             }
                             save("discover-swiped")
                             touch(PointerEventType.Press, end)
                             touch(PointerEventType.Release, end)
-                            scene.awaitFrame { player.stack.last().startsWith("list/") }
-                            assertEquals("list/${player.playlists[2].id}", player.stack.last())
+                            scene.awaitUiFrame { player.stack.last().startsWith("list/") }
+                            assertEquals("list/${player.playlists[leading].id}", player.stack.last())
                             player.pop()
-                            scene.awaitFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                            scene.awaitUiFrame { tagged("chart-open-${chart.playlist.id}") != null }
                         }
                         val song = chart.tracks[1]
                         click(scene.artwork("chart-song-${chart.playlist.id}-${song.id}"))
                         assertEquals(song.id, player.track?.id)
                         assertEquals("playlist/${chart.playlist.id}", player.queueSource)
-                        scene.awaitFrame { player.upcoming.size > chart.tracks.size }
+                        scene.awaitUiFrame { player.upcoming.size > chart.tracks.size }
                         assertEquals(song.id, player.track?.id)
                         click(scene.artwork("chart-open-${chart.playlist.id}"))
                         assertEquals("list/${chart.playlist.id}", player.stack.last())
                         player.expansionTarget = 1f
-                        scene.awaitFrame { tagged("stage-title") != null }
+                        scene.awaitUiFrame { tagged("stage-title") != null }
                         click(label("歌曲评论"))
-                        scene.awaitFrame { tagged("comment-row") != null }
+                        scene.awaitUiFrame { tagged("comment-row") != null }
                         val panel = scene.artwork("comments-panel").boundsInRoot
                         if (width >= 600) {
                             assertEquals(460f, panel.width, 1f)
@@ -881,13 +894,13 @@ class LiveNeteaseTest {
                         } else assertTrue(panel.width >= width - 2)
                         save("comments")
                         click(label("最新"))
-                        scene.awaitFrame { tagged("comment-row") != null }
+                        scene.awaitUiFrame { tagged("comment-row") != null }
                         if (width == 1440) {
                             val outside = Offset(panel.left - 24f, panel.center.y)
                             scene.sendPointerEvent(PointerEventType.Press, outside)
                             scene.sendPointerEvent(PointerEventType.Release, outside)
                         } else click(label("关闭"))
-                        scene.awaitFrame { player.commentsTrack == null }
+                        scene.awaitUiFrame { player.commentsTrack == null }
                     } finally {
                         scene.close()
                     }
@@ -1882,7 +1895,7 @@ class LiveNeteaseTest {
     }
 
     private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900,
-        context: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext) =
+        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined) =
         ImageComposeScene(
             width,
             height,

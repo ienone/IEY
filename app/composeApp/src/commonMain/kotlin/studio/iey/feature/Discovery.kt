@@ -10,6 +10,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,7 +109,7 @@ private fun SharedTransitionScope.PlaylistTile(
         Label(
             list.name,
             MaterialTheme.typography.labelLarge,
-            modifier = sharedArt("title${list.id}").fillMaxWidth().padding(top = 6.dp),
+            modifier = sharedArt("title${list.id}").fillMaxWidth().padding(top = 6.dp).testTag("playlist-title-${list.id}"),
             maxLines = 2,
         )
         Label(
@@ -119,11 +124,12 @@ private fun SharedTransitionScope.PlaylistTile(
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens) {
     LaunchedEffect(s.repository, s.retry) { s.loadCharts() }
-    Label("发现", MaterialTheme.typography.headlineLarge)
+    val compact = t.size == SizeClass.Compact
+    if (!compact) Label("发现", MaterialTheme.typography.headlineLarge)
     if (s.charts.isEmpty()) {
         Label("官方排行榜", MaterialTheme.typography.titleLarge)
         StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单") { s.retry++ }
-    } else ChartCountdown(s)
+    } else ChartCountdown(s, compact)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle("推荐歌单") { s.open("playlists") }
@@ -143,9 +149,21 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
     val state = rememberCarouselState { lists.size }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrow = maxWidth < 540.dp
+        if (narrow) {
+            val shelf = rememberLazyListState()
+            val side = ((maxWidth - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
+            LazyRow(Modifier.fillMaxWidth().testTag("discover-sleeves"), state = shelf,
+                flingBehavior = rememberSnapFlingBehavior(shelf, snapPosition = SnapPosition.Start),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(lists, key = { it.id.toString() }) { list ->
+                    PlaylistTile(list, s, Modifier.width(side).testTag("shelf-playlist-${list.id}"))
+                }
+            }
+            return@BoxWithConstraints
+        }
         HorizontalMultiBrowseCarousel(
-            state = state, preferredItemWidth = if (narrow) maxWidth * .69f else 290.dp,
-            modifier = Modifier.fillMaxWidth().height(if (narrow) 158.dp else 180.dp).testTag("discover-sleeves"),
+            state = state, preferredItemWidth = 290.dp,
+            modifier = Modifier.fillMaxWidth().height(180.dp).testTag("discover-sleeves"),
             itemSpacing = 8.dp, minSmallItemWidth = 54.dp, maxSmallItemWidth = 86.dp,
         ) { index ->
             val list = lists[index]
@@ -170,7 +188,7 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                     .padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
                         modifier = sharedArt("title${list.id}"), maxLines = 2)
-                    if (!narrow) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
+                    Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
                 }
             }
         }
@@ -178,14 +196,15 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
 }
 
 @Composable
-private fun ChartCountdown(s: PlayerState) {
+private fun ChartCountdown(s: PlayerState, compact: Boolean) {
     val charts = s.charts
     var selectedId by rememberSaveable { mutableStateOf(charts.first().playlist.id.toString()) }
     val selected = charts.firstOrNull { it.playlist.id.toString() == selectedId } ?: charts.first()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Label("官方排行榜", MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
+            Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f, fill = compact))
             TextButton(onClick = { s.openPlaylist(selected.playlist) },
                 modifier = Modifier.testTag("chart-open-${selected.playlist.id}")) {
                 Text("完整榜单")
@@ -245,16 +264,26 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
             Column(modifier, verticalArrangement = Arrangement.Center) {
                 chart.tracks.drop(1).take(2).forEachIndexed { index, track ->
                     if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
+                    val playing = track.id == s.track?.id && s.playing && s.queueSource == "playlist/${chart.playlist.id}"
                     SongActions(s, track) { menu ->
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .combinedClickable(role = Role.Button, onClickLabel = "播放${track.name}",
-                                onLongClick = menu, onLongClickLabel = "歌曲操作") { play(track) }
+                            .combinedClickable(role = Role.Button, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
+                                onLongClick = menu, onLongClickLabel = "歌曲操作") {
+                                if (track.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}") s.togglePlayback()
+                                else play(track)
+                            }
                             .testTag("chart-song-${chart.playlist.id}-${track.id}")
-                            .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 5.dp),
+                            .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 2.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
                                 color = tones.primary)
-                            Artwork(track.sleeve, Modifier.size(if (wide) 48.dp else 34.dp), radius = 6.dp)
+                            Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
+                                Artwork(track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), radius = 6.dp)
+                                Box(Modifier.size(22.dp).background(tones.secondaryContainer, RoundedCornerShape(50)),
+                                    contentAlignment = Alignment.Center) {
+                                    Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(14.dp), tones.onSecondaryContainer)
+                                }
+                            }
                             Column(Modifier.weight(1f)) {
                                 TrackTitle(track.name, track.id == s.track?.id && s.playing, style = MaterialTheme.typography.titleMedium)
                                 Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
@@ -280,7 +309,7 @@ private fun ChartLead(track: TrackSummary, tones: ColorScheme, playing: Boolean,
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val small = maxWidth < 420.dp
-        val art = (maxWidth * .43f).coerceIn(84.dp, 212.dp)
+        val art = (maxWidth * if (small) .36f else .43f).coerceIn(84.dp, 212.dp)
         val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 42.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
         Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer)
             .combinedClickable(role = Role.Button, onClickLabel = "$action${track.name}", onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play)

@@ -959,7 +959,8 @@ class VisualAcceptanceTest {
                             }
                     val frame = Rect(leadCover.positionInRoot, leadCover.size.toSize())
                     val startTime = System.nanoTime()
-                    assertTrue(frame.width > frame.height, "The lead playlist should have landscape artwork")
+                    if (width < 600) assertEquals(frame.width, frame.height, 1f, "Mobile shelves show the full square sleeve")
+                    else assertTrue(frame.width > frame.height, "Desktop recommendations use landscape artwork")
                     var matches = false
                     while (!matches && System.nanoTime() - startTime < 8_000_000_000L) {
                         kotlinx.coroutines.delay(35)
