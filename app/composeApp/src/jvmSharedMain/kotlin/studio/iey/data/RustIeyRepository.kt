@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import studio.iey.bindings.Availability as RustAvailability
 import studio.iey.bindings.BridgeException
 import studio.iey.bindings.CatalogEntry as RustEntry
+import studio.iey.bindings.CatalogKind as RustKind
 import studio.iey.bindings.IeyCore
 import studio.iey.bindings.PlaylistSummary as RustPlaylist
 import studio.iey.bindings.QrChallenge
@@ -22,7 +23,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, AutoCloseable {
+) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -130,6 +131,12 @@ class RustIeyRepository(
         withContext(Dispatchers.IO) {
             core.searchAlbums(keywords, offset.pageValue(), limit.pageValue()).map { it.toEntry() }
         }
+
+    override suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int) = withContext(Dispatchers.IO) {
+        val type = when (kind) { SavedMedia.Albums -> RustKind.ALBUM; SavedMedia.Artists -> RustKind.ARTIST }
+        val page = core.savedCatalog(type, offset.pageValue(), limit.pageValue())
+        CatalogSlice(page.items.map { it.toEntry() }, page.more, page.total?.toInt())
+    }
 
     override suspend fun artistAlbums(id: ULong, offset: Int, limit: Int) = withContext(Dispatchers.IO) {
         core.artistAlbums(id, offset.pageValue(), limit.pageValue()).map { it.toEntry() }

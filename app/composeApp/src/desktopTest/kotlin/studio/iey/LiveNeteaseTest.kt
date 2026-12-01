@@ -1913,6 +1913,96 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountSavedCatalogNavigationPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            for (width in listOf(390, 700, 1440)) {
+                val s = PlayerState(repository = repo, root = Tab.Library)
+                s.signedIn(name)
+                val scene = appScene(s, width, 900, ui)
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun label(value: String) = scene.findNode { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                fun click(node: SemanticsNode?) {
+                    val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                suspend fun capture(page: String) {
+                    val settled = System.nanoTime() + 650_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settled }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "$page-$width.png")))
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.savedCatalog?.pages?.values?.all { it.items.isNotEmpty() || it.complete } == true }
+                    val library = checkNotNull(s.savedCatalog)
+                    val artists = library.pages.getValue(SavedMedia.Artists)
+                    val albums = library.pages.getValue(SavedMedia.Albums)
+                    val header = "library-saved-artists"
+                    if (checkNotNull(tag(header)).boundsInRoot.let { it.height < 32f || it.top > 500f }) {
+                        check(scene.artwork("library-scroll").config[SemanticsActions.ScrollBy].action!!.invoke(0f, 380f))
+                    }
+                    scene.awaitUiFrame { tag(header)?.boundsInRoot?.height ?: 0f >= 48f }
+                    capture("library-saved-media")
+                    click(tag(header))
+                    scene.awaitUiFrame { s.stack.last() == SavedMedia.Artists.route && tag(header) == null }
+                    if (artists.items.isNotEmpty()) {
+                        val first = artists.items.first()
+                        val artist = "saved-artist-${first.id}"
+                        scene.awaitUiFrame { tag(artist)?.boundsInRoot?.height ?: 0f >= 48f }
+                        capture("saved-artists")
+                        click(tag(artist))
+                        scene.awaitUiFrame { s.stack.last() == "artist/${first.id}" && tag("artist-header") != null }
+                        s.pop()
+                        scene.awaitUiFrame { tag(artist) != null && tag("artist-header") == null }
+                    }
+                    s.pop()
+                    scene.awaitUiFrame { tag("library-saved-albums") != null && tag("saved-media-grid") == null }
+                    click(tag("library-saved-albums"))
+                    scene.awaitUiFrame { tag("library-saved-albums") == null }
+                    capture("saved-albums")
+                    if (albums.items.isEmpty()) {
+                        val heard = s.recent.firstOrNull { (it.albumId ?: 0uL) > 0uL && it.album.isNotBlank() }
+                        if (heard != null) {
+                            val art = "release-art-${heard.albumId}"
+                            scene.awaitUiFrame { tag(art) != null && label("最近听过的专辑") != null }
+                            click(tag(art))
+                            scene.awaitUiFrame { tag("album-title") != null && s.stack.last() == "album/${heard.albumId}" }
+                            s.pop()
+                            scene.awaitUiFrame { label("查找专辑") != null && tag("album-title") == null }
+                        }
+                        click(label("查找专辑"))
+                        scene.awaitUiFrame { s.stack.last() == Tab.Search.name }
+                        assertEquals(SavedMedia.Albums.facet, s.facet)
+                    } else {
+                        val first = albums.items.first()
+                        click(tag("release-art-${first.id}"))
+                        scene.awaitUiFrame { s.stack.last() == "album/${first.id}" }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountSavedCatalogContractPreview() = runBlocking {
+        RustIeyRepository(IeyCore()).use { repo ->
+            checkNotNull(restoreDesktopSession(repo))
+            SavedMedia.entries.forEach { kind ->
+                val first = repo.savedCatalog(kind, 0, 4)
+                assertTrue(first.items.size <= 4 && (first.total ?: first.items.size) >= first.items.size)
+                assertTrue(first.items.all { it.id > 0u && it.name.isNotBlank() })
+                if (first.more) {
+                    val next = repo.savedCatalog(kind, first.items.size, 4)
+                    assertTrue(next.items.isNotEmpty() && next.items.none { row -> first.items.any { it.id == row.id } })
+                }
+                println("收藏${kind.label}：总数 ${first.total}，首屏 ${first.items.size} 项，后续页 ${first.more}")
+            }
+        }
+    }
+
+    @Test
     fun accountLocalHistoryPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         val dir = java.nio.file.Files.createTempDirectory("iey-signed-recent-").toFile()

@@ -49,6 +49,11 @@ internal fun SharedTransitionScope.Pages(
 ) {
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
+    val saved = SavedMedia.entries.firstOrNull { it.route == route }
+    if (saved != null) {
+        SavedMediaPage(s, saved, t, dockInset)
+        return
+    }
     if (route == "liked" || route == "recent") {
         CollectionPage(s, t, liked = route == "liked", inset = dockInset)
         return
@@ -76,7 +81,11 @@ internal fun SharedTransitionScope.Pages(
     Column(
         Modifier.widthIn(max = t.maxContent)
             .fillMaxWidth()
-            .then(if (home) Modifier.testTag("home-scroll") else Modifier)
+            .then(when (route) {
+                Tab.Home.name -> Modifier.testTag("home-scroll")
+                Tab.Library.name -> Modifier.testTag("library-scroll")
+                else -> Modifier
+            })
             .verticalScroll(rememberScrollState())
             .padding(horizontal = t.gutter)
             .padding(
@@ -301,10 +310,11 @@ internal fun Facets(labels: List<String>, selected: Int, onClick: (Int) -> Unit)
 internal fun SectionTitle(
     name: String,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge,
+    modifier: Modifier = Modifier,
     action: () -> Unit,
 ) {
     Row(
-        Modifier.clip(RoundedCornerShape(14.dp))
+        modifier.clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = action)
             .heightIn(min = 48.dp)
             .padding(horizontal = 10.dp),

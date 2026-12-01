@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
-import studio.iey.navigation.CatalogPage
+import studio.iey.navigation.catalogList
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AmbientPalette
 import studio.iey.theme.ArtworkFade
@@ -247,7 +247,7 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
 @Composable
 private fun SharedTransitionScope.ArtistDiscography(s: PlayerState, artistId: ULong) {
     val releases = remember(s.repository, artistId) {
-        CatalogPage(CatalogEntry::id) { offset, limit -> s.repository.artistAlbums(artistId, offset, limit) }
+        catalogList(CatalogEntry::id) { offset, limit -> s.repository.artistAlbums(artistId, offset, limit) }
     }
     val scope = rememberCoroutineScope()
     LaunchedEffect(releases) { releases.loadMore() }

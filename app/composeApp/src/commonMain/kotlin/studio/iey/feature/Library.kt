@@ -45,6 +45,7 @@ internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToke
                 Column(Modifier.weight(1.42f), verticalArrangement = Arrangement.spacedBy(22.dp)) {
                     FavoriteCollection(s, needsLogin)
                     PlaylistIndex(s, needsLogin)
+                    LibrarySavedMedia(s)
                 }
                 Column(Modifier.weight(1f)) { LibraryHistory(s, 10) }
             }
@@ -52,6 +53,7 @@ internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToke
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 FavoriteCollection(s, needsLogin)
                 PlaylistIndex(s, needsLogin)
+                LibrarySavedMedia(s)
                 LibraryHistory(s, 5)
             }
         }
