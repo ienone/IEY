@@ -6,7 +6,7 @@ mod details;
 mod listening;
 
 pub use details::{AlbumDetail, ArtistDetail, CatalogEntry};
-pub use listening::PlayRecordEntry;
+pub use listening::{PlayRecordEntry, RecentPlay};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtistRef {

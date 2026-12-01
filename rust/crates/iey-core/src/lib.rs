@@ -8,7 +8,7 @@ mod stream;
 
 pub use catalog::{
     AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, PlayRecordEntry, PlaylistDetail,
-    PlaylistSummary, TrackSummary,
+    PlaylistSummary, RecentPlay, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
 pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};

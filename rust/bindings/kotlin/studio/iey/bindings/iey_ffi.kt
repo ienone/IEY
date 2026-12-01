@@ -695,6 +695,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_recent_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
@@ -811,6 +813,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challen
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_recent_history(`ptr`: Long,`limit`: Int,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
@@ -1040,6 +1044,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_profile() != 55848) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_recent_history() != 21751) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_recent_songs() != 60958) {
@@ -1965,6 +1972,8 @@ public interface IeyCoreInterface {
     
     fun `profile`(): UserProfile?
     
+    suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
+
     suspend fun `recentSongs`(`limit`: kotlin.UInt): List<TrackSummary>
     
     suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
@@ -2479,6 +2488,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `recentHistory`(`limit`: kotlin.UInt) : List<RecentPlay> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_recent_history(
+                uniffiHandle,
+                FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeRecentPlay.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `recentSongs`(`limit`: kotlin.UInt) : List<TrackSummary> {
@@ -3584,6 +3614,44 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterString.write(value.`name`, buf)
             FfiConverterULong.write(value.`trackCount`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
+    }
+}
+
+
+
+data class RecentPlay (
+    val `track`: TrackSummary
+    ,
+    val `playedAtMs`: kotlin.Long?
+
+){
+
+
+
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
+    override fun read(buf: ByteBuffer): RecentPlay {
+        return RecentPlay(
+            FfiConverterTypeTrackSummary.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecentPlay) = (
+            FfiConverterTypeTrackSummary.allocationSize(value.`track`) +
+            FfiConverterOptionalLong.allocationSize(value.`playedAtMs`)
+    )
+
+    override fun write(value: RecentPlay, buf: ByteBuffer) {
+            FfiConverterTypeTrackSummary.write(value.`track`, buf)
+            FfiConverterOptionalLong.write(value.`playedAtMs`, buf)
     }
 }
 
@@ -4898,6 +4966,34 @@ public object FfiConverterSequenceTypePlaylistSummary: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePlaylistSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRecentPlay: FfiConverterRustBuffer<List<RecentPlay>> {
+    override fun read(buf: ByteBuffer): List<RecentPlay> {
+        val len = buf.getInt()
+        return List<RecentPlay>(len) {
+            FfiConverterTypeRecentPlay.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecentPlay>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecentPlay.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecentPlay>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecentPlay.write(it, buf)
         }
     }
 }

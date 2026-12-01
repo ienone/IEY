@@ -1,6 +1,7 @@
 package studio.iey.navigation
 
 import androidx.compose.runtime.*
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -134,10 +135,12 @@ class PlayerState(
     var newSongs by mutableStateOf(emptyList<TrackSummary>())
         private set
 
-    private var recorded by mutableStateOf(emptyList<TrackSummary>())
-    private val sessionRecent = mutableStateListOf<TrackSummary>()
-    val recent
-        get() = (sessionRecent + recorded).distinctBy { it.id }
+    private var recorded by mutableStateOf(emptyList<RecentPlay>())
+    private val sessionRecent = mutableStateListOf<RecentPlay>()
+    internal val recentHistory by derivedStateOf {
+        (sessionRecent + recorded).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
+    }
+    val recent by derivedStateOf { recentHistory.map { it.track } }
 
     var date by mutableStateOf(today())
         private set
@@ -217,7 +220,7 @@ class PlayerState(
                 {},
             )
         }
-        launch { load(Feed.Recent, repository::recentSongs) { recorded = it } }
+        launch { load(Feed.Recent, repository::recentHistory) { recorded = it } }
         launch {
             load(Feed.Lists, repository::userPlaylists) { userLists = it }
             likesLock.withLock {
@@ -246,8 +249,8 @@ class PlayerState(
         load(Feed.NewSongs, repository::newSongs) { newSongs = it }
 
     internal fun listened(song: TrackSummary) {
-        sessionRecent.removeAll { it.id == song.id }
-        sessionRecent.add(0, song)
+        sessionRecent.removeAll { it.track.id == song.id }
+        sessionRecent.add(0, RecentPlay(song, Clock.System.now().toEpochMilliseconds()))
     }
 
     internal fun countSecond() {
