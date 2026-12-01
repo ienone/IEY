@@ -2,6 +2,10 @@
 
 package studio.iey.feature
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -742,6 +746,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
 @Composable
 internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
     var open by remember { mutableStateOf(false) }
+    val slider = remember { FocusRequester() }
     val icon = if (s.volume == 0f) Glyph.Muted else Glyph.Volume
     val percent = "${(s.volume * 100).roundToInt()}%"
     Box {
@@ -750,9 +755,15 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            modifier = Modifier.width(228.dp),
+            modifier = Modifier.width(228.dp).onPreviewKeyEvent {
+                if (it.key == Key.Escape && it.type == KeyEventType.KeyDown) {
+                    open = false
+                    true
+                } else false
+            },
             shape = RoundedCornerShape(20.dp),
         ) {
+            LaunchedEffect(Unit) { slider.requestFocus() }
             Row(
                 Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -771,7 +782,7 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
                     value = s.volume,
                     onValueChange = s::adjustVolume,
                     onValueChangeFinished = s::saveVolume,
-                    modifier = Modifier.weight(1f).semantics {
+                    modifier = Modifier.weight(1f).focusRequester(slider).semantics {
                         contentDescription = "播放音量"
                         stateDescription = percent
                     },

@@ -1031,6 +1031,25 @@ class LiveNeteaseTest {
                     scene.awaitFrame { tag("comment-content-${hot.comments.first().id}") != null }
                     val firstFrame = System.nanoTime() + 550_000_000L
                     scene.awaitFrame { System.nanoTime() >= firstFrame }
+                    if (width >= 1180) {
+                        val reader = scene.artwork("comments-panel").boundsInRoot
+                        val stage = scene.artwork("player-surface").boundsInRoot
+                        assertTrue(stage.right <= reader.left + 1, "评论面板遮住播放器 $stage / $reader")
+                        val volume = assertNotNull(label("调节音量"))
+                        assertTrue(volume.boundsInRoot.center in stage)
+                        click(volume)
+                        scene.awaitFrame { label("播放音量") != null }
+                        val focused = System.nanoTime() + 400_000_000L
+                        scene.awaitFrame { System.nanoTime() >= focused }
+                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
+                            androidx.compose.ui.input.key.KeyEventType.KeyDown))
+                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
+                            androidx.compose.ui.input.key.KeyEventType.KeyUp))
+                        val dismissed = System.nanoTime() + 600_000_000L
+                        scene.awaitFrame { System.nanoTime() >= dismissed }
+                        assertTrue(label("播放音量") == null, "Esc 应收起音量调节")
+                        assertNotNull(tag("comments-panel"), "收起音量后应继续阅读评论")
+                    }
                     check(ImageIO.write(scene.capture(), "png", File(output, "comment-list-$width.png")))
                     jump("comments-list", index)
                     val entry = "open-replies-${parent.id}"
@@ -2139,8 +2158,9 @@ class LiveNeteaseTest {
                 if (volume() == null) {
                     val title = scene.artwork("dock-title").boundsInRoot
                     val point = Offset(title.center.x, title.top + 3f)
-                    scene.sendPointerEvent(PointerEventType.Press, point)
-                    scene.sendPointerEvent(PointerEventType.Release, point)
+                    scene.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
+                    scene.render(System.nanoTime()).close()
+                    scene.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
                     scene.awaitFrame { hasTag("stage-title") && volume() != null }
                 }
                 assertTrue(assertNotNull(volume()).config[SemanticsActions.OnClick].action!!.invoke())

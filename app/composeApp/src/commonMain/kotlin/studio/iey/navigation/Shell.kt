@@ -59,10 +59,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
             if (s.loginVisible) LoginDialog(s)
-            s.commentsTrack?.let { track -> SongCommentsDialog(track, s.repository) { s.commentsTrack = null } }
             SharedTransitionLayout {
                 val shared = this
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                WorkspaceWithComments(s) {
                     AmbientFlowBackground(
                         palette,
                         s.dark,
