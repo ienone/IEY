@@ -543,11 +543,11 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             contentAlignment = Alignment.Center,
         ) {
             if (!focusLyrics) {
-                // A little of the record slips out of its sleeve as the stage opens.
-                val reveal = artTravel * (.10f + .09f * morph.coerceIn(0f, 1f))
+                // The sleeve closes over the record when playback resumes.
+                val reveal = artTravel * .19f * (1f - morph.coerceIn(0f, 1f))
                 val recordSize = sleeve * (1f - reveal)
-                if (artTravel > 0f) {
-                    Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize)) {
+                if (reveal > 0f) {
+                    Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize).testTag("paused-record")) {
                         val r = size.minDimension / 2f
                         drawCircle(Color(0xff252328), r)
                         for (groove in 1..9) {
@@ -559,8 +559,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 }
                 Artwork(
                     current.sleeve,
-                    Modifier.align(Alignment.CenterStart).size(recordSize),
-                    lerp(start / 2, lerp(28.dp, 12.dp, morph.coerceIn(0f, 1f)), artTravel),
+                    Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
+                    lerp(start / 2, 10.dp, artTravel),
                     onPalette = { s.acceptPalette(current.sleeve, it) },
                 )
             }
