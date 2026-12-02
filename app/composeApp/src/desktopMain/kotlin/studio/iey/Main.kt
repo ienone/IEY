@@ -101,6 +101,12 @@ internal class DesktopAppearanceStore(
         systemMedia = preferences.getBoolean("systemMedia", true),
         openWithLyrics = preferences.getBoolean("openWithLyrics", false),
         autoResume = preferences.getBoolean("autoResume", false),
+        lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.get("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
+        lyricBlur = preferences.getBoolean("lyricBlur", true),
+        showPlayerCredits = preferences.getBoolean("showPlayerCredits", true),
+        playerTools = studio.iey.theme.PlayerTool.restore(preferences.get("playerTools", null)),
+        showPlayerTools = preferences.getBoolean("showPlayerTools", true),
+        showSideLyrics = preferences.getBoolean("showSideLyrics", true),
         lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
@@ -116,6 +122,12 @@ internal class DesktopAppearanceStore(
         preferences.putBoolean("systemMedia", settings.systemMedia)
         preferences.putBoolean("openWithLyrics", settings.openWithLyrics)
         preferences.putBoolean("autoResume", settings.autoResume)
+        preferences.put("lyricAlignment", settings.lyricAlignment.name)
+        preferences.putBoolean("lyricBlur", settings.lyricBlur)
+        preferences.putBoolean("showPlayerCredits", settings.showPlayerCredits)
+        preferences.put("playerTools", settings.playerTools.joinToString(",") { it.name })
+        preferences.putBoolean("showPlayerTools", settings.showPlayerTools)
+        preferences.putBoolean("showSideLyrics", settings.showSideLyrics)
         preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)
     }
 }
@@ -204,12 +216,15 @@ fun main(args: Array<String>) = runBlocking {
     if (loginRequested && keychain == null && repository != null) state.requestLogin()
     try {
         awaitApplication {
+            val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
+            val customChrome = com.sun.jna.Platform.isMac()
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "IEY 音乐",
                 onPreviewKeyEvent = { keyboard.handle(it, state, preview = true) },
                 onKeyEvent = { keyboard.handle(it, state, preview = false) },
-                state = rememberWindowState(width = 1280.dp, height = 850.dp),
+                undecorated = customChrome,
+                state = windowState,
             ) {
                 if (audio != null) MacMediaSession(state)
                 val systemDark = isSystemInDarkTheme()
@@ -221,10 +236,13 @@ fun main(args: Array<String>) = runBlocking {
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {
-                    if (repository != null && keychain != null) {
-                        AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
-                            discardInMemory = repository::abandonRestoration) { IeyApp(state) }
-                    } else IeyApp(state)
+                    androidx.compose.foundation.layout.Column {
+                        if (customChrome) WindowChrome(state, windowState, ::exitApplication)
+                        if (repository != null && keychain != null) {
+                            AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
+                                discardInMemory = repository::abandonRestoration) { IeyApp(state) }
+                        } else IeyApp(state)
+                    }
                 }
             }
         }

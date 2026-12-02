@@ -118,6 +118,12 @@ class AppearanceSettingsTest {
             initial.appPalette = AppPalette.Iris
             initial.startupTab = Tab.Library
             initial.lyricSize = LyricSize.Large
+            initial.lyricAlignment = studio.iey.theme.LyricAlignment.Right
+            initial.lyricBlur = false
+            initial.showPlayerCredits = false
+            initial.showSideLyrics = false
+            initial.showPlayerTools = false
+            initial.playerTools = setOf(studio.iey.theme.PlayerTool.Timer)
             initial.lyricWordTiming = false
             initial.lyricTranslations = false
             initial.lyricRomanization = true
@@ -135,6 +141,12 @@ class AppearanceSettingsTest {
             assertEquals(Tab.Library, reopened.tab)
             assertEquals(listOf(Tab.Library.name), reopened.stack.toList())
             assertEquals(LyricSize.Large, reopened.lyricSize)
+            assertEquals(studio.iey.theme.LyricAlignment.Right, reopened.lyricAlignment)
+            assertFalse(reopened.lyricBlur)
+            assertFalse(reopened.showPlayerCredits)
+            assertFalse(reopened.showSideLyrics)
+            assertFalse(reopened.showPlayerTools)
+            assertEquals(setOf(studio.iey.theme.PlayerTool.Timer), reopened.playerTools)
             assertFalse(reopened.lyricWordTiming)
             assertFalse(reopened.lyricTranslations)
             assertTrue(reopened.lyricRomanization)

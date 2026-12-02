@@ -165,6 +165,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             }
                         }
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
+                        val pageWidth = (maxWidth - railWidth - edge).coerceAtLeast(0.dp)
+                        val pageHeight = (maxHeight - header - edge).coerceAtLeast(0.dp)
                         val inset = 1f - expansionProgress
                         BoxWithConstraints(
                             Modifier.behindPanel(panelOpen).fillMaxSize()
@@ -187,11 +189,17 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         ) {
                             Column(
                                 Modifier.fillMaxSize()
-                                    .then(if (stageCoversPage) Modifier.layout { child, constraints ->
-                                        // Keep the scroll state and composition for the return gesture.
-                                        val page = child.measure(constraints)
-                                        layout(page.width, page.height) { }
-                                    } else Modifier)
+                                    .layout { child, constraints ->
+                                        // Only the player grows. Keep the page at its resting width so grids,
+                                        // wrapped text and image requests stay stable throughout the gesture.
+                                        val page = child.measure(Constraints.fixed(pageWidth.roundToPx(), pageHeight.roundToPx()))
+                                        layout(constraints.maxWidth, constraints.maxHeight) {
+                                            if (!stageCoversPage) page.placeRelative(
+                                                (railWidth * expansionProgress).roundToPx(),
+                                                (header * expansionProgress).roundToPx(),
+                                            )
+                                        }
+                                    }
                                     .padding(bottom = viewportBottom)
                                     .clipToBounds()
                                     .then(
@@ -354,6 +362,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
     val destinations = remember(lists, playlistRoute, roomy) {
         buildSet {
             Tab.entries.forEach { add(it.name) }
+            add("settings")
             libraryLinks.forEach { add(it.route) }
             if (roomy) lists.forEach { add("list/${it.id}") } else add(playlistRoute)
         }
@@ -374,7 +383,8 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                     railExpanded = false,
                 )
             }
-            RailHeading("我的", compact = true) { s.open(Tab.Profile.name) }
+            WideNavigationRailItem(selected = selectedRoute == Tab.Profile.name, onClick = { s.selectTab(Tab.Profile) },
+                icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false)
             libraryLinks.forEach { item ->
                 WideNavigationRailItem(
                     selected = selectedRoute == item.route,
@@ -391,6 +401,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 label = { Text("歌单") },
                 railExpanded = false,
             )
+            Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
         }
         return
     }
@@ -404,7 +415,8 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 s.selectTab(tab)
             }
         }
-        RailHeading("我的") { s.open(Tab.Profile.name) }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        RailLink("我的", Glyph.Profile, selectedRoute == Tab.Profile.name) { s.selectTab(Tab.Profile) }
         libraryLinks.forEach { item ->
             RailLink(item.title, item.icon, selectedRoute == item.route) { s.open(item.route) }
         }
@@ -440,6 +452,8 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 }
             }
         }
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        RailLink("设置", Glyph.Settings, s.stack.last().startsWith("settings")) { s.open("settings") }
     }
 }
 

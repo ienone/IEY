@@ -134,10 +134,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 return@Column
             }
             val state = rememberCarouselState { songs.size }
-            // Multi-browse can expose two focal keylines of equal size. Overlap those
-            // slots, then inset each follower so the first sleeve reads as the lead.
-            val spacing = if (narrow) 8.dp else (-46).dp
-            val height = if (largeText) 228.dp else if (compact) 168.dp else 244.dp
+            val height = if (largeText) 228.dp else if (compact) 168.dp else 216.dp
             val leadWidth =
                 if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
             val peek = if (largeText) 40.dp else minOf(leadWidth * .66f, width - leadWidth - 8.dp)
@@ -145,32 +142,22 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 state = state,
                 preferredItemWidth = leadWidth,
                 modifier = Modifier.fillMaxWidth().height(height),
-                itemSpacing = if (compact) 8.dp else spacing,
+                itemSpacing = 8.dp,
                 minSmallItemWidth = if (compact) peek else if (narrow) 40.dp else 114.dp,
                 maxSmallItemWidth = if (compact) peek else if (narrow) 62.dp else 138.dp,
             ) { index ->
                 val track = songs[index]
                 val sleeve = track.sleeve
                 val info = carouselItemDrawInfo
-                val inset =
-                    animateDpAsState(
-                        if (compact || narrow || state.currentItem == index) 0.dp
-                        else 8.dp - spacing,
-                        MaterialTheme.motionScheme.fastSpatialSpec(),
-                    )
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val fullWidth = maxWidth
+                    val focalWidth = with(LocalDensity.current) { fullWidth.toPx() * .92f }
                     SongActions(s, track, Modifier.fillMaxSize()) { menu ->
                         Box(
                             Modifier.fillMaxSize()
                                 .layout { measurable, constraints ->
                                     val rect = info.maskRect
-                                    val cut =
-                                        inset.value
-                                            .roundToPx()
-                                            .coerceIn(0, (rect.width.roundToInt() - 1).coerceAtLeast(0))
-                                    val visibleWidth =
-                                        (rect.width.roundToInt() - cut).coerceIn(
+                                    val visibleWidth = rect.width.roundToInt().coerceIn(
                                             1,
                                             constraints.maxWidth,
                                         )
@@ -182,10 +169,11 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                             )
                                         )
                                     layout(constraints.maxWidth, child.height) {
-                                        child.placeRelative(rect.left.roundToInt() + cut, 0)
+                                        child.placeRelative(rect.left.roundToInt(), 0)
                                     }
                                 }
                                 .clip(RoundedCornerShape(19.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .testTag("daily-card-$index")
                                 .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(track, songs, "daily") }
                         ) {
@@ -199,7 +187,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 radius = 0.dp,
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
-                            val lead = state.currentItem == index
+                            val lead by remember(info, state, index, fullWidth, narrow) { derivedStateOf { state.currentItem == index || !narrow && info.size >= focalWidth } }
                             Column(
                                 Modifier.align(Alignment.BottomStart)
                                     .fillMaxWidth()

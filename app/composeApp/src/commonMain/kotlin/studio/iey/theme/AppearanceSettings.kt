@@ -3,6 +3,17 @@ package studio.iey.theme
 import androidx.compose.ui.graphics.Color
 import studio.iey.navigation.Tab
 
+enum class PlayerTool(val label: String) {
+    Together("一起听"), Timer("定时关闭"), Info("音频信息"), Comments("歌曲评论");
+
+    companion object {
+        fun restore(value: String?): Set<PlayerTool> = if (value == null) entries.toSet()
+            else entries.filterTo(linkedSetOf()) { it.name in value.split(',') }
+    }
+}
+
+enum class LyricAlignment(val label: String) { Left("左对齐"), Center("居中"), Right("右对齐") }
+
 enum class LyricSize(val label: String, val scale: Float) {
     Small("小", .84f), Standard("标准", 1f), Large("大", 1.24f),
 }
@@ -39,6 +50,12 @@ data class AppearanceSettings(
     val systemMedia: Boolean = true,
     val openWithLyrics: Boolean = false,
     val autoResume: Boolean = false,
+    val lyricAlignment: LyricAlignment = LyricAlignment.Left,
+    val lyricBlur: Boolean = true,
+    val showPlayerCredits: Boolean = true,
+    val playerTools: Set<PlayerTool> = PlayerTool.entries.toSet(),
+    val showPlayerTools: Boolean = true,
+    val showSideLyrics: Boolean = true,
     val lyricWordTiming: Boolean = true,
 ) {
     companion object {

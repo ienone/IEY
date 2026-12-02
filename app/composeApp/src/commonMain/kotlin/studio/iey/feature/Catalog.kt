@@ -133,18 +133,27 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
                 .testTag("dock-artist").padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
                 Label(label, style, color = MaterialTheme.colorScheme.primary)
             }
-        } else PlaybackCredit(label, Glyph.Profile, "查看歌手主页", open)
+        } else {
+            val artist = song?.artistRefs?.firstOrNull()
+            val url by produceState<String?>(null, state.repository, artist?.id) {
+                value = null
+                if (artist != null) value = state.artistPortrait(artist.id)
+            }
+            PlaybackCredit(label, Glyph.Profile, "查看歌手主页", artist?.let { Sleeve(it.id, url) }, open)
+        }
     }
 }
 
 @Composable
-internal fun PlaybackCredit(label: String, icon: Glyph, action: String, open: () -> Unit) {
+internal fun PlaybackCredit(label: String, icon: Glyph, action: String, sleeve: Sleeve? = null, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
         .clickable(role = Role.Button, onClickLabel = action, onClick = open)
         .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Symbol(icon, Modifier.size(17.dp), colors.primary)
+        if (sleeve?.url != null) Artwork(sleeve, Modifier.size(26.dp),
+            radius = if (icon == Glyph.Profile) 13.dp else 5.dp, decodePixels = 96)
+        else Symbol(icon, Modifier.size(17.dp), colors.primary)
         Label(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
     }
 }
@@ -158,7 +167,7 @@ internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> U
         content(if (refs.isEmpty()) null else {
             { if (refs.size == 1) navigate(refs.single()) else choose = true }
         })
-        if (choose) DropdownMenu(expanded = true, onDismissRequest = { choose = false }) {
+        if (choose) IeyMenu(expanded = true, onDismissRequest = { choose = false }) {
             refs.forEach { artist ->
                 DropdownMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
             }

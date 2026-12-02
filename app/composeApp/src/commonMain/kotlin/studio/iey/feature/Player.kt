@@ -305,7 +305,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
         }
         val landscape = w >= 600.dp && h <= 540.dp && w >= h * 1.35f
-        val split = !landscape && w >= 780.dp && !s.lyrics
+        val split = !landscape && w >= 780.dp && s.showSideLyrics && !s.lyrics
         val short = h < 660.dp
         val fontScale = LocalDensity.current.fontScale
         val expectedControls = (if (short) 281.dp else 336.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
@@ -360,11 +360,12 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
             Row(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                s.together?.let { room ->
+                PlayerDisplayOptions(s)
+                if (s.showPlayerTools && PlayerTool.Together in s.playerTools) s.together?.let { room ->
                     ControlHint("一起听") { Action(Glyph.Together, "一起听", room::open,
                         if (room.room == null) ActionTone.Ghost else ActionTone.Primary, size = 48.dp) }
                 }
-                SleepTimerControl(s, compact)
+                if (s.showPlayerTools && PlayerTool.Timer in s.playerTools) SleepTimerControl(s, compact)
                 VolumeControl(s, inDock = false)
             }
             val center = sleeveLeft + sleeve / 2
@@ -503,13 +504,13 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             Modifier.fillMaxWidth().testTag("stage-title"),
             style =
                 (if (landscape || largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                    .copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
+                    .copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Black),
             maxLines = if (largeText) 3 else 2,
         )
-        Row(
+        if (s.showPlayerCredits) Row(
             Modifier.fillMaxWidth().testTag("stage-artist"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         ) {
             Box(Modifier.weight(1f, fill = false)) {
                 PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
@@ -517,7 +518,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             current.albumId?.let { albumId ->
                 if (current.album.isNotBlank()) {
                     Box(Modifier.weight(1f, fill = false)) {
-                        PlaybackCredit(current.album, Glyph.Cover, "查看专辑") {
+                        PlaybackCredit(current.album, Glyph.Cover, "查看专辑", current.sleeve) {
                             s.expansionTarget = 0f
                             s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
                         }
@@ -593,7 +594,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 Spacer(Modifier.width(6.dp))
                 Text(if (s.lyrics) "封面" else if (split) "全屏歌词" else "歌词")
             }
-            Action(
+            if (s.showPlayerTools && PlayerTool.Info in s.playerTools) Action(
                 Glyph.Info,
                 "音频信息",
                 { s.audioInfo = true },
@@ -601,7 +602,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 size = 48.dp,
                 iconSize = 26.dp,
             )
-            Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
+            if (s.showPlayerTools && PlayerTool.Comments in s.playerTools) Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
             Action(
                 Glyph.Queue,
                 "待播队列",
@@ -676,7 +677,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
     val song = s.track ?: return
     val scope = rememberCoroutineScope()
     BoxWithConstraints(modifier) {
-        val roomy = maxWidth >= 620.dp
+        val roomy = maxWidth >= 760.dp
         Row(
             Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
@@ -746,7 +747,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     DockAction(Glyph.Menu, "更多播放操作") { menu = true }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    IeyMenu(menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("上一首") }, leadingIcon = { Symbol(Glyph.Previous) },
                             onClick = { menu = false; s.skip(-1) })
                         DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
@@ -838,4 +839,17 @@ private fun RowScope.DockTitle(s: PlayerState) {
         )
         PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
     }
+}
+
+@Composable
+private fun PlayerDisplayOptions(s: PlayerState) {
+    var open by remember { mutableStateOf(false) }
+    Action(Glyph.Settings, "播放器显示选项", { open = true }, ActionTone.Ghost, size = 48.dp)
+    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text("播放器显示") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SettingsGroup("歌词") { LyricChoices(s) }
+                SettingsGroup("布局") { PlayerLayoutChoices(s) }
+            }
+        }, confirmButton = { TextButton(onClick = { open = false }) { Text("完成") } })
 }

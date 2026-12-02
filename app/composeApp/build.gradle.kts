@@ -142,6 +142,7 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(co
 compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
+        jvmArgs += listOf("-Dskiko.gpu.resourceCacheLimit=64M", "-Xms24m", "-Xmx384m", "-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=30000")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "IEY"

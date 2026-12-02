@@ -66,6 +66,12 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
         systemMedia = preferences.getBoolean("systemMedia", true),
         openWithLyrics = preferences.getBoolean("openWithLyrics", false),
         autoResume = preferences.getBoolean("autoResume", false),
+        lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.getString("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
+        lyricBlur = preferences.getBoolean("lyricBlur", true),
+        showPlayerCredits = preferences.getBoolean("showPlayerCredits", true),
+        playerTools = studio.iey.theme.PlayerTool.restore(preferences.getString("playerTools", null)),
+        showPlayerTools = preferences.getBoolean("showPlayerTools", true),
+        showSideLyrics = preferences.getBoolean("showSideLyrics", true),
         lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
@@ -82,6 +88,12 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
             .putBoolean("systemMedia", settings.systemMedia)
             .putBoolean("openWithLyrics", settings.openWithLyrics)
             .putBoolean("autoResume", settings.autoResume)
+            .putString("lyricAlignment", settings.lyricAlignment.name)
+            .putBoolean("lyricBlur", settings.lyricBlur)
+            .putBoolean("showPlayerCredits", settings.showPlayerCredits)
+            .putString("playerTools", settings.playerTools.joinToString(",") { it.name })
+            .putBoolean("showPlayerTools", settings.showPlayerTools)
+            .putBoolean("showSideLyrics", settings.showSideLyrics)
             .putBoolean("lyricWordTiming", settings.lyricWordTiming)
             .apply()
     }

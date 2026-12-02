@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,28 +46,81 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
 }
 
 @Composable
-internal fun ProfilePage(s: PlayerState, pane: SettingsPane? = null) {
-    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        val split = maxWidth >= 720.dp
-        val current = pane ?: SettingsPane.Appearance
-        Column(Modifier.widthIn(max = if (split) 960.dp else 600.dp).fillMaxWidth().testTag("settings-list")) {
-            if (split) {
-                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Column(Modifier.weight(.36f)) {
-                        SettingsTitle("设置")
-                        SettingsIndex(s, current)
-                    }
-                    Column(Modifier.weight(.64f).testTag("settings-detail")) {
+internal fun ListenerPage(s: PlayerState, compact: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Label("我的", MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            if (compact) Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
+        }
+        Row(Modifier.fillMaxWidth().background(cs.secondaryContainer, RoundedCornerShape(28.dp))
+            .padding(22.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            AccountAvatar(s.account?.avatarUrl, Modifier.size(72.dp), 32.dp)
+            Column {
+                Label(s.nickname ?: "我的音乐空间", MaterialTheme.typography.headlineSmall, color = cs.onSecondaryContainer)
+                if (s.nickname == null) TextButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
+                else Label("${s.likedCount} 首喜欢的音乐", MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+            }
+        }
+        SettingsGroup("我的音乐") {
+            libraryLinks.forEachIndexed { index, item ->
+                if (index > 0) RowDivider()
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { s.open(item.route) }
+                    .heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Symbol(item.icon, Modifier.size(22.dp), cs.primary)
+                    Label(item.title, modifier = Modifier.weight(1f))
+                    Symbol(Glyph.Forward, Modifier.size(16.dp))
+                }
+            }
+        }
+        if (s.libraryPlaylists.isNotEmpty()) {
+            SectionTitle("我的歌单") { s.open("userplaylists") }
+            for (playlist in s.libraryPlaylists.take(4)) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { s.openPlaylist(playlist) }
+                    .padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Artwork(playlist.sleeve, Modifier.size(48.dp), radius = 8.dp, decodePixels = 128)
+                    Column { Label(playlist.name); Label("${playlist.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityTokens, dockInset: Dp) {
+    val top = if (t.size == SizeClass.Compact) 12.dp else 16.dp
+    val bottom = t.gutter + dockInset
+    BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter),
+        contentAlignment = Alignment.TopCenter) {
+        var currentName by androidx.compose.runtime.saveable.rememberSaveable(pane) {
+            mutableStateOf((pane ?: SettingsPane.Appearance).name)
+        }
+        val current = SettingsPane.valueOf(currentName)
+        if (maxWidth >= 720.dp) {
+            Row(Modifier.widthIn(max = 960.dp).fillMaxSize().testTag("settings-list"),
+                horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                Column(Modifier.weight(.36f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
+                    SettingsTitle("设置")
+                    SettingsIndex(s, current) { currentName = it.name }
+                }
+                key(current) {
+                    Column(Modifier.weight(.64f).fillMaxHeight().testTag("settings-detail")
+                        .verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
                         SettingsTitle(current.title, detail = true)
                         SettingsDetail(s, current)
                     }
                 }
-            } else {
+            }
+        } else {
+            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().testTag("settings-list")
+                .verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (pane != null) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
                     SettingsTitle(pane?.title ?: "设置")
                 }
-                if (pane == null) SettingsIndex(s, null) else SettingsDetail(s, pane)
+                if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane)
             }
         }
     }
@@ -81,7 +136,7 @@ private fun SettingsTitle(text: String, detail: Boolean = false) {
 }
 
 @Composable
-private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
+private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (SettingsPane) -> Unit) {
     SettingsGroup("账号") { AccountRow(s) }
     SettingsGroup("偏好设置") {
         val keyboard = LocalPlaybackKeyboard.current
@@ -93,10 +148,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
             Row(Modifier.fillMaxWidth()
                 .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
                 .clickable(role = Role.Button) {
-                    if (pane != selected) {
-                        if (selected != null && s.stack.last().startsWith("settings/")) s.pop()
-                        s.open(pane.route)
-                    }
+                    if (pane != selected) choose(pane)
                 }.semantics { this.selected = active }
                 .heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,6 +178,8 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
     when (pane) {
         SettingsPane.Player -> {
             SettingsGroup("播放页") {
+                PlayerLayoutChoices(s)
+                RowDivider()
                 SwitchRow("启动时优先显示歌词", s.openWithLyrics, "下次启动后，展开播放器时先看歌词") { s.openWithLyrics = it }
             }
             val system = LocalSystemMediaSettings.current
@@ -185,13 +239,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                 }
             }
             SettingsGroup("排版") {
-                ChoiceRow("歌词字号", LyricSize.entries, s.lyricSize, { it.label }) { s.lyricSize = it }
-                RowDivider()
-                SwitchRow("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
-                RowDivider()
-                SwitchRow("显示音译", s.lyricRomanization, "有音译时，在原词下方显示读音") { s.lyricRomanization = it }
-                RowDivider()
-                SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
+                LyricChoices(s)
             }
         }
         SettingsPane.History -> {
@@ -475,7 +523,7 @@ private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLa
                 Label(optionLabel(selected), MaterialTheme.typography.bodyMedium, muted = true)
                 Symbol(Glyph.Down, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            IeyMenu(expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { option ->
                     DropdownMenuItem(text = { Text(optionLabel(option)) },
                         trailingIcon = if (selected == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
@@ -483,6 +531,45 @@ private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLa
                             choose(option)
                             expanded = false
                         })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LyricChoices(s: PlayerState) {
+    ChoiceRow("歌词对齐", LyricAlignment.entries, s.lyricAlignment, { it.label }) { s.lyricAlignment = it }
+    RowDivider()
+    SwitchRow("柔化远处歌词", s.lyricBlur) { s.lyricBlur = it }
+    RowDivider()
+    ChoiceRow("歌词字号", LyricSize.entries, s.lyricSize, { it.label }) { s.lyricSize = it }
+    RowDivider()
+    SwitchRow("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
+    RowDivider()
+    SwitchRow("显示音译", s.lyricRomanization, "有音译时，在原词下方显示读音") { s.lyricRomanization = it }
+    RowDivider()
+    SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
+}
+
+@Composable
+internal fun PlayerLayoutChoices(s: PlayerState) {
+    SwitchRow("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
+    RowDivider()
+    SwitchRow("展开辅助按钮", s.showPlayerTools) { s.showPlayerTools = it }
+    RowDivider()
+    SwitchRow("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
+    if (s.showPlayerTools) {
+        RowDivider()
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            SettingsAction("快捷按钮", PlayerTool.entries.filter { it in s.playerTools &&
+                (it != PlayerTool.Together || s.together != null) }.joinToString("、") { it.label }.ifEmpty { "全部隐藏" }) { menu = true }
+            IeyMenu(menu, { menu = false }) {
+                PlayerTool.entries.filter { it != PlayerTool.Together || s.together != null }.forEach { tool ->
+                    val checked = tool in s.playerTools
+                    DropdownMenuItem(text = { Text(tool.label) }, trailingIcon = { Checkbox(checked, onCheckedChange = null) },
+                        onClick = { s.playerTools = if (checked) s.playerTools - tool else s.playerTools + tool })
                 }
             }
         }

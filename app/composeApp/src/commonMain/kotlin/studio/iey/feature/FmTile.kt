@@ -91,12 +91,12 @@ internal fun RadioTile(
             }
         }
     } else {
-        Column(surface.heightIn(min = 224.dp).padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+        Column(surface.heightIn(min = 224.dp).padding(start = 18.dp, end = 12.dp, top = 0.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label("私人 FM", MaterialTheme.typography.titleLarge, color = colors.ink, modifier = Modifier.weight(1f))
-                transport(72.dp)
+                Label("私人 FM", MaterialTheme.typography.titleLarge, color = colors.ink, modifier = Modifier.weight(1f).padding(top = 10.dp))
+                Box(Modifier.padding(top = 8.dp)) { transport(72.dp) }
             }
             if (song != null) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -200,22 +200,28 @@ private fun FmWaveform(
         }
     }
     Canvas(modifier.testTag("fm-waveform").onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
-        val bins = if (compact) 32 else 64
+        // Fixed columns react to fast and slow envelopes of the most recent PCM.
         val samples = levels
+        fun energy(count: Int): Float {
+            val n = minOf(count, samples.size)
+            if (n == 0) return 0f
+            var sum = 0f
+            for (j in samples.size - n until samples.size) sum += (samples[j].toInt() and 255) / 255f
+            return (sum / n).pow(.65f)
+        }
+        val attack = energy(2)
+        val body = energy(6)
+        val sustain = energy(13)
+        val bins = if (compact) 15 else 31
         val gap = size.width / bins
-        val stroke = (gap * .56f).coerceAtMost(3.5.dp.toPx())
-        // Limit gain on quiet introductions while keeping the dynamics within this window visible.
-        val reference = max(72, samples.maxOfOrNull { it.toInt() and 255 } ?: 0)
+        val stroke = minOf(gap * .62f, 4.dp.toPx())
         for (i in 0 until bins) {
-            val first = i * samples.size / bins
-            val end = (i + 1) * samples.size / bins
-            var level = 0
-            for (j in first until end) level = max(level, samples[j].toInt() and 255)
-            val amplitude = level.toFloat() / reference
+            val distance = abs(2f * i / (bins - 1) - 1f)
+            val level = when (i % 3) { 0 -> attack; 1 -> body; else -> sustain }
+            val half = level * (1f - .7f * distance) * (size.height - stroke) * .5f
             val x = (i + .5f) * gap
-            val half = amplitude * (size.height - stroke) * .5f
-            if (level == 0) drawCircle(ink.copy(alpha = .46f), stroke / 2, Offset(x, center.y))
-            else drawLine(ink, Offset(x, center.y - half), Offset(x, center.y + half), stroke, StrokeCap.Round)
+            drawLine(ink.copy(alpha = if (half < .5f) .46f else 1f),
+                Offset(x, center.y - half), Offset(x, center.y + half + .01f), stroke, StrokeCap.Round)
         }
     }
 }
