@@ -59,6 +59,19 @@ private fun Color.tone(lightness: Float, chromaLimit: Float): Color {
         .convert(ColorSpaces.Srgb)
 }
 
+private fun Color.counterAccent(companion: Color): Color {
+    val lead = convert(ColorSpaces.Oklab)
+    val other = companion.convert(ColorSpaces.Oklab)
+    val otherChroma = hypot(other.green, other.blue)
+    val distinct = otherChroma > .08f && lead.green * other.green + lead.blue * other.blue <= 0f
+    val hue = when {
+        distinct -> kotlin.math.atan2(other.blue, other.green)
+        hypot(lead.green, lead.blue) < .025f -> 2.95f
+        else -> kotlin.math.atan2(lead.blue, lead.green) + 2.40f
+    }
+    return Color(.68f, kotlin.math.cos(hue) * .17f, kotlin.math.sin(hue) * .17f, 1f, ColorSpaces.Oklab)
+}
+
 internal data class FmPalette(
     val paper: Color,
     val ink: Color,
@@ -81,7 +94,7 @@ internal fun AmbientPalette.fmPalette(dark: Boolean): FmPalette {
     return FmPalette(
         paper = c0.tone(if (dark) .28f else .94f, .085f),
         ink = c0.tone(if (dark) .96f else .20f, .025f),
-        wave = companion.tone(if (dark) .82f else .44f, .16f),
+        wave = c0.counterAccent(companion).tone(if (dark) .82f else .44f, .16f),
         play = c0.tone(if (dark) .88f else .40f, .17f),
         pause = accent.tone(if (dark) .76f else .49f, .14f),
         onButton = c0.tone(if (dark) .17f else .98f, .022f),
@@ -172,6 +185,7 @@ internal fun ambientScheme(
     val ink = tone(paper, .22f, .96f, .014f)
     val container = tone(action.first, .90f, .39f, .115f)
     val onAccent = if (dark) Color(0xff221c20) else Color.White
+    val tertiarySeed = p.c0.counterAccent(p.c2)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = action.first,
@@ -183,9 +197,9 @@ internal fun ambientScheme(
         onSecondary = onAccent,
         secondaryContainer = tone(p.c1, .90f, .35f, .09f),
         onSecondaryContainer = ink,
-        tertiary = tone(p.c2, .44f, .85f, .15f),
+        tertiary = tone(tertiarySeed, .44f, .85f, .15f),
         onTertiary = onAccent,
-        tertiaryContainer = tone(p.c2, .91f, .38f, .115f),
+        tertiaryContainer = tone(tertiarySeed, .91f, .38f, .115f),
         onTertiaryContainer = ink,
         surface = surface,
         background = surface,

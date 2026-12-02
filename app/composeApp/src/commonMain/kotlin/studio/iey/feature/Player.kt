@@ -212,7 +212,7 @@ internal fun rememberTransportMotion(s: PlayerState): TransportMotion {
     return remember(morph, phase) { TransportMotion(morph, phase) }
 }
 
-internal const val OuterLyricAlpha = .60f
+internal const val OuterLyricAlpha = .69f
 internal const val RemainingTrackAlpha = .64f
 internal val CompactTabsHeight = 64.dp
 
