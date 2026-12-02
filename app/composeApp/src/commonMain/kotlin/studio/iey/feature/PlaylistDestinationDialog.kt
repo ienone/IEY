@@ -87,7 +87,12 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     }
                 }
             }
-            Spacer(Modifier.height(18.dp))
+            TextButton(onClick = { s.startPlaylist(target) }, enabled = target.pending == null && s.account != null,
+                modifier = Modifier.align(Alignment.Start).padding(vertical = 4.dp).heightIn(min = 48.dp)) {
+                Symbol(Glyph.Add, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("新建歌单")
+            }
         }
     }
     if (compact) ModalBottomSheet(onDismissRequest = close, scrimColor = Color.Black.copy(alpha = .46f),

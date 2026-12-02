@@ -66,6 +66,14 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
             Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
             Label("我的歌单", if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f), maxLines = 2)
+            if (s.repository is PlaylistEditor && !editing) {
+                if (compact) Action(Glyph.Add, "新建歌单", { s.startPlaylist() }, ActionTone.Primary, size = 48.dp)
+                else Button(onClick = { s.startPlaylist() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Symbol(Glyph.Add, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("新建歌单")
+                }
+            }
             if (lists.isNotEmpty() && !editing) {
                 if (compact) Action(Glyph.Search, "查找我的歌单", { editing = true }, ActionTone.Tonal, size = 48.dp)
                 else FilledTonalButton(onClick = { editing = true }, modifier = Modifier.heightIn(min = 48.dp)

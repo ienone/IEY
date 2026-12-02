@@ -35,6 +35,7 @@ data class PlaylistAddition(val alreadyPresent: Boolean, val trackCount: Long)
 
 interface PlaylistEditor {
     suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
+    suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean): PlaylistSummary
 }
 
 data class PlaylistDetail(

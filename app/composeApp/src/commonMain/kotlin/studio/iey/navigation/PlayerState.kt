@@ -196,6 +196,7 @@ class PlayerState(
     internal var libraryListsReady by mutableStateOf(false)
         private set
     internal var playlistDestination by mutableStateOf<PlaylistDestination?>(null)
+    internal var playlistDraft by mutableStateOf<PlaylistDraft?>(null)
     internal val editablePlaylists get() = libraryPlaylists.filter { it.libraryKind == PlaylistKind.Created }
     internal var changingPlaylist by mutableStateOf<ULong?>(null)
         private set
@@ -1084,6 +1085,7 @@ class PlayerState(
         accountGeneration++
         userLists = emptyList()
         playlistDestination = null
+        playlistDraft = null
         weekly = null
         allTimeRanking = null
         account = null
@@ -1115,6 +1117,7 @@ class PlayerState(
             resumeReadyOwner = null
             accountGeneration++
             playlistDestination = null
+            playlistDraft = null
             search = CatalogSearch(query.trim(), repository)
             discovery = PlaylistDiscovery(repository)
             selectionVersion++
@@ -1195,6 +1198,44 @@ class PlayerState(
     internal fun choosePlaylist(song: TrackSummary) {
         if (nickname == null) requestLogin()
         else if (repository is PlaylistEditor) playlistDestination = PlaylistDestination(song)
+    }
+
+    internal fun startPlaylist(destination: PlaylistDestination? = null) {
+        if (nickname == null) requestLogin()
+        else if (repository is PlaylistEditor && destination?.pending == null) playlistDraft = PlaylistDraft(destination)
+    }
+
+    internal suspend fun createPlaylist(draft: PlaylistDraft) {
+        val editor = repository as? PlaylistEditor ?: return
+        val owner = account?.id ?: return
+        if (playlistDraft !== draft || draft.saving || draft.name.isBlank()) return
+        val generation = accountGeneration
+        draft.saving = true
+        draft.error = null
+        try {
+            withContext(NonCancellable) {
+                val created = playlistLock.withLock {
+                    if (accountGeneration != generation) return@withLock null
+                    var result: PlaylistSummary? = null
+                    sessionRequest({ draft.submit(owner, repository, editor) }, { list ->
+                        playlistEdits[list.id] = list
+                        userLists = listOf(list) + userLists.filterNot { it.id == list.id }
+                        result = list
+                    }, { draft.error = "未能确认歌单已创建，请重试" })
+                    result
+                } ?: return@withContext
+                if (generation != accountGeneration) return@withContext
+                playlistDraft = null
+                val destination = draft.destination
+                if (destination != null) addToPlaylist(destination, created)
+                else {
+                    openPlaylist(created)
+                    notice = PlayerNotice("已创建《${created.name}》")
+                }
+            }
+        } finally {
+            draft.saving = false
+        }
     }
 
     internal suspend fun addToPlaylist(target: PlaylistDestination, list: PlaylistSummary) {

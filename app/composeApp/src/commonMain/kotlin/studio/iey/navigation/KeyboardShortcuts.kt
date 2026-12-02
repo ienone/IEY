@@ -31,7 +31,7 @@ internal class PlaybackKeyboard(val mac: Boolean) {
 
     fun handle(event: KeyEvent, state: PlayerState, preview: Boolean): Boolean {
         if (event.type == KeyEventType.KeyUp) return pressed.remove(event.key)
-        if (event.type != KeyEventType.KeyDown || state.loginVisible || state.playlistDestination != null ||
+        if (event.type != KeyEventType.KeyDown || state.loginVisible || state.playlistDestination != null || state.playlistDraft != null ||
             state.commentsTrack != null && !dockedComments) return false
         val primary = if (mac) event.isMetaPressed else event.isCtrlPressed
         val alternate = if (mac) event.isCtrlPressed else event.isMetaPressed
