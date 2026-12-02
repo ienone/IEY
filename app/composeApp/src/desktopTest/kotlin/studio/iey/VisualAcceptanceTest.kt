@@ -1261,10 +1261,12 @@ class VisualAcceptanceTest {
                 scene.render(time).close()
             }
         }
-        fun press(label: String) {
+        fun press(label: String, within: String? = null) {
             val text =
                 scene.nodes().firstOrNull { node ->
-                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
+                    (within == null || generateSequence(node) { it.parent }.any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == within
+                    }) && node.config.getOrNull(SemanticsProperties.Text).orEmpty().any {
                         it.text == label
                     }
                 } ?: error("在 ${state.stack.last()} 找不到 $label")
@@ -1358,7 +1360,8 @@ class VisualAcceptanceTest {
             waitForText("山野手记")
             state.pop()
             settle()
-            press("专辑")
+            press("专辑", within = "route-Search")
+            assertEquals(3, state.facet, "返回搜索后应该可以直接切换专辑筛选")
             enterSearch("春日")
             waitForText("春日通信")
             openRelease(6002)
