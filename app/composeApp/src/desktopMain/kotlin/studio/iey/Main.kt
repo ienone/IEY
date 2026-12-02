@@ -53,8 +53,9 @@ internal fun configureRustLibrary(): File? {
     val workspace =
         generateSequence(File("").canonicalFile) { it.parentFile }
             .map { it.resolve("rust/target/release") }
+    val packaged = System.getProperty("compose.application.resources.dir")?.let(::File)
     val directory =
-        (configured.asSequence() + workspace).firstOrNull { it.resolve(name).isFile } ?: return null
+        (listOfNotNull(packaged).asSequence() + configured.asSequence() + workspace).firstOrNull { it.resolve(name).isFile } ?: return null
     System.setProperty(
         "jna.library.path",
         (listOf(directory) + configured).distinct().joinToString(File.pathSeparator),
@@ -96,6 +97,10 @@ internal class DesktopAppearanceStore(
         startupTab = AppearanceSettings.restoredStartup(preferences.get("startupTab", null)),
         lyricSize = AppearanceSettings.restoredLyricSize(preferences.get("lyricSize", null)),
         lyricTranslations = preferences.getBoolean("lyricTranslations", true),
+        lyricRomanization = preferences.getBoolean("lyricRomanization", false),
+        systemMedia = preferences.getBoolean("systemMedia", true),
+        openWithLyrics = preferences.getBoolean("openWithLyrics", false),
+        autoResume = preferences.getBoolean("autoResume", false),
         lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
@@ -107,6 +112,10 @@ internal class DesktopAppearanceStore(
         preferences.put("startupTab", settings.startupTab.name)
         preferences.put("lyricSize", settings.lyricSize.name)
         preferences.putBoolean("lyricTranslations", settings.lyricTranslations)
+        preferences.putBoolean("lyricRomanization", settings.lyricRomanization)
+        preferences.putBoolean("systemMedia", settings.systemMedia)
+        preferences.putBoolean("openWithLyrics", settings.openWithLyrics)
+        preferences.putBoolean("autoResume", settings.autoResume)
         preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)
     }
 }
@@ -202,12 +211,16 @@ fun main(args: Array<String>) = runBlocking {
                 onKeyEvent = { keyboard.handle(it, state, preview = false) },
                 state = rememberWindowState(width = 1280.dp, height = 850.dp),
             ) {
+                if (audio != null) MacMediaSession(state)
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
                 val focused = LocalWindowInfo.current.isWindowFocused
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
-                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks) {
+                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                    studio.iey.feature.LocalSystemMediaSettings provides remember {
+                        if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
+                    }) {
                     if (repository != null && keychain != null) {
                         AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
                             discardInMemory = repository::abandonRestoration) { IeyApp(state) }

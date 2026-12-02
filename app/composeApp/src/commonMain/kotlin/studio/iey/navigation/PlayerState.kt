@@ -589,7 +589,10 @@ class PlayerState(
         val version = selectionVersion
         val saved = store.read(owner)
         if (owner != resumeOwner || !rememberPosition) return
-        if (saved != null && version == 0 && selectionVersion == version) restorePlayback(saved)
+        if (saved != null && version == 0 && selectionVersion == version) {
+            restorePlayback(saved)
+            if (autoResume && !stoppedAtQueueEnd && track != null && audio != null) togglePlayback()
+        }
         resumeReadyOwner = owner
         var reported = false
         var storedQueue = saved != null
@@ -663,6 +666,18 @@ class PlayerState(
     var lyricTranslations: Boolean
         get() = appearance.lyricTranslations
         set(value) = updateAppearance(appearance.copy(lyricTranslations = value))
+    var lyricRomanization: Boolean
+        get() = appearance.lyricRomanization
+        set(value) = updateAppearance(appearance.copy(lyricRomanization = value))
+    var systemMedia: Boolean
+        get() = appearance.systemMedia
+        set(value) = updateAppearance(appearance.copy(systemMedia = value))
+    var openWithLyrics: Boolean
+        get() = appearance.openWithLyrics
+        set(value) = updateAppearance(appearance.copy(openWithLyrics = value))
+    var autoResume: Boolean
+        get() = appearance.autoResume
+        set(value) = updateAppearance(appearance.copy(autoResume = value))
     var lyricWordTiming: Boolean
         get() = appearance.lyricWordTiming
         set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
@@ -693,7 +708,7 @@ class PlayerState(
     }
     var expansionTarget by mutableFloatStateOf(expanded)
     var queue by mutableStateOf(false)
-    var lyrics by mutableStateOf(false)
+    var lyrics by mutableStateOf(appearance.openWithLyrics)
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
 
     var audioInfo by mutableStateOf(false)

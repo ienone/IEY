@@ -35,6 +35,10 @@ data class AppearanceSettings(
     val startupTab: Tab = Tab.Home,
     val lyricSize: LyricSize = LyricSize.Standard,
     val lyricTranslations: Boolean = true,
+    val lyricRomanization: Boolean = false,
+    val systemMedia: Boolean = true,
+    val openWithLyrics: Boolean = false,
+    val autoResume: Boolean = false,
     val lyricWordTiming: Boolean = true,
 ) {
     companion object {

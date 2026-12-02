@@ -120,6 +120,10 @@ class AppearanceSettingsTest {
             initial.lyricSize = LyricSize.Large
             initial.lyricWordTiming = false
             initial.lyricTranslations = false
+            initial.lyricRomanization = true
+            initial.systemMedia = false
+            initial.openWithLyrics = true
+            initial.autoResume = true
             assertEquals(Tab.Home, initial.tab)
             node.flush()
 
@@ -133,6 +137,10 @@ class AppearanceSettingsTest {
             assertEquals(LyricSize.Large, reopened.lyricSize)
             assertFalse(reopened.lyricWordTiming)
             assertFalse(reopened.lyricTranslations)
+            assertTrue(reopened.lyricRomanization)
+            assertFalse(reopened.systemMedia)
+            assertTrue(reopened.lyrics)
+            assertTrue(reopened.autoResume)
         }
     }
 

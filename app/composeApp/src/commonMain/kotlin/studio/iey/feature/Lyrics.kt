@@ -135,6 +135,10 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                             TimedLyricText(s, line, style, ink, accent, paragraph)
                         } else Text(line.text, paragraph, style = style,
                             color = if (active) accent else ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha))
+                        if (s.lyricRomanization && !line.romanization.isNullOrBlank()) {
+                            Text(line.romanization, Modifier.padding(top = 3.dp), style = MaterialTheme.typography.bodyMedium,
+                                fontSize = (readingScale * if (compact) 14 else 16).sp, color = ink.copy(alpha = .76f))
+                        }
                         val translation = line.translation
                         if (s.lyricTranslations && !translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
                             Text(translation, Modifier.padding(top = 3.dp), fontSize = (readingScale * if (compact) 15 else 18).sp,
