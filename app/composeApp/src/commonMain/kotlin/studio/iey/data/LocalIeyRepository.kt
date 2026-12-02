@@ -98,6 +98,21 @@ object LocalIeyRepository : IeyRepository {
     override suspend fun personalizedPlaylists(limit: Int) =
         selections.take(limit).map { it.summary }
 
+    private val taggedLists = mapOf(
+        PlaylistTag("场景", "旅行", true, true) to listOf(9000, 9005, 9009),
+        PlaylistTag("场景", "学习", false, false) to listOf(9007, 9006),
+        PlaylistTag("情感", "安静", true, true) to listOf(9003, 9006, 9009),
+    )
+    override suspend fun playlistCategories() = taggedLists.keys.toList()
+
+    override suspend fun browsePlaylists(category: String, featured: Boolean, offset: Int, before: ULong, limit: Int): PlaylistBatch {
+        val ids = taggedLists.entries.firstOrNull { it.key.name == category }?.value.orEmpty()
+        val lists = selections.map { it.summary }.filter { category == "全部" || it.id.toInt() in ids }
+        val ordered = if (featured) lists.filter { it.id.toInt() in setOf(9000, 9003, 9006) } else lists
+        val page = ordered.drop(offset).take(limit)
+        return PlaylistBatch(page, offset + page.size < ordered.size, null)
+    }
+
     private val daily =
         songs.take(6) +
             songs.subList(6, 12).zip(songs.drop(12)).flatMap { (local, instrumental) ->

@@ -149,11 +149,16 @@ data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRa
 
 data class Listener(val id: ULong, val nickname: String, val avatarUrl: String?)
 
+data class PlaylistTag(val group: String, val name: String, val hot: Boolean, val featured: Boolean)
+data class PlaylistBatch(val items: List<PlaylistSummary>, val more: Boolean, val before: ULong?)
+
 interface IeyRepository {
     val defaultQuality: Quality
         get() = Quality.Standard
 
     suspend fun personalizedPlaylists(limit: Int = 12): List<PlaylistSummary>
+    suspend fun playlistCategories(): List<PlaylistTag>
+    suspend fun browsePlaylists(category: String, featured: Boolean, offset: Int, before: ULong, limit: Int): PlaylistBatch
 
     suspend fun dailySongs(): List<TrackSummary>
 

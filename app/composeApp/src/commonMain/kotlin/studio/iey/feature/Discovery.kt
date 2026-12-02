@@ -132,7 +132,16 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     } else ChartCountdown(s, compact)
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionTitle("推荐歌单") { s.open("playlists") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("推荐歌单") { s.open("playlists") }
+            FilledTonalButton(onClick = { s.open("browse-playlists") },
+                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                Symbol(Glyph.Discover, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("歌单广场")
+            }
+        }
         if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
         else RecommendedSleeves(s)
     }

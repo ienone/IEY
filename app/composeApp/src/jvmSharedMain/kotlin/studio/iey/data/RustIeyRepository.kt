@@ -32,6 +32,15 @@ class RustIeyRepository(
             core.personalizedPlaylists(limit.pageValue()).map { it.toPlaylist() }
         }
 
+    override suspend fun playlistCategories() = withContext(Dispatchers.IO) {
+        core.playlistCategories().map { PlaylistTag(it.group, it.name, it.hot, it.featured) }
+    }
+
+    override suspend fun browsePlaylists(category: String, featured: Boolean, offset: Int, before: ULong, limit: Int) = withContext(Dispatchers.IO) {
+        val page = core.browsePlaylists(category, featured, offset.pageValue(), before, limit.pageValue())
+        PlaylistBatch(page.items.map { it.toPlaylist() }, page.more, page.before)
+    }
+
     override suspend fun dailySongs() =
         withContext(Dispatchers.IO) {
             val songs =

@@ -2318,6 +2318,75 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountPlaylistDiscoveryPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            val tags = repo.playlistCategories()
+            val target = tags.first { it.name == "爵士" }
+            val byHeat = repo.browsePlaylists(target.name, false, 0, 0u, 5)
+            val featured = repo.browsePlaylists(target.name, true, 0, 0u, 5)
+            assertTrue(byHeat.items.isNotEmpty() && featured.items.isNotEmpty())
+            assertNotEquals(byHeat.items.map { it.id }, featured.items.map { it.id })
+            for (width in listOf(390, 700, 1440)) {
+                val s = PlayerState(repository = repo, root = Tab.Discover, darkMode = width > 600)
+                s.signedIn(owner)
+                val scene = appScene(s, width, 850, ui)
+                fun tag(key: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == key }
+                fun named(value: String) = scene.findNode { n ->
+                    value in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                fun press(node: SemanticsNode?) {
+                    val button = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                suspend fun picture(name: String) {
+                    val until = System.nanoTime() + 800_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "playlist-$name-$width.png")))
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { named("歌单广场") != null }
+                    press(named("歌单广场"))
+                    val browse = s.discovery
+                    scene.awaitUiFrame { browse.results.items.isNotEmpty() && browse.tags != null }
+                    if (named("选择歌单分类，全部") != null) press(named("选择歌单分类，全部"))
+                    scene.awaitUiFrame { named(target.group) != null }
+                    if (tag("playlist-tag-${target.name}") == null) press(named(target.group))
+                    scene.awaitUiFrame { tag("playlist-tag-${target.name}") != null }
+                    if (width == 390) picture("categories")
+                    press(tag("playlist-tag-${target.name}"))
+                    scene.awaitUiFrame { browse.category == target.name && browse.results.items.isNotEmpty() }
+                    press(named("精品"))
+                    scene.awaitUiFrame { browse.featured && browse.results.items.size >= 24 }
+                    assertTrue(browse.results.items.any { row -> featured.items.any { it.id == row.id } })
+                    picture("discovery")
+                    assertEquals(0, browse.scroll.firstVisibleItemIndex, "加载歌单后应从第一张封面开始")
+                    assertEquals(0, browse.scroll.firstVisibleItemScrollOffset)
+                    if (browse.results.complete) {
+                        press(named("热门"))
+                        scene.awaitUiFrame { !browse.featured && browse.results.items.isNotEmpty() }
+                    }
+                    val size = browse.results.items.size
+                    browse.scroll.requestScrollToItem(size - 1)
+                    val limit = System.nanoTime() + 12_000_000_000L
+                    scene.awaitUiFrame { browse.results.items.size > size || browse.results.failed || System.nanoTime() > limit }
+                    assertTrue(browse.results.items.size > size, "w=$width first=${browse.scroll.firstVisibleItemIndex} visible=${browse.scroll.layoutInfo.visibleItemsInfo.map { it.index }} items=$size complete=${browse.results.complete} failed=${browse.results.failed}")
+                    val at = browse.scroll.firstVisibleItemIndex
+                    val row = browse.results.items[at]
+                    press(tag("browse-playlist-${row.id}"))
+                    scene.awaitUiFrame { s.stack.last() == "list/${row.id}" && tag("discovery-results") == null }
+                    s.pop()
+                    scene.awaitUiFrame { tag("browse-playlist-${row.id}") != null }
+                    assertEquals(at, browse.scroll.firstVisibleItemIndex)
+                    assertEquals(target.name, browse.category)
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountSleepTimerPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->

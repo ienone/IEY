@@ -230,6 +230,22 @@ impl IeyCore {
     pub async fn toplists(&self) -> Result<Vec<PlaylistSummary>, BridgeError> {
         Ok(self.inner.toplists().await?)
     }
+    pub async fn playlist_categories(&self) -> Result<Vec<PlaylistCategory>, BridgeError> {
+        Ok(self.inner.playlist_categories().await?)
+    }
+    pub async fn browse_playlists(
+        &self,
+        category: String,
+        featured: bool,
+        offset: u32,
+        before: u64,
+        limit: u32,
+    ) -> Result<PlaylistPage, BridgeError> {
+        Ok(self
+            .inner
+            .browse_playlists(&category, featured, offset, before, limit)
+            .await?)
+    }
     pub async fn recent_songs(&self, limit: u32) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.recent_songs(limit as usize).await?)
     }
