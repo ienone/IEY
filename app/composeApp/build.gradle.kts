@@ -76,8 +76,8 @@ android {
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 10
+        versionName = "1.0.9"
     }
     buildTypes {
         create("preview") {
@@ -152,7 +152,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "IEY"
-            packageVersion = "1.0.5"
+            packageVersion = "1.0.9"
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
             appResourcesRootDir.set(appResources)
             macOS {
