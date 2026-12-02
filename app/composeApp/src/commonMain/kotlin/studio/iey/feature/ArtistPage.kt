@@ -254,6 +254,7 @@ internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String
             Text(if (playing) "暂停" else "播放热门歌曲")
         }
         SaveCatalogButton(s, SavedMedia.Artists, detail.entry)
+        MusicLinkButton(s, MusicLinkKind.Artist, detail.entry.id, detail.entry.name)
     }
 }
 

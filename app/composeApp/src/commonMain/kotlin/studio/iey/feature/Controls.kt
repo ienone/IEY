@@ -80,6 +80,8 @@ enum class Glyph {
     Home,
     History,
     Timer,
+    Share,
+    Copy,
     Stats,
     Settings,
     Moon,
@@ -203,6 +205,17 @@ fun Symbol(
                     poly(9.5f, 2f, 14.5f, 2f, stroke = medium)
                     poly(18.3f, 6.7f, 20.3f, 4.7f, stroke = medium)
                     poly(12f, 14f, 15.2f, 10.2f, stroke = medium)
+                }
+                Glyph.Share -> {
+                    poly(6f, 12f, 17.5f, 5f, stroke = medium)
+                    poly(6f, 12f, 17.5f, 19f, stroke = medium)
+                    drawCircle(color, 3f, Offset(5f, 12f))
+                    drawCircle(color, 3f, Offset(18f, 5f))
+                    drawCircle(color, 3f, Offset(18f, 19f))
+                }
+                Glyph.Copy -> {
+                    drawRoundRect(color, Offset(8f, 7f), Size(12f, 14f), CornerRadius(2f), style = medium)
+                    poly(5f, 16f, 4f, 16f, 4f, 3f, 15f, 3f, stroke = medium)
                 }
                 Glyph.History -> {
                     drawArc(

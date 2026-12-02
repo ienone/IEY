@@ -131,6 +131,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                             if (data.size > 1) Action(Glyph.Shuffle, "随机播放专辑", {
                                 s.startShuffled(data, source)
                             }, tone = ActionTone.Ghost, size = 48.dp, contentColor = colors.onSecondaryContainer)
+                            MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSecondaryContainer)
                         }
                     }
                 }
