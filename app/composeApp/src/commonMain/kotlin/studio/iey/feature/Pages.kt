@@ -155,14 +155,14 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
     ) {
         Box(Modifier.weight(1f)) {
             if (!compact && s.stack.lastOrNull() == Tab.Search.name) {
-                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().height(44.dp).testTag("search-pill"))
+                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().height(48.dp).testTag("search-pill"))
             } else {
                 Surface(
                     onClick = s::openSearch,
                     modifier =
                         pillModifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
                             .fillMaxWidth()
-                            .height(if (compact) 48.dp else 44.dp)
+                            .height(48.dp)
                             .testTag("search-pill"),
                     shape = CircleShape,
                     color = cs.surfaceContainerHigh.copy(alpha = .87f),
@@ -172,26 +172,34 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Symbol(Glyph.Search, Modifier.size(17.dp), cs.onSurfaceVariant)
-                        Label("搜索歌曲或歌手", MaterialTheme.typography.bodyMedium, muted = true)
+                        Symbol(Glyph.Search, Modifier.size(20.dp), cs.onSurfaceVariant)
+                        Label("搜索音乐", MaterialTheme.typography.bodyLarge, muted = true, modifier = Modifier.weight(1f))
+                        val keyboard = LocalPlaybackKeyboard.current
+                        if (!compact && keyboard != null) {
+                            Label("${keyboard.modifierLabel} K", MaterialTheme.typography.labelMedium, muted = true)
+                        }
                     }
                 }
             }
         }
         if (!compact) {
-            Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 40.dp)
+            ControlHint("听歌统计") {
+                Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 48.dp, iconSize = 22.dp)
+            }
             val inSettings = s.stack.lastOrNull().let { it == Tab.Profile.name || it?.startsWith("settings/") == true }
-            IconButton(
-                onClick = { s.open(Tab.Profile.name) },
-                modifier = Modifier.size(40.dp).semantics {
-                    selected = inSettings
-                    contentDescription = "设置"
-                },
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = if (inSettings) cs.primaryContainer else Color.Transparent,
-                    contentColor = if (inSettings) cs.onPrimaryContainer else cs.onSurface,
-                ),
-            ) { Symbol(Glyph.Settings, Modifier.size(20.dp)) }
+            ControlHint("设置") {
+                IconButton(
+                    onClick = { s.open(Tab.Profile.name) },
+                    modifier = Modifier.size(48.dp).semantics {
+                        selected = inSettings
+                        contentDescription = "设置"
+                    },
+                    colors = IconButtonDefaults.iconButtonColors(
+                        containerColor = if (inSettings) cs.primaryContainer else Color.Transparent,
+                        contentColor = if (inSettings) cs.onPrimaryContainer else cs.onSurface,
+                    ),
+                ) { Symbol(Glyph.Settings, Modifier.size(22.dp)) }
+            }
             val account = s.account
             Surface(
                 onClick = { if (s.nickname == null) s.requestLogin() else s.open(Tab.Profile.name) },
@@ -199,11 +207,11 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 color = cs.surfaceContainerHigh,
             ) {
                 Row(
-                    Modifier.height(36.dp).padding(start = 5.dp, end = 12.dp),
+                    Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
-                    AccountAvatar(account?.avatarUrl, Modifier.size(27.dp), 16.dp)
+                    AccountAvatar(account?.avatarUrl, Modifier.size(32.dp), 18.dp)
                     Label(
                         s.nickname ?: "登录",
                         MaterialTheme.typography.labelLarge,
@@ -212,13 +220,11 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 }
             }
         }
-        Action(
-            if (s.dark) Glyph.Sun else Glyph.Moon,
-            "切换日夜模式",
-            { s.dark = !s.dark },
-            tone = ActionTone.Ghost,
-            size = 40.dp,
-        )
+        val mode = if (s.dark) "切换至浅色模式" else "切换至深色模式"
+        ControlHint(mode) {
+            Action(if (s.dark) Glyph.Sun else Glyph.Moon, mode, { s.dark = !s.dark },
+                tone = ActionTone.Ghost, size = 48.dp, iconSize = 22.dp)
+        }
     }
 }
 

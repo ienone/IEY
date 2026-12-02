@@ -2317,6 +2317,65 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountNavigationTargetsPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            for ((width, height) in listOf(1440 to 880, 1280 to 435, 700 to 850, 390 to 844)) {
+                val s = PlayerState(repository = repo, darkMode = width != 700)
+                s.signedIn(owner)
+                val scene = appScene(s, width, height, ui, PlaybackKeyboard(mac = true))
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun text(value: String) = scene.findNode { n ->
+                    n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                fun action(value: String) = scene.findNode { it.config.getOrNull(SemanticsActions.OnClick)?.label == value }
+                fun pointer(position: Offset, type: PointerType) {
+                    scene.sendPointerEvent(PointerEventType.Press, position, type = type)
+                    scene.sendPointerEvent(PointerEventType.Release, position, type = type)
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.daily.isNotEmpty() && s.libraryPlaylists.isNotEmpty() && tag("search-pill") != null }
+                    assertEquals(48f, scene.artwork("search-pill").boundsInRoot.height)
+                    if (width >= 600) assertNotNull(text("⌘ K"))
+                    if (height < 500) {
+                        val last = s.libraryPlaylists.last()
+                        val scroller = scene.artwork("navigation-rail").subtree().single { SemanticsActions.ScrollToIndex in it.config }
+                        check(scroller.config[SemanticsActions.ScrollToIndex].action!!.invoke(s.libraryPlaylists.size))
+                        scene.awaitUiFrame { (tag("rail-art-${last.id}")?.boundsInRoot?.height ?: 0f) == 32f }
+                        pointer(scene.artwork("rail-art-${last.id}").boundsInRoot.center, PointerType.Mouse)
+                        scene.awaitUiFrame { s.stack.last() == "list/${last.id}" }
+                        s.pop()
+                    }
+                    val song = s.daily.first { it.albumId != null && it.album.isNotBlank() && it.artistRefs.size == 1 }
+                    s.play(song, s.daily, "daily")
+                    s.expansionTarget = 1f
+                    scene.awaitUiFrame { action("查看专辑") != null && scene.artwork("player-surface").boundsInRoot.height >= height - 1 }
+                    val settle = System.nanoTime() + 450_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settle }
+                    val album = assertNotNull(action("查看专辑")).boundsInRoot
+                    val artist = assertNotNull(action("查看歌手主页")).boundsInRoot
+                    assertTrue(artist.height >= 47f && album.height >= 47f && artist.right <= album.left, "$width: $artist $album")
+                    val type = if (width < 600) PointerType.Touch else PointerType.Mouse
+                    val point = Offset(album.left + 3f, album.center.y)
+                    scene.sendPointerEvent(PointerEventType.Move, point, type = type)
+                    val hover = System.nanoTime() + 200_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= hover }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "player-credit-targets-$width.png")))
+                    pointer(point, type)
+                    scene.awaitUiFrame { s.stack.last() == "album/${song.albumId}" && s.expansionTarget == 0f }
+                    s.pop()
+                    s.expansionTarget = 1f
+                    scene.awaitUiFrame { action("查看歌手主页") != null && scene.artwork("player-surface").boundsInRoot.height >= height - 1 }
+                    val target = assertNotNull(action("查看歌手主页")).boundsInRoot
+                    pointer(Offset(target.left + 3f, target.center.y), type)
+                    scene.awaitUiFrame { s.stack.last() == "artist/${song.artistRefs.single().id}" && s.expansionTarget == 0f }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountKeyboardGuidePreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
         RustIeyRepository(IeyCore()).use { repo ->

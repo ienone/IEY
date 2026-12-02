@@ -159,11 +159,7 @@ private fun FmAction(
         return
     }
     val selected = icon == Glyph.Heart && filled
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-        tooltip = { PlainTooltip { Text(title) } },
-        state = rememberTooltipState(),
-    ) {
+    ControlHint(title) {
         Box(
             Modifier.size(48.dp)
                 .clip(CircleShape)

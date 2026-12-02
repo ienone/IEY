@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -306,7 +308,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val split = !landscape && w >= 780.dp && !s.lyrics
         val short = h < 660.dp
         val fontScale = LocalDensity.current.fontScale
-        val controlBudget = (if (short) 265.dp else 320.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
+        val expectedControls = (if (short) 281.dp else 336.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
+        var measuredControls by remember(current.id, w, h, fontScale, s.lyrics) { mutableIntStateOf(0) }
+        val controlBudget = maxOf(expectedControls, with(LocalDensity.current) { measuredControls.toDp() } + 28.dp)
         val stageWidth = when {
             landscape -> minOf(w - 48.dp, 1000.dp)
             split -> minOf(w, 1120.dp)
@@ -359,25 +363,35 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
             val center = sleeveLeft + sleeve / 2
             val controlsWidth = if (landscape) minOf(stageWidth - lane - gap, 452.dp) else
-                minOf(lane - 40.dp, 380.dp, center * 2, (width - center) * 2)
+                minOf(lane - 40.dp, maxOf(380.dp, artSize), center * 2, (width - center) * 2)
             val controlTop = sleeveTop + sleeve + if (short) 6.dp else 16.dp
             val scrollControls = landscape || p >= .999f && (fontScale > 1.25f || h < 500.dp)
             val controlArea = if (landscape) {
                 val controlsLeft = stageLeft + lane + gap + (stageWidth - lane - gap - controlsWidth) / 2
                 Modifier.offset(x = controlsLeft * (width / w)).width(controlsWidth * (width / w))
                     .fillMaxHeight().padding(top = 48.dp, bottom = 12.dp)
-            } else {
-                val available = (height - controlTop - 8.dp).coerceAtLeast(1.dp)
-                val scale = if (scrollControls) 1f else ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
-                Modifier.offset(sleeveLeft + (sleeve - controlsWidth) / 2, controlTop)
-                    .width(controlsWidth).then(if (scrollControls) Modifier.heightIn(max = available) else Modifier).graphicsLayer {
-                        transformOrigin = TransformOrigin(.5f, 0f)
-                        scaleX = scale
-                        scaleY = scale
+            } else if (scrollControls) {
+                Modifier.offset(x = sleeveLeft + (sleeve - controlsWidth) / 2).width(controlsWidth).fillMaxHeight()
+                    .layout { measurable, constraints ->
+                        val bottom = 8.dp.roundToPx()
+                        val body = measurable.measure(constraints.copy(minHeight = 0,
+                            maxHeight = (constraints.maxHeight - 54.dp.roundToPx() - bottom).coerceAtLeast(0)))
+                        layout(body.width, constraints.maxHeight) {
+                            val y = minOf(controlTop.roundToPx(), constraints.maxHeight - bottom - body.height)
+                            body.place(0, y.coerceAtLeast(0))
+                        }
                     }
+            } else {
+                val scale = ((height - controlTop) / (controlBudget - 12.dp)).coerceIn(.42f, 1f)
+                Modifier.offset(sleeveLeft + (sleeve - controlsWidth) / 2, controlTop).width(controlsWidth).graphicsLayer {
+                    transformOrigin = TransformOrigin(.5f, 0f)
+                    scaleX = scale
+                    scaleY = scale
+                }
             }
             Box(controlArea.alpha(expandedAlpha), contentAlignment = Alignment.Center) {
-                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, scrollControls)
+                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls,
+                    onMeasured = if (scrollControls && !landscape && p >= .999f) { size -> measuredControls = size } else null)
             }
         }
         var swipe by remember { mutableFloatStateOf(0f) }
@@ -467,12 +481,14 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
 
 @Composable
 private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
-    fraction: () -> Float, short: Boolean, landscape: Boolean, scrollControls: Boolean) {
+    fraction: () -> Float, short: Boolean, landscape: Boolean, split: Boolean, scrollControls: Boolean,
+    onMeasured: ((Int) -> Unit)?) {
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val largeText = LocalDensity.current.fontScale > 1.25f
     Column(
-        modifier = if (scrollControls) Modifier.verticalScroll(rememberScrollState()) else Modifier,
+        modifier = (if (scrollControls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .then(if (onMeasured == null) Modifier else Modifier.onSizeChanged { onMeasured(it.height) }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         TrackTitle(
@@ -482,7 +498,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             style =
                 (if (landscape || largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
                     .copy(textAlign = TextAlign.Start, fontWeight = FontWeight.Black),
-            maxLines = if (largeText) 3 else if (landscape) 2 else 1,
+            maxLines = if (largeText) 3 else 2,
         )
         Row(
             Modifier.fillMaxWidth().testTag("stage-artist"),
@@ -494,14 +510,12 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             }
             current.albumId?.let { albumId ->
                 if (current.album.isNotBlank()) {
-                    Label("·", MaterialTheme.typography.bodySmall, muted = true)
-                    Label(current.album, MaterialTheme.typography.bodySmall, muted = true,
-                        modifier = Modifier.weight(1f, fill = false)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(role = Role.Button, onClickLabel = "查看专辑") {
-                                s.expansionTarget = 0f
-                                s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
-                            }.padding(horizontal = 8.dp, vertical = 6.dp))
+                    Box(Modifier.weight(1f, fill = false)) {
+                        PlaybackCredit(current.album, Glyph.Cover, "查看专辑") {
+                            s.expansionTarget = 0f
+                            s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
+                        }
+                    }
                 }
             }
         }
@@ -561,17 +575,17 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             TextButton(
                 onClick = { s.lyrics = !s.lyrics },
                 modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = if (s.lyrics) "返回封面" else "切换歌词"
+                    contentDescription = if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词"
                 },
                 colors = ButtonDefaults.textButtonColors(
-                    containerColor = if (s.lyrics) cs.secondaryContainer else Color.Transparent,
-                    contentColor = if (s.lyrics) cs.onSecondaryContainer else cs.onSurface,
+                    containerColor = if (s.lyrics || split) cs.secondaryContainer else Color.Transparent,
+                    contentColor = if (s.lyrics || split) cs.onSecondaryContainer else cs.onSurface,
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp),
             ) {
                 Symbol(if (s.lyrics) Glyph.Cover else Glyph.Lyrics, Modifier.size(20.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (s.lyrics) "封面" else "歌词")
+                Text(if (s.lyrics) "封面" else if (split) "全屏歌词" else "歌词")
             }
             Action(
                 Glyph.Info,
@@ -670,7 +684,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.widthIn(max = artistWidth)) {
-                                PlayerArtistLink(s, song, MaterialTheme.typography.bodySmall, inMiniPlayer = true)
+                                PlayerArtistLink(s, song, MaterialTheme.typography.bodySmall, inDock = true)
                             }
                             Wave(fraction = fraction,
                                 morph = morph.coerceIn(0f, 1f), phase = phase, modifier = Modifier.weight(1f).testTag("dock-seek"),
@@ -794,14 +808,16 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
 
 @Composable
 private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, click: () -> Unit) {
-    Box(
-        Modifier.size(48.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .clickable(role = Role.Button, onClick = click)
-            .semantics { contentDescription = label },
-        Alignment.Center,
-    ) {
-        Symbol(icon, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface, filled)
+    ControlHint(label) {
+        Box(
+            Modifier.size(48.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .clickable(role = Role.Button, onClick = click)
+                .semantics { contentDescription = label },
+            Alignment.Center,
+        ) {
+            Symbol(icon, Modifier.size(24.dp), MaterialTheme.colorScheme.onSurface, filled)
+        }
     }
 }
 
@@ -814,6 +830,6 @@ private fun RowScope.DockTitle(s: PlayerState) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 8.dp),
         )
-        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall)
+        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
     }
 }

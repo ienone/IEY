@@ -229,7 +229,7 @@ class VisualAcceptanceTest {
                                 "暂停" to 80,
                                 "喜欢这首歌" to 48,
                                 "音频信息" to 48,
-                                "切换歌词" to 48,
+                                (if (!landscape && w >= 780) "全屏歌词" else "切换歌词") to 48,
                                 "待播队列" to 48,
                             )) {
                             val bounds =
@@ -242,7 +242,7 @@ class VisualAcceptanceTest {
                                     }
                                     .boundsInRoot
                             assertTrue(
-                                (if (name == "切换歌词") bounds.width >= 64 else abs(bounds.width - expected) <= 1f) &&
+                                (if (name.endsWith("歌词")) bounds.width >= 64 else abs(bounds.width - expected) <= 1f) &&
                                     abs(bounds.height - expected) <= 1f,
                                 "$name: $bounds",
                             )
@@ -312,7 +312,7 @@ class VisualAcceptanceTest {
                             val canvas = tagged.getValue("content-canvas").boundsInRoot
                             val search = tagged.getValue("search-pill").boundsInRoot
                             assertTrue(search.width in 420f..500f)
-                            assertEquals(44f, search.height)
+                            assertEquals(48f, search.height)
                             assertEquals(62f, tagged.getValue("navigation-rail").boundsInRoot.top)
                             assertEquals(12f, dock.top - viewport.bottom)
                             assertEquals(canvas.center.x, dock.center.x, .5f)
@@ -1282,7 +1282,7 @@ class VisualAcceptanceTest {
                 state.pop()
                 settle()
             }
-            press("搜索歌曲或歌手")
+            press("搜索音乐")
             assertEquals(Tab.Search.name, state.stack.last())
             fun enterSearch(value: String) {
                 val input = scene.nodes().single { SemanticsActions.SetText in it.config }

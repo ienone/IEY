@@ -121,20 +121,32 @@ internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensit
 }
 
 @Composable
-internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inMiniPlayer: Boolean = false) {
+internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inDock: Boolean = false) {
     val label = song?.artist.orEmpty()
     ArtistReferenceLink(song, navigate = { artist ->
         state.expansionTarget = 0f
         state.open("artist/${artist.id}")
     }) { open ->
-        if (open == null) Label(label, style, muted = true) else Label(
-            label,
-            style,
-            color = MaterialTheme.colorScheme.primary,
-            modifier =
-                Modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClickLabel = "查看歌手主页", onClick = open)
-                    .padding(horizontal = 8.dp, vertical = if (inMiniPlayer) 2.dp else 6.dp),
-        )
+        if (open == null) Label(label, style, muted = true)
+        else if (inDock) {
+            Box(Modifier.widthIn(min = 48.dp).heightIn(min = 32.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "查看歌手主页", onClick = open)
+                .testTag("dock-artist").padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
+                Label(label, style, color = MaterialTheme.colorScheme.primary)
+            }
+        } else PlaybackCredit(label, Glyph.Profile, "查看歌手主页", open)
+    }
+}
+
+@Composable
+internal fun PlaybackCredit(label: String, icon: Glyph, action: String, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
+        .clickable(role = Role.Button, onClickLabel = action, onClick = open)
+        .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Symbol(icon, Modifier.size(17.dp), colors.primary)
+        Label(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
     }
 }
 
