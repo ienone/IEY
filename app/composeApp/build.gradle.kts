@@ -1,3 +1,5 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 plugins {
     alias(libs.plugins.kmp)
     alias(libs.plugins.compiler)
@@ -76,6 +78,13 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    buildTypes {
+        create("preview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -117,10 +126,33 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 }
 
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile
+val appResources = layout.buildDirectory.dir("trialResources")
+val buildDesktopRust = tasks.register<Exec>("buildDesktopRust") {
+    inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c", "crates/**/*.m") })
+    outputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
+    workingDir(rustRoot)
+    commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
+}
+val copyDesktopRust = tasks.register<Copy>("copyDesktopRust") {
+    from(buildDesktopRust)
+    into(appResources.map { it.dir("common") })
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(copyDesktopRust) }
+
 compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
-        jvmArgs += "-Djna.library.path=$rustRelease"
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg)
+            packageName = "IEY"
+            packageVersion = "1.0.0"
+            modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
+            appResourcesRootDir.set(appResources)
+            macOS {
+                bundleID = "studio.iey.music"
+                iconFile.set(project.file("src/desktopMain/resources/IEY.icns"))
+            }
+        }
     }
 }
 
