@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -117,10 +118,12 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                 ) {
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
-                    val size = s.lyricSize.scale * if (compact) 26 else 34
-                    val emphasis = animateFloatAsState(if (active) 1f else .82f, MaterialTheme.motionScheme.fastSpatialSpec())
+                    // Measure the words at their reading size so inactive lines use the full column.
+                    val readingScale = s.lyricSize.scale * if (active) 1f else .84f
+                    val size = readingScale * if (compact) 26 else 34
+                    val emphasis = animateFloatAsState(if (active) 1f else .985f, MaterialTheme.motionScheme.fastSpatialSpec())
                     val style = MaterialTheme.typography.headlineMedium.copy(fontSize = size.sp,
-                        lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.SemiBold)
+                        lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
                     Column(Modifier.graphicsLayer {
                         scaleX = emphasis.value
                         scaleY = emphasis.value
@@ -134,8 +137,8 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolea
                             color = if (active) accent else ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha))
                         val translation = line.translation
                         if (s.lyricTranslations && !translation.isNullOrBlank() && translation.trim() != line.text.trim()) {
-                            Text(translation, Modifier.padding(top = 3.dp), fontSize = (s.lyricSize.scale * if (compact) 15 else 18).sp,
-                                lineHeight = (s.lyricSize.scale * if (compact) 20 else 24).sp,
+                            Text(translation, Modifier.padding(top = 3.dp), fontSize = (readingScale * if (compact) 15 else 18).sp,
+                                lineHeight = (readingScale * if (compact) 20 else 24).sp,
                                 color = if (active) ink else ink.copy(alpha = .72f))
                         }
                     }

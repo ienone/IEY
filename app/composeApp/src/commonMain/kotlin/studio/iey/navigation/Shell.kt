@@ -10,6 +10,8 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,7 +145,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             Rail(
                                 s,
                                 roomy,
-                                Modifier.behindPanel(panelOpen).width(railWidth)
+                                scrollEntireRail = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
+                                modifier = Modifier.behindPanel(panelOpen).width(railWidth)
                                     .padding(top = header)
                                     .testTag("navigation-rail"),
                             )
@@ -411,7 +414,7 @@ private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifie
 }
 
 @Composable
-private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
+private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modifier: Modifier) {
     val tabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
     val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.libraryPlaylists
     val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
@@ -458,7 +461,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
         }
         return
     }
-    Column(modifier.fillMaxHeight().padding(bottom = 12.dp)) {
+    val navigation: @Composable () -> Unit = {
         tabs.forEach { tab ->
             RailLink(
                 if (tab == Tab.Library) "音乐库" else tab.label,
@@ -473,34 +476,36 @@ private fun Rail(s: PlayerState, roomy: Boolean, modifier: Modifier) {
             RailLink(item.title, item.icon, selectedRoute == item.route) { s.open(item.route) }
         }
         RailHeading(if (s.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单")
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)
-        ) {
-            lists.forEach { list ->
-                    val selected = selectedRoute == "list/${list.id}"
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                            .selectable(selected, role = Role.Tab) { s.openPlaylist(list) }
-                            .heightIn(min = 48.dp)
-                            .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    ) {
-                        Artwork(
-                            list.sleeve,
-                            Modifier.size(32.dp).testTag("rail-art-${list.id}"),
-                            radius = 6.dp,
-                        )
-                        Label(
-                            list.name,
-                            MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                        )
-                    }
+    }
+    Column(modifier.fillMaxHeight().padding(bottom = 12.dp)) {
+        if (!scrollEntireRail) navigation()
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            if (scrollEntireRail) item(key = "destinations") { Column { navigation() } }
+            items(lists, key = { it.id.toString() }) { list ->
+                val selected = selectedRoute == "list/${list.id}"
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                        .selectable(selected, role = Role.Tab) { s.openPlaylist(list) }
+                        .heightIn(min = 48.dp)
+                        .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Artwork(
+                        list.sleeve,
+                        Modifier.size(32.dp).testTag("rail-art-${list.id}"),
+                        radius = 6.dp,
+                    )
+                    Label(
+                        list.name,
+                        MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                    )
                 }
+            }
         }
     }
 }
@@ -535,7 +540,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, action: () -
     Row(
         Modifier.padding(horizontal = 10.dp, vertical = 1.dp)
             .fillMaxWidth()
-            .height(40.dp)
+            .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else Color.Transparent)
             .selectable(selected, role = Role.Tab, onClick = action)
