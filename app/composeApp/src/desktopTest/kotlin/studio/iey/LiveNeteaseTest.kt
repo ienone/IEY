@@ -2326,6 +2326,44 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountTemporaryTogetherPreview() = runBlocking {
+        org.junit.Assume.assumeTrue("Explicitly opt in to creating a private test room", System.getenv("IEY_TEST_PRIVATE_ROOM") == "1")
+        RustIeyRepository(IeyCore()).use { repo ->
+            checkNotNull(restoreDesktopSession(repo))
+            val owner = checkNotNull(repo.listener()).id
+            org.junit.Assume.assumeTrue("An existing room belongs to the listener", repo.room(owner) == null)
+            val songs = repo.dailySongs().take(3).map { it.id }
+            assertTrue(songs.size >= 2)
+            val room = repo.createRoom(owner)
+            try {
+                assertEquals(room.id, repo.room(owner)?.id)
+                val invite = RoomInvitation(room.id, owner)
+                assertEquals(invite, RoomInvitation.parse(invite.url()))
+                repo.publishQueue(owner, room.id, songs.first(), songs, 0u)
+                repo.reportRoomPlayback(owner, room.id, RoomCommand(songs[0], songs[0], "PLAY", true, 1200), 1u)
+                repo.roomHeartbeat(owner, room.id, songs[0], true, 1600)
+                repo.reportRoomPlayback(owner, room.id, RoomCommand(songs[0], songs[1], "GOTO", false, 3200), 2u)
+                val received = withTimeout(15_000) {
+                    var snapshot = repo.roomPlayback(owner, room.id, songs[1], emptyList())
+                    while (snapshot.playback?.song != songs[1]) {
+                        delay(500)
+                        snapshot = repo.roomPlayback(owner, room.id, songs[1], emptyList())
+                    }
+                    snapshot
+                }
+                assertEquals(songs, received.order)
+                val command = checkNotNull(received.playback)
+                assertFalse(command.playing)
+                assertEquals(3200L, command.position)
+                assertEquals(songs, repo.roomTracks(owner, songs).map { it.id })
+            } finally {
+                repo.leaveRoom(owner, room.id)
+            }
+            assertNull(repo.room(owner))
+        }
+    }
+
+    @Test
     fun accountPlaylistDiscoveryPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->

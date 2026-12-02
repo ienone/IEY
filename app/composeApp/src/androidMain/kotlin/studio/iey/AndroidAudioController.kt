@@ -90,9 +90,15 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
 
     fun systemPlayback(play: Boolean) {
         val request = requests.value
-        if (request != null) update(request.copy(play = play))
+        if (request != null) {
+            if (request.play != play) model?.let { state ->
+                state.together?.record(if (play) "PLAY" else "PAUSE", request.selection.id, play, state.positionMs)
+            }
+            update(request.copy(play = play))
+        }
         else if (play) model?.togglePlayback()
     }
+    fun systemSeek(position: Long) { model?.seekMs(position) }
     fun systemSkip(direction: Int) { model?.skip(direction) }
     fun systemStop() {
         model?.let { it.syncPlayback(it.positionMs, false) }

@@ -17,6 +17,13 @@ internal class MusicLinkAction(val copy: Boolean, private val send: (url: String
     val icon get() = if (copy) Glyph.Copy else Glyph.Share
     fun label(kind: MusicLinkKind) = if (copy) "复制${kind.label}链接" else "分享${kind.label}"
 
+    fun invite(s: PlayerState, url: String) {
+        try {
+            send(url, "来网易云和我一起听")
+            if (copy) s.notice = PlayerNotice("已复制一起听邀请链接")
+        } catch (_: RuntimeException) { s.notice = PlayerNotice("无法分享邀请链接") }
+    }
+
     fun perform(s: PlayerState, kind: MusicLinkKind, id: ULong, title: String) {
         try {
             send(kind.url(id), title)

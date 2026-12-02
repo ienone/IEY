@@ -88,6 +88,32 @@ class PlayerState(
     val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
+    internal val together = (repository as? TogetherRepository)?.let { TogetherSession(this, it) }
+    internal fun adoptRoomQueue(tracks: List<TrackSummary>) {
+        if (tracks.isEmpty()) return
+        upcoming = tracks
+        originalOrder = null
+        manualPlaylistTracks.clear()
+        playlistTracksFetched = tracks.size
+        queueSource = "together"
+        fmActive = false
+    }
+
+    internal fun applyRoomPlayback(song: TrackSummary, play: Boolean, at: Long) {
+        val different = track?.id != song.id
+        if (different) {
+            val sequence = if (upcoming.any { it.id == song.id }) upcoming else listOf(song)
+            playSelection(song, sequence, if (sequence === upcoming) queueSource else "together", replaceQueue = false)
+        }
+        if (audio == null) { positionMs = at; playing = play; return }
+        if (different || play && !playing) audio.playFrom(song.id, at) else {
+            if (!play) audio.pause()
+            audio.seek(song.id, at)
+        }
+        if (different && !play) audio.pause()
+        positionMs = at
+    }
+
     internal var dailyReasons by mutableStateOf(emptyMap<ULong, String>())
         private set
     internal var dailyDate by mutableStateOf(today())
@@ -863,7 +889,9 @@ class PlayerState(
             lyricsFailed = false
             stream = null
         }
+        val former = track?.id ?: song.id
         track = song
+        together?.record("GOTO", song.id, true, 0, former)
         positionMs = stream?.trialRange?.startMs ?: 0
         playbackError = null
         if (audio == null) playing = stream == null || canPlay()
@@ -979,6 +1007,7 @@ class PlayerState(
             else track?.let { play(it, upcoming, queueSource) }
             return
         }
+        track?.let { together?.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
         if (audio == null) {
             if (playing || canPlay()) playing = !playing
         } else
@@ -1057,6 +1086,7 @@ class PlayerState(
         stoppedAtQueueEnd = false
         stoppedAfterSong = false
         resumeSeek = null
+        together?.record("PROGRESS", song.id, playing, target)
         if (audio == null) positionMs = target else audio.seek(song.id, target)
     }
 
@@ -1123,6 +1153,7 @@ class PlayerState(
             val previousOwner = resumeOwner
             resumeReadyOwner = null
             accountGeneration++
+            together?.reset()
             playlistDestination = null
             playlistDraft = null
             search = CatalogSearch(query.trim(), repository)

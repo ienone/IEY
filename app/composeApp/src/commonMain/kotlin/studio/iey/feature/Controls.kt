@@ -112,6 +112,7 @@ enum class Glyph {
     Sun,
     Heart,
     Bookmark,
+    Together,
     Add,
     Discard,
     Repeat,
@@ -157,6 +158,12 @@ fun Symbol(
             when (icon) {
                 Glyph.DragHandle -> {
                     for (x in listOf(9f, 15f)) for (y in listOf(6f, 12f, 18f)) drawCircle(color, 1.65f, Offset(x, y))
+                }
+                Glyph.Together -> {
+                    drawCircle(color, 3.2f, Offset(8f, 8f))
+                    drawCircle(color, 2.8f, Offset(16.6f, 8.8f))
+                    drawArc(color, 182f, 176f, false, Offset(2f, 13f), Size(12f, 10f), style = medium)
+                    drawArc(color, 250f, 105f, false, Offset(11f, 13.8f), Size(10.5f, 8.5f), style = medium)
                 }
                 Glyph.Bookmark -> poly(6f, 3f, 18f, 3f, 18f, 21f, 12f, 17f, 6f, 21f, 6f, 3f, fill = filled)
                 Glyph.Add -> {
