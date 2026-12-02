@@ -63,6 +63,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             val draft = s.playlistDraft
             if (draft != null) CreatePlaylistDialog(s, draft)
             else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
+            s.together?.takeIf { it.visible }?.let { TogetherDialog(s, it) }
             if (s.loginVisible) LoginDialog(s)
             SharedTransitionLayout {
                 val shared = this

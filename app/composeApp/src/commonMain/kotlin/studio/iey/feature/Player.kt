@@ -360,6 +360,10 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
             Row(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                s.together?.let { room ->
+                    ControlHint("一起听") { Action(Glyph.Together, "一起听", room::open,
+                        if (room.room == null) ActionTone.Ghost else ActionTone.Primary, size = 48.dp) }
+                }
                 SleepTimerControl(s, compact)
                 VolumeControl(s, inDock = false)
             }

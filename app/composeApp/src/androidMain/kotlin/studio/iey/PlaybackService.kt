@@ -54,6 +54,7 @@ class PlaybackService : MediaSessionService() {
                 when (seekCommand) {
                     Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> transport.systemSkip(-1)
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> transport.systemSkip(1)
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> transport.systemSeek(positionMs)
                     else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
                 }
                 return Futures.immediateVoidFuture()
