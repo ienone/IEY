@@ -515,6 +515,26 @@ class PlayerState(
         }
     }
 
+    internal suspend fun bufferFmTail(id: ULong) {
+        val owner = accountGeneration
+        fmLock.withLock {
+            fun atTail() = owner == accountGeneration && fmActive && track?.id == id && upcoming.lastOrNull()?.id == id
+            if (!atTail()) return
+            sessionRequest(repository::personalFm, { batch ->
+                if (atTail()) {
+                    val past = fmSongs.mapTo(mutableSetOf()) { it.id }
+                    val eligible = batch.distinctBy { it.id }.filterNot { it.id == id || it.id in discardedFm }
+                    val fresh = eligible.filterNot { it.id in past }
+                    if (fresh.isNotEmpty()) {
+                        fmSongs = fmSongs.takeLast(30) + fresh
+                        upcoming = fmSongs
+                        fmIndex = fmSongs.indexOfFirst { it.id == id }
+                    }
+                }
+            }, { /* The end-of-track request will retry if prefetch was offline. */ })
+        }
+    }
+
     internal suspend fun finishFmStep() {
         val version = pendingFmNext ?: return
         try {
@@ -1115,6 +1135,7 @@ class PlayerState(
     }
 
     internal fun playbackFailed(message: String) {
+        resumeSeek = positionMs.takeIf { it > 0 }
         playing = false
         playbackError = message
     }

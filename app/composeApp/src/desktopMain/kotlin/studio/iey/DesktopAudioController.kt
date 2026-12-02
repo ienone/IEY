@@ -109,24 +109,20 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                 try {
                     pausePrevious()
                     if (selection == null) return@collectLatest
-                    val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
-                    if (requests.value?.selection != selection) return@collectLatest
-                    player.resolved(stream)
-                    val url =
-                        when (stream.availability) {
-                            Availability.Expired -> error("播放链接已过期")
-                            Availability.Unavailable -> error("该曲目暂不可播")
-                            else -> checkNotNull(stream.url) { "音源缺少播放地址" }
+                    var attempt = 0
+                    while (requests.value?.selection == selection) {
+                        try {
+                            openAndFollow(player, selection)
+                            break
+                        } catch (error: Exception) {
+                            if (error is CancellationException || attempt >= 2 || !error.isTransientStreamFailure()) throw error
+                            val current = requests.value?.takeIf { it.selection == selection } ?: break
+                            val target = if (loadedSelection == selection) player.positionMs else current.seekMs
+                            requests.compareAndSet(current, current.copy(seekMs = target, seekVersion = current.seekVersion + 1))
+                            loadedSelection = null
+                            kotlinx.coroutines.delay(350L * ++attempt)
                         }
-                    val duration =
-                        withOpenDevice {
-                            val engine = device.value
-                            applyVolumeAfterOpen(engine)
-                            engine.loadUrl(url)
-                            engine.snapshot().durationMs?.toLong()
-                        }
-                    loadedSelection = selection
-                    follow(player, selection, stream, duration)
+                    }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
@@ -148,6 +144,33 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                     loadedSelection = null
                 }
             }
+    }
+
+    private fun Exception.isTransientStreamFailure(): Boolean {
+        val detail = message.orEmpty().lowercase()
+        return listOf("disconnect", "connection", "timed out", "timeout", "http audio", "audio range",
+            "unexpected eof", "broken pipe", "audio http 5").any(detail::contains)
+    }
+
+    private suspend fun openAndFollow(player: PlayerState, selection: Selection) {
+        val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
+        if (requests.value?.selection != selection) return
+        player.resolved(stream)
+        val url =
+            when (stream.availability) {
+                Availability.Expired -> error("播放链接已过期")
+                Availability.Unavailable -> error("该曲目暂不可播")
+                else -> checkNotNull(stream.url) { "音源缺少播放地址" }
+            }
+        val duration =
+            withOpenDevice {
+                val engine = device.value
+                applyVolumeAfterOpen(engine)
+                engine.loadUrl(url)
+                engine.snapshot().durationMs?.toLong()
+            }
+        loadedSelection = selection
+        follow(player, selection, stream, duration)
     }
 
     private suspend fun pausePrevious() =

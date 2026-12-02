@@ -14,6 +14,10 @@ const CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
 
 pub(crate) struct HttpSource {
     body: ureq::BodyReader<'static>,
+    agent: ureq::Agent,
+    url: url::Url,
+    validator: Option<String>,
+    reconnects: u8,
     cache: File,
     cached: u64,
     position: u64,
@@ -62,7 +66,23 @@ impl HttpSource {
         if size.is_some_and(|len| len > CACHE_LIMIT) {
             return Err(AudioError::Media("audio exceeds 1 GiB cache limit".into()));
         }
+        let validator = response
+            .headers()
+            .get("etag")
+            .and_then(|v| v.to_str().ok())
+            .filter(|v| !v.starts_with("W/"))
+            .or_else(|| {
+                response
+                    .headers()
+                    .get("last-modified")
+                    .and_then(|v| v.to_str().ok())
+            })
+            .map(str::to_owned);
         Ok(Self {
+            agent,
+            url,
+            validator,
+            reconnects: 0,
             body: response.into_body().into_reader(),
             cache: tempfile::tempfile()?,
             cached: 0,
@@ -73,22 +93,69 @@ impl HttpSource {
         })
     }
 
+    fn reconnect(&mut self) -> io::Result<()> {
+        let mut request = self
+            .agent
+            .get(self.url.as_str())
+            .header("Accept-Encoding", "identity")
+            .header("Range", format!("bytes={}-", self.cached));
+        if let Some(tag) = &self.validator {
+            request = request.header("If-Range", tag);
+        }
+        let response = request.call().map_err(io::Error::other)?;
+        let range = response
+            .headers()
+            .get("content-range")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("bytes "))
+            .and_then(|v| v.split_once('/'));
+        let valid = range.is_some_and(|(span, total)| {
+            let bounds = span.split_once('-').and_then(|(start, end)| {
+                Some((start.parse::<u64>().ok()?, end.parse::<u64>().ok()?))
+            });
+            let total = total.parse::<u64>().ok();
+            bounds.is_some_and(|(start, end)| {
+                start == self.cached
+                    && end >= start
+                    && total.is_some_and(|n| end < n && n <= CACHE_LIMIT)
+            }) && self.size.is_none_or(|size| Some(size) == total)
+        });
+        if response.status().as_u16() != 206 || !valid {
+            return Err(io::Error::other("cannot resume HTTP audio range"));
+        }
+        self.body = response.into_body().into_reader();
+        Ok(())
+    }
+
     fn fill(&mut self, until: u64) -> io::Result<()> {
         self.cache.seek(SeekFrom::Start(self.cached))?;
         let mut block = [0; 32768];
         while self.cached < until && !self.eof {
+            if self.size == Some(self.cached) {
+                self.eof = true;
+                break;
+            }
             if self.stop.load(Ordering::Relaxed) {
                 return Err(io::Error::other("playback closed"));
             }
             let requested = (until - self.cached).min(block.len() as u64) as usize;
-            let count = self
-                .body
-                .read(&mut block[..requested])
-                .map_err(io::Error::other)?;
-            if count == 0 {
-                if self.size.is_some_and(|size| size != self.cached) {
-                    return Err(io::Error::other("truncated HTTP audio"));
+            let read = self.body.read(&mut block[..requested]);
+            let count = match read {
+                Ok(0) if self.size.is_some_and(|n| self.cached < n) => Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "truncated HTTP audio",
+                )),
+                other => other,
+            };
+            let count = match count {
+                Err(_) if self.reconnects < 3 && !self.stop.load(Ordering::Relaxed) => {
+                    self.reconnects += 1;
+                    self.reconnect()?;
+                    continue;
                 }
+                result => result?,
+            };
+            if count == 0 {
                 self.eof = true;
                 self.size = Some(self.cached);
                 break;
