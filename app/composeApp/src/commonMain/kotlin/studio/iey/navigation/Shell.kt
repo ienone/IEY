@@ -55,11 +55,12 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     IeyTheme(s.appPalette.palette, s.dark, s.reduced) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
-        val transport = rememberTransportMotion(s)
         CompositionLocalProvider(
+            LocalMotionClock provides rememberWindowMotionClock(),
             LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
+            val transport = rememberTransportMotion(s)
             val draft = s.playlistDraft
             if (draft != null) CreatePlaylistDialog(s, draft)
             else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }

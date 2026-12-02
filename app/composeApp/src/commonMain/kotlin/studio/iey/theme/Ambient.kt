@@ -12,6 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 // Same uniform layout and fragment program on Skia and Android.
 internal const val mesh =
@@ -47,23 +51,52 @@ internal fun tones(p: AmbientPalette, dark: Boolean) =
 
 internal val LocalVisualActivity = compositionLocalOf { true }
 
-// Align decorative motion to display frames without requesting every refresh.
+internal class WindowMotionClock(private val scope: CoroutineScope) {
+    private val listeners = mutableSetOf<(Long) -> Unit>()
+    private var job: Job? = null
+
+    fun subscribe(listener: (Long) -> Unit): () -> Unit {
+        listeners.add(listener)
+        if (job == null) job = scope.launch {
+            while (isActive) {
+                delay(28)
+                withFrameNanos { now -> listeners.forEach { it(now) } }
+            }
+        }
+        return {
+            listeners.remove(listener)
+            if (listeners.isEmpty()) {
+                job?.cancel()
+                job = null
+            }
+        }
+    }
+}
+
+internal val LocalMotionClock = staticCompositionLocalOf<WindowMotionClock?> { null }
+
+@Composable
+internal fun rememberWindowMotionClock(): WindowMotionClock {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { WindowMotionClock(scope) }
+}
+
+// Wake every visible decoration on the same display frame. A window with no
+// subscribers requests no decorative frames.
 // Input, scroll and transition springs continue to use the platform frame clock.
 @Composable
 internal fun rememberMotionPhase(active: Boolean, initial: Float = 0f, speed: () -> Float = { 1f }): State<Float> {
     val phase = remember { mutableFloatStateOf(initial) }
     val rate by rememberUpdatedState(speed)
     val running = active && LocalVisualActivity.current
-    LaunchedEffect(running) {
-        if (!running) return@LaunchedEffect
-        var previous = withFrameNanos { it }
-        while (true) {
-            delay(28)
-            withFrameNanos { now ->
-                phase.floatValue += ((now - previous) / 1e9f).coerceIn(0f, .1f) * rate()
-                previous = now
-            }
+    val clock = LocalMotionClock.current ?: rememberWindowMotionClock()
+    DisposableEffect(clock, running) {
+        var previous = 0L
+        val remove = if (!running) null else clock.subscribe { now ->
+            if (previous != 0L) phase.floatValue += ((now - previous) / 1e9f).coerceIn(0f, .1f) * rate()
+            previous = now
         }
+        onDispose { remove?.invoke() }
     }
     return phase
 }
