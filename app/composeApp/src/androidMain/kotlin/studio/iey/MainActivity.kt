@@ -155,7 +155,15 @@ class IeyApplication : Application() {
 
 class MainActivity : ComponentActivity() {
     private val app get() = application as IeyApplication
+    private val windowVisible = mutableStateOf(false)
+
+    override fun onStart() {
+        super.onStart()
+        windowVisible.value = true
+    }
+
     override fun onStop() {
+        windowVisible.value = false
         super.onStop()
         app.listening.flush()
         app.scope.launch { app.player.await().state.savePlaybackOnExit() }
@@ -197,6 +205,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
+                studio.iey.theme.LocalVisualActivity provides windowVisible.value,
                 studio.iey.feature.LocalSystemMediaSettings provides remember {
                     studio.iey.feature.SystemMediaSettings {
                         val settings = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)

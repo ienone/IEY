@@ -65,10 +65,10 @@ half4 main(float2 p) {
 
 internal expect fun coverBlurEffect(size: IntSize, fade: ArtworkFade, radiusPx: Float, sourceLeftPx: Float): RenderEffect?
 
-internal fun Modifier.progressiveBottomBlur(palette: AmbientPalette): Modifier {
+internal fun Modifier.progressiveBottomBlur(palette: AmbientPalette, prefiltered: Boolean = false): Modifier {
     val light = palette.colors.maxOf { it.luminance() }
     val shade = lerp(Color.Black, palette.c0, .14f).copy(alpha = .69f + .16f * light)
-    return artworkFade(ArtworkFade.Caption, shade)
+    return if (prefiltered) artworkScrim(ArtworkFade.Caption, shade) else artworkFade(ArtworkFade.Caption, shade)
 }
 
 internal fun Modifier.artworkFade(
@@ -86,25 +86,27 @@ internal fun Modifier.artworkFade(
     val blur = remember(pixels, fade, radius, left) {
         if (pixels.width > 0 && pixels.height > 0) coverBlurEffect(pixels, fade, radius, left) else null
     }
-    this.then(if (reference == null) Modifier.onSizeChanged { measured = it } else Modifier).clipToBounds()
-        .drawWithCache {
-            // Match the blur envelope, including its zero slope at the sharp and solid ends.
-            val softAt = if (left > 0f && blur == null) left / size.width else fade.softAt
-            val stops = Array(13) { i ->
-                val t = i / 12f
-                val eased = t * t * (3f - 2f * t)
-                val fraction = fade.clearAt + (softAt - fade.clearAt) * t
-                fraction to tint.copy(alpha = tint.alpha * eased)
-            }.let { if (fade.clearAt < fade.softAt) it else it.reversedArray() }
-            val scrim = if (fade.horizontal) {
-                Brush.horizontalGradient(*stops)
-            } else {
-                Brush.verticalGradient(*stops)
-            }
-            onDrawWithContent {
-                drawContent()
-                drawRect(scrim)
-            }
-        }
+    this.then(if (reference == null) Modifier.onSizeChanged { measured = it } else Modifier)
+        .clipToBounds().artworkScrim(fade, tint, if (blur == null) left else 0f)
         .graphicsLayer { renderEffect = blur }
 }
+
+private fun Modifier.artworkScrim(fade: ArtworkFade, tint: Color, solidEdge: Float = 0f): Modifier =
+    drawWithCache {
+        val softAt = if (solidEdge > 0f) solidEdge / size.width else fade.softAt
+        val stops = Array(13) { i ->
+            val t = i / 12f
+            val eased = t * t * (3f - 2f * t)
+            val fraction = fade.clearAt + (softAt - fade.clearAt) * t
+            fraction to tint.copy(alpha = tint.alpha * eased)
+        }.let { if (fade.clearAt < fade.softAt) it else it.reversedArray() }
+        val scrim = if (fade.horizontal) {
+            Brush.horizontalGradient(*stops)
+        } else {
+            Brush.verticalGradient(*stops)
+        }
+        onDrawWithContent {
+            drawContent()
+            drawRect(scrim)
+        }
+    }

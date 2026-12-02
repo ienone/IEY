@@ -74,7 +74,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         s.style,
                         reducedMotion = s.reduced,
                         stage = false,
-                        playing = s.style == BackgroundStyle.FullAmbientFlow,
+                        playing = s.style == BackgroundStyle.FullAmbientFlow && s.expansionTarget < 1f,
                         modifier = Modifier.fillMaxSize(),
                     )
                     val portraitUnderStatusBar = maxWidth < 600.dp && s.stack.last().startsWith("artist/") &&
@@ -217,7 +217,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                                 s.expansionTarget == 0f
                                     )
                                 CompositionLocalProvider(
-                                    LocalNavigationEventDispatcherOwner provides pageDispatcher
+                                    LocalNavigationEventDispatcherOwner provides pageDispatcher,
+                                    LocalVisualActivity provides (LocalVisualActivity.current && !stageCoversPage),
                                 ) {
                                     shared.PageNavigation(s, pageDensity, pageDockInset)
                                 }

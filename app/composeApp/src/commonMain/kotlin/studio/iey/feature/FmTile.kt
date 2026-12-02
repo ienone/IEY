@@ -44,7 +44,7 @@ internal fun RadioTile(
     val button by animateColorAsState(if (playing) colors.pause else colors.play, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    val animateWave = playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val animateWave = LocalVisualActivity.current && playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
     val surface = modifier.fillMaxWidth().testTag("fm-panel")
         .clip(RoundedCornerShape(20.dp)).background(colors.paper)
     val transport: @Composable (Dp) -> Unit = { size ->

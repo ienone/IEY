@@ -47,13 +47,14 @@ private fun TextLayoutResult.wordRuns(words: List<WordTiming>): List<TimedRun> {
 internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyle,
     ink: Color, accent: Color, modifier: Modifier) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    val smooth = s.playing && !s.reduced
-    val clock = remember(line) { Animatable(s.positionMs.toFloat()) }
+    val positionMs = rememberDisplayPosition(s)
+    val smooth = s.playing && !s.reduced && studio.iey.theme.LocalVisualActivity.current
+    val clock = remember(line) { Animatable(positionMs().toFloat()) }
     LaunchedEffect(s, line, smooth) {
         if (!smooth) return@LaunchedEffect
         val end = line.words.maxOf { it.startMs + it.durationMs }
         val interval = if (s.audio == null) 1000 else 200
-        snapshotFlow { s.positionMs }.collectLatest { position ->
+        snapshotFlow { positionMs() }.collectLatest { position ->
             clock.snapTo(position.toFloat())
             val until = minOf(position + interval, end)
             if (until > position) clock.animateTo(until.toFloat(),
@@ -68,7 +69,7 @@ internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyl
         onDrawWithContent {
             drawContent()
             if (result == null) return@onDrawWithContent
-            val time = if (smooth) clock.value else s.positionMs.toFloat()
+            val time = if (smooth) clock.value else positionMs().toFloat()
             mask.reset()
             for ((word, runs, width) in words) {
                 if (time < word.startMs) continue

@@ -66,7 +66,8 @@ internal fun Lyrics(s: PlayerState, compact: Boolean) {
 
 @Composable
 private fun SyncedLyrics(s: PlayerState, lines: List<LyricLine>, compact: Boolean) {
-    val current by remember(s, lines) { derivedStateOf { lines.indexOfLast { it.startMs <= s.positionMs } } }
+    val position = rememberDisplayPosition(s)
+    val current by remember(position, lines) { derivedStateOf { lines.indexOfLast { it.startMs <= position() } } }
     val target = current.coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = target)
     var following by remember { mutableStateOf(true) }
