@@ -45,6 +45,11 @@ internal enum class Feed {
 
 internal data class PlayerNotice(val message: String, val openQueue: Boolean = false)
 
+internal class PlaylistDestination(val song: TrackSummary) {
+    var pending by mutableStateOf<ULong?>(null)
+    var failed by mutableStateOf<ULong?>(null)
+}
+
 class PlayerState(
     darkMode: Boolean = true,
     expanded: Float = 0f,
@@ -188,7 +193,10 @@ class PlayerState(
     val libraryPlaylists get() = userLists.filterNot { it.isLikedPlaylist }
     private val playlistLock = Mutex()
     private val playlistEdits = mutableStateMapOf<ULong, PlaylistSummary?>()
-    private var libraryListsReady by mutableStateOf(false)
+    internal var libraryListsReady by mutableStateOf(false)
+        private set
+    internal var playlistDestination by mutableStateOf<PlaylistDestination?>(null)
+    internal val editablePlaylists get() = libraryPlaylists.filter { it.libraryKind == PlaylistKind.Created }
     internal var changingPlaylist by mutableStateOf<ULong?>(null)
         private set
 
@@ -1074,6 +1082,8 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        userLists = emptyList()
+        playlistDestination = null
         weekly = null
         allTimeRanking = null
         account = null
@@ -1104,6 +1114,7 @@ class PlayerState(
             val previousOwner = resumeOwner
             resumeReadyOwner = null
             accountGeneration++
+            playlistDestination = null
             search = CatalogSearch(query.trim(), repository)
             discovery = PlaylistDiscovery(repository)
             selectionVersion++
@@ -1179,6 +1190,41 @@ class PlayerState(
             playing = false
             finishTrack()
         } else positionMs += 1000
+    }
+
+    internal fun choosePlaylist(song: TrackSummary) {
+        if (nickname == null) requestLogin()
+        else if (repository is PlaylistEditor) playlistDestination = PlaylistDestination(song)
+    }
+
+    internal suspend fun addToPlaylist(target: PlaylistDestination, list: PlaylistSummary) {
+        val api = repository as? PlaylistEditor ?: return
+        val owner = account?.id ?: return
+        if (playlistDestination !== target || target.pending != null || editablePlaylists.none { it.id == list.id }) return
+        val generation = accountGeneration
+        target.pending = list.id
+        target.failed = null
+        try {
+            withContext(NonCancellable) {
+                playlistLock.withLock {
+                    if (accountGeneration != generation) return@withLock
+                    sessionRequest({ api.addPlaylistSong(owner, list.id, target.song.id) }, { result ->
+                        val updated = list.copy(trackCount = result.trackCount)
+                        userLists = userLists.map { if (it.id == list.id) updated else it }
+                        playlistEdits[list.id] = updated
+                        tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>()
+                            .filter { it.playlistId == list.id }.forEach { visit ->
+                                visit.detail = null
+                                visit.revision++
+                            }
+                        if (playlistDestination === target) playlistDestination = null
+                        notice = PlayerNotice(if (result.alreadyPresent) "这首歌已在《${list.name}》" else "已收藏到《${list.name}》")
+                    }, { target.failed = list.id })
+                }
+            }
+        } finally {
+            target.pending = null
+        }
     }
 
     internal suspend fun savePlaylist(list: PlaylistSummary, saved: Boolean) {

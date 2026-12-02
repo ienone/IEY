@@ -8,8 +8,8 @@ mod stream;
 
 pub use catalog::{
     AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, PlayRecordEntry,
-    PlaylistCategory, PlaylistDetail, PlaylistPage, PlaylistSummary, RecentPlay, SavedCatalogPage,
-    TrackSummary,
+    PlaylistAddition, PlaylistCategory, PlaylistDetail, PlaylistPage, PlaylistSummary, RecentPlay,
+    SavedCatalogPage, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
 pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
@@ -134,6 +134,19 @@ impl IeyCore {
         let (epoch, query) = self.snapshot()?;
         if query.cookie.is_none() {
             return Err(IeyError::LoginRequired);
+        }
+        Ok((epoch, query))
+    }
+    fn owned_snapshot(&self, owner: u64) -> Result<(u64, Query)> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        if self
+            .current(epoch)?
+            .account
+            .as_ref()
+            .map(|(_, profile)| profile.user_id)
+            != Some(owner)
+        {
+            return Err(IeyError::StaleSession);
         }
         Ok((epoch, query))
     }

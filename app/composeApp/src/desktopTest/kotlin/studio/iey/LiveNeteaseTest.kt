@@ -2389,6 +2389,46 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountPlaylistDestinationPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val nickname = checkNotNull(restoreDesktopSession(repo))
+            val source = repo.personalizedPlaylists(3).first()
+            val song = repo.playlistDetail(source.id, limit = 3).tracks.first()
+            for ((w, h) in listOf(390 to 850, 1440 to 850)) {
+                val s = PlayerState(repository = repo, darkMode = w == 1440)
+                s.signedIn(nickname)
+                s.openPlaylist(source)
+                val scene = appScene(s, w, h, ui)
+                fun named(value: String) = scene.findNode { n ->
+                    value in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                suspend fun press(value: String) {
+                    scene.awaitUiFrame { named(value) != null }
+                    val button = generateSequence(checkNotNull(named(value))) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                AutoCloseable { scene.close() }.use {
+                    press("${song.name}的更多操作")
+                    press("收藏到歌单")
+                    scene.awaitUiFrame { s.libraryListsReady && s.editablePlaylists.isNotEmpty() && named("关闭歌单选择") != null }
+                    val first = s.editablePlaylists.first()
+                    val row = scene.findNode { it.config.getOrNull(SemanticsActions.OnClick)?.label == "收藏到${first.name}" }
+                    assertTrue(checkNotNull(row).boundsInRoot.height >= 48f)
+                    assertTrue(s.editablePlaylists.none { it.isLikedPlaylist || it.libraryKind == PlaylistKind.Saved })
+                    val until = System.nanoTime() + 700_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "save-song-$w.png")))
+                    press("关闭歌单选择")
+                    scene.awaitUiFrame { s.playlistDestination == null && named("关闭歌单选择") == null }
+                    assertEquals("list/${source.id}", s.stack.last())
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountAudioFormatPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->
