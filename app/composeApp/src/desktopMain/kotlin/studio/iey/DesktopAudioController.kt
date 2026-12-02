@@ -234,8 +234,9 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                 player.finishTrack()
                 return
             }
-            // Wake immediately for controls, otherwise sample the device at 5 Hz.
-            withTimeoutOrNull(200) { requests.first { it != request } }
+            // A paused decoder has no clock to sample. Controls wake either wait immediately.
+            if (request.play) withTimeoutOrNull(200) { requests.first { it != request } }
+            else requests.first { it != request }
         }
     }
 

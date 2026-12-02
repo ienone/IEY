@@ -302,9 +302,9 @@ private fun StackedDeck(
                         Artwork(
                             sleeve,
                             Modifier.fillMaxSize()
-                                .testTag("deck-cover-${list.id}")
-                                .progressiveBottomBlur(s.artworkPalette(sleeve)),
+                                .testTag("deck-cover-${list.id}"),
                             radius = 0.dp,
+                            captionPalette = s.artworkPalette(sleeve),
                             onPalette = { s.cacheTrackPalette(sleeve, it) },
                         )
                         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {

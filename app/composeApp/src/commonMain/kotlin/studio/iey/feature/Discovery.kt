@@ -207,9 +207,13 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
                 .clickable(role = Role.Button) { s.openPlaylist(list) }
                 .semantics { contentDescription = list.name }) {
-                Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}")
-                    .progressiveBottomBlur(s.artworkPalette(list.sleeve)), radius = 0.dp,
-                    onPalette = { s.cacheTrackPalette(list.sleeve, it) })
+                Artwork(
+                    list.sleeve,
+                    sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"),
+                    radius = 0.dp,
+                    captionPalette = s.artworkPalette(list.sleeve),
+                    onPalette = { s.cacheTrackPalette(list.sleeve, it) },
+                )
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().layout { measurable, constraints ->
                     val mask = info.maskRect
                     val width = mask.width.roundToInt().coerceIn(1, constraints.maxWidth)

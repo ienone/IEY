@@ -182,9 +182,9 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 Modifier.align(Alignment.Center)
                                     .wrapContentSize(unbounded = true)
                                     .requiredSize(fullWidth, height)
-                                    .testTag("hero-cover-$index")
-                                    .progressiveBottomBlur(s.artworkPalette(sleeve)),
+                                    .testTag("hero-cover-$index"),
                                 radius = 0.dp,
+                                captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
                             val lead by remember(info, state, index, fullWidth, narrow) { derivedStateOf { state.currentItem == index || !narrow && info.size >= focalWidth } }

@@ -23,6 +23,10 @@ import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.Scale
 import coil3.size.Precision
+import coil3.transform.Transformation
+import androidx.compose.ui.platform.LocalDensity
+import studio.iey.theme.ArtworkFade
+import studio.iey.theme.progressiveBottomBlur
 import kotlin.math.*
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +65,8 @@ internal fun playerCoverUrl(url: String, pixels: Int): String {
     return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
 }
 
+internal expect fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation?
+
 @Composable
 fun Artwork(
     sleeve: Sleeve,
@@ -71,6 +77,7 @@ fun Artwork(
     onAspectRatio: ((Float) -> Unit)? = null,
     sampleFallback: Boolean = true,
     cropArtistMatte: Boolean = false,
+    captionPalette: AmbientPalette? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -90,15 +97,27 @@ fun Artwork(
                 cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
         }
     }
-    Box(modifier.clip(shape ?: RoundedCornerShape(radius))) {
+    val caption = if (remote && captionPalette != null) {
+        val radiusPx = with(LocalDensity.current) { ArtworkFade.Caption.radius.toPx().coerceAtMost(48f) }
+        remember(radiusPx, cache, sleeve, onPalette != null) {
+            val sample: (suspend (Painter) -> Unit)? = if (onPalette == null) null else { painter ->
+                cache.sample(sleeve.sampleKey, painter)
+                Unit
+            }
+            captionArtworkTransformation(radiusPx, sample)
+        }
+    } else null
+    val fade = if (captionPalette == null) Modifier else Modifier.progressiveBottomBlur(captionPalette, caption != null)
+    Box(modifier.then(fade).clip(shape ?: RoundedCornerShape(radius))) {
         if (remote) {
             val context = LocalPlatformContext.current
             val request =
-                remember(context, sleeve.url, decodePixels, onPalette != null, cropArtistMatte) {
+                remember(context, sleeve.url, decodePixels, onPalette != null, cropArtistMatte, caption) {
                     ImageRequest.Builder(context)
                         .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
                         .crossfade(180)
                         .apply {
+                            if (caption != null) transformations(caption)
                             if (cropArtistMatte) {
                                 scale(Scale.FIT)
                                 transformations(ArtistCoverCrop)

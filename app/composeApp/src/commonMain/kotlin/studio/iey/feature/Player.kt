@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
@@ -193,21 +194,6 @@ internal fun Wave(
     }
 }
 
-@Composable
-internal fun rememberMotionPhase(active: Boolean): State<Float> {
-    val elapsed = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(active) {
-        if (active) {
-            var previous = withFrameNanos { it }
-            while (true) withFrameNanos { now ->
-                elapsed.floatValue += ((now - previous) / 1e9f).coerceIn(0f, .1f)
-                previous = now
-            }
-        }
-    }
-    return elapsed
-}
-
 internal class TransportMotion(morph: State<Float>, phase: State<Float>) {
     val morph by morph
     val phase = { phase.value }
@@ -279,8 +265,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     val travel = with(LocalDensity.current) { dockY.toPx().coerceAtLeast(1f) }
     val drag = rememberDraggableState { delta -> onDrag(-delta / travel) }
     val current = s.track ?: return
-    val fraction = remember(s, current.durationMs) {
-        { (s.positionMs.toFloat() / current.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) }
+    val position = rememberDisplayPosition(s)
+    val fraction = remember(position, current.durationMs) {
+        { (position().toFloat() / current.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) }
     }
 
     Box(
@@ -292,7 +279,10 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             .draggable(drag, Orientation.Vertical, onDragStopped = { settle(-it / travel) })
     ) {
         if (p > 0f) {
-            Box(Modifier.fillMaxSize().alpha(p)) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                alpha = p
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }) {
                 AmbientFlowBackground(
                     palette,
                     s.dark,
@@ -615,9 +605,19 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
     }
 }
 
+// Hidden views keep their last playhead. The audio engine and system media session
+// continue following the live position, and the view reads it again on restore.
+@Composable
+internal fun rememberDisplayPosition(s: PlayerState): () -> Long {
+    if (LocalVisualActivity.current) return remember(s) { s::positionMs }
+    val frozen = remember(s) { Snapshot.withoutReadObservation { s.positionMs } }
+    return { frozen }
+}
+
 @Composable
 private fun ElapsedTime(s: PlayerState, inDock: Boolean = false) {
-    val seconds by remember(s) { derivedStateOf { s.seconds } }
+    val position = rememberDisplayPosition(s)
+    val seconds by remember(position) { derivedStateOf { (position() / 1000).toInt() } }
     if (inDock) Label(timestamp(seconds), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
     else TimeLabel(seconds)
 }

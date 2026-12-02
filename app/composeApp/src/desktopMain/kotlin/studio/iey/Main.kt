@@ -233,6 +233,7 @@ fun main(args: Array<String>) = runBlocking {
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
                 CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                    studio.iey.theme.LocalVisualActivity provides !windowState.isMinimized,
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {

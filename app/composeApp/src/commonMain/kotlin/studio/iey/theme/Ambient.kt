@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 
 // Same uniform layout and fragment program on Skia and Android.
 internal const val mesh =
@@ -44,6 +45,29 @@ internal fun tones(p: AmbientPalette, dark: Boolean) =
             .convert(ColorSpaces.Srgb)
     }
 
+internal val LocalVisualActivity = compositionLocalOf { true }
+
+// Align decorative motion to display frames without requesting every refresh.
+// Input, scroll and transition springs continue to use the platform frame clock.
+@Composable
+internal fun rememberMotionPhase(active: Boolean, initial: Float = 0f, speed: () -> Float = { 1f }): State<Float> {
+    val phase = remember { mutableFloatStateOf(initial) }
+    val rate by rememberUpdatedState(speed)
+    val running = active && LocalVisualActivity.current
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        var previous = withFrameNanos { it }
+        while (true) {
+            delay(28)
+            withFrameNanos { now ->
+                phase.floatValue += ((now - previous) / 1e9f).coerceIn(0f, .1f) * rate()
+                previous = now
+            }
+        }
+    }
+    return phase
+}
+
 @Composable
 fun AmbientFlowBackground(
     palette: AmbientPalette,
@@ -64,18 +88,9 @@ fun AmbientFlowBackground(
             if (playing && !reducedMotion) .17f else 0f,
             MaterialTheme.motionScheme.slowEffectsSpec(),
         )
-    var phase by remember { mutableFloatStateOf(.6f) }
-    val moving = velocity > .0001f && !reducedMotion
-    LaunchedEffect(moving) {
-        if (moving) {
-            var last = withFrameNanos { it }
-            while (true) withFrameNanos { now ->
-                phase += ((now - last) / 1e9f).coerceIn(0f, .1f) * velocity
-                last = now
-            }
-        }
-    }
-    FlowCanvas(tones(palette, isDark), { phase }, modifier)
+    val phase = rememberMotionPhase(velocity > .0001f && !reducedMotion, initial = .6f) { velocity }
+    val colors = remember(palette, isDark) { tones(palette, isDark) }
+    FlowCanvas(colors, { phase.value }, modifier)
 }
 
 @Composable
