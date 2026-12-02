@@ -117,6 +117,7 @@ fun Artwork(
                         .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
                         .crossfade(180)
                         .apply {
+                            if (!cropArtistMatte) extras[NetEaseCoverThumbnail.enabled] = true
                             if (caption != null) transformations(caption)
                             if (cropArtistMatte) {
                                 scale(Scale.FIT)
