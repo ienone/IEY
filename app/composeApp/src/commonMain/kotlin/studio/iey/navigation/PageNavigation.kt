@@ -62,7 +62,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                     EnterExitState.PostExit -> s.pageMotion.leaving
                 }
             }
-            Box(Modifier.fillMaxSize().offset {
+            Box(Modifier.fillMaxSize().behindPanel(s.stack.lastOrNull() != route).offset {
                 IntOffset(if (s.reduced) 0 else (distance * shift.value).roundToInt(), 0)
             }.testTag("route-$route")
                 .graphicsLayer {

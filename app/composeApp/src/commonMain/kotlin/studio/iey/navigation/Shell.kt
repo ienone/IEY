@@ -320,7 +320,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     }
 }
 
-private fun Modifier.behindPanel(covered: Boolean): Modifier =
+internal fun Modifier.behindPanel(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { hideFromAccessibility() }
         .focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
     else this
