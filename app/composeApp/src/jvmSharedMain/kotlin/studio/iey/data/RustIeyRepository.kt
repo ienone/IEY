@@ -103,6 +103,12 @@ class RustIeyRepository(
             core.profile()?.let { Listener(it.userId, it.nickname, cover(it.avatarUrl)) }
         }
 
+    override suspend fun listenerDetails(owner: ULong) = withContext(Dispatchers.IO) {
+        val details = core.listenerDetails(owner)
+        ListenerDetails(cover(details.backgroundUrl?.takeIf { it.isNotBlank() }), details.signature?.trim()?.ifEmpty { null },
+            details.follows, details.followeds, details.level, details.listenSongs)
+    }
+
     override suspend fun userPlaylists() =
         withContext(Dispatchers.IO) {
             core

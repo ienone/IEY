@@ -1,10 +1,10 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
-    DialingRegion, LyricDocument, LyricLine, NewRelease, PlayRecordEntry, PlaylistAddition,
-    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, RoomSnapshot,
-    SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay, TogetherRoom,
-    TrackSummary, TrialRange, UserProfile, WordTiming,
+    DialingRegion, ListenerDetails, LyricDocument, LyricLine, NewRelease, PlayRecordEntry,
+    PlaylistAddition, PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay,
+    RoomSnapshot, SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay,
+    TogetherRoom, TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -143,6 +143,16 @@ impl From<iey_core::PlaylistDetail> for PlaylistDetail {
             track_ids: value.track_ids,
         }
     }
+}
+
+#[uniffi::remote(Record)]
+struct ListenerDetails {
+    background_url: Option<String>,
+    signature: Option<String>,
+    follows: Option<u32>,
+    followeds: Option<u32>,
+    level: Option<u32>,
+    listen_songs: Option<u32>,
 }
 
 #[uniffi::remote(Record)]

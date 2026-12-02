@@ -685,6 +685,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_listener_details(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_login_email(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_code(
@@ -848,6 +850,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uni
 external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_listener_details(`ptr`: Long,`owner`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_login_email(`ptr`: Long,`email`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,
 ): Long
@@ -1121,6 +1125,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_likelist() != 48065) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_listener_details() != 26430) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_login_email() != 22941) {
@@ -2123,6 +2130,8 @@ public interface IeyCoreInterface {
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
     
+    suspend fun `listenerDetails`(`owner`: kotlin.ULong): ListenerDetails
+    
     suspend fun `loginEmail`(`email`: kotlin.String, `password`: kotlin.String): UserProfile
     
     suspend fun `loginPhoneCode`(`phone`: kotlin.String, `country`: kotlin.String, `captcha`: kotlin.String): UserProfile
@@ -2600,6 +2609,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceULong.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `listenerDetails`(`owner`: kotlin.ULong) : ListenerDetails {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_listener_details(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeListenerDetails.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -4081,6 +4111,64 @@ public object FfiConverterTypeDialingRegion: FfiConverterRustBuffer<DialingRegio
             FfiConverterString.write(value.`en`, buf)
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`locale`, buf)
+    }
+}
+
+
+
+data class ListenerDetails (
+    val `backgroundUrl`: kotlin.String?
+    , 
+    val `signature`: kotlin.String?
+    , 
+    val `follows`: kotlin.UInt?
+    , 
+    val `followeds`: kotlin.UInt?
+    , 
+    val `level`: kotlin.UInt?
+    , 
+    val `listenSongs`: kotlin.UInt?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeListenerDetails: FfiConverterRustBuffer<ListenerDetails> {
+    override fun read(buf: ByteBuffer): ListenerDetails {
+        return ListenerDetails(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ListenerDetails) = (
+            FfiConverterOptionalString.allocationSize(value.`backgroundUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`signature`) +
+            FfiConverterOptionalUInt.allocationSize(value.`follows`) +
+            FfiConverterOptionalUInt.allocationSize(value.`followeds`) +
+            FfiConverterOptionalUInt.allocationSize(value.`level`) +
+            FfiConverterOptionalUInt.allocationSize(value.`listenSongs`)
+    )
+
+    override fun write(value: ListenerDetails, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`backgroundUrl`, buf)
+            FfiConverterOptionalString.write(value.`signature`, buf)
+            FfiConverterOptionalUInt.write(value.`follows`, buf)
+            FfiConverterOptionalUInt.write(value.`followeds`, buf)
+            FfiConverterOptionalUInt.write(value.`level`, buf)
+            FfiConverterOptionalUInt.write(value.`listenSongs`, buf)
     }
 }
 
