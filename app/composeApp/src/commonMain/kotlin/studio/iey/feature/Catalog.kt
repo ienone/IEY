@@ -105,9 +105,8 @@ private fun SearchResultRow(
 }
 
 @Composable
-internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensityTokens, id: ULong, dockInset: Dp) {
-    key(s.repository, id) {
-        val browser = remember(s, id) { s.artistBrowse(id) }
+internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensityTokens, browser: ArtistBrowse, dockInset: Dp) {
+    key(browser) {
         var retry by remember { mutableIntStateOf(0) }
         LaunchedEffect(browser, retry) { browser.load() }
         val loaded = browser.detail

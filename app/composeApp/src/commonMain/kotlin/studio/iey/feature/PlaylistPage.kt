@@ -23,22 +23,23 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PageVisit
 import studio.iey.navigation.request
 import studio.iey.theme.*
 
 @Composable
-internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDensityTokens, id: ULong, inset: Dp) {
-    key(s.repository, id) {
+internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDensityTokens, visit: PageVisit.Playlist, inset: Dp) {
+    key(visit) {
+        val id = visit.playlistId
         val source = "playlist/$id"
-        val pageSize = 50
-        var detail by remember { mutableStateOf<PlaylistDetail?>(null) }
-        var wanted by remember { mutableIntStateOf(pageSize) }
+        val pageSize = PageVisit.Playlist.PageSize
+        val wanted = visit.wanted
         var retry by remember { mutableIntStateOf(0) }
         var status by remember { mutableStateOf("正在加载歌单") }
         var shuffleAt by remember { mutableStateOf<Int?>(null) }
         val current = s.track?.id
         LaunchedEffect(wanted, retry, current, shuffleAt) {
-            var list = detail
+            var list = visit.detail
             while (list == null || list.tracks.size < list.totalTracks) {
                 val offset = list?.tracks?.size ?: 0
                 val preparingShuffle = shuffleAt != null && shuffleAt == s.selectionVersion
@@ -60,7 +61,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     return@LaunchedEffect
                 }
                 list = if (list == null) page else list.copy(totalTracks = page.totalTracks, tracks = list.tracks + page.tracks)
-                detail = list
+                visit.detail = list
             }
             if (shuffleAt != null && shuffleAt == s.selectionVersion) {
                 s.startShuffled(list?.tracks.orEmpty(), source)
@@ -69,7 +70,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
             status = ""
         }
 
-        val list = detail
+        val list = visit.detail
         val entry = list?.summary ?: s.playlistPreview?.takeIf { it.id == id }
         val tracks = list?.tracks.orEmpty()
         val visible = remember(tracks, wanted) { tracks.take(wanted) }
@@ -82,7 +83,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         LaunchedEffect(visible.size, hasNext, status) {
             if (hasNext && status.isEmpty()) {
                 snapshotFlow { scroll.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.first { it >= visible.size - 3 }
-                wanted += pageSize
+                visit.wanted += pageSize
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -126,7 +127,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     Box(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp), contentAlignment = Alignment.Center) {
                         when {
                             status.isNotEmpty() -> StatusLine(status) { retry++ }
-                            hasNext -> TextButton(onClick = { wanted += pageSize }) { Text("加载更多曲目") }
+                            hasNext -> TextButton(onClick = { visit.wanted += pageSize }) { Text("加载更多曲目") }
                             tracks.isEmpty() -> Label("这张歌单还没有曲目", muted = true)
                         }
                     }

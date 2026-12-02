@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import kotlin.math.roundToInt
@@ -47,8 +49,9 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
     val distance = with(LocalDensity.current) {
         (if (density.value.size == SizeClass.Compact) 36.dp else 24.dp).roundToPx() * direction
     }
-    val page: (String) -> NavEntry<String> = { route ->
-        NavEntry(route) {
+    val page: (PageVisit) -> NavEntry<PageVisit> = { visit ->
+        NavEntry(visit, contentKey = visit.id) {
+            val route = visit.route
             val visibility = LocalNavAnimatedContentScope.current
             val motion = MaterialTheme.motionScheme
             val surface = MaterialTheme.colorScheme.surface
@@ -62,7 +65,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                     EnterExitState.PostExit -> s.pageMotion.leaving
                 }
             }
-            Box(Modifier.fillMaxSize().behindPanel(s.stack.lastOrNull() != route).offset {
+            Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit).offset {
                 IntOffset(if (s.reduced) 0 else (distance * shift.value).roundToInt(), 0)
             }.testTag("route-$route")
                 .graphicsLayer {
@@ -74,12 +77,18 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                     val tint = (corners.value / 24.dp).coerceIn(0f, 1f) * .36f
                     if (tint > 0f) drawRect(surface.copy(alpha = tint))
                 }, contentAlignment = Alignment.TopCenter) {
-                Pages(route, s, density.value, inset.value)
+                Pages(visit, s, density.value, inset.value)
             }
         }
     }
+    val tabEntries = s.tabStacks.mapValues { (owner, visits) ->
+        key(owner) {
+            rememberDecoratedNavEntries(backStack = visits,
+                entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()), entryProvider = page)
+        }
+    }
     NavDisplay(
-        backStack = s.stack, entryProvider = page,
+        entries = tabEntries.getValue(s.tab),
         sharedTransitionScope = this, onBack = s::pop,
         transitionSpec = { routeFade(scheme, reduced) },
         popTransitionSpec = { routeFade(scheme, reduced) },

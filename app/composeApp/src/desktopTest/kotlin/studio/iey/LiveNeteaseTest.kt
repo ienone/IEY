@@ -2073,7 +2073,7 @@ class LiveNeteaseTest {
                 s.signedIn(name)
                 s.adjustVolume(0f)
                 s.open("artist/${artist.id}")
-                val browser = s.artistBrowse(artist.id)
+                val browser = (s.currentVisit as PageVisit.Artist).browser
                 val scene = appScene(s, width, 900, ui)
                 fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
                 fun click(node: SemanticsNode?) {
@@ -2107,7 +2107,7 @@ class LiveNeteaseTest {
                     scene.awaitUiFrame { tag("album-cover") == null && tag(tile)?.boundsInRoot?.top?.let { kotlin.math.abs(it - y) <= 2f } == true }
                     assertEquals(index, browser.list.firstVisibleItemIndex)
                     assertEquals(offset, browser.list.firstVisibleItemScrollOffset)
-                    assertSame(page, s.artistBrowse(artist.id).releases)
+                    assertSame(page, (s.currentVisit as PageVisit.Artist).browser.releases)
                     val settled = System.nanoTime() + 700_000_000L
                     scene.awaitUiFrame { System.nanoTime() >= settled && tag("artist-section-menu") != null }
                     check(ImageIO.write(scene.capture(), "png", File(output, "artist-discography-return-$width.png")))
@@ -2383,6 +2383,56 @@ class LiveNeteaseTest {
                     scene.awaitUiFrame { tag("browse-playlist-${row.id}") != null }
                     assertEquals(at, browse.scroll.firstVisibleItemIndex)
                     assertEquals(target.name, browse.category)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountIndependentTabsPreview() = runBlocking(ui) {
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            val chart = repo.playlistDetail(3778678u, limit = 45)
+            for (width in listOf(390, 1440)) {
+                val s = PlayerState(repository = repo, root = Tab.Discover)
+                s.signedIn(owner)
+                val scene = appScene(s, width, 850, ui)
+                fun row(i: Int) = scene.findNode { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                    .any { it.text == chart.tracks[i].name } && n.boundsInRoot.height > 0f }
+                fun scroll() = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == "playlist-scroll" }
+                suspend fun readAt(i: Int): Float {
+                    scene.awaitUiFrame { row(0) != null }
+                    check(checkNotNull(scroll()).config[SemanticsActions.ScrollToIndex].action!!.invoke(i + 2))
+                    scene.awaitUiFrame { row(i + 1) != null }
+                    return row(i + 1)!!.boundsInRoot.top
+                }
+                suspend fun settle() {
+                    val until = System.nanoTime() + 600_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                }
+                AutoCloseable { scene.close() }.use {
+                    s.openPlaylist(chart.summary)
+                    val deep = readAt(29)
+                    s.selectTab(Tab.Library)
+                    scene.awaitUiFrame { scroll() == null }
+                    s.openPlaylist(chart.summary)
+                    val near = readAt(7)
+                    s.selectTab(Tab.Discover)
+                    settle()
+                    assertEquals("list/${chart.summary.id}", s.stack.last())
+                    assertNotNull(row(30), "切回发现后应保留在榜单第 31 首")
+                    assertTrue(abs(row(30)!!.boundsInRoot.top - deep) < 2f)
+                    s.pop()
+                    scene.awaitUiFrame { scroll() == null }
+                    s.selectTab(Tab.Library)
+                    settle()
+                    assertNotNull(row(8), "从曲库打开的同一歌单应独立保留在第 9 首")
+                    assertTrue(abs(row(8)!!.boundsInRoot.top - near) < 2f)
+                    s.selectTab(Tab.Library)
+                    assertEquals(listOf(Tab.Library.name), s.stack.toList())
+                    scene.awaitUiFrame { scroll() == null }
+                    s.selectTab(Tab.Discover)
+                    assertEquals(listOf(Tab.Discover.name), s.stack.toList())
                 }
             }
         }
