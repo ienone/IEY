@@ -1,7 +1,6 @@
 package studio.iey
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -23,28 +22,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
-import studio.iey.navigation.PlayerState
-import studio.iey.theme.ambientScheme
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun WindowScope.WindowChrome(player: PlayerState, state: WindowState, close: () -> Unit) {
-    val scheme = remember(player.appPalette, player.dark) { ambientScheme(player.appPalette.palette, player.dark) }
-    fun zoom() {
-        state.placement = if (state.placement == WindowPlacement.Floating) WindowPlacement.Maximized else WindowPlacement.Floating
+internal fun WindowScope.WindowDragArea(modifier: Modifier, state: WindowState) {
+    WindowDraggableArea(modifier) {
+        Spacer(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press) { event ->
+            val mouse = event.nativeEvent as? java.awt.event.MouseEvent
+            if (mouse?.clickCount == 2 && mouse.button == java.awt.event.MouseEvent.BUTTON1) {
+                state.placement = if (state.placement == WindowPlacement.Floating)
+                    WindowPlacement.Maximized else WindowPlacement.Floating
+            }
+        })
     }
-    Row(Modifier.fillMaxWidth().height(28.dp).background(scheme.surfaceContainer).padding(start = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+}
+
+@Composable
+internal fun WindowControls(state: WindowState, close: () -> Unit) {
+    Row(Modifier.height(56.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         WindowButton("关闭窗口", Color(0xfffa6059), close)
         WindowButton("最小化窗口", Color(0xfff8bc3e)) { state.isMinimized = true }
         WindowButton("切换全屏", Color(0xff31c950)) {
             state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
-        }
-        WindowDraggableArea(Modifier.weight(1f).fillMaxHeight()) {
-            Spacer(Modifier.fillMaxSize().onPointerEvent(PointerEventType.Press) { event ->
-                val mouse = event.nativeEvent as? java.awt.event.MouseEvent
-                if (mouse?.clickCount == 2 && mouse.button == java.awt.event.MouseEvent.BUTTON1) zoom()
-            })
         }
     }
 }
