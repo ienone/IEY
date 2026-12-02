@@ -3,12 +3,17 @@
 package studio.iey.feature
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.*
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.*
@@ -505,12 +510,14 @@ fun Symbol(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ControlHint(label: String, content: @Composable () -> Unit) {
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-        tooltip = { PlainTooltip { Text(label) } },
-        state = rememberTooltipState(),
-        content = content,
-    )
+    HoverHint(label) { sharedVisible ->
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+            tooltip = { if (!sharedVisible) PlainTooltip { Text(label) } },
+            state = rememberTooltipState(),
+            content = content,
+        )
+    }
 }
 
 /** Tactile M3E color-blocked icon button with expressive shape & tonal contrast. */
@@ -537,15 +544,26 @@ fun Action(
         }
     val animBg by animateColorAsState(bg, MaterialTheme.motionScheme.fastEffectsSpec())
     val animFg by animateColorAsState(contentColor ?: fg, MaterialTheme.motionScheme.fastEffectsSpec())
-    Box(
-        modifier.size(size)
-            .clip(shape)
-            .background(animBg)
-            .clickable(role = Role.Button, onClick = click)
-            .semantics { contentDescription = name },
-        contentAlignment = Alignment.Center,
-    ) {
-        Symbol(icon, Modifier.size(iconSize), animFg)
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val hovered by interactions.collectIsHoveredAsState()
+    val scale = animateFloatAsState(if (pressed) .91f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
+    val corner = animateFloatAsState(if (pressed) .23f else if (hovered) .34f else .5f,
+        MaterialTheme.motionScheme.fastSpatialSpec())
+    ControlHint(name) {
+        Box(
+            modifier.size(size)
+                .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = click)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .clip(if (shape === CircleShape) androidx.compose.foundation.shape.RoundedCornerShape(size * corner.value) else shape)
+                .background(animBg)
+                .indication(interactions, LocalIndication.current)
+                .then(if (hovered || pressed) Modifier.background(fg.copy(alpha = if (pressed) .12f else .08f)) else Modifier)
+                .semantics { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol(icon, Modifier.size(iconSize), animFg)
+        }
     }
 }
 

@@ -158,9 +158,9 @@ private fun DiscoveryCategories(browse: PlaylistDiscovery, groups: Map<String, L
 @Composable
 private fun SharedTransitionScope.DiscoverySleeve(s: PlayerState, list: PlaylistSummary) {
     val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { s.openPlaylist(list) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
         .testTag("browse-playlist-${list.id}")) {
-        Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxWidth().aspectRatio(1f), radius = 14.dp)
+        Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxWidth().aspectRatio(1f), radius = 14.dp, onPalette = listPalette(list.sleeve))
         Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2,
             modifier = sharedArt("title${list.id}").padding(start = 5.dp, end = 5.dp, top = 8.dp))
         Label(listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString("　"),

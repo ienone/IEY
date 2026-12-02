@@ -95,7 +95,7 @@ private fun SharedTransitionScope.PlaylistTile(
     modifier: Modifier,
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) {
+        modifier.clip(RoundedCornerShape(10.dp)).artHover(list.sleeve).clickable(role = Role.Button) {
             s.openPlaylist(list)
         }
     ) {
@@ -104,7 +104,7 @@ private fun SharedTransitionScope.PlaylistTile(
             sharedArt("cover${list.id}")
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .testTag("playlist-art-${list.id}"),
+                .testTag("playlist-art-${list.id}"), onPalette = listPalette(list.sleeve),
         )
         Label(
             list.name,
@@ -123,7 +123,7 @@ private fun SharedTransitionScope.PlaylistTile(
 
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens) {
-    LaunchedEffect(s.repository, s.retry) { s.loadCharts() }
+    LaunchedEffect(s, s.date, s.retry) { s.loadCharts() }
     val compact = t.size == SizeClass.Compact
     if (!compact) Label("发现", MaterialTheme.typography.headlineLarge)
     if (s.charts.isEmpty()) {
@@ -201,7 +201,7 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
         ) { index ->
             val list = lists[index]
             Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
-                .clickable(role = Role.Button) { s.openPlaylist(list) }
+                .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
                 .semantics { contentDescription = list.name }) {
                 Artwork(
                     list.sleeve,
@@ -249,7 +249,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
                     val tab = if (small) Modifier.weight(1f) else Modifier
                     Row(tab.height(44.dp).clip(RoundedCornerShape(22.dp))
                         .background(if (active) tones.primary else Color.Transparent)
-                        .selectable(active, role = Role.Tab) { selectedId = chart.playlist.id.toString() }
+                        .artHover(sleeve).selectable(active, role = Role.Tab) { selectedId = chart.playlist.id.toString() }
                         .padding(horizontal = if (small) 3.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp, Alignment.CenterHorizontally)) {
@@ -280,7 +280,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
         val lead: @Composable (Modifier) -> Unit = { modifier ->
             val current = first.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}"
             SongActions(s, first, modifier) { menu ->
-                ChartLead(first, tones, first.id == s.track?.id, s.playing, s.reduced, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
+                ChartLead(s, first, "playlist/${chart.playlist.id}", tones, first.id == s.track?.id, s.playing, s.reduced, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
                     if (current) s.togglePlayback() else play(first)
                 }
             }
@@ -291,7 +291,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                     if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                     val playing = track.id == s.track?.id && s.playing && s.queueSource == "playlist/${chart.playlist.id}"
                     SongActions(s, track) { menu ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(track.sleeve)
                             .combinedClickable(role = Role.Button, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
                                 onLongClick = menu, onLongClickLabel = "歌曲操作") {
                                 if (track.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}") s.togglePlayback()
@@ -303,7 +303,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                             Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
                                 color = tones.primary)
                             Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
-                                Artwork(track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), radius = 6.dp)
+                                SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), "playlist/${chart.playlist.id}")
                                 if (track.id == s.track?.id) TrackSignal(s.playing, s.reduced)
                             }
                             Column(Modifier.weight(1f)) {
@@ -327,20 +327,20 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 }
 
 @Composable
-private fun ChartLead(track: TrackSummary, tones: ColorScheme, current: Boolean, playback: Boolean, reduced: Boolean, modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
+private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones: ColorScheme, current: Boolean, playback: Boolean, reduced: Boolean, modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
     val playing = current && playback
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val small = maxWidth < 420.dp
         val art = (maxWidth * if (small) .36f else .43f).coerceIn(84.dp, 212.dp)
         val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 42.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
-        Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer)
+        Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer).artHover(track.sleeve)
             .combinedClickable(role = Role.Button, onClickLabel = "$action${track.name}", onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play)
             .padding(start = 10.dp, end = if (small) 14.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
-                Artwork(track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), radius = 10.dp)
+                SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source)
                 if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(playing, reduced) }
                 Box(Modifier.size(if (small) 44.dp else 58.dp)
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {

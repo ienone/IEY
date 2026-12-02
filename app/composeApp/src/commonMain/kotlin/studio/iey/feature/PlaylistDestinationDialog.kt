@@ -70,12 +70,12 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     items(visible, key = { it.id }) { list ->
                         val pending = target.pending == list.id
                         val failed = target.failed == list.id
-                        Row(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest)
+                        Row(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest).artHover(list.sleeve)
                             .clickable(enabled = target.pending == null, onClickLabel = if (failed) "重新收藏" else "收藏到${list.name}") {
                                 scope.launch { s.addToPlaylist(target, list) }
                             }.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp)
+                            Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, onPalette = listPalette(list.sleeve))
                             Column(Modifier.weight(1f)) {
                                 Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                 if (failed) Label("收藏失败，点按重试", MaterialTheme.typography.bodySmall, color = colors.error)
@@ -96,9 +96,9 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
         }
     }
     if (compact) ModalBottomSheet(onDismissRequest = close, scrimColor = Color.Black.copy(alpha = .46f),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { content() }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { HoverHost(s, content) }
     else Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh) { content() }
+            color = colors.surfaceContainerHigh) { HoverHost(s, content) }
     }
 }

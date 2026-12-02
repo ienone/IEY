@@ -39,6 +39,7 @@ import studio.iey.theme.SizeClass
 
 @Composable
 internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
+    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
     val compact = t.size == SizeClass.Compact
     val owner = s.account?.id
     LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
@@ -179,9 +180,9 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         group.forEach { playlist ->
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .clickable(role = Role.Button) { s.openPlaylist(playlist) }
+                                .artHover(playlist.sleeve).clickable(role = Role.Button) { s.openPlaylist(playlist) }
                                 .testTag("listener-list-${playlist.id}")) {
-                                Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp)
+                                Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp, onPalette = listPalette(playlist.sleeve))
                                 Column(Modifier.padding(start = 4.dp, top = 7.dp, end = 4.dp, bottom = 5.dp)) {
                                     Label(playlist.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                     val kind = when (playlist.libraryKind) {
@@ -211,11 +212,11 @@ private fun ListeningShelf(s: PlayerState, limit: Int = 4) {
         if (songs.isEmpty()) Label(s.feedStatus[Feed.Recent] ?: "暂无播放记录", muted = true, modifier = Modifier.padding(12.dp))
         else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             songs.take(limit).forEach { song ->
-                Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).clickable(role = Role.Button) {
-                    s.play(song, songs, "recent")
+                Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artHover(song.sleeve).clickable(role = Role.Button) {
+                    s.selectSong(song, songs, "recent")
                 }.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(song.sleeve, Modifier.size(46.dp), radius = 8.dp)
+                    SongCover(s, song.sleeve, Modifier.size(46.dp), "recent")
                     Column(Modifier.weight(1f)) {
                         Label(song.name, MaterialTheme.typography.titleSmall)
                         Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
@@ -235,11 +236,11 @@ private fun WeeklyFavorites(s: PlayerState) {
         SectionTitle("本周常听") { s.open("stats") }
         ranking.forEachIndexed { index, entry ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .clickable(role = Role.Button) { s.play(entry.track, songs, "profile-week") }
+                .artHover(entry.track.sleeve).clickable(role = Role.Button) { s.selectSong(entry.track, songs, "profile-week") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label((index + 1).toString(), MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                Artwork(entry.track.sleeve, Modifier.size(36.dp), radius = 8.dp)
+                SongCover(s, entry.track.sleeve, Modifier.size(36.dp), "profile-week")
                 Column(Modifier.weight(1f)) {
                     Label(entry.track.name, MaterialTheme.typography.titleSmall)
                     Label(entry.track.artist, MaterialTheme.typography.bodySmall, muted = true)

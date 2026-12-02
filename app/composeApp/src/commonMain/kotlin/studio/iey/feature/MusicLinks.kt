@@ -40,8 +40,6 @@ internal val LocalMusicLinks = staticCompositionLocalOf<MusicLinkAction?> { null
 internal fun MusicLinkButton(s: PlayerState, kind: MusicLinkKind, id: ULong, title: String, color: Color? = null) {
     val action = LocalMusicLinks.current ?: return
     val label = action.label(kind)
-    ControlHint(label) {
-        Action(action.icon, label, { action.perform(s, kind, id, title) }, ActionTone.Ghost,
-            size = 48.dp, iconSize = 22.dp, contentColor = color)
-    }
+    Action(action.icon, label, { action.perform(s, kind, id, title) }, ActionTone.Ghost,
+        size = 48.dp, iconSize = 22.dp, contentColor = color)
 }

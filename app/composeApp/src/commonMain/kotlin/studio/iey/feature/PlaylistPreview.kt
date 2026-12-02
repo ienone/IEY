@@ -50,10 +50,10 @@ internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
                     val colors = remember(palette, s.dark) { palette?.fmPalette(s.dark) }
                     Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
                         .background(colors?.paper ?: MaterialTheme.colorScheme.surfaceContainer)
-                        .clickable(role = Role.Button) { s.openPlaylist(list) }
+                        .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
                         .testTag("home-playlist-${list.id}").padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it })
+                        Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it; s.cacheTrackPalette(sleeve, it) })
                         Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val ink = colors?.ink ?: MaterialTheme.colorScheme.onSurface
@@ -251,14 +251,14 @@ private fun SharedTransitionScope.StackedDeck(
                     Modifier.offset(y = inset * 2 + reveal * layer)
                         .size(cover - inset * 2)
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable(role = Role.Button) { step(layer) }
+                        .artHover(list.sleeve).clickable(role = Role.Button) { step(layer) }
                         .semantics { contentDescription = "预览${list.name}" }
                 ) {
                     Crossfade(
                         list,
                         animationSpec = if (reduced) snap() else motion.fastEffectsSpec(),
                     ) {
-                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp)
+                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp, onPalette = listPalette(it.sleeve))
                     }
                     Spacer(
                         Modifier.matchParentSize()
@@ -269,7 +269,7 @@ private fun SharedTransitionScope.StackedDeck(
             Box(
                 Modifier.size(cover)
                     .clip(RoundedCornerShape(24.dp))
-                    .clickable(role = Role.Button, onClick = open)
+                    .artHover(selected.sleeve).clickable(role = Role.Button, onClick = open)
                     .semantics {
                         contentDescription = "打开${selected.name}"
                         if (depth > 0)

@@ -25,6 +25,7 @@ import studio.iey.theme.*
 
 @Composable
 internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityTokens) {
+    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
     val colors = MaterialTheme.colorScheme
     val needsLogin = s.nickname == null && s.repository is QrLoginRepository
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -71,7 +72,7 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val art = (maxWidth * .40f).coerceAtMost(188.dp)
         val roomy = maxWidth - art >= 245.dp
-        Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary)
+        Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary).artHover(covers.firstOrNull()?.sleeve)
             .clickable(role = Role.Button) { if (needsLogin) s.requestLogin() else s.open("liked") }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -99,13 +100,14 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
                 .clip(MaterialShapes.Clover4Leaf.toShape()).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 when {
                     covers.isEmpty() -> Symbol(Glyph.Heart, Modifier.fillMaxSize(.42f), colors.onPrimaryContainer, filled = true)
-                    covers.size == 1 -> Artwork(covers.first().sleeve, Modifier.fillMaxSize(), radius = 0.dp)
+                    covers.size == 1 -> Artwork(covers.first().sleeve, Modifier.fillMaxSize(), radius = 0.dp, onPalette = listPalette(covers.first().sleeve))
                     else -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         // Fill both halves even when a small collection has only two or three distinct sleeves.
                         val leftCount = covers.size / 2
                         listOf(covers.take(leftCount), covers.drop(leftCount)).forEach { half ->
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                half.forEach { Artwork(it.sleeve, Modifier.fillMaxWidth().weight(1f), radius = 0.dp) }
+                                half.forEach { track -> Artwork(track.sleeve, Modifier.fillMaxWidth().weight(1f), radius = 0.dp,
+                                    onPalette = if (track == covers.first()) listPalette(track.sleeve) else null) }
                             }
                         }
                     }
@@ -132,10 +134,10 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { list ->
                             Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .clickable(role = Role.Button) { s.openPlaylist(list) }
+                                .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp)
+                                Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp, onPalette = listPalette(list.sleeve))
                                 Column(Modifier.weight(1f)) {
                                     Label(list.name, MaterialTheme.typography.titleSmall, modifier = sharedArt("title${list.id}"), maxLines = 2)
                                     Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
@@ -160,11 +162,11 @@ private fun LibraryHistory(s: PlayerState, limit: Int) {
         recent.take(limit).forEach { track ->
             val current = track.id == s.track?.id
             SongActions(s, track) { openMenu ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作") { s.play(track, recent, "recent") }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(track.sleeve)
+                    .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作") { s.selectSong(track, recent, "recent") }
                     .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(track.sleeve, Modifier.size(42.dp), radius = 9.dp)
+                    SongCover(s, track.sleeve, Modifier.size(42.dp), "recent")
                     Column(Modifier.weight(1f)) {
                         TrackTitle(track.name, current && s.playing, style = MaterialTheme.typography.titleSmall)
                         Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
