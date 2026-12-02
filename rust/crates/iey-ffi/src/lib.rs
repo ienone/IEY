@@ -79,6 +79,84 @@ impl IeyCore {
 }
 #[uniffi::export(async_runtime = "tokio")]
 impl IeyCore {
+    pub async fn together_status(&self, owner: u64) -> Result<Option<TogetherRoom>, BridgeError> {
+        Ok(self.inner.together_status(owner).await?)
+    }
+    pub async fn together_create(&self, owner: u64) -> Result<TogetherRoom, BridgeError> {
+        Ok(self.inner.together_create(owner).await?)
+    }
+    pub async fn together_join(
+        &self,
+        owner: u64,
+        room: String,
+        inviter: u64,
+    ) -> Result<TogetherRoom, BridgeError> {
+        Ok(self.inner.together_join(owner, &room, inviter).await?)
+    }
+    pub async fn together_leave(&self, owner: u64, room: String) -> Result<(), BridgeError> {
+        Ok(self.inner.together_leave(owner, &room).await?)
+    }
+    pub async fn together_poll(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        ids: Vec<u64>,
+    ) -> Result<RoomSnapshot, BridgeError> {
+        Ok(self.inner.together_poll(owner, &room, song, ids).await?)
+    }
+    pub async fn together_queue(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        ids: Vec<u64>,
+        sequence: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_queue(owner, &room, song, ids, sequence)
+            .await?)
+    }
+    pub async fn together_beat(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        playing: bool,
+        progress: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_beat(owner, &room, song, playing, progress)
+            .await?)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub async fn together_report(
+        &self,
+        owner: u64,
+        room: String,
+        former: u64,
+        song: u64,
+        action: String,
+        playing: bool,
+        progress: u64,
+        sequence: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_report(
+                owner, &room, former, song, &action, playing, progress, sequence,
+            )
+            .await?)
+    }
+    pub async fn together_tracks(
+        &self,
+        owner: u64,
+        ids: Vec<u64>,
+    ) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.together_tracks(owner, ids).await?)
+    }
     pub async fn restore(&self, stored: String) -> Result<UserProfile, BridgeError> {
         Ok(self
             .inner
