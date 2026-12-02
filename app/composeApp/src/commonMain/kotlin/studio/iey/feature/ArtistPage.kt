@@ -96,7 +96,7 @@ internal fun ArtistSectionMenu(browser: ArtistBrowse, contentIndex: Int, barHeig
             Text(current, maxLines = 1)
             Symbol(Glyph.Down, Modifier.size(16.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        IeyMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf("热门歌曲", "专辑").forEachIndexed { index, section ->
                 DropdownMenuItem(text = { Text(section) }, modifier = Modifier.testTag("artist-jump-$index"), onClick = {
                     open = false

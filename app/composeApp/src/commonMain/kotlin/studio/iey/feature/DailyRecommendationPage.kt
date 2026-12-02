@@ -108,7 +108,7 @@ private fun ArchiveDates(archive: RecommendationArchive, today: LocalDate, selec
             Spacer(Modifier.width(6.dp))
             Text(if (selected == null) "往期推荐" else "选择日期")
         }
-        DropdownMenu(open, { open = false }, modifier = Modifier.widthIn(min = 190.dp).heightIn(max = 360.dp),
+        IeyMenu(open, { open = false }, modifier = Modifier.widthIn(min = 190.dp).heightIn(max = 360.dp),
             shape = RoundedCornerShape(20.dp)) {
             DropdownMenuItem(text = { Text("今天") }, onClick = { choose(null); open = false },
                 trailingIcon = if (selected == null) ({ SegmentedButtonDefaults.ActiveIcon() }) else null)

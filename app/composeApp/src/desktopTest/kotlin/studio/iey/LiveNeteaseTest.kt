@@ -1581,6 +1581,22 @@ class LiveNeteaseTest {
                         val settled = System.nanoTime() + 800_000_000L
                         scene.awaitUiFrame { System.nanoTime() >= settled }
                         check(ImageIO.write(scene.capture(), "png", File(output, "queue-$width.png")))
+                        val queueList = scene.artwork("queue-list")
+                        check(queueList.config[SemanticsActions.ScrollToIndex].action!!.invoke(0))
+                        val remove = player.nextInQueue[1]
+                        scene.awaitUiFrame { byTag("queued-${remove.id}")?.boundsInRoot?.height?.let { it > 45f } == true }
+                        val row = checkNotNull(byTag("queued-${remove.id}")).boundsInRoot
+                        val start = Offset(row.right - 16f, row.center.y)
+                        scene.sendPointerEvent(PointerEventType.Move, start, type = type)
+                        scene.sendPointerEvent(PointerEventType.Press, start, type = type)
+                        for (step in 1..12) {
+                            scene.sendPointerEvent(PointerEventType.Move, start - Offset(row.width * .8f * step / 12, 0f), type = type)
+                            scene.render(System.nanoTime()).close()
+                            delay(18)
+                        }
+                        scene.sendPointerEvent(PointerEventType.Release, start - Offset(row.width * .8f, 0f), type = type)
+                        scene.awaitUiFrame { player.nextInQueue.none { it.id == remove.id } }
+                        assertEquals(current, player.track?.id)
                         if (width < 600) {
                             val start = checkNotNull(byTag("queue-heading")).boundsInRoot.center
                             scene.sendPointerEvent(PointerEventType.Press, start)

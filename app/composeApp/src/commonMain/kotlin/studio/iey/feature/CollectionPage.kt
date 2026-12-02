@@ -130,7 +130,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
                             Spacer(Modifier.width(4.dp))
                             Symbol(Glyph.Down, Modifier.size(16.dp))
                         }
-                        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        IeyMenu(menu, onDismissRequest = { menu = false }) {
                             CollectionOrder.entries.forEach { option ->
                                 DropdownMenuItem(text = { Text(orderLabel(option)) },
                                     trailingIcon = if (option == order) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
