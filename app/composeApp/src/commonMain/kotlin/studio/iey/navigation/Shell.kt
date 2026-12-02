@@ -37,6 +37,9 @@ import studio.iey.data.*
 import studio.iey.feature.*
 import studio.iey.theme.*
 
+internal val LocalWindowDragArea = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+internal val WindowControlsInset = 88.dp
+
 @Composable
 fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
     if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
@@ -141,7 +144,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 roomy -> 200.dp
                                 else -> 84.dp
                             }
-                        val header = if (compact) 0.dp else 62.dp
+                        val windowDrag = LocalWindowDragArea.current
+                        val header = if (!compact) 62.dp else if (windowDrag != null) 56.dp else 0.dp
                         val stageCoversPage = expansionProgress >= 1f && song != null
                         val panelOpen = s.queue || s.audioInfo
                         if (!compact && !stageCoversPage) {
@@ -153,16 +157,21 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .padding(top = header)
                                     .testTag("navigation-rail"),
                             )
+                        }
+                        if ((!compact || windowDrag != null) && !stageCoversPage) {
+                            windowDrag?.invoke(Modifier.fillMaxWidth().height(header))
                             val contentInset = if (roomy) {
                                 ((maxWidth - railWidth - edge - t.maxContent) / 2).coerceAtLeast(0.dp) + t.gutter
                             } else 0.dp
                             Box(
-                                Modifier.behindPanel(panelOpen).padding(start = railWidth + contentInset, end = edge)
+                                Modifier.behindPanel(panelOpen).padding(start = maxOf(railWidth + contentInset, if (windowDrag != null) WindowControlsInset else 0.dp), end = if (compact) 12.dp else edge)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                SearchHeader(s, compact = false)
+                                if (compact && s.stack.last() == Tab.Search.name)
+                                    SearchInput(s, Modifier.fillMaxWidth().height(48.dp).testTag("search-input"))
+                                else SearchHeader(s, compact = false)
                             }
                         }
                         // Keep the dock and the full-screen stage in one gesture hierarchy.

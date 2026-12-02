@@ -1,6 +1,11 @@
 package studio.iey
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import studio.iey.navigation.LocalWindowDragArea
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -224,6 +229,7 @@ fun main(args: Array<String>) = runBlocking {
                 onPreviewKeyEvent = { keyboard.handle(it, state, preview = true) },
                 onKeyEvent = { keyboard.handle(it, state, preview = false) },
                 undecorated = customChrome,
+                transparent = customChrome,
                 state = windowState,
             ) {
                 if (audio != null) MacMediaSession(state)
@@ -232,17 +238,23 @@ fun main(args: Array<String>) = runBlocking {
                 val focused = LocalWindowInfo.current.isWindowFocused
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
-                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                val dragArea: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? =
+                    if (customChrome) { modifier -> WindowDragArea(modifier, windowState) } else null
+                CompositionLocalProvider(LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
                     studio.iey.theme.LocalVisualActivity provides !windowState.isMinimized,
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {
-                    androidx.compose.foundation.layout.Column {
-                        if (customChrome) WindowChrome(state, windowState, ::exitApplication)
+                    val floating = customChrome && windowState.placement == WindowPlacement.Floating
+                    Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize()) {
                         if (repository != null && keychain != null) {
                             AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
                                 discardInMemory = repository::abandonRestoration) { IeyApp(state) }
                         } else IeyApp(state)
+                        if (customChrome) {
+                            if (!state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                            WindowControls(windowState, ::exitApplication)
+                        }
                     }
                 }
             }

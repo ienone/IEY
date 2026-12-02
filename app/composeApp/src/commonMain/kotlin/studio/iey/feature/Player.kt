@@ -35,6 +35,8 @@ import androidx.graphics.shapes.Morph
 import kotlin.math.*
 import kotlinx.coroutines.launch
 import studio.iey.data.*
+import studio.iey.navigation.LocalWindowDragArea
+import studio.iey.navigation.WindowControlsInset
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.*
 
@@ -328,7 +330,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val expandedAlpha = ((p - .54f) / .46f).coerceIn(0f, 1f)
         val focusLyrics = s.lyrics && p >= .54f
         if (expandedAlpha > 0f) {
-            Box(Modifier.padding(start = 8.dp, top = 6.dp).alpha(expandedAlpha)) {
+            val dragArea = LocalWindowDragArea.current
+            dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
+            Box(Modifier.padding(start = if (dragArea == null) 8.dp else WindowControlsInset, top = 6.dp).alpha(expandedAlpha)) {
                 Action(
                     Glyph.Down,
                     "收起舞台",
