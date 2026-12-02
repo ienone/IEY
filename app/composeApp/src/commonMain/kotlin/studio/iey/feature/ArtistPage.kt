@@ -207,22 +207,13 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
         val hasPhoto = !sleeve.url.isNullOrBlank()
         val photoHeight = if (hasPhoto) minOf(300.dp, maxWidth * .34f, maxWidth * .48f / coverAspect) else 0.dp
         val photoWidth = photoHeight * coverAspect
-        val feather = photoWidth * .22f
-        val photoStart = if (hasPhoto) 1f - (photoWidth + feather) / maxWidth else 1f
+        val feather = headerFeather(photoWidth)
         val gutter = 28.dp
         val bridge = lerp(panel, portraitPalette?.c1 ?: panel, if (s.dark) .36f else .24f)
         if (hasPhoto) {
-            Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                0f to panel, photoStart * .38f to panel, photoStart to bridge, 1f to bridge,
-            )))
-            Box(
-                Modifier.matchParentSize().wrapContentWidth(Alignment.End).width(photoWidth + feather)
-                    .artworkFade(ArtworkFade.PortraitLeft, bridge, sourceLeft = feather),
-                contentAlignment = Alignment.TopEnd,
-            ) {
-                Artwork(sleeve, Modifier.width(photoWidth).fillMaxHeight().testTag("catalog-portrait"),
-                    radius = 0.dp, decodePixels = 1024, cropArtistMatte = true,
-                    onAspectRatio = { coverAspect = it }, onPalette = { portraitPalette = it })
+            FeatheredHeaderCover(photoWidth, panel, bridge) { image ->
+                Artwork(sleeve, image.testTag("catalog-portrait"), radius = 0.dp, decodePixels = 1024,
+                    cropArtistMatte = true, onAspectRatio = { coverAspect = it }, onPalette = { portraitPalette = it })
             }
         }
         Column(
@@ -238,6 +229,22 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, source: String) 
             Spacer(Modifier.height(12.dp))
             ArtistActions(s, detail, source)
         }
+    }
+}
+
+private fun headerFeather(photoWidth: Dp) = photoWidth * .22f
+
+@Composable
+internal fun BoxWithConstraintsScope.FeatheredHeaderCover(photoWidth: Dp, panel: Color, bridge: Color,
+    image: @Composable (Modifier) -> Unit) {
+    val feather = headerFeather(photoWidth)
+    val photoStart = 1f - (photoWidth + feather) / maxWidth
+    Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
+        0f to panel, photoStart * .38f to panel, photoStart to bridge, 1f to bridge,
+    )))
+    Box(Modifier.matchParentSize().wrapContentWidth(Alignment.End).width(photoWidth + feather)
+        .artworkFade(ArtworkFade.PortraitLeft, bridge, sourceLeft = feather), contentAlignment = Alignment.TopEnd) {
+        image(Modifier.width(photoWidth).fillMaxHeight())
     }
 }
 

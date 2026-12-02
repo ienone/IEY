@@ -2491,8 +2491,8 @@ class LiveNeteaseTest {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->
             val name = checkNotNull(restoreDesktopSession(repo))
-            for (width in listOf(1280, 390)) {
-                val s = PlayerState(repository = repo, darkMode = width >= 600)
+            for (width in listOf(1280, 900, 390)) {
+                val s = PlayerState(repository = repo, darkMode = width == 1280)
                 s.signedIn(name)
                 s.selectTab(Tab.Profile)
                 val scene = appScene(s, width, 850, ui)
@@ -2500,7 +2500,19 @@ class LiveNeteaseTest {
                     fun tag(id: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == id }
                     scene.awaitUiFrame { s.listenerDetails != null && s.libraryPlaylists.isNotEmpty() && s.recent.isNotEmpty() }
                     val cover = assertNotNull(tag("listener-cover")).boundsInRoot
-                    if (!s.listenerDetails?.backgroundUrl.isNullOrBlank()) assertNotNull(tag("listener-background"))
+                    if (!s.listenerDetails?.backgroundUrl.isNullOrBlank()) {
+                        val picture = assertNotNull(tag("listener-background")).boundsInRoot
+                        assertEquals(cover.right, picture.right, 1f)
+                        assertEquals(cover.top, picture.top, 1f)
+                        assertEquals(cover.bottom, picture.bottom, 1f)
+                        if (width >= 600) {
+                            assertTrue(picture.left >= cover.left + cover.width * .50f)
+                            assertTrue(assertNotNull(tag("listener-stats")).boundsInRoot.right <= picture.left)
+                            val viewport = assertNotNull(tag("page-viewport")).boundsInRoot
+                            assertEquals(viewport.top, cover.top, 1f)
+                            assertEquals(viewport.right, cover.right, 1f)
+                        } else assertEquals(cover.left, picture.left, 1f)
+                    }
                     if (width == 1280) assertTrue(cover.width > 920)
                     val until = System.nanoTime() + 1_700_000_000L
                     scene.awaitUiFrame { System.nanoTime() >= until }
