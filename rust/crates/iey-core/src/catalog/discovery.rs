@@ -2,6 +2,12 @@ use super::*;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewRelease {
+    pub song: TrackSummary,
+    pub album_published_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaylistCategory {
     pub group: String,
     pub name: String,
@@ -33,6 +39,24 @@ pub struct PlaylistPage {
 }
 
 impl IeyCore {
+    pub async fn new_releases(&self, region: u32) -> Result<Vec<NewRelease>> {
+        let (epoch, query) = self.snapshot()?;
+        let mut body = self.response(
+            epoch,
+            self.client
+                .top_song(&query.param("type", &region.to_string()))
+                .await,
+        )?;
+        let songs: Vec<Track> = decode(body["data"].take())?;
+        Ok(songs
+            .into_iter()
+            .map(|song| NewRelease {
+                album_published_ms: song.al.published_ms.filter(|time| *time > 0),
+                song: song.into(),
+            })
+            .collect())
+    }
+
     pub async fn playlist_categories(&self) -> Result<Vec<PlaylistCategory>> {
         let (epoch, query) = self.snapshot()?;
         let mut catalogue: Catalogue =

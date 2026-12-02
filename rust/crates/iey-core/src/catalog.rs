@@ -10,7 +10,7 @@ mod playlist_edit;
 
 pub use daily::DailySelection;
 pub use details::{AlbumDetail, ArtistDetail, CatalogEntry, CatalogKind, SavedCatalogPage};
-pub use discovery::{PlaylistCategory, PlaylistPage};
+pub use discovery::{NewRelease, PlaylistCategory, PlaylistPage};
 pub use listening::{PlayRecordEntry, RecentPlay};
 pub use playlist_edit::PlaylistAddition;
 
@@ -62,6 +62,8 @@ struct Album {
     name: String,
     #[serde(rename = "picUrl")]
     cover_url: Option<String>,
+    #[serde(rename = "publishTime")]
+    published_ms: Option<i64>,
 }
 impl From<Track> for TrackSummary {
     fn from(t: Track) -> Self {

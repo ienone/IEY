@@ -1,9 +1,9 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
-    DialingRegion, LyricDocument, LyricLine, PlayRecordEntry, PlaylistAddition, PlaylistCategory,
-    PlaylistPage, PlaylistSummary, Quality, RecentPlay, SavedCatalogPage, StreamFormat,
-    StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
+    DialingRegion, LyricDocument, LyricLine, NewRelease, PlayRecordEntry, PlaylistAddition,
+    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, SavedCatalogPage,
+    StreamFormat, StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -28,6 +28,11 @@ struct TrackSummary {
     duration_ms: u64,
     artist_refs: Vec<ArtistRef>,
     album_id: Option<u64>,
+}
+#[uniffi::remote(Record)]
+struct NewRelease {
+    song: TrackSummary,
+    album_published_ms: Option<i64>,
 }
 #[uniffi::remote(Record)]
 struct DailySelection {

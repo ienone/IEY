@@ -695,6 +695,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_lyrics(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_new_releases(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_past_selection(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personal_fm(
@@ -838,6 +840,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_login_phone_password(`ptr`: Long,`
 external fun uniffi_iey_ffi_fn_method_ieycore_logout(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_ieycore_lyrics(`ptr`: Long,`id`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_new_releases(`ptr`: Long,`region`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_past_selection(`ptr`: Long,`date`: RustBuffer.ByValue,
 ): Long
@@ -1096,6 +1100,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_lyrics() != 63026) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_new_releases() != 32691) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_past_selection() != 35720) {
@@ -2063,6 +2070,8 @@ public interface IeyCoreInterface {
     
     suspend fun `lyrics`(`id`: kotlin.ULong): LyricDocument
     
+    suspend fun `newReleases`(`region`: kotlin.UInt): List<NewRelease>
+    
     suspend fun `pastSelection`(`date`: kotlin.String): DailySelection
     
     suspend fun `personalFm`(): List<TrackSummary>
@@ -2607,6 +2616,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeLyricDocument.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `newReleases`(`region`: kotlin.UInt) : List<NewRelease> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_new_releases(
+                uniffiHandle,
+                FfiConverterUInt.lower(`region`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeNewRelease.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -3863,6 +3893,44 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterSequenceTypeWordTiming.write(value.`words`, buf)
             FfiConverterOptionalString.write(value.`translation`, buf)
+    }
+}
+
+
+
+data class NewRelease (
+    val `song`: TrackSummary
+    , 
+    val `albumPublishedMs`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNewRelease: FfiConverterRustBuffer<NewRelease> {
+    override fun read(buf: ByteBuffer): NewRelease {
+        return NewRelease(
+            FfiConverterTypeTrackSummary.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NewRelease) = (
+            FfiConverterTypeTrackSummary.allocationSize(value.`song`) +
+            FfiConverterOptionalLong.allocationSize(value.`albumPublishedMs`)
+    )
+
+    override fun write(value: NewRelease, buf: ByteBuffer) {
+            FfiConverterTypeTrackSummary.write(value.`song`, buf)
+            FfiConverterOptionalLong.write(value.`albumPublishedMs`, buf)
     }
 }
 
@@ -5709,6 +5777,34 @@ public object FfiConverterSequenceTypeLyricLine: FfiConverterRustBuffer<List<Lyr
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeLyricLine.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeNewRelease: FfiConverterRustBuffer<List<NewRelease>> {
+    override fun read(buf: ByteBuffer): List<NewRelease> {
+        val len = buf.getInt()
+        return List<NewRelease>(len) {
+            FfiConverterTypeNewRelease.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NewRelease>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNewRelease.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NewRelease>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNewRelease.write(it, buf)
         }
     }
 }
