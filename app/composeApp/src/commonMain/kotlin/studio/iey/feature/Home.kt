@@ -32,11 +32,20 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
     if (compact) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
-                Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
-                    LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FmHeading(Modifier.weight(.58f), compact = true)
+                        Box(Modifier.weight(.42f).heightIn(min = 32.dp).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
+                            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
+                        LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+                    }
                 }
             } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FmHeading()
                 RadioTile(s)
                 LikedTile(s, Modifier.fillMaxWidth(), horizontal = true)
             }
@@ -48,17 +57,20 @@ internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
         if (guest && showRecent) RecentPanel(s, t)
     } else
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 650.dp) {
+            if (maxWidth >= 650.dp && s.recent.size >= 3) {
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    RadioTile(s, Modifier.weight(.43f).fillMaxHeight())
+                    Column(Modifier.weight(.43f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FmHeading()
+                        RadioTile(s, Modifier.weight(1f))
+                    }
                     Box(Modifier.weight(.57f)) { RecentPanel(s, t) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
-                    RadioTile(s)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { FmHeading(); RadioTile(s) }
                     RecentPanel(s, t)
                 }
             }
@@ -250,16 +262,10 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
             Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer,
                 modifier = Modifier.weight(1f), maxLines = 2)
             Label(subtitle, MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
-        } else Column(
-            Modifier.fillMaxHeight().padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
-            Label(
-                subtitle,
-                MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = cs.onSecondaryContainer,
-            )
+        } else Row(Modifier.fillMaxSize().padding(horizontal = 12.dp).semantics { contentDescription = "我喜欢的音乐" },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Symbol(Glyph.Heart, Modifier.size(20.dp), cs.onSecondaryContainer)
+            Label(subtitle, MaterialTheme.typography.titleSmall, color = cs.onSecondaryContainer)
         }
     }
 }
@@ -273,7 +279,7 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             Arrangement.spacedBy(if (t.size == SizeClass.Compact) 8.dp else 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("最近听过") { s.open("recent") }
+            SectionTitle("最近听过", modifier = Modifier.testTag("recent-heading")) { s.open("recent") }
             Spacer(Modifier.weight(1f))
             if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近听过")
         }
