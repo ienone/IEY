@@ -189,8 +189,8 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         if (following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
                             0 -> 0.dp
                             1 -> 1.dp
-                            2 -> 2.8.dp
-                            else -> 4.5.dp
+                            2 -> 2.dp
+                            else -> 3.dp
                         } else 0.dp, if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
                     Column(Modifier.fillMaxWidth().blur(softness).graphicsLayer {
                         scaleX = .975f + .025f * emphasis.value
