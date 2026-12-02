@@ -49,12 +49,12 @@ internal fun SemanticsNode.subtree(): List<SemanticsNode> =
 class VisualAcceptanceTest {
     private val directory = File(System.getProperty("iey.qa"))
 
-    private class Gesture : NavigationEventInput() {
-        fun start() = dispatchOnBackStarted(NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT))
+    private class Gesture(private val edge: Int = NavigationEvent.EDGE_LEFT) : NavigationEventInput() {
+        fun start() = dispatchOnBackStarted(NavigationEvent(swipeEdge = edge))
 
         fun progress(p: Float) =
             dispatchOnBackProgressed(
-                NavigationEvent(swipeEdge = NavigationEvent.EDGE_LEFT, progress = p)
+                NavigationEvent(swipeEdge = edge, progress = p)
             )
 
         fun finish() = dispatchOnBackCompleted()
@@ -629,12 +629,61 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun pageMotionTracksNavigationDirectionAndBothGestureEdges() {
+        for (edge in listOf(NavigationEvent.EDGE_LEFT, NavigationEvent.EDGE_RIGHT)) {
+            val state = PlayerState()
+            val back = Gesture(edge)
+            val surface = scene(390, 844, back) { IeyApp(state, runClock = false) }
+            AutoCloseable { surface.close() }.use {
+                var nanos = 0L
+                fun advance(count: Int = 1) = repeat(count) {
+                    androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                    nanos += 16_666_667L
+                    surface.render(nanos).close()
+                }
+                fun x(route: String) = surface.nodes().firstOrNull {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == "route-$route"
+                }?.positionInRoot?.x
+                fun during(route: String, action: () -> Unit): List<Float> {
+                    action()
+                    return (1..24).mapNotNull { advance(); x(route) }
+                }
+                advance(30)
+                val forward = during("Library") { state.selectTab(Tab.Library) }
+                assertTrue(forward.max() > 4 && forward.last() == 0f, "切到右侧栏目 $forward")
+                val reverse = during("Home") { state.selectTab(Tab.Home) }
+                assertTrue(reverse.min() < -4 && reverse.last() == 0f, "切回左侧栏目 $reverse")
+                val detail = during("daily") { state.open("daily") }
+                assertTrue(detail.max() > forward.max() && detail.last() == 0f, "详情进入 $detail")
+                advance(30)
+                back.start()
+                back.progress(.6f)
+                advance(3)
+                val outgoing = assertNotNull(x("daily"))
+                if (edge == NavigationEvent.EDGE_LEFT) assertTrue(outgoing > 5, "左边缘 $outgoing")
+                else assertTrue(outgoing < -5, "右边缘 $outgoing")
+                back.cancel()
+                advance(60)
+                assertEquals(listOf("Home", "daily"), state.stack)
+                assertEquals(0f, x("daily"))
+                val pop = during("Home") { state.pop() }
+                assertTrue(pop.min() < -2 && pop.last() == 0f, "详情返回 $pop")
+                state.reduced = true
+                advance(3)
+                val reduced = during("daily") { state.open("daily") }
+                assertTrue(reduced.isNotEmpty() && reduced.all { it == 0f }, "减弱动态效果 edge=$edge reduced=${state.reduced} stack=${state.stack} offsets=$reduced")
+            }
+        }
+    }
+
+    @Test
     fun reducedMotionSettlesPlayerImmediatelyAndKeepsInteractiveBack() {
         val state = PlayerState()
         val gesture = Gesture()
         val scene = scene(390, 844, gesture) { IeyApp(state, runClock = false) }
         var nanos = 0L
         fun advance(frames: Int) = repeat(frames) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
             nanos += 16_666_667L
             scene.render(nanos).close()
         }

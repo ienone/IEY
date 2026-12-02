@@ -29,8 +29,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
-import androidx.navigation3.runtime.NavEntry
-import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.*
 import androidx.navigationevent.compose.*
 import kotlinx.coroutines.delay
@@ -209,76 +207,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 CompositionLocalProvider(
                                     LocalNavigationEventDispatcherOwner provides pageDispatcher
                                 ) {
-                                    NavDisplay(
-                                        backStack = s.stack,
-                                        onBack = s::pop,
-                                        sharedTransitionScope = shared,
-                                        transitionSpec = {
-                                            fadeIn(scheme.defaultEffectsSpec()) togetherWith
-                                                fadeOut(scheme.defaultEffectsSpec())
-                                        },
-                                        popTransitionSpec = {
-                                            fadeIn(scheme.defaultEffectsSpec()) togetherWith
-                                                fadeOut(scheme.defaultEffectsSpec())
-                                        },
-                                        predictivePopTransitionSpec = {
-                                            (slideInHorizontally(scheme.defaultSpatialSpec()) {
-                                                -it / 7
-                                            } +
-                                                fadeIn(
-                                                    scheme.defaultEffectsSpec(),
-                                                    initialAlpha = .68f,
-                                                )) togetherWith
-                                                (scaleOut(
-                                                    scheme.defaultSpatialSpec(),
-                                                    targetScale = .9f,
-                                                ) +
-                                                    slideOutHorizontally(
-                                                        scheme.defaultSpatialSpec()
-                                                    ) {
-                                                        it / 4
-                                                    })
-                                        },
-                                        entryProvider = { route ->
-                                            NavEntry(route) {
-                                                val visibility =
-                                                    androidx.navigation3.ui
-                                                        .LocalNavAnimatedContentScope
-                                                        .current
-                                                val corners by
-                                                    visibility.transition.animateDp(
-                                                        transitionSpec = { scheme.defaultSpatialSpec() },
-                                                        label = "详情圆角"
-                                                    ) {
-                                                        if (it == EnterExitState.Visible) 0.dp
-                                                        else 30.dp
-                                                    }
-                                                val transitionTint =
-                                                    if (corners > 0.5.dp)
-                                                        cs.surface.copy(alpha = 0.36f)
-                                                    else Color.Transparent
-                                                Box(
-                                                    Modifier.fillMaxSize()
-                                                        .clip(
-                                                            RoundedCornerShape(
-                                                                corners.coerceAtLeast(0.dp)
-                                                            )
-                                                        )
-                                                        .background(transitionTint),
-                                                    contentAlignment = Alignment.TopCenter,
-                                                ) {
-                                                    with(shared) {
-                                                        Pages(
-                                                            route,
-                                                            s,
-                                                            pageDensity.value,
-                                                            pageDockInset.value,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    )
+                                    shared.PageNavigation(s, pageDensity, pageDockInset)
                                 }
                             }
 

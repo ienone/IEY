@@ -61,6 +61,8 @@ class PlayerState(
 ) {
     private var appearance by mutableStateOf(appearanceStore?.read() ?: AppearanceSettings())
     internal var systemDark by mutableStateOf(darkMode)
+    internal var pageMotion by mutableStateOf(PageMotion.Open)
+        private set
     val stack = mutableStateListOf((root ?: appearance.startupTab).name)
     var tab by mutableStateOf(root ?: appearance.startupTab)
     var daily by mutableStateOf(emptyList<TrackSummary>())
@@ -733,6 +735,11 @@ class PlayerState(
         )
 
     fun selectTab(next: Tab) {
+        pageMotion = when {
+            next == tab -> PageMotion.Back
+            next.ordinal > tab.ordinal -> PageMotion.NextTab
+            else -> PageMotion.PreviousTab
+        }
         artistPages.clear()
         tab = next
         stack.clear()
@@ -740,7 +747,9 @@ class PlayerState(
     }
 
     fun open(route: String) {
-        if (stack.last() != route) stack.add(route)
+        if (stack.last() == route) return
+        pageMotion = PageMotion.Open
+        stack.add(route)
     }
 
     private val artistPages = mutableMapOf<ULong, ArtistBrowse>()
@@ -764,6 +773,7 @@ class PlayerState(
 
     fun pop() {
         if (stack.size <= 1) return
+        pageMotion = PageMotion.Back
         val route = stack.removeAt(stack.lastIndex)
         if (route.startsWith("artist/") && route !in stack) {
             route.substringAfter('/').toULongOrNull()?.let(artistPages::remove)
