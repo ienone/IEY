@@ -643,6 +643,8 @@ class PlayerState(
 
     var audioInfo by mutableStateOf(false)
     private var searchInput by mutableStateOf("")
+    internal var discovery by mutableStateOf(PlaylistDiscovery(repository))
+        private set
     internal var search by mutableStateOf(CatalogSearch("", repository))
         private set
     var query: String
@@ -1069,6 +1071,7 @@ class PlayerState(
         playlistEdits.clear()
         libraryListsReady = false
         search = CatalogSearch(query.trim(), repository)
+        discovery = PlaylistDiscovery(repository)
         dismissLogin()
         fmLoading = false
         if (!fmActive) {
@@ -1090,6 +1093,7 @@ class PlayerState(
             resumeReadyOwner = null
             accountGeneration++
             search = CatalogSearch(query.trim(), repository)
+            discovery = PlaylistDiscovery(repository)
             selectionVersion++
             audio?.stop()
             nickname = null

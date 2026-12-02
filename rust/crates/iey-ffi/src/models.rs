@@ -1,8 +1,9 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DialingRegion,
-    LyricDocument, LyricLine, PlayRecordEntry, PlaylistSummary, Quality, RecentPlay,
-    SavedCatalogPage, StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
+    LyricDocument, LyricLine, PlayRecordEntry, PlaylistCategory, PlaylistPage, PlaylistSummary,
+    Quality, RecentPlay, SavedCatalogPage, StreamResolution, TrackSummary, TrialRange, UserProfile,
+    WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -77,6 +78,19 @@ struct ArtistDetail {
     cover_url: Option<String>,
     portrait_url: Option<String>,
     tracks: Vec<TrackSummary>,
+}
+#[uniffi::remote(Record)]
+struct PlaylistCategory {
+    group: String,
+    name: String,
+    hot: bool,
+    featured: bool,
+}
+#[uniffi::remote(Record)]
+struct PlaylistPage {
+    items: Vec<PlaylistSummary>,
+    more: bool,
+    before: Option<u64>,
 }
 #[uniffi::remote(Record)]
 struct PlaylistSummary {

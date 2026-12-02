@@ -50,6 +50,10 @@ internal fun SharedTransitionScope.Pages(
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
+    if (route == "browse-playlists") {
+        PlaylistDiscoveryPage(s, t, dockInset)
+        return
+    }
     if (saved != null) {
         SavedMediaPage(s, saved, t, dockInset)
         return
