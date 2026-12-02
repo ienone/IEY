@@ -2,8 +2,8 @@ pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DialingRegion,
     LyricDocument, LyricLine, PlayRecordEntry, PlaylistCategory, PlaylistPage, PlaylistSummary,
-    Quality, RecentPlay, SavedCatalogPage, StreamResolution, TrackSummary, TrialRange, UserProfile,
-    WordTiming,
+    Quality, RecentPlay, SavedCatalogPage, StreamFormat, StreamResolution, TrackSummary,
+    TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -188,6 +188,13 @@ struct TrialRange {
     end_ms: u64,
 }
 #[uniffi::remote(Record)]
+struct StreamFormat {
+    codec: Option<String>,
+    sample_rate_hz: Option<u32>,
+    bitrate_bps: Option<u32>,
+    size_bytes: Option<u64>,
+}
+#[uniffi::remote(Record)]
 struct StreamResolution {
     song_id: u64,
     url: Option<String>,
@@ -195,6 +202,7 @@ struct StreamResolution {
     expires_at_epoch_ms: Option<u64>,
     trial_range: Option<TrialRange>,
     availability: Availability,
+    format: StreamFormat,
 }
 #[uniffi::remote(Record)]
 struct WordTiming {

@@ -84,6 +84,13 @@ enum class Availability {
 
 data class TrialRange(val startMs: Long, val endMs: Long)
 
+data class StreamFormat(
+    val codec: String? = null,
+    val sampleRateHz: Int? = null,
+    val bitrateBps: Int? = null,
+    val sizeBytes: Long? = null,
+)
+
 data class StreamResolution(
     val songId: ULong,
     val url: String?,
@@ -91,6 +98,7 @@ data class StreamResolution(
     val expiresAtEpochMs: Long?,
     val trialRange: TrialRange?,
     val availability: Availability,
+    val format: StreamFormat = StreamFormat(),
 )
 
 data class SearchResult(val tracks: List<TrackSummary>, val playlists: List<PlaylistSummary>)

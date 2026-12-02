@@ -238,6 +238,8 @@ class RustIeyRepository(
                     RustAvailability.EXPIRED -> Availability.Expired
                     RustAvailability.UNAVAILABLE -> Availability.Unavailable
                 },
+                StreamFormat(stream.format.codec, stream.format.sampleRateHz?.toInt(), stream.format.bitrateBps?.toInt(),
+                    stream.format.sizeBytes?.toLong()),
             )
         }
 

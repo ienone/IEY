@@ -13,7 +13,7 @@ pub use catalog::{
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
 pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
-pub use stream::{Availability, Quality, StreamResolution, TrialRange};
+pub use stream::{Availability, Quality, StreamFormat, StreamResolution, TrialRange};
 
 use ncm_api_rs::{ApiClient, ApiResponse, NcmError, Query};
 use serde::{de::DeserializeOwned, Deserialize};
