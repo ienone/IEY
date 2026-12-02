@@ -79,6 +79,7 @@ internal fun TimeLabel(seconds: Int, modifier: Modifier = Modifier) {
 enum class Glyph {
     Home,
     History,
+    Timer,
     Stats,
     Settings,
     Moon,
@@ -196,6 +197,12 @@ fun Symbol(
                         10f,
                         fill = filled,
                     )
+                }
+                Glyph.Timer -> {
+                    drawCircle(color, 8.1f, Offset(12f, 14f), style = medium)
+                    poly(9.5f, 2f, 14.5f, 2f, stroke = medium)
+                    poly(18.3f, 6.7f, 20.3f, 4.7f, stroke = medium)
+                    poly(12f, 14f, 15.2f, 10.2f, stroke = medium)
                 }
                 Glyph.History -> {
                     drawArc(

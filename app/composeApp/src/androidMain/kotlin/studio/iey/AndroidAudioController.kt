@@ -71,6 +71,9 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
 
     override fun play(id: ULong) = playFrom(id, 0L)
     override fun playFrom(id: ULong, positionMs: Long) = update(Request(Selection(id, ++sequence), true, positionMs))
+    override fun pause() {
+        requests.value?.let { update(it.copy(play = false)) }
+    }
     override fun stop() = update(null)
     override fun toggle(id: ULong) {
         val old = requests.value

@@ -7,6 +7,8 @@ interface AudioController {
         seek(id, positionMs)
     }
 
+    fun pause()
+
     fun stop()
 
     fun toggle(id: ULong)

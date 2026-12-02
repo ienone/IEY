@@ -26,6 +26,7 @@ import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.*
 import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.IeyCore
@@ -2311,6 +2312,71 @@ class LiveNeteaseTest {
                     s.pop()
                     scene.awaitUiFrame { tag("saved-playlist-${first.id}") != null && tag("playlist-filter") != null }
                     assertEquals(first.name, scene.artwork("playlist-filter").config[SemanticsProperties.EditableText].text)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountSleepTimerPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            val songs = buildList {
+                for (song in repo.dailySongs()) {
+                    if (repo.streamInfo(song.id).availability == Availability.Playable) add(song)
+                    if (size == 2) break
+                }
+            }
+            assertEquals(2, songs.size)
+            for (width in listOf(390, 1440)) DesktopAudioController().use { audio ->
+                val s = PlayerState(repository = repo, audio = audio)
+                s.signedIn(owner)
+                s.adjustVolume(0f)
+                val scene = appScene(s, width, 850, ui)
+                fun named(value: String) = scene.findNode { n ->
+                    value in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                fun press(node: SemanticsNode?) {
+                    val button = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                AutoCloseable { scene.close() }.use {
+                    scene.awaitUiFrame { s.daily.isNotEmpty() }
+                    s.play(songs[0], songs, "timer")
+                    s.expansionTarget = 1f
+                    scene.awaitUiFrame { s.playing && named("定时停止播放") != null }
+                    press(named("定时停止播放"))
+                    scene.awaitUiFrame { named("播完这首歌") != null }
+                    val settle = System.nanoTime() + 550_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= settle }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "sleep-timer-$width.png")))
+                    press(named("15 分钟后"))
+                    scene.awaitUiFrame { named("定时停止播放，15 分钟") != null }
+                    press(named("定时停止播放，15 分钟"))
+                    scene.awaitUiFrame { named("取消定时") != null }
+                    press(named("取消定时"))
+                    scene.awaitUiFrame { s.sleepTimer == null && named("定时停止播放") != null }
+                    press(named("定时停止播放"))
+                    scene.awaitUiFrame { named("播完这首歌") != null }
+                    press(named("播完这首歌"))
+                    scene.awaitUiFrame { named("定时停止播放，曲终") != null }
+                    s.seekMs(songs[0].durationMs - 1200L)
+                    scene.awaitUiFrame { !s.playing && s.sleepTimer == null }
+                    assertEquals(songs[0].id, s.track?.id)
+                    assertEquals(songs[0].durationMs, s.positionMs)
+                    s.togglePlayback()
+                    scene.awaitUiFrame { s.playing && s.track?.id == songs[1].id }
+                    s.changeSleepTimer(SleepTimer.Deadline(750.milliseconds))
+                    s.expansionTarget = 0f
+                    scene.awaitUiFrame { s.sleepTimer == null && !s.playing }
+                    val position = s.positionMs
+                    val until = System.nanoTime() + 650_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                    assertTrue(abs(s.positionMs - position) < 300)
+                    s.togglePlayback()
+                    scene.awaitUiFrame { s.playing && s.positionMs > position }
                 }
             }
         }

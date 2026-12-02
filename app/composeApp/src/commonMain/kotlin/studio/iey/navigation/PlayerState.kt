@@ -77,6 +77,9 @@ class PlayerState(
         private set
     private var originalOrder by mutableStateOf<List<TrackSummary>?>(null)
     private var stoppedAtQueueEnd = false
+    internal var sleepTimer by mutableStateOf<SleepTimer?>(null)
+        private set
+    private var stoppedAfterSong = false
     private var resumeSeek: Long? = null
     private var resumeReadyOwner: String? = null
     var rememberPosition by mutableStateOf(playbackPreferences?.rememberPosition ?: true)
@@ -809,6 +812,8 @@ class PlayerState(
     private fun playSelection(song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean) {
         pendingFmNext = null
         stoppedAtQueueEnd = false
+        stoppedAfterSong = false
+        if (sleepTimer is SleepTimer.AfterSong && song.id != track?.id) sleepTimer = null
         resumeSeek = null
         selectionVersion++
         val sameQueue = !replaceQueue && source == queueSource && (sequence === upcoming ||
@@ -914,11 +919,33 @@ class PlayerState(
     private fun canPlay() =
         stream?.availability.let { it == Availability.Playable || it == Availability.TrialOnly }
 
+    internal fun changeSleepTimer(timer: SleepTimer?) {
+        if (timer is SleepTimer.AfterSong && timer.id != track?.id) return
+        sleepTimer = timer
+    }
+
+    internal fun expireSleepTimer(timer: SleepTimer, atEnd: Boolean = false) {
+        if (sleepTimer != timer) return
+        sleepTimer = null
+        selectionVersion++
+        pendingFmNext = null
+        if (atEnd) {
+            val song = track ?: return
+            stoppedAfterSong = true
+            stoppedAtQueueEnd = true
+            positionMs = stream?.trialRange?.endMs ?: song.durationMs
+            audio?.stop()
+        } else audio?.pause()
+        playing = false
+        notice = PlayerNotice("定时已结束，播放已暂停")
+    }
+
     fun togglePlayback() {
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
-            if (fmActive) pendingFmNext = selectionVersion
+            if (stoppedAfterSong && nextInQueue.isNotEmpty() && (fmActive || playbackMode != PlaybackMode.RepeatTrack)) skip(1)
+            else if (fmActive) pendingFmNext = selectionVersion
             else track?.let { play(it, upcoming, queueSource) }
             return
         }
@@ -952,6 +979,12 @@ class PlayerState(
 
     internal fun finishTrack() {
         val song = track ?: return
+        val timer = sleepTimer
+        if (timer is SleepTimer.AfterSong && timer.id == song.id ||
+            timer is SleepTimer.Deadline && timer.remaining() <= kotlin.time.Duration.ZERO) {
+            expireSleepTimer(timer, atEnd = true)
+            return
+        }
         when {
             !fmActive && playbackMode == PlaybackMode.RepeatTrack -> play(song, upcoming, queueSource)
             (fmActive || playbackMode == PlaybackMode.InOrder) && nextInQueue.isEmpty() -> {
@@ -992,6 +1025,7 @@ class PlayerState(
         val trial = stream?.trialRange
         val target = time.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: song.durationMs)
         stoppedAtQueueEnd = false
+        stoppedAfterSong = false
         resumeSeek = null
         if (audio == null) positionMs = target else audio.seek(song.id, target)
     }
@@ -1098,6 +1132,8 @@ class PlayerState(
             positionMs = 0
             playbackError = null
             commentsTrack = null
+            sleepTimer = null
+            stoppedAfterSong = false
             queue = false
             audioInfo = false
             expansionTarget = 0f
