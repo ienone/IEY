@@ -16,7 +16,7 @@ coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", ve
 zxing-core = { module = "com.google.zxing:core", version = "3.5.3" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
-# Android API 36 baseline. The 1.12 AndroidX AARs require compileSdk 37.
+# Keep the existing Android Compose baseline and use the newer components on desktop.
 foundationBaseline = { module = "org.jetbrains.compose.foundation:foundation", version = "1.11.1" }
 materialBaseline = { module = "org.jetbrains.compose.material3:material3", version = "1.11.0-alpha07" }
 material = { module = "org.jetbrains.compose.material3:material3", version.ref = "material" }

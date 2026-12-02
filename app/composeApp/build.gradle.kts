@@ -69,7 +69,7 @@ val androidApiFloor = 26
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
