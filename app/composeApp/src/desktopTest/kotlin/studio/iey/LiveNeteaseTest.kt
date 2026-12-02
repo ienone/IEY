@@ -34,6 +34,8 @@ import studio.iey.bindings.PlaybackState
 import studio.iey.data.*
 import studio.iey.feature.sleeve
 import studio.iey.feature.artistCoverTop
+import studio.iey.feature.LocalMusicLinks
+import studio.iey.feature.MusicLinkAction
 import studio.iey.navigation.*
 import studio.iey.theme.ambientScheme
 
@@ -2387,6 +2389,47 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountMusicLinksPreview() = runBlocking(ui) {
+        val clipboard = java.awt.datatransfer.Clipboard("IEY link test")
+        val links = desktopMusicLinks { clipboard }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            val list = repo.personalizedPlaylists(3).first()
+            val songs = repo.playlistDetail(list.id, limit = 12).tracks
+            val song = songs.first { it.albumId != null && it.artistRefs.isNotEmpty() }
+            for (width in listOf(390, 1440)) {
+                val s = PlayerState(repository = repo)
+                s.signedIn(owner)
+                s.openPlaylist(list)
+                val scene = appScene(s, width, 850, ui, musicLinks = links)
+                fun named(value: String) = scene.findNode { n ->
+                    value in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                }
+                suspend fun press(label: String) {
+                    scene.awaitUiFrame { named(label) != null }
+                    val button = generateSequence(checkNotNull(named(label))) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(button.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                suspend fun copy(label: String, expected: String) {
+                    press(label)
+                    assertEquals(expected, clipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor))
+                }
+                AutoCloseable { scene.close() }.use {
+                    copy("复制歌单链接", "https://music.163.com/playlist?id=${list.id}")
+                    press("${song.name}的更多操作")
+                    copy("复制歌曲链接", "https://music.163.com/song?id=${song.id}")
+                    s.openAlbum(CatalogEntry(song.albumId!!, song.album, song.coverUrl))
+                    copy("复制专辑链接", "https://music.163.com/album?id=${song.albumId}")
+                    val artist = song.artistRefs.first()
+                    s.open("artist/${artist.id}")
+                    copy("复制歌手链接", "https://music.163.com/artist?id=${artist.id}")
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountSleepTimerPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->
@@ -2798,7 +2841,8 @@ class LiveNeteaseTest {
     }
 
     private fun appScene(player: PlayerState, width: Int = 1440, height: Int = 900,
-        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined, keyboard: PlaybackKeyboard? = null, fontScale: Float = 1f) =
+        context: kotlin.coroutines.CoroutineContext = Dispatchers.Unconfined, keyboard: PlaybackKeyboard? = null, fontScale: Float = 1f,
+        musicLinks: MusicLinkAction = desktopMusicLinks()) =
         ImageComposeScene(
             width,
             height,
@@ -2806,7 +2850,8 @@ class LiveNeteaseTest {
             coroutineContext = context,
             content = {
                 val owner = rememberNavigationEventDispatcherOwner(parent = null)
-                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalPlaybackKeyboard provides keyboard) {
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalPlaybackKeyboard provides keyboard,
+                    LocalMusicLinks provides musicLinks) {
                     IeyApp(player)
                 }
             },

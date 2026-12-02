@@ -196,6 +196,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                             Text(if (saved) "已收藏" else "收藏歌单")
                         }
                     }
+                    MusicLinkButton(s, MusicLinkKind.Playlist, entry.id, entry.name, colors.onSurface)
                 }
             }
             val description = list?.description?.trim().orEmpty()

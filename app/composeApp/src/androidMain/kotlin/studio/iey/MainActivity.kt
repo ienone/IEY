@@ -2,6 +2,7 @@ package studio.iey
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
@@ -41,6 +42,8 @@ import studio.iey.data.RustIeyRepository
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.feature.LocalPhotoStatusBar
+import studio.iey.feature.LocalMusicLinks
+import studio.iey.feature.MusicLinkAction
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.followPlayback
@@ -166,7 +169,14 @@ class MainActivity : ComponentActivity() {
                 bars.isAppearanceLightNavigationBars = !dark
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
-            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar) {
+            val musicLinks = remember {
+                MusicLinkAction(copy = false) { url, title ->
+                    val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TITLE, title).putExtra(Intent.EXTRA_TEXT, url)
+                    startActivity(Intent.createChooser(share, null))
+                }
+            }
+            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks) {
                 AccountSessionGate(player, loginRequested = false, restore = {
                     val stored = withContext(Dispatchers.IO) {
                         try { app.sessions.read() } catch (error: Exception) { throw SessionStorageFailure(error) }

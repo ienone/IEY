@@ -1,0 +1,40 @@
+package studio.iey.feature
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import studio.iey.navigation.PlayerNotice
+import studio.iey.navigation.PlayerState
+
+internal enum class MusicLinkKind(val label: String, private val path: String) {
+    Song("歌曲", "song"), Album("专辑", "album"), Artist("歌手", "artist"), Playlist("歌单", "playlist");
+
+    fun url(id: ULong) = "https://music.163.com/$path?id=$id"
+}
+
+internal class MusicLinkAction(val copy: Boolean, private val send: (url: String, title: String) -> Unit) {
+    val icon get() = if (copy) Glyph.Copy else Glyph.Share
+    fun label(kind: MusicLinkKind) = if (copy) "复制${kind.label}链接" else "分享${kind.label}"
+
+    fun perform(s: PlayerState, kind: MusicLinkKind, id: ULong, title: String) {
+        try {
+            send(kind.url(id), title)
+            if (copy) s.notice = PlayerNotice("已复制${kind.label}链接")
+        } catch (_: RuntimeException) {
+            s.notice = PlayerNotice(if (copy) "暂时无法写入剪贴板" else "无法打开系统分享")
+        }
+    }
+}
+
+internal val LocalMusicLinks = staticCompositionLocalOf<MusicLinkAction?> { null }
+
+@Composable
+internal fun MusicLinkButton(s: PlayerState, kind: MusicLinkKind, id: ULong, title: String, color: Color? = null) {
+    val action = LocalMusicLinks.current ?: return
+    val label = action.label(kind)
+    ControlHint(label) {
+        Action(action.icon, label, { action.perform(s, kind, id, title) }, ActionTone.Ghost,
+            size = 48.dp, iconSize = 22.dp, contentColor = color)
+    }
+}

@@ -97,6 +97,12 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         close(); scope.launch { s.favorite(song) }
                     }
                     MenuAction("歌曲评论", Glyph.Comment) { close(); s.commentsTrack = song }
+                    LocalMusicLinks.current?.let { share ->
+                        MenuAction(share.label(MusicLinkKind.Song), share.icon) {
+                            close()
+                            share.perform(s, MusicLinkKind.Song, song.id, song.name)
+                        }
+                    }
                     if (song.artistRefs.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
                         val ref = song.artistRefs.singleOrNull()
                         if (ref == null) artists = true else { close(); s.open("artist/${ref.id}") }

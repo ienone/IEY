@@ -4,10 +4,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
+import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
 import okio.Path.Companion.toOkioPath
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +19,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
+import studio.iey.feature.LocalMusicLinks
+import studio.iey.feature.MusicLinkAction
 import studio.iey.data.MacSessionKeychain
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
@@ -32,6 +38,9 @@ import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.ThemeMode
+
+internal fun desktopMusicLinks(clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard }) =
+    MusicLinkAction(copy = true) { url, _ -> clipboard().setContents(StringSelection(url), null) }
 
 internal fun configureRustLibrary(): File? {
     val name = System.mapLibraryName("iey_ffi")
@@ -197,7 +206,8 @@ fun main(args: Array<String>) = runBlocking {
                 SideEffect { state.systemDark = systemDark }
                 val focused = LocalWindowInfo.current.isWindowFocused
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
-                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard) {
+                val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
+                CompositionLocalProvider(LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks) {
                     if (repository != null && keychain != null) {
                         AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
                             discardInMemory = repository::abandonRestoration) { IeyApp(state) }
