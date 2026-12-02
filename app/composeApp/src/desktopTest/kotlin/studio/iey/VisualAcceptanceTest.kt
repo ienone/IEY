@@ -278,7 +278,7 @@ class VisualAcceptanceTest {
                             assertFalse(textLayout.single().isLineEllipsized(0))
                             val fm = tagged.getValue("fm-panel").boundsInRoot
                             val liked = tagged.getValue("liked-tile").boundsInRoot
-                            assertEquals(96f, fm.height)
+                            assertEquals(64f, fm.height)
                             assertEquals(fm.top, liked.top)
                             assertEquals(fm.bottom, liked.bottom)
                             assertEquals(.58f, fm.width / (fm.width + liked.width), .01f)
@@ -1441,7 +1441,13 @@ class VisualAcceptanceTest {
             settle()
             val fm = tag("fm-panel").boundsInRoot
             val recent = tag("recent-panel").boundsInRoot
-            assertEquals(fm.top, recent.top)
+            assertEquals(tag("track-row-${player.recent.first().id}").boundsInRoot.top, fm.top)
+            assertTrue(tag("fm-heading").boundsInRoot.bottom < fm.top)
+            val fmCover = tag("fm-cover").boundsInRoot
+            val fmPlay = scene.nodes().first { "播放私人 FM" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }.boundsInRoot
+            assertEquals(90f, fmCover.width)
+            assertTrue(fmCover.center.y > fmPlay.center.y + 32f && fmCover.right < fmPlay.left)
+            assertTrue(fmCover.top > fm.top + 30f && fmCover.bottom < tag("fm-waveform").boundsInRoot.center.y)
             assertEquals(fm.bottom, recent.bottom)
             assertEquals(20f, recent.top - cards.first().bottom)
             val homeScroll = tag("home-scroll").config[SemanticsActions.ScrollBy].action!!
