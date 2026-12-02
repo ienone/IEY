@@ -23,7 +23,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, AutoCloseable {
+) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -109,6 +109,11 @@ class RustIeyRepository(
 
     override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) =
         withContext(Dispatchers.IO) { core.setPlaylistSaved(id, saved) }
+
+    override suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong) = withContext(Dispatchers.IO) {
+        val result = core.addPlaylistSong(owner, playlist, song)
+        PlaylistAddition(result.alreadyPresent, result.trackCount.toLong())
+    }
 
     override suspend fun playStats() =
         withContext(Dispatchers.IO) {

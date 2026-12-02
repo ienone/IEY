@@ -5,10 +5,12 @@ use std::ops::Range;
 mod details;
 mod discovery;
 mod listening;
+mod playlist_edit;
 
 pub use details::{AlbumDetail, ArtistDetail, CatalogEntry, CatalogKind, SavedCatalogPage};
 pub use discovery::{PlaylistCategory, PlaylistPage};
 pub use listening::{PlayRecordEntry, RecentPlay};
+pub use playlist_edit::PlaylistAddition;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtistRef {

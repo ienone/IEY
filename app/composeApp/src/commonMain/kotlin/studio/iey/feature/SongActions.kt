@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import studio.iey.data.CatalogEntry
+import studio.iey.data.PlaylistEditor
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
 import studio.iey.navigation.PlayerState
@@ -96,6 +97,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     MenuAction(if (liked) "取消喜欢" else "喜欢这首歌", Glyph.Heart, filled = liked) {
                         close(); scope.launch { s.favorite(song) }
                     }
+                    if (s.repository is PlaylistEditor) MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
                     MenuAction("歌曲评论", Glyph.Comment) { close(); s.commentsTrack = song }
                     LocalMusicLinks.current?.let { share ->
                         MenuAction(share.label(MusicLinkKind.Song), share.icon) {

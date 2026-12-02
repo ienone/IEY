@@ -112,6 +112,7 @@ enum class Glyph {
     Sun,
     Heart,
     Bookmark,
+    Add,
     Discard,
     Repeat,
     RepeatOne,
@@ -158,6 +159,10 @@ fun Symbol(
                     for (x in listOf(9f, 15f)) for (y in listOf(6f, 12f, 18f)) drawCircle(color, 1.65f, Offset(x, y))
                 }
                 Glyph.Bookmark -> poly(6f, 3f, 18f, 3f, 18f, 21f, 12f, 17f, 6f, 21f, 6f, 3f, fill = filled)
+                Glyph.Add -> {
+                    poly(5f, 12f, 19f, 12f, stroke = medium)
+                    poly(12f, 5f, 12f, 19f, stroke = medium)
+                }
                 Glyph.Volume, Glyph.Muted -> {
                     poly(2f, 9f, 6f, 9f, 12f, 4f, 12f, 20f, 6f, 15f, 2f, 15f, fill = true)
                     if (icon == Glyph.Volume) {

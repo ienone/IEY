@@ -657,6 +657,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_artist_albums(
@@ -790,6 +792,8 @@ external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: Unif
 external fun uniffi_iey_ffi_fn_free_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_constructor_ieycore_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_add_playlist_song(`ptr`: Long,`owner`: Long,`playlist`: Long,`song`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`: Long,
 ): Long
@@ -1019,6 +1023,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform() != 37291) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song() != 9316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_album_detail() != 41993) {
@@ -1990,6 +1997,8 @@ public object FfiConverterTypeDesktopAudioEngine: FfiConverter<DesktopAudioEngin
 
 public interface IeyCoreInterface {
     
+    suspend fun `addPlaylistSong`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): PlaylistAddition
+    
     suspend fun `albumDetail`(`albumId`: kotlin.ULong): AlbumDetail
     
     suspend fun `artistAlbums`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
@@ -2179,6 +2188,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         return uniffiRustCall() { status ->
             UniffiLib.uniffi_iey_ffi_fn_clone_ieycore(handle, status)
         }
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `addPlaylistSong`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong) : PlaylistAddition {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_add_playlist_song(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`playlist`),FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistAddition.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
     }
 
     
@@ -3761,6 +3791,44 @@ public object FfiConverterTypePlaybackSnapshot: FfiConverterRustBuffer<PlaybackS
             FfiConverterTypePlaybackState.write(value.`state`, buf)
             FfiConverterULong.write(value.`positionMs`, buf)
             FfiConverterOptionalULong.write(value.`durationMs`, buf)
+    }
+}
+
+
+
+data class PlaylistAddition (
+    val `alreadyPresent`: kotlin.Boolean
+    , 
+    val `trackCount`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistAddition: FfiConverterRustBuffer<PlaylistAddition> {
+    override fun read(buf: ByteBuffer): PlaylistAddition {
+        return PlaylistAddition(
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistAddition) = (
+            FfiConverterBoolean.allocationSize(value.`alreadyPresent`) +
+            FfiConverterULong.allocationSize(value.`trackCount`)
+    )
+
+    override fun write(value: PlaylistAddition, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`alreadyPresent`, buf)
+            FfiConverterULong.write(value.`trackCount`, buf)
     }
 }
 

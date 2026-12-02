@@ -211,6 +211,14 @@ impl IeyCore {
     pub async fn user_playlists(&self, user_id: u64) -> Result<Vec<PlaylistSummary>, BridgeError> {
         Ok(self.inner.user_playlists(user_id).await?)
     }
+    pub async fn add_playlist_song(
+        &self,
+        owner: u64,
+        playlist: u64,
+        song: u64,
+    ) -> Result<PlaylistAddition, BridgeError> {
+        Ok(self.inner.add_playlist_song(owner, playlist, song).await?)
+    }
     pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.daily_recommend_songs().await?)
     }

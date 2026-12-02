@@ -38,7 +38,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         var status by remember { mutableStateOf("正在加载歌单") }
         var shuffleAt by remember { mutableStateOf<Int?>(null) }
         val current = s.track?.id
-        LaunchedEffect(wanted, retry, current, shuffleAt) {
+        LaunchedEffect(wanted, retry, current, shuffleAt, visit.revision) {
             var list = visit.detail
             while (list == null || list.tracks.size < list.totalTracks) {
                 val offset = list?.tracks?.size ?: 0

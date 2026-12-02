@@ -152,16 +152,7 @@ impl IeyCore {
         id: u64,
         saved: bool,
     ) -> Result<()> {
-        let (epoch, query) = self.authenticated_snapshot()?;
-        if self
-            .current(epoch)?
-            .account
-            .as_ref()
-            .map(|(_, profile)| profile.user_id)
-            != Some(owner)
-        {
-            return Err(IeyError::StaleSession);
-        }
+        let (epoch, query) = self.owned_snapshot(owner)?;
         let query = query
             .param("id", &id.to_string())
             .param("t", if saved { "1" } else { "2" });

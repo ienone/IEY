@@ -60,6 +60,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
         ) {
+            s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
             if (s.loginVisible) LoginDialog(s)
             SharedTransitionLayout {
                 val shared = this

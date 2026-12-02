@@ -14,6 +14,7 @@ internal open class PageVisit(val route: String, val id: Long) {
     class Playlist(id: Long, val playlistId: ULong) : PageVisit("list/$playlistId", id) {
         var detail by mutableStateOf<PlaylistDetail?>(null)
         var wanted by mutableIntStateOf(PageSize)
+        var revision by mutableIntStateOf(0)
         companion object { const val PageSize = 50 }
     }
 }

@@ -31,6 +31,12 @@ data class PlaylistSummary(
 
 enum class PlaylistKind { Created, Saved }
 
+data class PlaylistAddition(val alreadyPresent: Boolean, val trackCount: Long)
+
+interface PlaylistEditor {
+    suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
+}
+
 data class PlaylistDetail(
     val summary: PlaylistSummary,
     val coverUrl: String?,
