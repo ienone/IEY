@@ -115,6 +115,10 @@ class RustIeyRepository(
         PlaylistAddition(result.alreadyPresent, result.trackCount.toLong())
     }
 
+    override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean) = withContext(Dispatchers.IO) {
+        core.createPlaylist(owner, name, privateList).toPlaylist(owner, inLibrary = true)
+    }
+
     override suspend fun playStats() =
         withContext(Dispatchers.IO) {
             core.profile()?.let { account ->

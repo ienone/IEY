@@ -2420,9 +2420,25 @@ class LiveNeteaseTest {
                     val until = System.nanoTime() + 700_000_000L
                     scene.awaitUiFrame { System.nanoTime() >= until }
                     check(ImageIO.write(scene.capture(), "png", File(output, "save-song-$w.png")))
+                    press("新建歌单")
+                    scene.awaitUiFrame { named("创建并收藏") != null }
+                    val field = scene.artwork("new-playlist-name")
+                    check(field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("下雨的通勤路")))
+                    press("仅自己可见")
+                    assertFalse(checkNotNull(s.playlistDraft).privateList)
+                    val opened = System.nanoTime() + 400_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= opened }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "create-playlist-$w.png")))
+                    press("取消")
                     press("关闭歌单选择")
                     scene.awaitUiFrame { s.playlistDestination == null && named("关闭歌单选择") == null }
                     assertEquals("list/${source.id}", s.stack.last())
+                    s.open("userplaylists")
+                    press("新建歌单")
+                    scene.awaitUiFrame { named("创建") != null }
+                    assertTrue(checkNotNull(s.playlistDraft).privateList)
+                    press("取消")
+                    assertEquals("userplaylists", s.stack.last())
                 }
             }
         }

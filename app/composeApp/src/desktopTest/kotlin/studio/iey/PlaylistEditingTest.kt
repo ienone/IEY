@@ -18,6 +18,7 @@ class PlaylistEditingTest {
         val api = object : IeyRepository by LocalIeyRepository, PlaylistEditor {
             override suspend fun userPlaylists() = listOf(own, other, liked)
             override suspend fun listener() = Listener(7u, "听众", null)
+            override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean): PlaylistSummary = error("unexpected creation")
             override suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition {
                 assertEquals(7uL, owner)
                 assertEquals(own.id, playlist)
@@ -62,5 +63,58 @@ class PlaylistEditingTest {
         s.addToPlaylist(checkNotNull(s.playlistDestination), own)
         assertEquals(4, s.editablePlaylists.single().trackCount)
         assertEquals("这首歌已在《通勤》", s.notice?.message)
+    }
+
+    @Test
+    fun creationRecoversALostResponseAndRetriesOnlyTheUnfinishedSongAddition() = runBlocking {
+        val existing = PlaylistSummary(6u, "雨天", 12, libraryKind = PlaylistKind.Created)
+        val created = existing.copy(id = 42u, trackCount = 0)
+        var creations = 0
+        var additions = 0
+        var failRead = false
+        val api = object : IeyRepository by LocalIeyRepository, PlaylistEditor {
+            override suspend fun listener() = Listener(7u, "听众", null)
+            override suspend fun userPlaylists(): List<PlaylistSummary> {
+                if (failRead) { failRead = false; throw java.io.IOException("offline") }
+                return if (creations == 0) listOf(existing) else listOf(created, existing)
+            }
+            override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean): PlaylistSummary {
+                assertEquals(7uL, owner)
+                assertEquals("雨天", name)
+                assertTrue(privateList)
+                creations++
+                failRead = true
+                throw java.io.IOException("response lost")
+            }
+            override suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition {
+                assertEquals(42uL, playlist)
+                if (++additions == 1) throw java.io.IOException("unavailable")
+                return PlaylistAddition(false, 1)
+            }
+        }
+        val s = PlayerState(repository = api)
+        s.signedIn("听众")
+        s.loadLibrary()
+        val song = TrackSummary(39u, "曲目", listOf("歌手"), "专辑", 185000)
+        s.choosePlaylist(song)
+        val destination = checkNotNull(s.playlistDestination)
+        s.startPlaylist(destination)
+        val draft = checkNotNull(s.playlistDraft)
+        s.createPlaylist(draft)
+        assertEquals(0, creations)
+        draft.name = "  雨天 "
+        s.createPlaylist(draft)
+        assertNotNull(draft.error)
+        assertEquals(1, creations)
+        s.createPlaylist(draft)
+        assertNull(s.playlistDraft)
+        assertEquals(1, creations)
+        assertEquals(listOf(created, existing), s.editablePlaylists)
+        assertEquals(created.id, destination.failed)
+        s.addToPlaylist(destination, created)
+        assertNull(s.playlistDestination)
+        assertEquals(2, additions)
+        assertEquals(1L, s.editablePlaylists.first().trackCount)
+        assertEquals(12L, s.editablePlaylists.last().trackCount)
     }
 }

@@ -671,6 +671,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_comment_replies(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_create_playlist(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
@@ -806,6 +808,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_browse_playlists(`ptr`: Long,`cate
 external fun uniffi_iey_ffi_fn_method_ieycore_catalog_saved(`ptr`: Long,`kind`: RustBuffer.ByValue,`id`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_comment_replies(`ptr`: Long,`id`: Long,`parent`: Long,`afterMs`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_create_playlist(`ptr`: Long,`owner`: Long,`name`: RustBuffer.ByValue,`private`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
 ): Long
@@ -1044,6 +1048,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_comment_replies() != 61477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_create_playlist() != 9864) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs() != 25202) {
@@ -2011,6 +2018,8 @@ public interface IeyCoreInterface {
     
     suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?): SongComments
     
+    suspend fun `createPlaylist`(`owner`: kotlin.ULong, `name`: kotlin.String, `private`: kotlin.Boolean): PlaylistSummary
+    
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
     
     suspend fun `dialingRegions`(): List<DialingRegion>
@@ -2332,6 +2341,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `createPlaylist`(`owner`: kotlin.ULong, `name`: kotlin.String, `private`: kotlin.Boolean) : PlaylistSummary {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_create_playlist(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`name`),FfiConverterBoolean.lower(`private`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistSummary.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
