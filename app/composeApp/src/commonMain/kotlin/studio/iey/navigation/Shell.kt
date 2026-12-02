@@ -40,7 +40,7 @@ import studio.iey.theme.*
 @Composable
 fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
     if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
-    LaunchedEffect(s, s.retry) { s.loadDaily() }
+    LaunchedEffect(s, s.date, s.retry) { s.loadDaily() }
     LaunchedEffect(s, s.retry) { s.loadPlaylists() }
     LaunchedEffect(s, s.retry) { s.loadLibrary() }
     LaunchedEffect(s, s.date, s.retry) { s.loadStats() }

@@ -1951,6 +1951,13 @@ class LiveNeteaseTest {
                     val daily = generateSequence(checkNotNull(label("今日推荐"))) { it.parent }.first { SemanticsActions.OnClick in it.config }
                     check(daily.config[SemanticsActions.OnClick].action!!.invoke())
                     scene.awaitUiFrame { tag("track-row-${s.daily[1].id}") != null && tag("fm-panel") == null }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "songs-large-text-$scale.png")))
+                    val list = scene.artwork("recommendation-scroll")
+                    check(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(2))
+                    scene.awaitUiFrame {
+                        val bounds = tag("track-row-${s.daily[1].id}")?.boundsInRoot
+                        bounds != null && bounds.top <= list.boundsInRoot.top + 2 && bounds.height > 80
+                    }
                     val row = scene.artwork("track-row-${s.daily[1].id}")
                     fun textNodes(node: SemanticsNode): List<SemanticsNode> =
                         (if (SemanticsActions.GetTextLayoutResult in node.config) listOf(node) else emptyList()) + node.children.flatMap(::textNodes)
@@ -1960,7 +1967,6 @@ class LiveNeteaseTest {
                     val duration = labels.single { node -> node.config[SemanticsProperties.Text].single().text == timestamp(s.daily[1].seconds) }
                     val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     check(duration.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layout))
-                    check(ImageIO.write(scene.capture(), "png", File(output, "songs-large-text-$scale.png")))
                     val time = layout.single()
                     assertTrue(time.getLineRight(0) - time.getLineLeft(0) <= duration.boundsInRoot.width + 1,
                         "时长 ${time.layoutInput.text} 宽 ${time.getLineRight(0) - time.getLineLeft(0)}，显示区域 ${duration.boundsInRoot}")
@@ -2383,6 +2389,55 @@ class LiveNeteaseTest {
                     scene.awaitUiFrame { tag("browse-playlist-${row.id}") != null }
                     assertEquals(at, browse.scroll.firstVisibleItemIndex)
                     assertEquals(target.name, browse.category)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun accountDailyEditionPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            val today = studio.iey.data.today()
+            val previous = repo.recommendationDates().first { it < today }
+            val past = repo.pastSelection(previous)
+            assertTrue(past.tracks.isNotEmpty())
+            for (width in listOf(390, 700, 1440)) {
+                val audio = DesktopAudioController()
+                val s = PlayerState(repository = repo, audio = audio, darkMode = width != 390)
+                s.adjustVolume(0f)
+                s.signedIn(name)
+                s.open("daily")
+                val scene = appScene(s, width, 850, ui)
+                fun label(value: String) = scene.findNode { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value } }
+                fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
+                fun click(node: SemanticsNode?) {
+                    val target = generateSequence(checkNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                    check(target.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                suspend fun capture(file: String) {
+                    val until = System.nanoTime() + 650_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                    check(ImageIO.write(scene.capture(), "png", File(output, file)))
+                }
+                AutoCloseable { scene.close(); audio.close() }.use {
+                    scene.awaitUiFrame { s.daily.isNotEmpty() && tag("track-row-${s.daily.first().id}") != null }
+                    assertTrue(s.dailyReasons.keys.all { id -> s.daily.any { it.id == id } })
+                    capture("daily-edition-$width.png")
+                    click(tag("edition-archive"))
+                    scene.awaitUiFrame { tag("edition-date-$previous") != null }
+                    click(tag("edition-date-$previous"))
+                    scene.awaitUiFrame { tag("track-row-${past.tracks.first().id}") != null && label("${past.tracks.size} 首 · ${studio.iey.feature.listeningDuration(past.tracks.sumOf { it.durationMs } / 1000)}") != null }
+                    click(tag("edition-play"))
+                    assertEquals(past.tracks.map { it.id }, s.upcoming.map { it.id })
+                    assertEquals("daily/$previous", s.queueSource)
+                    capture("past-edition-$width.png")
+                    click(tag("edition-archive"))
+                    scene.awaitUiFrame { label("今天") != null }
+                    click(label("今天"))
+                    scene.awaitUiFrame { tag("track-row-${s.daily.first().id}") != null }
+                    assertEquals("daily/$previous", s.queueSource)
                 }
             }
         }

@@ -695,6 +695,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_lyrics(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_past_selection(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personal_fm(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_new_songs(
@@ -712,6 +714,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_recent_songs(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
     ): Int
@@ -738,6 +742,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_toplists(
     ): Int
@@ -833,6 +839,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_logout(`ptr`: Long,uniffi_out_err:
 ): Unit
 external fun uniffi_iey_ffi_fn_method_ieycore_lyrics(`ptr`: Long,`id`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_past_selection(`ptr`: Long,`date`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_personal_fm(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_personalized_new_songs(`ptr`: Long,`limit`: Int,
@@ -850,6 +858,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err
 external fun uniffi_iey_ffi_fn_method_ieycore_recent_history(`ptr`: Long,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_recommendation_dates(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
 ): Long
@@ -876,6 +886,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(`ptr`: Long,`pl
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_today_selection(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_toplists(`ptr`: Long,
 ): Long
@@ -1086,6 +1098,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_lyrics() != 63026) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_past_selection() != 35720) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_personal_fm() != 20248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1111,6 +1126,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_recent_songs() != 60958) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates() != 25475) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_resolve_stream() != 36650) {
@@ -1150,6 +1168,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_start_qr_login() != 29923) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_today_selection() != 52223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_toplists() != 6053) {
@@ -2042,6 +2063,8 @@ public interface IeyCoreInterface {
     
     suspend fun `lyrics`(`id`: kotlin.ULong): LyricDocument
     
+    suspend fun `pastSelection`(`date`: kotlin.String): DailySelection
+    
     suspend fun `personalFm`(): List<TrackSummary>
     
     suspend fun `personalizedNewSongs`(`limit`: kotlin.UInt): List<TrackSummary>
@@ -2059,6 +2082,8 @@ public interface IeyCoreInterface {
     suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
     
     suspend fun `recentSongs`(`limit`: kotlin.UInt): List<TrackSummary>
+    
+    suspend fun `recommendationDates`(): List<kotlin.String>
     
     suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
     
@@ -2085,6 +2110,8 @@ public interface IeyCoreInterface {
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
     
     suspend fun `startQrLogin`(): QrChallenge
+    
+    suspend fun `todaySelection`(): DailySelection
     
     suspend fun `toplists`(): List<PlaylistSummary>
     
@@ -2588,6 +2615,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `pastSelection`(`date`: kotlin.String) : DailySelection {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_past_selection(
+                uniffiHandle,
+                FfiConverterString.lower(`date`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeDailySelection.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `personalFm`() : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2762,6 +2810,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `recommendationDates`() : List<kotlin.String> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_recommendation_dates(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceString.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -3031,6 +3100,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_u64(future) },
         // lift function
         { FfiConverterTypeQrChallenge.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `todaySelection`() : DailySelection {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_today_selection(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeDailySelection.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -3601,6 +3691,44 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterSequenceString.write(value.`artists`, buf)
+    }
+}
+
+
+
+data class DailySelection (
+    val `tracks`: List<TrackSummary>
+    , 
+    val `reasons`: Map<kotlin.ULong, kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDailySelection: FfiConverterRustBuffer<DailySelection> {
+    override fun read(buf: ByteBuffer): DailySelection {
+        return DailySelection(
+            FfiConverterSequenceTypeTrackSummary.read(buf),
+            FfiConverterMapULongString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DailySelection) = (
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`) +
+            FfiConverterMapULongString.allocationSize(value.`reasons`)
+    )
+
+    override fun write(value: DailySelection, buf: ByteBuffer) {
+            FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+            FfiConverterMapULongString.write(value.`reasons`, buf)
     }
 }
 
@@ -5777,6 +5905,45 @@ public object FfiConverterSequenceTypeWordTiming: FfiConverterRustBuffer<List<Wo
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeWordTiming.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULong, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.ULong, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.ULong, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterULong.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.ULong, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterULong.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.ULong, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterULong.write(k, buf)
+            FfiConverterString.write(v, buf)
         }
     }
 }

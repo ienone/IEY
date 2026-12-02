@@ -98,7 +98,7 @@ internal fun SectionPlay(
 @Composable
 private fun DailyCarousel(s: PlayerState, compact: Boolean) {
     val songs = s.daily
-    val date = s.date
+    val date = s.dailyDate
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {

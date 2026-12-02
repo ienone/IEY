@@ -126,6 +126,14 @@ enum class SavedMedia(val label: String, val route: String, val facet: Int) {
 
 data class CatalogSlice<T>(val items: List<T>, val more: Boolean, val total: Int? = null)
 
+data class DailySelection(val tracks: List<TrackSummary>, val reasons: Map<ULong, String> = emptyMap())
+
+interface RecommendationArchive {
+    suspend fun todaySelection(): DailySelection
+    suspend fun recommendationDates(): List<kotlinx.datetime.LocalDate>
+    suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection
+}
+
 interface SavedCatalogRepository {
     suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
     suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean
