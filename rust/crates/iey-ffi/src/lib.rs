@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod mac_media;
 uniffi::setup_scaffolding!();
 mod models;
 pub use models::*;
