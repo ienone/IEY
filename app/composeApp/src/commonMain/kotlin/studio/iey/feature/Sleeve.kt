@@ -14,6 +14,8 @@ data class Sleeve(val id: ULong, val url: String?) {
             return copy(url = "netease:" + path.substringAfter('/').substringBefore('?'))
         }
 
+    internal companion object { val designCount get() = palettes.size }
+
     val design = (id % palettes.size.toUInt()).toInt()
     val palette
         get() = palettes[design]

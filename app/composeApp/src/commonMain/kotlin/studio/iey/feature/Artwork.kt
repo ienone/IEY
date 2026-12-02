@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
@@ -52,11 +53,12 @@ internal class ArtworkPaletteCache {
 
     private suspend fun <T : Any> cached(cache: LinkedHashMap<Sleeve, T>, source: Sleeve, compute: () -> T?): T? =
         withContext(Dispatchers.Default) {
+            val key = if (source.url.isNullOrBlank()) source else Sleeve(0uL, source.url)
             lock.withLock {
-                cache[source]
+                cache[key]
                     ?: compute()?.also {
                         if (cache.size >= 512) cache.remove(cache.keys.first())
-                        cache[source] = it
+                        cache[key] = it
                     }
             }
         }
@@ -165,6 +167,20 @@ fun Artwork(
                     },
                 )
             }
+        } else if (demo) {
+            Spacer(Modifier.fillMaxSize().drawWithCache {
+                // Rasterize the static offline illustration once per visible size, instead
+                // of rebuilding its paths on every player or navigation frame.
+                val scale = minOf(1f, 640f / size.maxDimension.coerceAtLeast(1f))
+                val bitmap = ImageBitmap((size.width * scale).roundToInt().coerceAtLeast(1),
+                    (size.height * scale).roundToInt().coerceAtLeast(1))
+                val rasterSize = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
+                CanvasDrawScope().draw(this, layoutDirection, Canvas(bitmap), rasterSize) {
+                    with(fallback) { draw(rasterSize) }
+                }
+                val dest = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                onDrawBehind { drawImage(bitmap, dstSize = dest) }
+            })
         } else {
             Image(fallback, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
@@ -198,13 +214,19 @@ private class MissingArtwork(private val surface: Color, private val ink: Color,
     }
 }
 
-private class PrintedSleeve(private val sleeve: Sleeve) : Painter() {
-    private val index = sleeve.design
-    private val grain by lazy {
+// Geometry is identical wherever the same offline cover is used. Painters still belong
+// to individual composables; only the immutable paper grain is shared.
+private val printedGrain = List(Sleeve.designCount) { index ->
+    lazy {
         Random(index + 71).let { random ->
             List(2) { List(2000) { Offset(random.nextFloat() * 400, random.nextFloat() * 400) } }
         }
     }
+}
+
+private class PrintedSleeve(private val sleeve: Sleeve) : Painter() {
+    private val index = sleeve.design
+    private val grain get() = printedGrain[index].value
     override val intrinsicSize = Size.Unspecified
 
     override fun DrawScope.onDraw() {

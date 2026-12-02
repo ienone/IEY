@@ -39,41 +39,62 @@ internal fun extractArtworkSeed(image: Painter): Color? {
 }
 
 internal fun extractAmbientPalette(image: Painter): AmbientPalette? {
-    val opaque = artworkPixels(image).filter { it ushr 24 >= 128 }
-    if (opaque.isEmpty()) return null
+    val pixels = artworkPixels(image)
+    var count = 0
+    for (pixel in pixels) if (pixel ushr 24 >= 128) pixels[count++] = pixel
+    if (count == 0) return null
 
-    // Quantize along the widest RGB axis. Splitting at the mean preserves
-    // colored details in mostly white sleeves, such as a distant mountain range.
+    // The four clusters partition one 32×32 buffer. Keep all per-pixel work on primitives.
     fun channel(pixel: Int, shift: Int) = pixel ushr shift and 255
-    class Cluster(val members: List<Int>) {
-        val axis =
-            listOf(16, 8, 0).maxBy { shift ->
-                members.maxOf { channel(it, shift) } - members.minOf { channel(it, shift) }
+    class Cluster(val start: Int, val end: Int) {
+        val axis: Int
+        val center: Int
+        val variance: Int
+        val color: Color
+        val prominence: Float
+        init {
+            val sums = IntArray(3)
+            val low = IntArray(3) { 255 }
+            val high = IntArray(3)
+            for (i in start until end) {
+                for (c in 0..2) {
+                    val value = channel(pixels[i], 16 - c * 8)
+                    sums[c] += value
+                    low[c] = minOf(low[c], value)
+                    high[c] = maxOf(high[c], value)
+                }
             }
-
-        fun mean(shift: Int) = members.sumOf { channel(it, shift) } / members.size
-
-        val center = mean(axis)
-        val variance = members.sumOf {
-            val distance = channel(it, axis) - center
-            distance * distance
+            val widest = (0..2).maxBy { high[it] - low[it] }
+            val size = end - start
+            axis = 16 - widest * 8
+            center = sums[widest] / size
+            color = Color(sums[0] / size, sums[1] / size, sums[2] / size)
+            var squared = 0
+            for (i in start until end) {
+                val delta = channel(pixels[i], axis) - center
+                squared += delta * delta
+            }
+            variance = squared
+            val peak = maxOf(color.red, color.green, color.blue)
+            val chroma = peak - minOf(color.red, color.green, color.blue)
+            prominence = chroma * peak * sqrt(chroma * size)
         }
-        val color = Color(mean(16), mean(8), mean(0))
-        val prominence =
-            with(color) {
-                val peak = maxOf(red, green, blue)
-                val chroma = peak - minOf(red, green, blue)
-                chroma * peak * sqrt(chroma * members.size)
-            }
     }
-    val clusters = mutableListOf(Cluster(opaque))
+    val clusters = mutableListOf(Cluster(0, count))
     while (clusters.size < 4) {
         val split = clusters.maxBy { it.variance }
         if (split.variance == 0) break
-        val (low, high) = split.members.partition { channel(it, split.axis) <= split.center }
+        var mid = split.start
+        for (i in split.start until split.end) {
+            val pixel = pixels[i]
+            if (channel(pixel, split.axis) <= split.center) {
+                pixels[i] = pixels[mid]
+                pixels[mid++] = pixel
+            }
+        }
         clusters.remove(split)
-        clusters += Cluster(low)
-        clusters += Cluster(high)
+        clusters += Cluster(split.start, mid)
+        clusters += Cluster(mid, split.end)
     }
     val accent = clusters.maxBy { it.prominence }
     val rest = (clusters - accent).sortedByDescending { it.color.luminance() }

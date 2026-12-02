@@ -9,6 +9,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
@@ -162,16 +163,23 @@ class PlayerState(
     var track by mutableStateOf<TrackSummary?>(null)
         private set
 
-    internal val trackPalettes = mutableStateMapOf<ULong, Pair<Sleeve, AmbientPalette>>()
+    private val trackPalettes = mutableStateMapOf<Sleeve, AmbientPalette>()
 
     internal fun trackPalette(sleeve: Sleeve) =
-        trackPalettes[sleeve.id]?.takeIf { it.first == sleeve.sampleKey }?.second
+        trackPalettes[sleeve.sampleKey]
 
     internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
         trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else appPalette.palette
 
+    private val paletteOrder = ArrayDeque<Sleeve>()
+
     internal fun cacheTrackPalette(sleeve: Sleeve, palette: AmbientPalette) {
-        trackPalettes[sleeve.id] = sleeve.sampleKey to palette
+        val key = sleeve.sampleKey
+        if (key !in trackPalettes) {
+            if (paletteOrder.size >= 512) trackPalettes.remove(paletteOrder.removeFirst())
+            paletteOrder.addLast(key)
+        }
+        trackPalettes[key] = palette
     }
 
     private var sampledCover by mutableStateOf<Pair<Sleeve, AmbientPalette>?>(null)
@@ -395,14 +403,30 @@ class PlayerState(
         }
     }
 
-    internal suspend fun loadStats() = load(Feed.Stats, repository::playStats) { weekly = it }
+    private var statsRequest: Triple<Long, LocalDate, Int>? = null
+    private val statsLock = Mutex()
+    internal suspend fun loadStats() = statsLock.withLock {
+        val key = Triple(accountGeneration, date, retry)
+        if (statsRequest != key) load(Feed.Stats, repository::playStats) {
+            weekly = it
+            statsRequest = key
+        }
+    }
 
     internal suspend fun loadAllTimeRanking() {
         val source = repository as? ListeningRankRepository ?: return
         if (nickname != null && allTimeRanking == null) load(Feed.AllTimeRanking, source::allTimeRanking) { allTimeRanking = it }
     }
 
-    internal suspend fun loadCharts() = load(Feed.Charts, repository::toplists) { charts = it }
+    private var chartsRequest: Triple<Long, LocalDate, Int>? = null
+    private val chartsLock = Mutex()
+    internal suspend fun loadCharts() = chartsLock.withLock {
+        val key = Triple(accountGeneration, date, retry)
+        if (chartsRequest != key) load(Feed.Charts, repository::toplists) {
+            charts = it
+            chartsRequest = key
+        }
+    }
 
     private var newSongsRequest: Pair<Long, Int>? = null
     private val newSongsLock = Mutex()
@@ -948,6 +972,10 @@ class PlayerState(
         playSelection(first, songs, source, replaceQueue = true)
     }
 
+    internal fun selectSong(song: TrackSummary, sequence: List<TrackSummary>, source: String?) {
+        if (song.id == track?.id && source == queueSource) togglePlayback() else play(song, sequence, source)
+    }
+
     fun play(song: TrackSummary, sequence: List<TrackSummary>, source: String? = null) =
         playSelection(song, sequence, source, replaceQueue = false)
 
@@ -1284,6 +1312,7 @@ class PlayerState(
             verses = null
             lyricsFailed = false
             sampledCover = null
+            paletteOrder.clear()
             trackPalettes.clear()
             playlistPreview = null
             albumPreview = null

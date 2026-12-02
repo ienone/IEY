@@ -19,6 +19,9 @@ import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
 import okio.Path.Companion.toOkioPath
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -186,14 +189,18 @@ private fun desktopPlaybackSessions(): FilePlaybackSessions {
     return FilePlaybackSessions(root.resolve("studio.iey/playback").toOkioPath())
 }
 
-fun main(args: Array<String>) = runBlocking {
+private data class DesktopPlayer(
+    val state: PlayerState,
+    val repository: RustIeyRepository?,
+    val audio: DesktopAudioController?,
+)
+
+private fun prepareDesktopPlayer(): DesktopPlayer {
     studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
     val repository = library?.let {
-        withContext(Dispatchers.IO) {
-            RustIeyRepository(IeyCore(), keychain?.let { it::save }, keychain?.let { it::remove })
-        }
+        RustIeyRepository(IeyCore(), keychain?.let { it::save }, keychain?.let { it::remove })
     }
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
@@ -216,22 +223,47 @@ fun main(args: Array<String>) = runBlocking {
                 sessionStore = sessions,
             )
         }
+    return DesktopPlayer(state, repository, audio)
+}
+
+fun main(args: Array<String>) = runBlocking {
+    val loading = async(Dispatchers.IO) { prepareDesktopPlayer() }
     val loginRequested = "--login" in args
-    val keyboard = PlaybackKeyboard(mac = com.sun.jna.Platform.isMac())
-    if (loginRequested && keychain == null && repository != null) state.requestLogin()
+    val customChrome = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
+    val keyboard = PlaybackKeyboard(mac = customChrome)
     try {
         awaitApplication {
             val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
-            val customChrome = com.sun.jna.Platform.isMac()
+            val player by produceState<DesktopPlayer?>(null, loading) { value = loading.await() }
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "IEY 音乐",
-                onPreviewKeyEvent = { keyboard.handle(it, state, preview = true) },
-                onKeyEvent = { keyboard.handle(it, state, preview = false) },
+                onPreviewKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = true) } ?: false },
+                onKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = false) } ?: false },
                 undecorated = customChrome,
                 transparent = customChrome,
                 state = windowState,
             ) {
+                val loaded = player
+                if (loaded == null) {
+                    val dark = isSystemInDarkTheme()
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize(),
+                        color = if (dark) androidx.compose.ui.graphics.Color(0xff202023) else androidx.compose.ui.graphics.Color(0xfffaf8fa),
+                        shape = RoundedCornerShape(if (customChrome) 14.dp else 0.dp)) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator()
+                        }
+                    }
+                    if (customChrome) {
+                        WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                        WindowControls(windowState, ::exitApplication)
+                    }
+                    return@Window
+                }
+                val (state, repository, audio) = loaded
+                LaunchedEffect(loaded) {
+                    if (loginRequested && !customChrome && repository != null) state.requestLogin()
+                }
                 if (audio != null) MacMediaSession(state)
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
@@ -247,7 +279,7 @@ fun main(args: Array<String>) = runBlocking {
                     }) {
                     val floating = customChrome && windowState.placement == WindowPlacement.Floating
                     Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize()) {
-                        if (repository != null && keychain != null) {
+                        if (repository != null && customChrome) {
                             AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
                                 discardInMemory = repository::abandonRestoration) { IeyApp(state) }
                         } else IeyApp(state)
@@ -260,10 +292,11 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
     } finally {
-        state.savePlaybackOnExit()
+        val loaded = loading.await()
+        loaded.state.savePlaybackOnExit()
         withContext(Dispatchers.IO) {
-            audio?.close()
-            repository?.close()
+            loaded.audio?.close()
+            loaded.repository?.close()
         }
     }
 }
