@@ -51,6 +51,10 @@ internal fun SharedTransitionScope.Pages(
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
+    if (route == "daily") {
+        DailyRecommendationPage(s, t, dockInset)
+        return
+    }
     if (route == "browse-playlists") {
         PlaylistDiscoveryPage(s, t, dockInset)
         return
@@ -111,17 +115,6 @@ internal fun SharedTransitionScope.Pages(
         if (route in listOf(Tab.Discover.name, "new"))
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
-            route == "daily" -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
-                    Label(s.recommendationTitle, MaterialTheme.typography.headlineLarge)
-                }
-                if (s.daily.isEmpty()) StatusLine(s.songsStatus) { s.retry++ }
-                else GroupedTracks(s.daily, s, t, "daily")
-            }
             route == Tab.Home.name -> HomePage(s, t)
             route == Tab.Discover.name -> DiscoverPage(s, t)
             route == "new" -> {
@@ -354,6 +347,7 @@ internal fun TrackRow(
     onChoose: (() -> Unit)? = null,
     titleColumnWeight: Float = .65f,
     ordinal: Int? = null,
+    recommendationReason: String? = null,
     headline: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -370,6 +364,7 @@ internal fun TrackRow(
     val sameSelection = current && source == s.queueSource
     val fontScale = LocalDensity.current.fontScale
     val stackedTime = !wideColumns && fontScale > 1.25f
+    val wrapTitle = t.size == SizeClass.Compact || stackedTime
     val base = if (current) colors.secondaryContainer else colors.surfaceContainer
     val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
     val progress =
@@ -397,7 +392,7 @@ internal fun TrackRow(
             shapes = ListItemDefaults.shapes(shape = shape),
             modifier =
                 Modifier.fillMaxWidth()
-                    .then(if (fontScale > 1.05f) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
+                    .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
                     .testTag("track-row-${song.id}")
                     .clip(shape)
                     .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
@@ -427,13 +422,17 @@ internal fun TrackRow(
                 }
             },
             supportingContent =
-                if (wideColumns) null
+                if (wideColumns && recommendationReason == null) null
                 else {
                     {
-                        if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
-                            TimeLabel(song.seconds)
-                        } else Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                        Column {
+                            if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+                                TimeLabel(song.seconds)
+                            } else if (!wideColumns) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                            if (recommendationReason != null) Label(recommendationReason, MaterialTheme.typography.labelMedium,
+                                color = colors.tertiary, maxLines = 2)
+                        }
                     }
                 },
             trailingContent = {
@@ -458,7 +457,11 @@ internal fun TrackRow(
                         modifier = Modifier.weight(1f - titleColumnWeight),
                     )
                 }
-            } else TrackTitle(song.name, playing, maxLines = if (stackedTime) 2 else 1)
+            } else TrackTitle(song.name, playing, maxLines = when {
+                wrapTitle && fontScale >= 1.65f -> 4
+                wrapTitle -> 2
+                else -> 1
+            })
         }
     }
 }

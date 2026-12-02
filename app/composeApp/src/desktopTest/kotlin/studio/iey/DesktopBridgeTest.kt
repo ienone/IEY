@@ -43,7 +43,7 @@ class DesktopBridgeTest {
                     return listOf(song)
                 }
 
-                override suspend fun dailyRecommendSongs() = listOf(song.copy(id = 2u))
+                override suspend fun todaySelection() = studio.iey.bindings.DailySelection(listOf(song.copy(id = 2u)), emptyMap())
 
                 override suspend fun startQrLogin() =
                     object : QrChallenge(NoHandle) {
@@ -226,7 +226,7 @@ class DesktopBridgeTest {
 
                 override suspend fun recentHistory(limit: UInt) = listOf(studio.iey.bindings.RecentPlay(first, 1_796_042_400_000L))
 
-                override suspend fun dailyRecommendSongs() = listOf(second)
+                override suspend fun todaySelection() = studio.iey.bindings.DailySelection(listOf(second), emptyMap())
 
                 override suspend fun userPlayRecord(
                     userId: ULong,
@@ -291,10 +291,10 @@ class DesktopBridgeTest {
             var name: UserProfile? = UserProfile(9u, "听众", null)
             override fun profile() = name
             override fun logout() { name = null }
-            override suspend fun dailyRecommendSongs(): List<RustTrack> {
+            override suspend fun todaySelection(): studio.iey.bindings.DailySelection {
                 entered.complete(Unit)
                 finish.await()
-                return listOf(RustTrack(12u, "旧推荐", listOf("歌手"), "专辑", null, 8000u, emptyList(), null))
+                return studio.iey.bindings.DailySelection(listOf(RustTrack(12u, "旧推荐", listOf("歌手"), "专辑", null, 8000u, emptyList(), null)), emptyMap())
             }
         }
         RustIeyRepository(core).use { repo ->

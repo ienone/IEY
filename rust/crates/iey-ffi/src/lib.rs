@@ -230,6 +230,15 @@ impl IeyCore {
     pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.daily_recommend_songs().await?)
     }
+    pub async fn today_selection(&self) -> Result<DailySelection, BridgeError> {
+        Ok(self.inner.today_selection().await?)
+    }
+    pub async fn recommendation_dates(&self) -> Result<Vec<String>, BridgeError> {
+        Ok(self.inner.recommendation_dates().await?)
+    }
+    pub async fn past_selection(&self, date: String) -> Result<DailySelection, BridgeError> {
+        Ok(self.inner.past_selection(&date).await?)
+    }
     pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.personal_fm().await?)
     }

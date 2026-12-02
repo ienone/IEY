@@ -23,7 +23,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, AutoCloseable {
+) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -41,13 +41,22 @@ class RustIeyRepository(
         PlaylistBatch(page.items.map { it.toPlaylist() }, page.more, page.before)
     }
 
-    override suspend fun dailySongs() =
-        withContext(Dispatchers.IO) {
-            val songs =
-                if (core.profile() == null) core.personalizedNewSongs(18u)
-                else core.dailyRecommendSongs()
-            songs.map { it.toTrack() }
-        }
+    override suspend fun dailySongs() = todaySelection().tracks
+
+    override suspend fun todaySelection() = withContext(Dispatchers.IO) {
+        if (core.profile() == null) DailySelection(core.personalizedNewSongs(18u).map { it.toTrack() })
+        else core.todaySelection().toEdition()
+    }
+
+    override suspend fun recommendationDates() = withContext(Dispatchers.IO) {
+        core.recommendationDates().mapNotNull(::recordedDate).distinct().sortedDescending()
+    }
+
+    override suspend fun pastSelection(date: kotlinx.datetime.LocalDate) = withContext(Dispatchers.IO) {
+        core.pastSelection(date.toString()).toEdition()
+    }
+
+    private fun studio.iey.bindings.DailySelection.toEdition() = DailySelection(tracks.map { it.toTrack() }, reasons)
 
     override suspend fun newSongs() =
         withContext(Dispatchers.IO) { core.personalizedNewSongs(18u).map { it.toTrack() } }

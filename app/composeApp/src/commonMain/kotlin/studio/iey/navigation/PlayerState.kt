@@ -88,6 +88,10 @@ class PlayerState(
     val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
+    internal var dailyReasons by mutableStateOf(emptyMap<ULong, String>())
+        private set
+    internal var dailyDate by mutableStateOf(today())
+        private set
 
     var playlists by mutableStateOf(emptyList<PlaylistSummary>())
         private set
@@ -710,15 +714,18 @@ class PlayerState(
 
     suspend fun loadDaily() {
         songsStatus = "正在加载曲目"
+        val editionDate = date
         sessionRequest(
-            { repository.dailySongs() },
-            {
-                daily = it
-                songsStatus = if (it.isEmpty()) "暂无推荐曲目" else ""
-                if (track == null && it.isNotEmpty()) {
-                    installQueue(it, it.first(), radio = false)
-                    track = it.first()
-                    positionMs = positionMs.coerceAtMost(it.first().durationMs)
+            { (repository as? RecommendationArchive)?.todaySelection() ?: DailySelection(repository.dailySongs()) },
+            { edition ->
+                daily = edition.tracks
+                dailyReasons = edition.reasons
+                dailyDate = editionDate
+                songsStatus = if (daily.isEmpty()) "暂无推荐曲目" else ""
+                if (track == null && daily.isNotEmpty()) {
+                    installQueue(daily, daily.first(), radio = false)
+                    track = daily.first()
+                    positionMs = positionMs.coerceAtMost(daily.first().durationMs)
                 }
             },
             { songsStatus = "曲目加载失败" },
@@ -1137,6 +1144,7 @@ class PlayerState(
             weekly = null
             allTimeRanking = null
             daily = emptyList()
+            dailyReasons = emptyMap()
             playlists = emptyList()
             discardedFm.clear()
             fmSongs = emptyList()

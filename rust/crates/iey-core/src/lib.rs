@@ -7,9 +7,9 @@ mod session;
 mod stream;
 
 pub use catalog::{
-    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, PlayRecordEntry,
-    PlaylistAddition, PlaylistCategory, PlaylistDetail, PlaylistPage, PlaylistSummary, RecentPlay,
-    SavedCatalogPage, TrackSummary,
+    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, DailySelection,
+    PlayRecordEntry, PlaylistAddition, PlaylistCategory, PlaylistDetail, PlaylistPage,
+    PlaylistSummary, RecentPlay, SavedCatalogPage, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
 pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};

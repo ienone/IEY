@@ -2,11 +2,13 @@ use super::*;
 use std::collections::HashMap;
 use std::ops::Range;
 
+mod daily;
 mod details;
 mod discovery;
 mod listening;
 mod playlist_edit;
 
+pub use daily::DailySelection;
 pub use details::{AlbumDetail, ArtistDetail, CatalogEntry, CatalogKind, SavedCatalogPage};
 pub use discovery::{PlaylistCategory, PlaylistPage};
 pub use listening::{PlayRecordEntry, RecentPlay};
@@ -324,12 +326,6 @@ impl IeyCore {
                 return Err(invalid("user playlist page made no progress"));
             }
         }
-    }
-
-    pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>> {
-        let (epoch, query) = self.authenticated_snapshot()?;
-        let mut body = self.response(epoch, self.client.recommend_songs(&query).await)?;
-        decode(body["data"]["dailySongs"].take())
     }
 
     pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>> {
