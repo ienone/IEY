@@ -4190,6 +4190,54 @@ public object FfiConverterTypeSongComments: FfiConverterRustBuffer<SongComments>
 
 
 
+data class StreamFormat (
+    val `codec`: kotlin.String?
+    , 
+    val `sampleRateHz`: kotlin.UInt?
+    , 
+    val `bitrateBps`: kotlin.UInt?
+    , 
+    val `sizeBytes`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamFormat: FfiConverterRustBuffer<StreamFormat> {
+    override fun read(buf: ByteBuffer): StreamFormat {
+        return StreamFormat(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamFormat) = (
+            FfiConverterOptionalString.allocationSize(value.`codec`) +
+            FfiConverterOptionalUInt.allocationSize(value.`sampleRateHz`) +
+            FfiConverterOptionalUInt.allocationSize(value.`bitrateBps`) +
+            FfiConverterOptionalULong.allocationSize(value.`sizeBytes`)
+    )
+
+    override fun write(value: StreamFormat, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`codec`, buf)
+            FfiConverterOptionalUInt.write(value.`sampleRateHz`, buf)
+            FfiConverterOptionalUInt.write(value.`bitrateBps`, buf)
+            FfiConverterOptionalULong.write(value.`sizeBytes`, buf)
+    }
+}
+
+
+
 data class StreamResolution (
     val `songId`: kotlin.ULong
     , 
@@ -4202,6 +4250,8 @@ data class StreamResolution (
     val `trialRange`: TrialRange?
     , 
     val `availability`: Availability
+    , 
+    val `format`: StreamFormat
     
 ){
     
@@ -4224,6 +4274,7 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalTypeTrialRange.read(buf),
             FfiConverterTypeAvailability.read(buf),
+            FfiConverterTypeStreamFormat.read(buf),
         )
     }
 
@@ -4233,7 +4284,8 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalTypeQuality.allocationSize(value.`actualQuality`) +
             FfiConverterOptionalULong.allocationSize(value.`expiresAtEpochMs`) +
             FfiConverterOptionalTypeTrialRange.allocationSize(value.`trialRange`) +
-            FfiConverterTypeAvailability.allocationSize(value.`availability`)
+            FfiConverterTypeAvailability.allocationSize(value.`availability`) +
+            FfiConverterTypeStreamFormat.allocationSize(value.`format`)
     )
 
     override fun write(value: StreamResolution, buf: ByteBuffer) {
@@ -4243,6 +4295,7 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalULong.write(value.`expiresAtEpochMs`, buf)
             FfiConverterOptionalTypeTrialRange.write(value.`trialRange`, buf)
             FfiConverterTypeAvailability.write(value.`availability`, buf)
+            FfiConverterTypeStreamFormat.write(value.`format`, buf)
     }
 }
 

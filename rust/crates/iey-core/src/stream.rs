@@ -37,6 +37,33 @@ pub struct StreamResolution {
     pub expires_at_epoch_ms: Option<u64>,
     pub trial_range: Option<TrialRange>,
     pub availability: Availability,
+    pub format: StreamFormat,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StreamFormat {
+    pub codec: Option<String>,
+    pub sample_rate_hz: Option<u32>,
+    pub bitrate_bps: Option<u32>,
+    pub size_bytes: Option<u64>,
+}
+
+impl StreamFormat {
+    fn from_row(row: &Value) -> Self {
+        let positive = |key: &str| row[key].as_u64().filter(|n| *n > 0);
+        let codec = ["encodeType", "type"].into_iter().find_map(|key| {
+            row[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+        });
+        Self {
+            codec: codec.map(str::to_ascii_uppercase),
+            sample_rate_hz: positive("sr").and_then(|n| n.try_into().ok()),
+            bitrate_bps: positive("br").and_then(|n| n.try_into().ok()),
+            size_bytes: positive("size"),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -68,6 +95,7 @@ fn resolve(body: Value, id: u64, now: u64, elapsed: u64) -> Result<StreamResolut
         expires_at_epoch_ms: None,
         trial_range: None,
         availability: Availability::Unavailable,
+        format: StreamFormat::default(),
     };
     if code(&row)? != 200 {
         return Ok(result);
@@ -84,6 +112,7 @@ fn resolve(body: Value, id: u64, now: u64, elapsed: u64) -> Result<StreamResolut
         _ => return Err(invalid("invalid stream URL")),
     }
     result.actual_quality = Some(decode(row["level"].clone())?);
+    result.format = StreamFormat::from_row(&row);
     let ttl = row["expi"]
         .as_u64()
         .and_then(|s| s.checked_mul(1000))
@@ -148,6 +177,27 @@ mod tests {
     }
     fn map(row: Value, elapsed: u64) -> Result<StreamResolution> {
         resolve(json!({"data":[row]}), 7, 10000, elapsed)
+    }
+    #[test]
+    fn stream_format_preserves_reported_units_and_omits_unknown_fields() {
+        let mut data = row();
+        data["type"] = json!("mp4");
+        data["encodeType"] = json!("aac");
+        data["sr"] = json!(44100);
+        data["br"] = json!(256002);
+        data["size"] = json!(5_600_000);
+        let fmt = map(data.clone(), 0).unwrap().format;
+        assert_eq!(fmt.codec.as_deref(), Some("AAC"));
+        assert_eq!(
+            (fmt.sample_rate_hz, fmt.bitrate_bps, fmt.size_bytes),
+            (Some(44100), Some(256002), Some(5_600_000))
+        );
+        data["encodeType"] = json!("");
+        data["sr"] = json!(0);
+        data["br"] = json!(-1);
+        let fmt = map(data, 0).unwrap().format;
+        assert_eq!(fmt.codec.as_deref(), Some("MP4"));
+        assert_eq!((fmt.sample_rate_hz, fmt.bitrate_bps), (None, None));
     }
     #[test]
     fn playable_uses_actual_level_and_subtracts_latency() {

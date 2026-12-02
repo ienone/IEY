@@ -2389,6 +2389,55 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountAudioFormatPreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            val song = repo.dailySongs().sortedByDescending { it.album.length }.first {
+                val stream = repo.streamInfo(it.id)
+                stream.availability == Availability.Playable && stream.format.codec != null && stream.format.bitrateBps != null
+            }
+            for ((w, h, scale) in listOf(Triple(390, 850, 1f), Triple(1440, 850, 1f), Triple(800, 420, 1.8f))) {
+                DesktopAudioController().use { audio ->
+                    val s = PlayerState(repository = repo, audio = audio, darkMode = w > 600)
+                    s.signedIn(owner)
+                    s.adjustVolume(0f)
+                    val scene = appScene(s, w, h, ui, fontScale = scale)
+                    fun name(value: String) = scene.findNode { n ->
+                        value in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                            n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
+                    }
+                    AutoCloseable { scene.close() }.use {
+                        s.play(song, listOf(song), "format-test")
+                        s.expansionTarget = 1f
+                        scene.awaitUiFrame { s.playing && name("音频信息") != null }
+                        val action = generateSequence(name("音频信息")) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        check(action.config[SemanticsActions.OnClick].action!!.invoke())
+                        scene.awaitUiFrame { name("码率") != null }
+                        val panel = scene.artwork("audio-info-panel")
+                        val until = System.nanoTime() + 600_000_000L
+                        scene.awaitUiFrame { System.nanoTime() >= until }
+                        val bounds = panel.boundsInRoot
+                        assertTrue(bounds.left >= 0 && bounds.right <= w + 1 && bounds.bottom <= h + 1)
+                        val format = checkNotNull(s.stream).format
+                        assertNotNull(name(checkNotNull(format.codec)))
+                        format.sampleRateHz?.let { assertNotNull(name(studio.iey.feature.kilohertz(it))) }
+                        assertNotNull(name("${(checkNotNull(format.bitrateBps).toLong() + 500L) / 1000L} kbps"))
+                        assertNotNull(name(song.album))
+                        check(ImageIO.write(scene.capture(), "png", File(output, "audio-source-$w.png")))
+                        if (scale > 1f) {
+                            val scroll = panel.subtree().single { SemanticsActions.ScrollBy in it.config }
+                            check(scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 500f))
+                            scene.awaitUiFrame { name(song.album)!!.boundsInRoot.height > 4f }
+                            assertTrue(name("关闭音频信息")!!.boundsInRoot.height >= 48f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun accountIndependentTabsPreview() = runBlocking(ui) {
         RustIeyRepository(IeyCore()).use { repo ->
             val owner = checkNotNull(restoreDesktopSession(repo))
