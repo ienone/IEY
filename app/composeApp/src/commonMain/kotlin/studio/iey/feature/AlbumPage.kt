@@ -24,18 +24,21 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PageVisit
 import studio.iey.navigation.request
 import studio.iey.theme.*
 
 @Composable
-internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens, id: ULong, inset: Dp) {
-    key(s.repository, id) {
-        var detail by remember { mutableStateOf<CatalogDetail?>(null) }
+internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens, visit: PageVisit.Album, inset: Dp) {
+    key(visit) {
+        val id = visit.albumId
+        val detail = visit.detail
         var status by remember { mutableStateOf("正在加载曲目") }
         var retry by remember { mutableIntStateOf(0) }
         LaunchedEffect(retry) {
+            if (visit.detail != null) return@LaunchedEffect
             status = "正在加载曲目"
-            request({ s.repository.albumDetail(id) }, { detail = it }, { status = "专辑加载失败" })
+            request({ s.repository.albumDetail(id) }, { visit.detail = it }, { status = "专辑加载失败" })
         }
         val release = detail?.entry ?: s.albumPreview?.takeIf { it.id == id }
         val tracks = detail?.tracks.orEmpty()

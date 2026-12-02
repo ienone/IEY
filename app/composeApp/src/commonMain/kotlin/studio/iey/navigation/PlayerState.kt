@@ -63,8 +63,24 @@ class PlayerState(
     internal var systemDark by mutableStateOf(darkMode)
     internal var pageMotion by mutableStateOf(PageMotion.Open)
         private set
-    val stack = mutableStateListOf((root ?: appearance.startupTab).name)
+    private var visitSequence = 0L
+    private fun visit(route: String): PageVisit {
+        val serial = ++visitSequence
+        val media = route.substringAfter('/', "").toULongOrNull() ?: return PageVisit(route, serial)
+        return when (route.substringBefore('/')) {
+            "list" -> PageVisit.Playlist(serial, media)
+            "album" -> PageVisit.Album(serial, media)
+            "artist" -> PageVisit.Artist(serial, ArtistBrowse(media, repository))
+            else -> PageVisit(route, serial)
+        }
+    }
+    private fun newTabStacks() = Tab.entries.associateWith { mutableStateListOf(visit(it.name)) }
+    internal var tabStacks by mutableStateOf(newTabStacks())
+        private set
     var tab by mutableStateOf(root ?: appearance.startupTab)
+        private set
+    internal val currentVisit get() = tabStacks.getValue(tab).last()
+    val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
 
@@ -745,20 +761,18 @@ class PlayerState(
             next.ordinal > tab.ordinal -> PageMotion.NextTab
             else -> PageMotion.PreviousTab
         }
-        artistPages.clear()
+        if (next == tab) {
+            val visits = tabStacks.getValue(next)
+            if (visits.size > 1) visits.removeRange(1, visits.size)
+        }
         tab = next
-        stack.clear()
-        stack.add(next.name)
     }
 
     fun open(route: String) {
         if (stack.last() == route) return
         pageMotion = PageMotion.Open
-        stack.add(route)
+        tabStacks.getValue(tab).add(visit(route))
     }
-
-    private val artistPages = mutableMapOf<ULong, ArtistBrowse>()
-    internal fun artistBrowse(id: ULong) = artistPages.getOrPut(id) { ArtistBrowse(id, repository) }
 
     internal var playlistPreview by mutableStateOf<PlaylistSummary?>(null)
         private set
@@ -777,12 +791,10 @@ class PlayerState(
     }
 
     fun pop() {
-        if (stack.size <= 1) return
+        val visits = tabStacks.getValue(tab)
+        if (visits.size <= 1) return
         pageMotion = PageMotion.Back
-        val route = stack.removeAt(stack.lastIndex)
-        if (route.startsWith("artist/") && route !in stack) {
-            route.substringAfter('/').toULongOrNull()?.let(artistPages::remove)
-        }
+        visits.removeAt(visits.lastIndex)
     }
 
     private fun installQueue(songs: List<TrackSummary>, first: TrackSummary?, radio: Boolean) {
@@ -1132,6 +1144,8 @@ class PlayerState(
             sampledCover = null
             trackPalettes.clear()
             playlistPreview = null
+            albumPreview = null
+            tabStacks = newTabStacks()
             playing = false
             positionMs = 0
             playbackError = null

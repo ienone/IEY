@@ -42,11 +42,12 @@ import studio.iey.theme.*
 
 @Composable
 internal fun SharedTransitionScope.Pages(
-    route: String,
+    visit: PageVisit,
     s: PlayerState,
     t: IeyDensityTokens,
     dockInset: Dp,
 ) {
+    val route = visit.route
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
@@ -74,16 +75,16 @@ internal fun SharedTransitionScope.Pages(
         SavedPlaylistsPage(s, t, dockInset)
         return
     }
-    if (route.startsWith("artist/")) {
-        ArtistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
+    if (visit is PageVisit.Artist) {
+        ArtistDetailPage(s, t, visit.browser, dockInset)
         return
     }
-    if (route.startsWith("list/")) {
-        PlaylistDetailPage(s, t, route.substringAfter('/').toULong(), dockInset)
+    if (visit is PageVisit.Playlist) {
+        PlaylistDetailPage(s, t, visit, dockInset)
         return
     }
-    if (route.startsWith("album/")) {
-        AlbumPage(s, t, route.substringAfter('/').toULong(), dockInset)
+    if (visit is PageVisit.Album) {
+        AlbumPage(s, t, visit, dockInset)
         return
     }
     Column(
