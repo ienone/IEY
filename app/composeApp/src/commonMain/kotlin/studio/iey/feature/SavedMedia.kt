@@ -148,9 +148,9 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
     val compact = t.size == SizeClass.Compact
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
-        Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 12.dp),
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+            DetailBack(s)
             Label(kind.title, if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f, fill = compact), maxLines = 2)
             page?.total?.takeIf { it > 0 }?.let { Label(kind.count(it), MaterialTheme.typography.labelLarge, muted = true) }

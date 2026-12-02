@@ -231,6 +231,14 @@ internal class PlayerDockLayout(private val compact: Boolean, collapseProgress: 
         }
 }
 
+// Size the request from the fully opened window, before the dock starts moving.
+internal fun playerCoverPixels(width: Dp, height: Dp, density: Density): Int = with(density) {
+    val cover = if (width >= 600.dp && height <= 540.dp && width >= height * 1.35f)
+        minOf(414.dp, height - 84.dp, (minOf(width - 48.dp, 1000.dp) - 28.dp) * .45f)
+    else minOf(414.dp, width - 48.dp, height * .46f)
+    ((cover.roundToPx() + 127) / 128).coerceAtLeast(1) * 128
+}
+
 @Composable
 internal fun BoxWithConstraintsScope.NowPlayingStage(
     s: PlayerState,
@@ -242,6 +250,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     back: Float,
     onDrag: (Float) -> Unit,
     settle: (Float) -> Unit,
+    coverPixels: Int,
 ) {
     val cs = MaterialTheme.colorScheme
     val compact = t.size == SizeClass.Compact
@@ -297,7 +306,11 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             }
         }
         val landscape = w >= 600.dp && h <= 540.dp && w >= h * 1.35f
-        val split = !landscape && w >= 780.dp && s.showSideLyrics && !s.lyrics
+        val split = !landscape && w >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
+        val showFocusedLyrics = s.lyrics && (s.showPlayerTools || !split)
+        val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
+            if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
+        val focusProgress = focus.coerceIn(0f, 1f)
         val short = h < 660.dp
         val fontScale = LocalDensity.current.fontScale
         val expectedControls = (if (short) 281.dp else 336.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
@@ -305,20 +318,18 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val controlBudget = maxOf(expectedControls, with(LocalDensity.current) { measuredControls.toDp() } + 28.dp)
         val stageWidth = when {
             landscape -> minOf(w - 48.dp, 1000.dp)
-            split -> minOf(w, 1120.dp)
+            split -> lerp(minOf(w, 1120.dp), w, focusProgress)
             else -> w
         }
         val gap = if (landscape) 28.dp else 64.dp
         val lane = when {
             landscape -> (stageWidth - gap) * .45f
-            split -> (stageWidth - gap) / 2
+            split -> lerp((minOf(w, 1120.dp) - gap) / 2, w, focusProgress)
             else -> w
         }
         val stageLeft = (w - stageWidth) / 2
         val artSize = if (landscape) minOf(lane, (h - 84.dp).coerceAtLeast(48.dp), 414.dp) else
             minOf(lane - 48.dp, h * .46f, (h - controlBudget - 60.dp).coerceAtLeast(52.dp), 414.dp)
-        // The dock and the expanded sleeve share one image. Decode for the final physical size.
-        val coverPixels = with(LocalDensity.current) { ((artSize.roundToPx() + 127) / 128).coerceAtLeast(1) * 128 }
         val artTop = if (landscape) (h - artSize) / 2 else
             ((h - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
         val artLeft = stageLeft + (lane - artSize) / 2
@@ -326,9 +337,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         val artTravel = LinearOutSlowInEasing.transform(((p - .16f) / .84f).coerceIn(0f, 1f))
         val sleeve = lerp(start, artSize * perspective, artTravel)
         val sleeveTop = lerp((dockH - start) / 2, artTop, artTravel)
-        val sleeveLeft = lerp(10.dp, artLeft * perspective, artTravel)
+        val sleeveLeft = lerp(if (compact) 14.dp else 19.dp, artLeft * perspective, artTravel)
         val expandedAlpha = ((p - .54f) / .46f).coerceIn(0f, 1f)
-        val focusLyrics = s.lyrics && p >= .54f
+        val focusLyrics = showFocusedLyrics && p >= .54f
         if (expandedAlpha > 0f) {
             val dragArea = LocalWindowDragArea.current
             dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
@@ -340,27 +351,6 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     tone = ActionTone.Ghost,
                     size = 48.dp,
                 )
-            }
-            if (split) {
-                Box(
-                    Modifier.offset(x = (stageLeft + lane + gap) * (width / w))
-                        .width(lane * (width / w))
-                        .fillMaxHeight()
-                        .alpha(expandedAlpha),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Lyrics(s, false)
-                }
-            }
-            Row(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                PlayerDisplayOptions(s)
-                if (s.showPlayerTools && PlayerTool.Together in s.playerTools) s.together?.let { room ->
-                    ControlHint("一起听") { Action(Glyph.Together, "一起听", room::open,
-                        if (room.room == null) ActionTone.Ghost else ActionTone.Primary, size = 48.dp) }
-                }
-                if (s.showPlayerTools && PlayerTool.Timer in s.playerTools) SleepTimerControl(s, compact)
-                VolumeControl(s, inDock = false)
             }
             val center = sleeveLeft + sleeve / 2
             val controlsWidth = if (landscape) minOf(stageWidth - lane - gap, 452.dp) else
@@ -397,11 +387,11 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         }
         var swipe by remember { mutableFloatStateOf(0f) }
         val offset by animateFloatAsState(swipe, spatial.fastSpatialSpec())
-        val coverInteractive = p == 1f && !focusLyrics
+        val coverInteractive = p == 1f && !focusLyrics && (s.showPlayerTools || !split)
         Box(
             Modifier.offset(sleeveLeft, sleeveTop)
                 .size(sleeve)
-                .graphicsLayer { translationX = offset }
+                .graphicsLayer { translationX = offset; alpha = 1f - focusProgress * expandedAlpha }
                 .testTag("travel-sleeve")
                 .then(
                     if (coverInteractive)
@@ -431,39 +421,43 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
-            if (!focusLyrics) {
-                // The sleeve closes over the record when playback resumes.
-                val reveal = (.16f + .03f * artTravel) * (1f - morph.coerceIn(0f, 1f))
-                val recordSize = sleeve * (1f - reveal)
-                if (reveal > 0f) {
-                    Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize).testTag("paused-record")) {
-                        val r = size.minDimension / 2f
-                        drawCircle(Color(0xff252328), r)
-                        for (groove in 1..9) {
-                            drawCircle(cs.primary.copy(alpha = .24f), r * (.48f + groove * .05f),
-                                style = Stroke(width = 1.dp.toPx()))
-                        }
-                        drawCircle(cs.primaryContainer, r * .37f)
+            // Keep the current cover decoded while the lyrics-only view is visible.
+            // The sleeve closes over the record when playback resumes.
+            val reveal = (.16f + .03f * artTravel) * (1f - morph.coerceIn(0f, 1f))
+            val recordSize = sleeve * (1f - reveal)
+            if (reveal > 0f) {
+                Canvas(Modifier.align(Alignment.CenterEnd).size(recordSize).testTag("paused-record")) {
+                    val r = size.minDimension / 2f
+                    drawCircle(Color(0xff252328), r)
+                    for (groove in 1..9) {
+                        drawCircle(cs.primary.copy(alpha = .24f), r * (.48f + groove * .05f),
+                            style = Stroke(width = 1.dp.toPx()))
                     }
+                    drawCircle(cs.primaryContainer, r * .37f)
                 }
-                Artwork(
-                    current.sleeve,
-                    Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
-                    lerp(5.dp, 10.dp, artTravel),
-                    decodePixels = coverPixels,
-                    onPalette = { s.acceptPalette(current.sleeve, it) },
-                )
             }
+            Artwork(
+                current.sleeve,
+                Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
+                lerp(5.dp, 10.dp, artTravel),
+                decodePixels = coverPixels,
+                onPalette = { s.acceptPalette(current.sleeve, it) },
+            )
         }
-        if (focusLyrics) {
-            val readingWidth = if (landscape) lane * (width / w) else minOf(width - 24.dp, 568.dp)
-            val readingTop = 56.dp
-            val readingLeft = if (landscape) stageLeft * (width / w) else (width - readingWidth) / 2
-            val readingBottom = if (landscape) height - 12.dp else sleeveTop + sleeve
-            Box(Modifier.offset(readingLeft, readingTop)
-                .size(readingWidth, (readingBottom - readingTop).coerceAtLeast(0.dp))
-                .alpha(expandedAlpha), contentAlignment = Alignment.Center) {
-                Lyrics(s, true)
+        if (expandedAlpha > 0f && (split || focusProgress > 0f || focusLyrics)) {
+            val scale = width / w
+            val fullWidth = if (landscape) lane * scale else minOf(width - 24.dp, 568.dp)
+            val fullLeft = if (landscape) stageLeft * scale else (width - fullWidth) / 2
+            val fullBottom = if (landscape) height - 12.dp else sleeveTop + sleeve
+            val sideLane = (minOf(w, 1120.dp) - gap) / 2
+            val sideLeft = ((w - minOf(w, 1120.dp)) / 2 + sideLane + gap) * scale
+            val amount = if (split) focusProgress else 1f
+            val top = lerp(0.dp, 56.dp, amount)
+            Box(Modifier.offset(lerp(sideLeft, fullLeft, amount), top)
+                .size(lerp(sideLane * scale, fullWidth, amount),
+                    (lerp(height, fullBottom, amount) - top).coerceAtLeast(0.dp))
+                .alpha(expandedAlpha * if (split) 1f else focusProgress), contentAlignment = Alignment.Center) {
+                Lyrics(s, compact = !split)
             }
         }
         val dockAlpha = (1f - p / .16f).coerceIn(0f, 1f)
@@ -472,7 +466,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 val controls =
                     Modifier.fillMaxSize()
                         .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
-                        .padding(start = start + if (compact) 17.dp else 22.dp, end = if (compact) 7.dp else 12.dp)
+                        .padding(start = start + if (compact) 21.dp else 31.dp, end = if (compact) 7.dp else 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls, showVolume = dockW >= 432.dp)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
@@ -501,7 +495,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                     .copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Black),
             maxLines = if (largeText) 3 else 2,
         )
-        if (s.showPlayerCredits) Row(
+        if (s.showPlayerTools && s.showPlayerCredits) Row(
             Modifier.fillMaxWidth().testTag("stage-artist"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -555,13 +549,13 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 iconSize = 28.dp,
             )
         }
-        Row(
+        if (s.showPlayerTools) FlowRow(
             Modifier.padding(top = if (short) 2.dp else 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val liked = s.isLiked(current.id)
-            IconToggleButton(
+            if (PlayerTool.Favorite in s.playerTools) IconToggleButton(
                 checked = liked,
                 onCheckedChange = { scope.launch { s.favorite() } },
                 modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" },
@@ -573,21 +567,9 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                     filled = liked,
                 )
             }
-            TextButton(
-                onClick = { s.lyrics = !s.lyrics },
-                modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词"
-                },
-                colors = ButtonDefaults.textButtonColors(
-                    containerColor = if (s.lyrics || split) cs.secondaryContainer else Color.Transparent,
-                    contentColor = if (s.lyrics || split) cs.onSecondaryContainer else cs.onSurface,
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-            ) {
-                Symbol(if (s.lyrics) Glyph.Cover else Glyph.Lyrics, Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (s.lyrics) "封面" else if (split) "全屏歌词" else "歌词")
-            }
+            if (PlayerTool.Lyrics in s.playerTools) Action(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
+                if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词",
+                { s.lyrics = !s.lyrics }, ActionTone.Ghost, size = 48.dp)
             if (s.showPlayerTools && PlayerTool.Info in s.playerTools) Action(
                 Glyph.Info,
                 "音频信息",
@@ -597,7 +579,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 iconSize = 26.dp,
             )
             if (s.showPlayerTools && PlayerTool.Comments in s.playerTools) Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
-            Action(
+            if (PlayerTool.Queue in s.playerTools) Action(
                 Glyph.Queue,
                 "待播队列",
                 { s.queue = true },
@@ -605,6 +587,12 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 size = 48.dp,
                 iconSize = 26.dp,
             )
+            if (PlayerTool.Together in s.playerTools) s.together?.let { room ->
+                Action(Glyph.Together, "一起听", room::open, ActionTone.Ghost, size = 48.dp)
+            }
+            if (PlayerTool.Timer in s.playerTools) SleepTimerControl(s, short || landscape)
+            if (PlayerTool.Volume in s.playerTools) VolumeControl(s, inDock = false)
+            PlayerDisplayOptions(s)
         }
     }
 }

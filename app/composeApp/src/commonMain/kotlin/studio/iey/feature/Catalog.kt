@@ -47,7 +47,6 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
                     FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) {
                         Text(artist.name)
                         Spacer(Modifier.width(6.dp))
-                        Symbol(Glyph.Forward, Modifier.size(14.dp))
                     }
                 }
             }
@@ -100,7 +99,6 @@ private fun SearchResultRow(
             if (subtitle.isNotBlank())
                 Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
         }
-        Symbol(Glyph.Forward, Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -113,7 +111,7 @@ internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensit
         if (loaded != null) ArtistPage(s, loaded, browser, t, dockInset)
         else Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface, size = 48.dp)
+            DetailBack(s)
             StatusLine(if (browser.failed) "歌手加载失败" else "正在加载") { retry++ }
         }
     }

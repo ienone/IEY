@@ -83,7 +83,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.stack.size > 1) Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Ghost, size = 48.dp)
+            if (s.stack.size > 1) DetailBack(s)
             if (compact && LocalWindowDragArea.current == null) SearchInput(s, sharedArt("search-surface").weight(1f).height(50.dp).testTag("search-input"))
             else if (!compact) Box(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
                 ConnectedButtonGroup(searchFacets, s.facet) { s.facet = it }

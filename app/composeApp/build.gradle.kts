@@ -16,6 +16,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.foundationBaseline)
             implementation(libs.materialBaseline)
+            implementation(libs.materialColorUtilities)
             implementation(libs.datetime)
             implementation(libs.serialization.json)
             implementation(libs.events)

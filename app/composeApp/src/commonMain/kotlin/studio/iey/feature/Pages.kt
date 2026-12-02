@@ -196,7 +196,7 @@ private fun PageTitle(title: String, s: PlayerState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Action(Glyph.Back, "返回", s::pop, tone = ActionTone.Surface)
+        DetailBack(s)
         Label(title, MaterialTheme.typography.headlineLarge)
     }
 }
@@ -246,11 +246,7 @@ internal fun SectionTitle(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Label(name, style)
-        Symbol(
-            Glyph.Down,
-            Modifier.size(14.dp).rotate(-90f),
-            MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
     }
 }
 
@@ -431,7 +427,7 @@ internal fun TrackRow(
 }
 
 @Composable
-private fun TrackSignal(playing: Boolean, reduced: Boolean) {
+internal fun TrackSignal(playing: Boolean, reduced: Boolean) {
     val phase by rememberMotionPhase(playing && !reduced)
     val color = MaterialTheme.colorScheme.onPrimary
     Canvas(
@@ -458,25 +454,5 @@ private fun TrackSignal(playing: Boolean, reduced: Boolean) {
 
 @Composable
 internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        labels.forEachIndexed { index, label ->
-            ToggleButton(
-                checked = index == selected,
-                onCheckedChange = { select(index) },
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                shapes =
-                    when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    },
-            ) {
-                Text(label)
-            }
-        }
-    }
+    SlidingTabs(labels, selected, Modifier.fillMaxWidth(), select = select)
 }

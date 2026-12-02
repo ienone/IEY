@@ -4,11 +4,17 @@ import androidx.compose.ui.graphics.Color
 import studio.iey.navigation.Tab
 
 enum class PlayerTool(val label: String) {
-    Together("一起听"), Timer("定时关闭"), Info("音频信息"), Comments("歌曲评论");
+    Together("一起听"), Timer("定时关闭"), Info("音频信息"), Comments("歌曲评论"),
+    Favorite("喜欢"), Lyrics("歌词视图"), Queue("待播队列"), Volume("音量");
 
     companion object {
         fun restore(value: String?): Set<PlayerTool> = if (value == null) entries.toSet()
-            else entries.filterTo(linkedSetOf()) { it.name in value.split(',') }
+            else {
+                val names = value.removePrefix("v2:").split(',')
+                val selected = entries.filterTo(linkedSetOf()) { it.name in names }
+                if (!value.startsWith("v2:")) selected.addAll(listOf(Favorite, Lyrics, Queue, Volume))
+                selected
+            }
     }
 }
 

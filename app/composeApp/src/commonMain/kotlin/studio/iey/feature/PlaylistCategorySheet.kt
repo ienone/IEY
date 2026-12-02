@@ -44,7 +44,7 @@ internal fun PlaylistCategorySheet(
                 val all = browse.category == "全部"
                 Column(Modifier.weight(1f)) {
                     Text("歌单分类", style = MaterialTheme.typography.headlineMedium)
-                    Text("当前 · " + if (all) "全部歌单" else browse.category, style = MaterialTheme.typography.bodyMedium,
+                    Text("当前　" + if (all) "全部歌单" else browse.category, style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant)
                 }
                 if (all) Action(Glyph.Close, "关闭分类", close, ActionTone.Ghost, size = 48.dp, iconSize = 20.dp)

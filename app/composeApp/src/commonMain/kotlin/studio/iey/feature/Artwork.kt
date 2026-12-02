@@ -41,15 +41,22 @@ internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 // Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache {
     private val samples = LinkedHashMap<Sleeve, AmbientPalette>()
+    private val seeds = LinkedHashMap<Sleeve, Color>()
     private val lock = Mutex()
 
     suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
+        cached(samples, source) { extractAmbientPalette(painter) }
+
+    suspend fun seed(source: Sleeve, painter: Painter): Color? =
+        cached(seeds, source) { extractArtworkSeed(painter) }
+
+    private suspend fun <T : Any> cached(cache: LinkedHashMap<Sleeve, T>, source: Sleeve, compute: () -> T?): T? =
         withContext(Dispatchers.Default) {
             lock.withLock {
-                samples[source]
-                    ?: extractAmbientPalette(painter)?.also {
-                        if (samples.size >= 512) samples.remove(samples.keys.first())
-                        samples[source] = it
+                cache[source]
+                    ?: compute()?.also {
+                        if (cache.size >= 512) cache.remove(cache.keys.first())
+                        cache[source] = it
                     }
             }
         }
@@ -78,6 +85,7 @@ fun Artwork(
     sampleFallback: Boolean = true,
     cropArtistMatte: Boolean = false,
     captionPalette: AmbientPalette? = null,
+    onSeed: ((Color) -> Unit)? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -90,11 +98,18 @@ fun Artwork(
     val cache = LocalArtworkPalettes.current
     var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
     val accept by rememberUpdatedState(onPalette)
-    if (onPalette != null) {
+    val acceptSeed by rememberUpdatedState(onSeed)
+    val samplePalette = onPalette != null
+    val sampleSeed = onSeed != null
+    val shouldSample = samplePalette || sampleSeed
+    if (shouldSample) {
         val source = if (remote) decoded else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
-        LaunchedEffect(cache, source) {
-            if (source != null)
-                cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
+        LaunchedEffect(cache, source, samplePalette, sampleSeed) {
+            if (source != null) {
+                val key = source.first.sampleKey
+                if (samplePalette) cache.sample(key, source.second)?.let { accept?.invoke(it) }
+                if (sampleSeed) cache.seed(key, source.second)?.let { acceptSeed?.invoke(it) }
+            }
         }
     }
     val caption = if (remote && captionPalette != null) {
@@ -112,7 +127,7 @@ fun Artwork(
         if (remote) {
             val context = LocalPlatformContext.current
             val request =
-                remember(context, sleeve.url, decodePixels, onPalette != null, cropArtistMatte, caption) {
+                remember(context, sleeve.url, decodePixels, shouldSample, cropArtistMatte, caption) {
                     ImageRequest.Builder(context)
                         .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
                         .crossfade(180)
@@ -129,7 +144,7 @@ fun Artwork(
                                 precision(Precision.EXACT)
                                 memoryCacheKeyExtra("player-cover-pixels", decodePixels.toString())
                             }
-                            if (onPalette != null) enablePaletteSampling()
+                            if (shouldSample) enablePaletteSampling()
                         }
                         .build()
                 }
@@ -138,15 +153,15 @@ fun Artwork(
                     request,
                     null,
                     Modifier.fillMaxSize(),
-                    placeholder = remember(scheme.surfaceContainerHigh) { ColorPainter(scheme.surfaceContainerHigh) },
+                    placeholder = decoded?.second ?: remember(scheme.surfaceContainerHigh) { ColorPainter(scheme.surfaceContainerHigh) },
                     error = fallback,
                     contentScale = ContentScale.Crop,
-                    onError = { decoded = if (demo && sampleFallback && onPalette != null) Sleeve(sleeve.id, null) to fallback else null },
+                    onError = { decoded = if (demo && sampleFallback && shouldSample) Sleeve(sleeve.id, null) to fallback else null },
                     onSuccess = {
                         val image = it.result.image
                         if (onAspectRatio != null && image.width > 0 && image.height > 0)
                             onAspectRatio(image.width.toFloat() / image.height)
-                        if (onPalette != null) decoded = sleeve to image.asPainter(context)
+                        if (shouldSample) decoded = sleeve to image.asPainter(context)
                     },
                 )
             }

@@ -51,9 +51,9 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
         val wide = maxWidth >= 760.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val readingWidth = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column {
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+                DetailBack(s)
                 Box(Modifier.weight(1f)) {
                     Crossfade(pinned, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) { show ->
                         if (show) Label(title, MaterialTheme.typography.titleLarge)
@@ -167,11 +167,11 @@ private fun RecommendationCover(s: PlayerState, songs: List<TrackSummary>, day: 
                     }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (tight && day != null) Label("${day.month.ordinal + 1}月${day.day}日 · 周${"一二三四五六日"[day.dayOfWeek.ordinal]}",
+                    if (tight && day != null) Label("${day.month.ordinal + 1}月${day.day}日　周${"一二三四五六日"[day.dayOfWeek.ordinal]}",
                         MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
                     Label(title, when { wide -> MaterialTheme.typography.displaySmall; tight -> MaterialTheme.typography.titleLarge
                         else -> MaterialTheme.typography.headlineMedium }, color = colors.onPrimaryContainer, maxLines = 2)
-                    if (songs.isNotEmpty()) Label("${songs.size} 首 · $total", MaterialTheme.typography.bodyMedium,
+                    if (songs.isNotEmpty()) Label("${songs.size} 首　$total", MaterialTheme.typography.bodyMedium,
                         color = colors.onPrimaryContainer, maxLines = 2)
                     if (!tight) actions()
                 }

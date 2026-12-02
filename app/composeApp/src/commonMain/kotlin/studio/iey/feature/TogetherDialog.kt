@@ -38,7 +38,7 @@ internal fun TogetherDialog(s: PlayerState, session: TogetherSession) {
                             }
                         }
                     }
-                    Text(if (room.members.isEmpty()) "等待好友加入" else room.members.joinToString(" · "),
+                    Text(if (room.members.isEmpty()) "等待好友加入" else room.members.joinToString("　"),
                         style = MaterialTheme.typography.bodyMedium)
                 } else if (joining) {
                     OutlinedTextField(link, { link = it }, modifier = Modifier.fillMaxWidth(), label = { Text("网易云一起听邀请链接") },

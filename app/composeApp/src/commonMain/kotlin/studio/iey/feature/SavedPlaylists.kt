@@ -61,9 +61,9 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
     val compact = t.size == SizeClass.Compact
     val colors = MaterialTheme.colorScheme
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
-        Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp),
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+            DetailBack(s)
             Label("我的歌单", if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f), maxLines = 2)
             if (s.repository is PlaylistEditor && !editing) {
@@ -176,7 +176,7 @@ private fun SharedTransitionScope.SavedPlaylistSleeve(s: PlayerState, playlist: 
             Label(playlist.name, MaterialTheme.typography.titleMedium, color = tones.onSecondaryContainer,
                 modifier = sharedArt("title${playlist.id}"), maxLines = 2)
             val author = playlist.creatorName?.takeIf { it.isNotBlank() && playlist.libraryKind == PlaylistKind.Saved }
-            Label(listOfNotNull("${playlist.trackCount} 首", author).joinToString(" · "), MaterialTheme.typography.bodySmall,
+            Label(listOfNotNull("${playlist.trackCount} 首", author).joinToString("　"), MaterialTheme.typography.bodySmall,
                 color = tones.onSecondaryContainer.copy(alpha = .82f), maxLines = 2, modifier = Modifier.padding(top = 3.dp))
         }
     }

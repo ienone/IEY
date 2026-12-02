@@ -47,21 +47,41 @@ internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val coverInset = if (compact) Modifier.padding(start = t.gutter, end = t.gutter, top = 12.dp) else Modifier
         ProfileCover(s, compact, coverInset, t)
-        BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = t.gutter)) {
-            val lists = s.libraryPlaylists
-            val showLists = lists.isNotEmpty() || s.nickname != null
-            if (maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.35f && showLists) {
-                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                    Column(Modifier.weight(1.35f)) {
-                        ProfilePlaylists(s, lists)
-                        if (s.weeklyRanking.isNotEmpty()) WeeklyFavorites(s)
-                    }
-                    Box(Modifier.weight(1f)) { ListeningShelf(s) }
+        Column(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = t.gutter),
+            verticalArrangement = Arrangement.spacedBy(28.dp)) {
+            if (s.nickname != null || s.repository !is QrLoginRepository) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ProfileDestination("喜欢的音乐", s.likedCount.takeIf { it > 0 }?.let { "$it 首" }.orEmpty(), Glyph.Heart, Modifier.weight(1f).testTag("listener-likes")) { s.open("liked") }
+                    ProfileDestination("听歌统计", s.listenerDetails?.listenSongs?.let { "听过 ${it} 首" }.orEmpty(),
+                        Glyph.Stats, Modifier.weight(1f).testTag("listener-stats")) { s.open("stats") }
                 }
-            } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (s.recent.isNotEmpty()) ListeningShelf(s, limit = 1)
-                if (showLists) ProfilePlaylists(s, lists)
-                if (s.weeklyRanking.isNotEmpty()) WeeklyFavorites(s)
+            }
+            if (s.libraryPlaylists.isNotEmpty() || s.nickname != null) ProfilePlaylists(s, s.libraryPlaylists)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.35f) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                        Box(Modifier.weight(1f)) { ListeningShelf(s) }
+                        if (s.weeklyRanking.isNotEmpty()) Box(Modifier.weight(1f)) { WeeklyFavorites(s) }
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                    ListeningShelf(s)
+                    if (s.weeklyRanking.isNotEmpty()) WeeklyFavorites(s)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileDestination(title: String, detail: String, glyph: Glyph, modifier: Modifier, open: () -> Unit) {
+    Surface(onClick = open, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.heightIn(min = 72.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Symbol(glyph, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+            Column {
+                Label(title, MaterialTheme.typography.titleMedium)
+                if (detail.isNotBlank()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
             }
         }
     }
@@ -119,7 +139,7 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, modifier: Modifier, t
                         color = ink, maxLines = 2, modifier = Modifier.semantics { heading() })
                     val facts = listOfNotNull(details?.level?.let { "Lv.$it" }, details?.follows?.let { "$it 关注" },
                         details?.followers?.let { "$it 粉丝" })
-                    if (facts.isNotEmpty()) Label(facts.joinToString("   ·   "), type.labelLarge, color = ink, maxLines = 2)
+                    if (facts.isNotEmpty()) Label(facts.joinToString("　"), type.labelLarge, color = ink, maxLines = 2)
                 }
             }
             details?.signature?.let {
@@ -129,21 +149,7 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, modifier: Modifier, t
                     color = ink, style = type.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                if (guest) FilledTonalButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
-                else FilledTonalButton(onClick = { s.open("liked") }, modifier = Modifier.testTag("listener-likes"),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (compact && photo) Color.White else colors.primary,
-                        contentColor = if (compact && photo) Color(0xff252129) else colors.onPrimary)) {
-                    Symbol(Glyph.Heart, Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (s.likedCount > 0) "喜欢的音乐 · ${s.likedCount} 首" else "喜欢的音乐")
-                }
-                if (!guest) TextButton(onClick = { s.open("stats") }, modifier = Modifier.testTag("listener-stats")) {
-                    Label(details?.listenSongs?.let { "听过 $it 首" } ?: "听歌统计", type.labelLarge, color = ink)
-                    Symbol(Glyph.Forward, Modifier.size(14.dp), ink)
-                }
-            }
+            if (guest) FilledTonalButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
         }
         if (compact) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
             Surface(onClick = { s.open("settings") }, modifier = Modifier.size(48.dp),
@@ -183,7 +189,7 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
                                         PlaylistKind.Saved -> "收藏"
                                         null -> null
                                     }
-                                    Label(listOfNotNull(kind, "${playlist.trackCount} 首").joinToString(" · "),
+                                    Label(listOfNotNull(kind, "${playlist.trackCount} 首").joinToString("　"),
                                         MaterialTheme.typography.labelMedium, muted = true)
                                 }
                             }

@@ -25,7 +25,7 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
+internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens) {
     val compact = t.size == SizeClass.Compact
     DailyCarousel(s, compact)
     LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
@@ -163,28 +163,15 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 val info = carouselItemDrawInfo
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val fullWidth = maxWidth
-                    val focalWidth = with(LocalDensity.current) { fullWidth.toPx() * .92f }
                     SongActions(s, track, Modifier.fillMaxSize()) { menu ->
                         Box(
                             Modifier.fillMaxSize()
                                 .layout { measurable, constraints ->
                                     val rect = info.maskRect
-                                    val visibleWidth = rect.width.roundToInt().coerceIn(
-                                            1,
-                                            constraints.maxWidth,
-                                        )
-                                    val child =
-                                        measurable.measure(
-                                            constraints.copy(
-                                                minWidth = visibleWidth,
-                                                maxWidth = visibleWidth,
-                                            )
-                                        )
-                                    layout(constraints.maxWidth, child.height) {
-                                        child.placeRelative(rect.left.roundToInt(), 0)
-                                    }
-                                }
-                                .clip(RoundedCornerShape(19.dp))
+                                    val visible = rect.width.roundToInt().coerceIn(1, constraints.maxWidth)
+                                    val body = measurable.measure(constraints.copy(minWidth = visible, maxWidth = visible))
+                                    layout(constraints.maxWidth, body.height) { body.placeRelative(rect.left.roundToInt(), 0) }
+                                }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .testTag("daily-card-$index")
                                 .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(track, songs, "daily") }
@@ -199,36 +186,13 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
-                            val lead by remember(info, state, index, fullWidth, narrow) { derivedStateOf { state.currentItem == index || !narrow && info.size >= focalWidth } }
-                            Column(
-                                Modifier.align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .graphicsLayer {
-                                        alpha = ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f)
-                                    }
-                                    .padding(
-                                        horizontal = if (lead) 16.dp else 12.dp,
-                                        vertical = if (lead && !compact) 12.dp else 7.dp,
-                                    )
-                            ) {
-                                if (lead) {
-                                    Label(
-                                        track.name,
-                                        MaterialTheme.typography.headlineLarge.copy(
-                                            fontSize = if (largeText) 22.sp else if (compact) 24.sp else 32.sp,
-                                            lineHeight = if (largeText) 26.sp else if (compact) 28.sp else 36.sp,
-                                            fontWeight = FontWeight.Black,
-                                        ),
-                                        color = Color.White,
-                                        maxLines = 2,
-                                    )
-                                    Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
-                                } else {
-                                    Label(track.name, MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold), color = Color.White)
-                                    Label(track.artist, MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = .94f))
-                                }
+                            Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
+                                .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)) {
+                                Label(track.name, MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = if (largeText) 22.sp else if (compact) 24.sp else 32.sp,
+                                    lineHeight = if (largeText) 26.sp else if (compact) 28.sp else 36.sp,
+                                    fontWeight = FontWeight.Black), color = Color.White, maxLines = 2)
+                                Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
                     }

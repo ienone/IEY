@@ -32,6 +32,10 @@ enum class SizeClass {
     Expanded,
 }
 
+internal val ContentCornerRadius = 28.dp
+internal val DetailBackSize = 48.dp
+internal val DetailBackInset = ContentCornerRadius - DetailBackSize / 2
+
 data class IeyDensityTokens(
     val size: SizeClass,
     val gutter: Dp,

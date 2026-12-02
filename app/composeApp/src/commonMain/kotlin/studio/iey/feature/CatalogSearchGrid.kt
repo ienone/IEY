@@ -137,7 +137,6 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
             if (lead && songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("matched-artist-songs"), color = cs.onSecondaryContainer, maxLines = 2)
         }
-        Symbol(Glyph.Forward, Modifier.size(18.dp), if (lead) cs.onSecondaryContainer else cs.onSurfaceVariant)
     }
 }
 
@@ -155,10 +154,9 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
-                        Symbol(Glyph.Forward, Modifier.size(14.dp), cs.onSurfaceVariant)
                     }
                     val detail = listOfNotNull(list.trackCount.takeIf { it > 0 }?.let { "$it 首" },
-                        list.creatorName?.takeIf(String::isNotBlank)).joinToString(" · ")
+                        list.creatorName?.takeIf(String::isNotBlank)).joinToString("　")
                     if (detail.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
                 }
             }

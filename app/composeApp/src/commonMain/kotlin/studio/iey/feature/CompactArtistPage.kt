@@ -32,6 +32,8 @@ import studio.iey.data.CatalogDetail
 import studio.iey.navigation.ArtistBrowse
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.ArtworkFade
+import studio.iey.theme.DetailBackInset
+import studio.iey.theme.DetailBackSize
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.artworkFade
 
@@ -39,7 +41,7 @@ internal val LocalPhotoStatusBar = staticCompositionLocalOf<(Boolean) -> Unit> {
 
 @Composable
 internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: CatalogDetail, browser: ArtistBrowse,
-    photoUrl: String?, tokens: IeyDensityTokens, dockInset: Dp) {
+    photoUrl: String?, tokens: IeyDensityTokens, dockInset: Dp, photoColors: ArtistPhotoColors?, onSeed: (Color) -> Unit) {
     val density = LocalDensity.current
     val status = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -49,17 +51,18 @@ internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: Cat
             (maxWidth * .72f).coerceAtMost(maxHeight * .46f).coerceIn(118.dp, 328.dp)
         } else 108.dp
         val expanded = photo + with(density) { 44.sp.toDp() } - 20.dp
-        ArtistContent(s, detail, browser, tokens, dockInset, stacked = true) {
+        ArtistContent(s, detail, browser, tokens, dockInset, stacked = true, photoColors = photoColors) {
             Spacer(Modifier.height(expanded))
         }
-        ArtistToolbar(detail, photoUrl, browser, maxWidth, photo, expanded, toolbar, status, tokens.gutter, s::pop)
+        ArtistToolbar(detail, photoUrl, browser, maxWidth, photo, expanded, toolbar, status, tokens.gutter,
+            photoColors?.panel, onSeed, s::pop)
     }
 }
 
 @Composable
 private fun ArtistToolbar(
     detail: CatalogDetail, photoUrl: String?, browser: ArtistBrowse, width: Dp, photo: Dp, expanded: Dp,
-    toolbar: Dp, status: Dp, gutter: Dp, back: () -> Unit,
+    toolbar: Dp, status: Dp, gutter: Dp, panel: Color?, onSeed: (Color) -> Unit, back: () -> Unit,
 ) {
     val density = LocalDensity.current
     val scroll = browser.list
@@ -82,6 +85,7 @@ private fun ArtistToolbar(
     val imageWidth = lerp(width, avatar, shrink)
     val imageTop = (status + (bar - avatar) / 2) * shrink
     val colors = MaterialTheme.colorScheme
+    val photoBackground = lerpColor(panel ?: colors.surface, colors.surface, dock)
     val titleHeight = with(density) { lerp(44.sp, 26.sp, shrink).toDp() }
     val titleTop = height - titleHeight - (bar - titleHeight) / 2 * p
     val overlap = lerp(20.dp, (-6).dp, smoothFraction(p, .12f, .38f))
@@ -96,7 +100,8 @@ private fun ArtistToolbar(
         onDispose { if (underIcons) statusBar(false) }
     }
     Box(
-        Modifier.fillMaxWidth().height(height).clipToBounds().background(colors.surface)
+        Modifier.fillMaxWidth().height(height).clipToBounds().background(
+            Brush.verticalGradient(0f to photoBackground, .75f to photoBackground, 1f to colors.surface))
             .scrollable(scroll, Orientation.Vertical, reverseDirection = true).testTag("artist-header"),
     ) {
         val picture = Modifier.offset(x = 56.dp * shrink, y = imageTop).size(imageWidth, imageHeight)
@@ -107,8 +112,8 @@ private fun ArtistToolbar(
             // edge falls outside the shrinking viewport, leaving the final avatar sharp.
             val decodePixels = with(density) { ((width.roundToPx() + 127) / 128) * 128 }
             Artwork(Sleeve(entry.id, photoUrl),
-                picture.artworkFade(ArtworkFade.PortraitBottom, colors.surface.copy(alpha = 1f - dock), DpSize(width, photo)),
-                radius = 0.dp, decodePixels = decodePixels, cropArtistMatte = true)
+                picture.artworkFade(ArtworkFade.PortraitBottom, photoBackground.copy(alpha = 1f - dock), DpSize(width, photo)),
+                radius = 0.dp, decodePixels = decodePixels, cropArtistMatte = true, onSeed = onSeed)
         } else {
             val backdrop = Brush.verticalGradient(
                 0f to colors.secondaryContainer, .35f to colors.secondaryContainer,
@@ -134,7 +139,7 @@ private fun ArtistToolbar(
                     fontWeight = FontWeight.SemiBold))
         }
         if (dock >= .99f) {
-            Spacer(Modifier.offset(x = 52.dp, y = status).width((width - 52.dp - menuWidth).coerceAtLeast(0.dp))
+            Spacer(Modifier.offset(x = gutter + 48.dp, y = status).width((width - gutter - 48.dp - menuWidth).coerceAtLeast(0.dp))
                 .height(bar).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "回到页首") {
                     scope.launch { scroll.animateScrollToItem(0) }
                 }.semantics { contentDescription = "${entry.name}，回到页首" })
@@ -143,7 +148,7 @@ private fun ArtistToolbar(
             }
         }
         Box(
-            Modifier.offset(x = 4.dp, y = status + (bar - 48.dp) / 2).size(48.dp).clip(CircleShape)
+            Modifier.offset(x = DetailBackInset, y = status + (bar - DetailBackSize) / 2).size(DetailBackSize).clip(CircleShape)
                 .clickable(role = Role.Button, onClick = back).semantics { contentDescription = "返回" },
             contentAlignment = Alignment.Center,
         ) {

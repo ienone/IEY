@@ -10,13 +10,15 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import coil3.request.ImageRequest
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import kotlin.math.sqrt
 import studio.iey.theme.AmbientPalette
 
 internal expect fun ImageRequest.Builder.enablePaletteSampling()
 
 // Sample the decoded artwork, before cropping or crossfading it onto the UI.
-internal fun extractAmbientPalette(image: Painter): AmbientPalette? {
+private fun artworkPixels(image: Painter): IntArray {
     val side = 32
     val sample = ImageBitmap(side, side)
     val size = Size(side.toFloat(), side.toFloat())
@@ -25,7 +27,19 @@ internal fun extractAmbientPalette(image: Painter): AmbientPalette? {
     }
     val pixels = IntArray(side * side)
     sample.readPixels(pixels)
-    val opaque = pixels.filter { it ushr 24 >= 128 }
+    return pixels
+}
+
+internal fun extractArtworkSeed(image: Painter): Color? {
+    val pixels = artworkPixels(image).filter { it ushr 24 == 255 }
+    if (pixels.isEmpty()) return null
+    val populations = QuantizerCelebi.quantize(pixels.toIntArray(), 128)
+    val dominant = populations.maxByOrNull { it.value }?.key ?: return null
+    return Color(Score.score(populations, desired = 1, fallbackColorArgb = dominant).first())
+}
+
+internal fun extractAmbientPalette(image: Painter): AmbientPalette? {
+    val opaque = artworkPixels(image).filter { it ushr 24 >= 128 }
     if (opaque.isEmpty()) return null
 
     // Quantize along the widest RGB axis. Splitting at the mean preserves

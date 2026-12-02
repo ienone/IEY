@@ -200,10 +200,6 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             itemSpacing = 8.dp, minSmallItemWidth = 54.dp, maxSmallItemWidth = 86.dp,
         ) { index ->
             val list = lists[index]
-            val info = carouselItemDrawInfo
-            val captionVisibility = Modifier.graphicsLayer {
-                alpha = ((info.size - 100.dp.toPx()) / 34.dp.toPx()).coerceIn(0f, 1f)
-            }
             Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
                 .clickable(role = Role.Button) { s.openPlaylist(list) }
                 .semantics { contentDescription = list.name }) {
@@ -214,12 +210,7 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                     captionPalette = s.artworkPalette(list.sleeve),
                     onPalette = { s.cacheTrackPalette(list.sleeve, it) },
                 )
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().layout { measurable, constraints ->
-                    val mask = info.maskRect
-                    val width = mask.width.roundToInt().coerceIn(1, constraints.maxWidth)
-                    val caption = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-                    layout(constraints.maxWidth, caption.height) { caption.place(mask.left.roundToInt(), 0) }
-                }.then(captionVisibility)
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
                         modifier = sharedArt("title${list.id}"), maxLines = 2)
@@ -244,7 +235,6 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
                 modifier = Modifier.testTag("chart-open-${selected.playlist.id}")) {
                 Text("完整榜单")
                 Spacer(Modifier.width(4.dp))
-                Symbol(Glyph.Forward, Modifier.size(16.dp), LocalContentColor.current)
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -290,7 +280,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
         val lead: @Composable (Modifier) -> Unit = { modifier ->
             val current = first.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}"
             SongActions(s, first, modifier) { menu ->
-                ChartLead(first, tones, current && s.playing, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
+                ChartLead(first, tones, first.id == s.track?.id, s.playing, s.reduced, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
                     if (current) s.togglePlayback() else play(first)
                 }
             }
@@ -314,10 +304,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                                 color = tones.primary)
                             Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
                                 Artwork(track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), radius = 6.dp)
-                                Box(Modifier.size(22.dp).background(tones.secondaryContainer, RoundedCornerShape(50)),
-                                    contentAlignment = Alignment.Center) {
-                                    Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(14.dp), tones.onSecondaryContainer)
-                                }
+                                if (track.id == s.track?.id) TrackSignal(s.playing, s.reduced)
                             }
                             Column(Modifier.weight(1f)) {
                                 TrackTitle(track.name, track.id == s.track?.id && s.playing, style = MaterialTheme.typography.titleMedium)
@@ -340,7 +327,8 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 }
 
 @Composable
-private fun ChartLead(track: TrackSummary, tones: ColorScheme, playing: Boolean, modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
+private fun ChartLead(track: TrackSummary, tones: ColorScheme, current: Boolean, playback: Boolean, reduced: Boolean, modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
+    val playing = current && playback
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val small = maxWidth < 420.dp
@@ -353,6 +341,7 @@ private fun ChartLead(track: TrackSummary, tones: ColorScheme, playing: Boolean,
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
                 Artwork(track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), radius = 10.dp)
+                if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(playing, reduced) }
                 Box(Modifier.size(if (small) 44.dp else 58.dp)
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {
                     Label("01", MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
@@ -360,8 +349,7 @@ private fun ChartLead(track: TrackSummary, tones: ColorScheme, playing: Boolean,
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
-                    color = tones.onPrimaryContainer, maxLines = 3)
+                TrackTitle(track.name, playing, style = if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall, maxLines = 3)
                 Label(track.artist, MaterialTheme.typography.bodyMedium,
                     color = tones.onPrimaryContainer.copy(alpha = .84f), maxLines = 2)
                 Spacer(Modifier.height(if (small) 2.dp else 6.dp))

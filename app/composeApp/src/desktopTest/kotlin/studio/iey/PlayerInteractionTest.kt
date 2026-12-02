@@ -31,6 +31,7 @@ import studio.iey.feature.CollectionPage
 import studio.iey.theme.IeyDensityTokens
 import androidx.compose.ui.unit.dp
 import studio.iey.feature.Lyrics
+import studio.iey.feature.lyricCues
 import studio.iey.feature.VolumeControl
 import studio.iey.feature.NowPlayingStage
 import studio.iey.feature.PlayerDockLayout
@@ -42,6 +43,82 @@ import kotlin.time.Duration.Companion.minutes
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
+    @Test
+    fun fmSpectrumAttacksAndReleasesAtFixedFrequencyPositions() {
+        val bands = ByteArray(64).apply { this[4] = 255.toByte(); this[59] = 210.toByte() }
+        for (count in listOf(16, 32)) {
+            val bass = 4 * count / 64
+            val treble = 59 * count / 64
+            val hit = studio.iey.feature.SpectrumBars(count).advance(bands, .032f)
+            assertTrue(hit.heights[bass] > .8f && hit.heights[treble] > .5f)
+            var fading = hit.advance(null, .032f)
+            assertTrue(fading.heights[bass] in 0f..hit.heights[bass])
+            assertTrue(fading.peaks[bass] > fading.heights[bass])
+            repeat(40) {
+                assertTrue(fading.heights.indices.all { it == bass || it == treble || fading.heights[it] == 0f })
+                fading = fading.advance(null, .032f)
+            }
+            assertTrue(fading.peaks.all { it == 0f })
+        }
+    }
+
+    @Test
+    fun timestampOnlyLyricsMergeIntoMusicalPauses() {
+        fun line(ms: Long, text: String, translation: String? = null) = LyricLine(ms, null, text, emptyList(), translation)
+        val raw = listOf(line(0, " "), line(1300, "\u200b"), line(6000, "A"), line(6100, ""),
+            line(7000, "B"), line(7000, ""), line(8500, "\u2800"), line(15000, "C"), line(17000, "", "译文"), line(18000, ""))
+        val cues = lyricCues(raw, 24000, translations = true, romanization = true)
+        assertEquals(listOf(0, 2, 4, 6, 7, 8, 9), cues.map { it.sourceIndex })
+        assertEquals(listOf("前奏", "间奏", "尾奏"), cues.mapNotNull { it.gap })
+        assertFalse(lyricCues(raw, 24000, false, false).any { it.sourceIndex == 8 })
+        assertTrue(lyricCues(listOf(line(0, ""), line(5000, "")), 10000, true, true).isEmpty())
+    }
+
+    @Test
+    fun lyricsMoveIntoFocusAndHighlightAllThreeTexts() {
+        val lines = List(5) { i -> LyricLine(i * 3000L, null, "Original $i", emptyList(), "翻译 $i", "romaji $i") }
+        val s = PlayerState(repository = object : IeyRepository by LocalIeyRepository {
+            override suspend fun lyrics(id: ULong) = LyricDocument(lines)
+        })
+        runBlocking { s.loadDaily(); s.loadLyrics(s.track!!.id) }
+        s.lyricTranslations = true
+        s.lyricRomanization = true
+        s.syncPlayback(0, false)
+        val view = ImageComposeScene(500, 540, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = Color.Red, onSurface = Color.White)) {
+                Lyrics(s, compact = false)
+            }
+        }
+        var time = 0L
+        fun frames(count: Int) = repeat(count) { time += 16_666_667; view.render(time).close() }
+        fun bounds(value: String) = view.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }.first {
+            it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == value }
+        }.boundsInRoot
+        try {
+            frames(60)
+            val before = bounds("Original 1").top
+            s.syncPlayback(3000, false)
+            frames(6)
+            val between = bounds("Original 1").top
+            frames(90)
+            val settled = bounds("Original 1").top
+            assertTrue(settled + 1 < between && between < before - 1, "$before, $between, $settled")
+            val image = view.render(time).use { frame ->
+                frame.encodeToData()!!.use { javax.imageio.ImageIO.read(java.io.ByteArrayInputStream(it.bytes)) }
+            }
+            for (label in listOf("Original 1", "翻译 1", "romaji 1")) {
+                val b = bounds(label)
+                val tinted = (b.top.toInt() until b.bottom.toInt()).any { y ->
+                    (b.left.toInt() until b.right.toInt()).any { x ->
+                        val rgb = image.getRGB(x, y)
+                        ((rgb ushr 16) and 255) > 180 && ((rgb ushr 8) and 255) < 70
+                    }
+                }
+                assertTrue(tinted, label)
+            }
+        } finally { view.close() }
+    }
+
     @Test
     fun wordHighlightAdvancesWithinAWrappedWordAndRewindsExactlyWhilePaused() {
         val s = PlayerState()
@@ -88,7 +165,7 @@ class PlayerInteractionTest {
         val scene = ImageComposeScene(1000, 620, coroutineContext = Dispatchers.Unconfined) {
             IeyTheme(s.appPalette.palette, true) { palette ->
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    NowPlayingStage(s, IeyDensityTokens.at(1000.dp), palette, dock, motion, 0f, 0f, {}, {})
+                    NowPlayingStage(s, IeyDensityTokens.at(1000.dp), palette, dock, motion, 0f, 0f, {}, {}, 512)
                 }
             }
         }
@@ -485,16 +562,15 @@ class PlayerInteractionTest {
                 scrollDelta = Offset(0f, 5f), type = PointerType.Mouse,
             )
             settle()
-            assertTrue(hasText("回到当前歌词"))
+            assertFalse(hasText("回到当前歌词"))
             s.syncPlayback(23_000L, true)
             settle()
             assertFalse(hasText("译文 22"))
-            val button = nodes().first { node ->
-                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "回到当前歌词" }
+            val deadline = System.nanoTime() + 6_000_000_000L
+            while (!hasText("译文 22") && System.nanoTime() < deadline) {
+                Thread.sleep(30)
+                settle()
             }
-            val at = button.boundsInRoot.center
-            scene.sendPointerEvent(PointerEventType.Press, at)
-            scene.sendPointerEvent(PointerEventType.Release, at)
             settle()
             assertFalse(hasText("回到当前歌词"))
             assertTrue(tagged("lyric-line-22").config[SemanticsProperties.Selected])

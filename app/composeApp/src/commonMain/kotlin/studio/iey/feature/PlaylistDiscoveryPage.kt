@@ -42,9 +42,9 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
         val split = maxWidth >= 740.dp * scale
         val stackFilters = maxWidth < 325.dp * scale
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = if (split) 16.dp else 8.dp),
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Action(Glyph.Back, "返回", s::pop, ActionTone.Surface, size = 48.dp)
+                DetailBack(s)
                 Label("歌单广场", MaterialTheme.typography.headlineLarge)
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -163,7 +163,7 @@ private fun SharedTransitionScope.DiscoverySleeve(s: PlayerState, list: Playlist
         Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxWidth().aspectRatio(1f), radius = 14.dp)
         Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2,
             modifier = sharedArt("title${list.id}").padding(start = 5.dp, end = 5.dp, top = 8.dp))
-        Label(listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString(" · "),
+        Label(listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString("　"),
             MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
             modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 3.dp, bottom = 5.dp))
     }

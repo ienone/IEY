@@ -177,6 +177,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
                         val pageWidth = (maxWidth - railWidth - edge).coerceAtLeast(0.dp)
                         val pageHeight = (maxHeight - header - edge).coerceAtLeast(0.dp)
+                        val coverPixels = playerCoverPixels(maxWidth, maxHeight, LocalDensity.current)
                         val inset = 1f - expansionProgress
                         BoxWithConstraints(
                             Modifier.behindPanel(panelOpen).fillMaxSize()
@@ -186,7 +187,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     end = edge * inset,
                                     bottom = edge * inset,
                                 )
-                                .clip(RoundedCornerShape(if (compact) 0.dp else 28.dp * inset))
+                                .clip(RoundedCornerShape(if (compact) 0.dp else ContentCornerRadius * inset))
                                 .background(
                                     when {
                                         s.style != BackgroundStyle.FullAmbientFlow ->
@@ -258,6 +259,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     transport,
                                     expansionProgress,
                                     gesture,
+                                    coverPixels = coverPixels,
                                     onDrag = { delta ->
                                         finger = ((finger ?: slide.value) + delta).coerceIn(0f, 1f)
                                     },
@@ -488,7 +490,6 @@ private fun RailHeading(title: String, compact: Boolean = false, action: (() -> 
         horizontalArrangement = if (compact) Arrangement.Center else Arrangement.SpaceBetween,
     ) {
         Label(title, MaterialTheme.typography.labelMedium, muted = true)
-        if (!compact) Symbol(Glyph.Forward, Modifier.size(16.dp), cs.onSurfaceVariant)
     }
 }
 
