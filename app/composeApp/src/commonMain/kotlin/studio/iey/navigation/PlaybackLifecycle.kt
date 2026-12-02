@@ -39,6 +39,10 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
     together?.let { session ->
         launch { snapshotFlow { account?.id to session.room?.id }.collectLatest { session.follow() } }
     }
+    launch {
+        snapshotFlow { track?.id?.takeIf { fmActive && upcoming.lastOrNull()?.id == it } }
+            .collectLatest { id -> if (id != null) bufferFmTail(id) }
+    }
     launch { snapshotFlow { pendingFmNext }.collectLatest { finishFmStep() } }
     if (audio != null) launch { audio.synchronize(this@followPlayback) }
     else {

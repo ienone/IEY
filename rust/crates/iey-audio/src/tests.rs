@@ -235,3 +235,37 @@ fn http_failure_does_not_become_successful_eof() {
         .contains("403"));
     server.join().unwrap();
 }
+
+#[test]
+fn interrupted_response_resumes_from_cached_byte() {
+    use std::io::Read;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/song", listener.local_addr().unwrap());
+    let serving = thread::spawn(move || {
+        for part in 0..2 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let headers: Vec<_> = BufReader::new(&socket)
+                .lines()
+                .map(|line| line.unwrap())
+                .take_while(|line| !line.is_empty())
+                .collect();
+            if part == 0 {
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nhello ",
+                    )
+                    .unwrap();
+            } else {
+                assert!(headers
+                    .iter()
+                    .any(|h| h.to_lowercase() == "range: bytes=6-"));
+                socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 6-11/12\r\nContent-Length: 6\r\n\r\nworld!").unwrap();
+            }
+        }
+    });
+    let mut source = source::HttpSource::open(&url, Arc::new(AtomicBool::new(false))).unwrap();
+    let mut bytes = Vec::new();
+    source.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"hello world!");
+    serving.join().unwrap();
+}

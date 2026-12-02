@@ -698,6 +698,44 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountNaturalPlaybackPreview() = runBlocking {
+        RustIeyRepository(IeyCore()).use { repo ->
+            val owner = checkNotNull(restoreDesktopSession(repo))
+            DesktopAudioController().use { audio ->
+                val s = PlayerState(repository = repo, audio = audio)
+                s.signedIn(owner)
+                s.adjustVolume(0f)
+                val sync = launch { s.followPlayback(runClock = false) }
+                suspend fun await(predicate: () -> Boolean) = withTimeout(65_000) {
+                    while (!predicate()) {
+                        check(s.playbackError == null) { "Playback failed during continuity test" }
+                        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                        delay(40)
+                    }
+                }
+                try {
+                    s.toggleFm()
+                    val initial = s.upcoming.map { it.id }.toSet()
+                    repeat(initial.size.coerceAtMost(8)) {
+                        await { s.playing && s.positionMs > 150L }
+                        val before = checkNotNull(s.track)
+                        val end = s.stream?.trialRange?.endMs ?: before.durationMs
+                        s.seekMs((end - 1500).coerceAtLeast(0))
+                        await { s.track?.id != before.id && s.playing && s.positionMs > 150L }
+                    }
+                    assertTrue(s.fmActive)
+                    assertTrue(s.upcoming.any { it.id !in initial })
+                    val list = s.upcoming.takeLast(2)
+                    s.play(list.first(), list, "continuity")
+                    await { s.playing && s.stream?.songId == list.first().id && s.positionMs > 150 }
+                    s.seekMs(((s.stream?.trialRange?.endMs ?: list.first().durationMs) - 1500).coerceAtLeast(0))
+                    await { s.track?.id == list.last().id && s.playing && s.positionMs > 150 }
+                } finally { sync.cancelAndJoin() }
+            }
+        }
+    }
+
+    @Test
     fun accountFmPreview() {
         val stored = checkNotNull(MacSessionKeychain.read())
         val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
