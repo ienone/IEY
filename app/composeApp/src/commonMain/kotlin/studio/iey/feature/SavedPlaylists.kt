@@ -170,7 +170,7 @@ private fun SharedTransitionScope.SavedPlaylistSleeve(s: PlayerState, playlist: 
     Column(modifier.clip(shape).background(tones.secondaryContainer)
         .clickable(role = Role.Button) { s.openPlaylist(playlist) }.testTag("saved-playlist-${playlist.id}")) {
         Artwork(sleeve, sharedArt("cover${playlist.id}").fillMaxWidth().aspectRatio(1f).testTag("playlist-art-${playlist.id}"),
-            radius = 0.dp, decodePixels = 512, onPalette = { s.cacheTrackPalette(sleeve, it) })
+            radius = 0.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
         Column(Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.SpaceBetween) {
             Label(playlist.name, MaterialTheme.typography.titleMedium, color = tones.onSecondaryContainer,
