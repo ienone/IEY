@@ -35,6 +35,7 @@ enum class Tab(val label: String, val icon: Glyph) {
 
 internal enum class Feed {
     Account,
+    Profile,
     Likes,
     Recent,
     Stats,
@@ -381,6 +382,16 @@ class PlayerState(
                         if (offline) merged.mapTo(mutableSetOf()) { it.id } else collection.ids
                 }
             }
+        }
+    }
+
+    internal var listenerDetails by mutableStateOf<ListenerDetails?>(null)
+        private set
+
+    internal suspend fun loadListenerDetails(owner: ULong) {
+        if (account?.id != owner || listenerDetails != null) return
+        load(Feed.Profile, { repository.listenerDetails(owner) }) {
+            if (account?.id == owner) listenerDetails = it
         }
     }
 
@@ -1202,6 +1213,7 @@ class PlayerState(
         weekly = null
         allTimeRanking = null
         account = null
+        listenerDetails = null
         savedCatalog = null
         recorded = emptyList()
         history = ListeningHistory(historyStore)
@@ -1238,6 +1250,7 @@ class PlayerState(
             audio?.stop()
             nickname = null
             account = null
+            listenerDetails = null
             savedCatalog = null
             userLists = emptyList()
             playlistEdits.clear()

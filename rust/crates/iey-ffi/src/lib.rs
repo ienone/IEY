@@ -157,6 +157,9 @@ impl IeyCore {
     ) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.together_tracks(owner, ids).await?)
     }
+    pub async fn listener_details(&self, owner: u64) -> Result<ListenerDetails, BridgeError> {
+        Ok(self.inner.listener_details(owner).await?)
+    }
     pub async fn restore(&self, stored: String) -> Result<UserProfile, BridgeError> {
         Ok(self
             .inner

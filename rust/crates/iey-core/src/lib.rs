@@ -14,7 +14,9 @@ pub use catalog::{
     PlaylistSummary, RecentPlay, SavedCatalogPage, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
-pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
+pub use session::{
+    Credentials, DialingRegion, ListenerDetails, QrChallenge, QrLoginState, UserProfile,
+};
 pub use stream::{Availability, Quality, StreamFormat, StreamResolution, TrialRange};
 
 use ncm_api_rs::{ApiClient, ApiResponse, NcmError, Query};

@@ -46,49 +46,6 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
 }
 
 @Composable
-internal fun ListenerPage(s: PlayerState, compact: Boolean) {
-    val cs = MaterialTheme.colorScheme
-    Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label("我的", MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            if (compact) Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
-        }
-        Row(Modifier.fillMaxWidth().background(cs.secondaryContainer, RoundedCornerShape(28.dp))
-            .padding(22.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            AccountAvatar(s.account?.avatarUrl, Modifier.size(72.dp), 32.dp)
-            Column {
-                Label(s.nickname ?: "我的音乐空间", MaterialTheme.typography.headlineSmall, color = cs.onSecondaryContainer)
-                if (s.nickname == null) TextButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
-                else Label("${s.likedCount} 首喜欢的音乐", MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
-            }
-        }
-        SettingsGroup("我的音乐") {
-            libraryLinks.forEachIndexed { index, item ->
-                if (index > 0) RowDivider()
-                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { s.open(item.route) }
-                    .heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Symbol(item.icon, Modifier.size(22.dp), cs.primary)
-                    Label(item.title, modifier = Modifier.weight(1f))
-                    Symbol(Glyph.Forward, Modifier.size(16.dp))
-                }
-            }
-        }
-        if (s.libraryPlaylists.isNotEmpty()) {
-            SectionTitle("我的歌单") { s.open("userplaylists") }
-            for (playlist in s.libraryPlaylists.take(4)) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { s.openPlaylist(playlist) }
-                    .padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Artwork(playlist.sleeve, Modifier.size(48.dp), radius = 8.dp, decodePixels = 128)
-                    Column { Label(playlist.name); Label("${playlist.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityTokens, dockInset: Dp) {
     val top = if (t.size == SizeClass.Compact) 12.dp else 16.dp
     val bottom = t.gutter + dockInset

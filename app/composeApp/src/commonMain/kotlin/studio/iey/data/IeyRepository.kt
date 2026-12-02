@@ -183,6 +183,15 @@ data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRa
 
 data class Listener(val id: ULong, val nickname: String, val avatarUrl: String?)
 
+data class ListenerDetails(
+    val backgroundUrl: String?,
+    val signature: String?,
+    val follows: UInt?,
+    val followers: UInt?,
+    val level: UInt?,
+    val listenSongs: UInt?,
+)
+
 data class PlaylistTag(val group: String, val name: String, val hot: Boolean, val featured: Boolean)
 data class PlaylistBatch(val items: List<PlaylistSummary>, val more: Boolean, val before: ULong?)
 
@@ -218,6 +227,7 @@ interface IeyRepository {
     suspend fun userPlaylists(): List<PlaylistSummary>
 
     suspend fun listener(): Listener? = null
+    suspend fun listenerDetails(owner: ULong): ListenerDetails? = null
 
     suspend fun searchTracks(keywords: String, offset: Int = 0, limit: Int = 32): List<TrackSummary>
 

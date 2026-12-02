@@ -1,0 +1,219 @@
+package studio.iey.feature
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import studio.iey.data.*
+import studio.iey.navigation.Feed
+import studio.iey.navigation.PlayerState
+
+@Composable
+internal fun ListenerPage(s: PlayerState, compact: Boolean) {
+    val owner = s.account?.id
+    LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
+    Column(Modifier.fillMaxWidth().testTag("listener-page"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        ProfileCover(s, compact)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val lists = s.libraryPlaylists
+            val showLists = lists.isNotEmpty() || s.nickname != null
+            if (maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.35f && showLists) {
+                Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                    Column(Modifier.weight(1.35f)) {
+                        ProfilePlaylists(s, lists)
+                        if (s.weeklyRanking.isNotEmpty()) WeeklyFavorites(s)
+                    }
+                    Box(Modifier.weight(1f)) { ListeningShelf(s) }
+                }
+            } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (s.recent.isNotEmpty()) ListeningShelf(s, limit = 1)
+                if (showLists) ProfilePlaylists(s, lists)
+                if (s.weeklyRanking.isNotEmpty()) WeeklyFavorites(s)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCover(s: PlayerState, compact: Boolean) {
+    val details = s.listenerDetails
+    val colors = MaterialTheme.colorScheme
+    val cover = details?.backgroundUrl
+    val photo = LocalRemoteArtwork.current && cover != null
+    val ink = if (photo) Color.White else colors.onSecondaryContainer
+    val type = MaterialTheme.typography
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val pad = if (compact) 16.dp else 28.dp
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 22.dp else 28.dp))
+        .background(colors.secondaryContainer).testTag("listener-cover")) {
+        if (photo) {
+            AsyncImage(cover, null, Modifier.matchParentSize().testTag("listener-background"), contentScale = ContentScale.Crop)
+            val shadow = Color.Black
+            val scrim = if (compact) Brush.verticalGradient(listOf(Color.Transparent, shadow.copy(alpha = .58f)))
+                else Brush.horizontalGradient(listOf(shadow.copy(alpha = .68f), shadow.copy(alpha = .24f), shadow.copy(alpha = .48f)))
+            Spacer(Modifier.matchParentSize().background(scrim))
+        }
+        Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 168.dp else 172.dp)
+            .padding(pad), verticalArrangement = Arrangement.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
+                val avatar = if (compact) 62.dp else 82.dp
+                AccountAvatar(s.account?.avatarUrl, Modifier.size(avatar).border(2.dp, ink.copy(alpha = .72f), CircleShape),
+                    avatar * .45f)
+                Column(Modifier.weight(1f).padding(end = if (compact) 36.dp else 0.dp)) {
+                    Label(s.account?.nickname ?: s.nickname ?: "我的音乐空间",
+                        (if (compact) type.headlineMedium else type.displaySmall).copy(fontWeight = FontWeight.Bold),
+                        color = ink, maxLines = 2, modifier = Modifier.semantics { heading() })
+                    val facts = listOfNotNull(details?.level?.let { "Lv.$it" }, details?.follows?.let { "$it 关注" },
+                        details?.followers?.let { "$it 粉丝" })
+                    if (facts.isNotEmpty()) Label(facts.joinToString("   ·   "), type.labelLarge, color = ink, maxLines = 2)
+                }
+                if (!compact && !guest) TextButton(onClick = { s.open("stats") }, shape = RoundedCornerShape(16.dp)) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        details?.listenSongs?.let { Label(it.toString(), type.headlineLarge, color = ink) }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Label(if (details?.listenSongs != null) "首听过的歌" else "听歌统计", type.labelLarge, color = ink)
+                            Symbol(Glyph.Forward, Modifier.size(15.dp), ink)
+                        }
+                    }
+                }
+            }
+            details?.signature?.let {
+                Spacer(Modifier.height(9.dp))
+                var expanded by remember(s.account?.id) { mutableStateOf(false) }
+                Text(it, Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(6.dp)).clickable { expanded = !expanded },
+                    color = ink, style = type.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                if (guest) FilledTonalButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
+                else FilledTonalButton(onClick = { s.open("liked") }, modifier = Modifier.testTag("listener-likes"),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (photo) Color.White else colors.primary,
+                        contentColor = if (photo) Color(0xff252129) else colors.onPrimary)) {
+                    Symbol(Glyph.Heart, Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (s.likedCount > 0) "喜欢的音乐 · ${s.likedCount} 首" else "喜欢的音乐")
+                }
+                if (compact && !guest) TextButton(onClick = { s.open("stats") }) {
+                    Label(details?.listenSongs?.let { "听过 $it 首" } ?: "听歌统计", type.labelLarge, color = ink)
+                    Symbol(Glyph.Forward, Modifier.size(14.dp), ink)
+                }
+            }
+        }
+        if (compact) Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            Surface(onClick = { s.open("settings") }, modifier = Modifier.size(48.dp),
+                color = if (photo) Color.Black.copy(alpha = .40f) else colors.surfaceContainer, shape = CircleShape) {
+                Box(Modifier.fillMaxSize().semantics { contentDescription = "设置" }, contentAlignment = Alignment.Center) {
+                    Symbol(Glyph.Settings, Modifier.size(21.dp), ink)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
+    Column(Modifier.fillMaxWidth()) {
+        SectionTitle("我的歌单") { s.open("userplaylists") }
+        if (lists.isEmpty()) {
+            Label(s.feedStatus[Feed.Lists] ?: "还没有歌单", muted = true, modifier = Modifier.padding(12.dp))
+        } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = when {
+                maxWidth >= 690.dp || (lists.size == 4 && maxWidth >= 500.dp) -> 4
+                maxWidth >= 420.dp -> 3
+                else -> 2
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (group in lists.take(columns * 2).chunked(columns)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        group.forEach { playlist ->
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) { s.openPlaylist(playlist) }
+                                .testTag("listener-list-${playlist.id}")) {
+                                Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp)
+                                Column(Modifier.padding(start = 4.dp, top = 7.dp, end = 4.dp, bottom = 5.dp)) {
+                                    Label(playlist.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                    val kind = when (playlist.libraryKind) {
+                                        PlaylistKind.Created -> "自建"
+                                        PlaylistKind.Saved -> "收藏"
+                                        null -> null
+                                    }
+                                    Label(listOfNotNull(kind, "${playlist.trackCount} 首").joinToString(" · "),
+                                        MaterialTheme.typography.labelMedium, muted = true)
+                                }
+                            }
+                        }
+                        repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListeningShelf(s: PlayerState, limit: Int = 4) {
+    val cs = MaterialTheme.colorScheme
+    val songs = s.recent
+    Column(Modifier.fillMaxWidth()) {
+        SectionTitle("最近听过") { s.open("recent") }
+        if (songs.isEmpty()) Label(s.feedStatus[Feed.Recent] ?: "暂无播放记录", muted = true, modifier = Modifier.padding(12.dp))
+        else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            songs.take(limit).forEach { song ->
+                Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).clickable(role = Role.Button) {
+                    s.play(song, songs, "recent")
+                }.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(song.sleeve, Modifier.size(46.dp), radius = 8.dp)
+                    Column(Modifier.weight(1f)) {
+                        Label(song.name, MaterialTheme.typography.titleSmall)
+                        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
+                    TimeLabel((song.durationMs / 1000).toInt())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyFavorites(s: PlayerState) {
+    val ranking = s.weeklyRanking.take(3)
+    val songs = s.weeklyRanking.map { it.track }
+    Column(Modifier.fillMaxWidth()) {
+        SectionTitle("本周常听") { s.open("stats") }
+        ranking.forEachIndexed { index, entry ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .clickable(role = Role.Button) { s.play(entry.track, songs, "profile-week") }
+                .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label((index + 1).toString(), MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Artwork(entry.track.sleeve, Modifier.size(36.dp), radius = 8.dp)
+                Column(Modifier.weight(1f)) {
+                    Label(entry.track.name, MaterialTheme.typography.titleSmall)
+                    Label(entry.track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                }
+                if (entry.plays > 0) Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
+            }
+        }
+    }
+}

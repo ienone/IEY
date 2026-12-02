@@ -2487,6 +2487,37 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun accountListenerPagePreview() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa"))
+        RustIeyRepository(IeyCore()).use { repo ->
+            val name = checkNotNull(restoreDesktopSession(repo))
+            for (width in listOf(1280, 390)) {
+                val s = PlayerState(repository = repo, darkMode = width >= 600)
+                s.signedIn(name)
+                s.selectTab(Tab.Profile)
+                val scene = appScene(s, width, 850, ui)
+                try {
+                    fun tag(id: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == id }
+                    scene.awaitUiFrame { s.listenerDetails != null && s.libraryPlaylists.isNotEmpty() && s.recent.isNotEmpty() }
+                    val cover = assertNotNull(tag("listener-cover")).boundsInRoot
+                    if (!s.listenerDetails?.backgroundUrl.isNullOrBlank()) assertNotNull(tag("listener-background"))
+                    if (width == 1280) assertTrue(cover.width > 920)
+                    val until = System.nanoTime() + 1_700_000_000L
+                    scene.awaitUiFrame { System.nanoTime() >= until }
+                    check(ImageIO.write(scene.capture(), "png", File(output, "listener-home-$width.png")))
+                    val first = s.libraryPlaylists.first()
+                    assertTrue(tag("listener-list-${first.id}")!!.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { s.stack.last() == "list/${first.id}" }
+                    s.pop()
+                    scene.awaitUiFrame { tag("listener-likes") != null }
+                    assertTrue(tag("listener-likes")!!.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { s.stack.last() == "liked" }
+                } finally { scene.close() }
+            }
+        }
+    }
+
+    @Test
     fun accountDailyEditionPreview() = runBlocking(ui) {
         val output = File(System.getProperty("iey.qa"))
         RustIeyRepository(IeyCore()).use { repo ->
