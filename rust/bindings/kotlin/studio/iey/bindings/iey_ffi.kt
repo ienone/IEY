@@ -643,6 +643,8 @@ internal object IntegrityCheckingUniffiLib {
         uniffiCheckContractApiVersion(this)
         uniffiCheckApiChecksums(this)
     }
+    external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_pause(
@@ -945,6 +947,8 @@ external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: U
 ): Unit
 external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1064,6 +1068,9 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url() != 44726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -6675,6 +6682,16 @@ public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULon
 
 
 
+
+ fun `spectrumFromPcm16`(`sampleRate`: kotlin.UInt, `pcm`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_spectrum_from_pcm16(
+
+        FfiConverterUInt.lower(`sampleRate`),FfiConverterByteArray.lower(`pcm`),_status)
+}
+    )
+    }
 
 
 

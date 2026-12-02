@@ -45,16 +45,23 @@ fn waveform_follows_consumed_pcm_before_mute_and_rejects_stale_epochs() {
     let signals = Arc::new(Signals::default());
     signals.gate.store(3, Ordering::SeqCst);
     signals.volume.store(0f32.to_bits(), Ordering::Relaxed);
-    let (mut producer, consumer) = RingBuffer::new(4);
+    let (mut producer, consumer) = RingBuffer::new(8);
     let mut renderer = Renderer::new(signals.clone(), consumer);
-    for block in 0..4 {
-        producer.push(packet(1, block * 240, 240, 0.5)).unwrap();
+    for block in 0..8 {
+        let mut p = packet(1, (block * BLOCK) as u64, BLOCK, 0.);
+        for (i, sample) in p.pcm.iter_mut().enumerate() {
+            let value = (std::f32::consts::TAU * (block * BLOCK + i) as f32 / 8.).sin() * 0.5;
+            *sample = [value, -value];
+        }
+        producer.push(p).unwrap();
     }
     assert!(signals.waveform().is_empty());
-    let mut out = [[0.; 2]; 960];
+    let mut out = [[0.; 2]; 8 * BLOCK];
     renderer.render(&mut out);
     assert_eq!(out[959], [0.; 2]);
-    assert_eq!(signals.waveform().last(), Some(&128));
+    let bands = signals.waveform();
+    let peak = (0..bands.len()).max_by_key(|&i| bands[i]).unwrap();
+    assert!(peak > bands.len() / 2 && bands[peak] > 210);
     signals.gate.store(5, Ordering::SeqCst);
     assert!(signals.waveform().is_empty());
     renderer.render(&mut out);

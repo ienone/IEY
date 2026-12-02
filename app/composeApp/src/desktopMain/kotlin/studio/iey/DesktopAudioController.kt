@@ -1,6 +1,7 @@
 package studio.iey
 
 import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.bindings.DesktopAudioEngine
@@ -19,11 +21,16 @@ import studio.iey.data.StreamResolution
 import studio.iey.navigation.AudioController
 import studio.iey.navigation.PlayerState
 
-class DesktopAudioController private constructor(private val device: Lazy<DesktopAudioEngine>) :
+class DesktopAudioController internal constructor(private val openDevice: () -> DesktopAudioEngine) :
     AudioController, AutoCloseable {
-    constructor() : this(lazy { DesktopAudioEngine() })
+    constructor() : this({ DesktopAudioEngine() })
+    constructor(engine: DesktopAudioEngine) : this({ engine }) {
+        device = lazyOf(engine)
+        replaceable = false
+    }
 
-    constructor(engine: DesktopAudioEngine) : this(lazyOf(engine))
+    private var device = lazy(openDevice)
+    private var replaceable = true
 
     private data class Selection(val id: ULong, val generation: Long)
 
@@ -112,14 +119,14 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                     var attempt = 0
                     while (requests.value?.selection == selection) {
                         try {
-                            openAndFollow(player, selection)
+                            openAndFollow(player, selection, attempt)
                             break
                         } catch (error: Exception) {
                             if (error is CancellationException || attempt >= 2 || !error.isTransientStreamFailure()) throw error
                             val current = requests.value?.takeIf { it.selection == selection } ?: break
                             val target = if (loadedSelection == selection) player.positionMs else current.seekMs
                             requests.compareAndSet(current, current.copy(seekMs = target, seekVersion = current.seekVersion + 1))
-                            loadedSelection = null
+                            releaseFailedDevice()
                             kotlinx.coroutines.delay(350L * ++attempt)
                         }
                     }
@@ -127,7 +134,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                     throw cancel
                 } catch (error: Exception) {
                     try {
-                        pausePrevious()
+                        releaseFailedDevice()
                     } catch (pauseError: Exception) {
                         if (pauseError is CancellationException) throw pauseError
                         error.addSuppressed(pauseError)
@@ -137,7 +144,8 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                         requests.value = null
                         player.playbackFailed(
                             "播放失败：" +
-                                error.message.orEmpty().ifBlank { error.javaClass.simpleName }
+                                if (error.isTransientStreamFailure()) "音源连接中断，请重试或切歌"
+                                else error.message.orEmpty().ifBlank { error.javaClass.simpleName }
                         )
                     }
                 } finally {
@@ -152,7 +160,7 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
             "unexpected eof", "broken pipe", "audio http 5").any(detail::contains)
     }
 
-    private suspend fun openAndFollow(player: PlayerState, selection: Selection) {
+    private suspend fun openAndFollow(player: PlayerState, selection: Selection, attempt: Int) {
         val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
         if (requests.value?.selection != selection) return
         player.resolved(stream)
@@ -162,15 +170,68 @@ class DesktopAudioController private constructor(private val device: Lazy<Deskto
                 Availability.Unavailable -> error("该曲目暂不可播")
                 else -> checkNotNull(stream.url) { "音源缺少播放地址" }
             }
-        val duration =
-            withOpenDevice {
-                val engine = device.value
-                applyVolumeAfterOpen(engine)
-                engine.loadUrl(url)
-                engine.snapshot().durationMs?.toLong()
-            }
+        // NetEase can return a plain HTTP CDN URL. Try TLS on the first load and
+        // keep the originally signed URL available on retry.
+        val uri = java.net.URI(url)
+        val host = uri.host.orEmpty()
+        val mediaUrl = if (attempt != 1 && uri.scheme == "http" &&
+            (host.endsWith(".music.126.net") || host.endsWith(".music.163.com"))) {
+            "https:" + url.substringAfter(':')
+        } else url
+        val duration = prepare(mediaUrl)
         loadedSelection = selection
         follow(player, selection, stream, duration)
+    }
+
+    private fun prepareEngine(engine: DesktopAudioEngine, url: String): Long? {
+        applyVolumeAfterOpen(engine)
+        engine.loadUrl(url)
+        return engine.snapshot().durationMs?.toLong()
+    }
+
+    private suspend fun prepare(url: String): Long? {
+        if (!replaceable) return withOpenDevice { prepareEngine(device.value, url) }
+        // Native HTTP reads block. A new selection must be able to open its own
+        // decoder while the old CDN connection is still waiting for headers.
+        return suspendCancellableCoroutine { continuation ->
+            val owner = lifetime.read {
+                if (closed) throw CancellationException("播放器已关闭")
+                device
+            }
+            val workerDone = java.util.concurrent.CompletableFuture<Unit>()
+            continuation.invokeOnCancellation {
+                val detached = lifetime.write {
+                    if (device !== owner || closed) false else {
+                        device = lazy(openDevice)
+                        true
+                    }
+                }
+                if (detached) workerDone.thenRunAsync { if (owner.isInitialized()) owner.value.close() }
+            }
+            Dispatchers.IO.dispatch(EmptyCoroutineContext) {
+                try {
+                    if (continuation.isActive) continuation.resumeWith(runCatching {
+                        val engine = lifetime.read {
+                            if (closed || device !== owner) throw CancellationException("播放请求已切换")
+                            owner.value
+                        }
+                        prepareEngine(engine, url)
+                    })
+                } finally {
+                    workerDone.complete(Unit)
+                }
+            }
+        }
+    }
+
+    private suspend fun releaseFailedDevice() = withContext(Dispatchers.IO) {
+        lifetime.write {
+            loadedSelection = null
+            if (!replaceable || closed) return@write
+            val previous = device
+            device = lazy(openDevice)
+            if (previous.isInitialized()) previous.value.close()
+        }
     }
 
     private suspend fun pausePrevious() =

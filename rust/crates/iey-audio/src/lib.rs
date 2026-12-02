@@ -6,6 +6,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 mod waveform;
+pub use waveform::spectrum_from_pcm16;
 mod worker;
 
 use render::{Renderer, Signals};

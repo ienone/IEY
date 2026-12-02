@@ -1,6 +1,10 @@
 #[cfg(target_os = "macos")]
 mod mac_media;
 uniffi::setup_scaffolding!();
+#[uniffi::export]
+pub fn spectrum_from_pcm16(sample_rate: u32, pcm: Vec<u8>) -> Vec<u8> {
+    iey_audio::spectrum_from_pcm16(sample_rate, &pcm)
+}
 mod models;
 pub use models::*;
 use std::sync::Arc;
