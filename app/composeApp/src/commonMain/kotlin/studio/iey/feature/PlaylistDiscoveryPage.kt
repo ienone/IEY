@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.PlaylistSummary
+import studio.iey.data.PlaylistTag
 import studio.iey.navigation.*
 import studio.iey.theme.IeyDensityTokens
 
@@ -32,6 +33,10 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
     val cs = MaterialTheme.colorScheme
     var picker by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(browse) { browse.loadTags() }
+    val groups = remember(browse.tags, browse.featured) {
+        browse.tags.orEmpty().filter { !browse.featured || it.featured }.groupBy(PlaylistTag::group)
+            .mapValues { (_, tags) -> tags.sortedByDescending(PlaylistTag::hot) }
+    }
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val split = maxWidth >= 740.dp * scale
@@ -46,7 +51,7 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                 if (split) {
                     Column(Modifier.width(226.dp).fillMaxHeight().verticalScroll(rememberScrollState())
                         .padding(bottom = inset + t.gutter)) {
-                        DiscoveryCategories(browse, s.reduced, sheet = false) { browse.filter(it) }
+                        DiscoveryCategories(browse, groups, s.reduced) { browse.filter(it) }
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -94,31 +99,20 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                 }
             }
         }
-        if (picker && !split) ModalBottomSheet(onDismissRequest = { picker = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-                DiscoveryCategories(browse, s.reduced, sheet = true) { browse.filter(it); picker = false }
-            }
-        }
+        if (picker && !split) PlaylistCategorySheet(browse, groups, s.reduced, close = { picker = false })
     }
 }
 
 @Composable
-private fun DiscoveryCategories(browse: PlaylistDiscovery, reduced: Boolean, sheet: Boolean, select: (String) -> Unit) {
+private fun DiscoveryCategories(browse: PlaylistDiscovery, groups: Map<String, List<PlaylistTag>>, reduced: Boolean, select: (String) -> Unit) {
     val tags = browse.tags
-    val groups = remember(tags, browse.featured) {
-        tags.orEmpty().filter { !browse.featured || it.featured }.groupBy { it.group }
-            .mapValues { (_, values) -> values.sortedByDescending { it.hot } }
-    }
     var expanded by rememberSaveable(tags == null, browse.featured) {
         mutableStateOf(tags?.firstOrNull { it.name == browse.category }?.group ?: groups.keys.firstOrNull())
     }
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().testTag("discovery-categories"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label("歌单分类", if (sheet) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(start = 12.dp, bottom = if (sheet) 12.dp else 4.dp))
+        Label("歌单分类", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
         val all = browse.category == "全部"
         Surface(shape = RoundedCornerShape(18.dp), color = if (all) cs.primaryContainer else cs.surfaceContainer) {
             Row(Modifier.fillMaxWidth().selectable(all, role = Role.RadioButton, onClick = { select("全部") })
