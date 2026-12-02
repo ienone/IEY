@@ -18,9 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
-dmg="$stage/IEY-1.0.1-macOS-arm64.dmg"
-apk="$stage/IEY-1.0.1-Android-arm64.apk"
-cp "$output/compose/binaries/main/dmg/IEY-1.0.1.dmg" "$dmg"
+dmg="$stage/IEY-1.0.2-macOS-arm64.dmg"
+apk="$stage/IEY-1.0.2-Android-arm64.apk"
+cp "$output/compose/binaries/main/dmg/IEY-1.0.2.dmg" "$dmg"
 cp "$output/outputs/apk/preview/composeApp-preview.apk" "$apk"
 mkdir "$mount"
 hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"

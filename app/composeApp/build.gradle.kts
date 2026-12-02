@@ -75,8 +75,8 @@ android {
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
     buildTypes {
         create("preview") {
@@ -142,11 +142,16 @@ tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(co
 compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
-        jvmArgs += listOf("-Dskiko.gpu.resourceCacheLimit=64M", "-Xms24m", "-Xmx384m", "-XX:+UseG1GC", "-XX:G1PeriodicGCInterval=30000")
+        jvmArgs += listOf(
+            "-Dskiko.gpu.resourceCacheLimit=48M", "-Dskiko.buffering=DOUBLE",
+            "-Xms16m", "-Xmx384m", "-XX:+UseSerialGC",
+            "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps",
+            "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=2",
+        )
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "IEY"
-            packageVersion = "1.0.1"
+            packageVersion = "1.0.2"
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
             appResourcesRootDir.set(appResources)
             macOS {
