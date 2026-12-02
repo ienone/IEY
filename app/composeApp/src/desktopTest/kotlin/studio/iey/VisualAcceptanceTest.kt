@@ -242,7 +242,7 @@ class VisualAcceptanceTest {
                                     }
                                     .boundsInRoot
                             assertTrue(
-                                (if (name.endsWith("歌词")) bounds.width >= 64 else abs(bounds.width - expected) <= 1f) &&
+                                abs(bounds.width - expected) <= 1f &&
                                     abs(bounds.height - expected) <= 1f,
                                 "$name: $bounds",
                             )
@@ -382,6 +382,145 @@ class VisualAcceptanceTest {
             assertEquals(name.left, artist.left)
         }
         return width
+    }
+
+    @Test
+    fun detailBackButtonFollowsTheCanvasCornerOnDesktop() {
+        for (width in listOf(1000, 1680)) {
+            for ((route, header) in listOf("list/9000" to "playlist-title", "album/6002" to "album-cover", "artist/1" to "artist-header")) {
+                val player = PlayerState().apply { open(route) }
+                frame(width, 900, verify = {
+                    assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == header }, route)
+                    val canvas = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "content-canvas" }
+                    val back = canvas.subtree().single { "返回" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+                    val center = back.boundsInRoot.center
+                    assertEquals(28f, center.x - canvas.boundsInRoot.left, .5f, "$route at $width")
+                    assertEquals(28f, center.y - canvas.boundsInRoot.top, .5f, "$route at $width")
+                }) { IeyApp(player, runClock = false) }
+            }
+        }
+    }
+
+    @Test
+    fun playerOpensWithTheCoverAlreadyLoadedByTheDock() {
+        val color = 0xffc416e8.toInt()
+        val bitmap = BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB)
+        for (y in 0 until 16) for (x in 0 until 16) bitmap.setRGB(x, y, color)
+        val bytes = ByteArrayOutputStream().also { ImageIO.write(bitmap, "png", it) }.toByteArray()
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/stage.png") { exchange ->
+            requests.incrementAndGet()
+            exchange.responseHeaders.add("Content-Type", "image/png")
+            exchange.responseHeaders.add("Cache-Control", "no-store")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val song = runBlocking { LocalIeyRepository.dailySongs().first() }
+            .copy(coverUrl = "http://127.0.0.1:${server.address.port}/stage.png")
+        val player = PlayerState(root = Tab.Search).apply { play(song, listOf(song)) }
+        val view = scene(1100, 840, Gesture(), remoteArtwork = true) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun sample(): Pair<Float, Int> {
+            time += 16_666_667L
+            return view.render(time).use { frame ->
+                val art = view.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "stage-art" }.boundsInWindow
+                val pixel = frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+                    .getRGB(art.center.x.toInt(), art.center.y.toInt())
+                art.width to pixel
+            }
+        }
+        try {
+            val deadline = System.nanoTime() + 6_000_000_000L
+            while (sample().second != color && System.nanoTime() < deadline) Thread.sleep(20)
+            val (small, loaded) = sample()
+            assertEquals(color, loaded)
+            val dockRequests = requests.get()
+            player.expansionTarget = 1f
+            repeat(8) {
+                repeat(5) { time += 16_666_667L; view.render(time).close() }
+                assertEquals(color, sample().second)
+            }
+            assertTrue(sample().first > small * 4)
+            assertEquals(dockRequests, requests.get())
+        } finally { view.close(); server.stop(0) }
+    }
+
+    @Test
+    fun songMenuLoadsEachArtistsOwnPortrait() {
+        val refs = listOf(ArtistRef(101uL, "歌手 A"), ArtistRef(102uL, "歌手 B"))
+        val song = TrackSummary(1uL, "合唱", refs.map { it.name }, "", 2000, artistRefs = refs)
+        val requests = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val image = javaClass.getResourceAsStream("/covers/divider.jpg")!!.use { it.readBytes() }
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            requests.add(exchange.requestURI.path)
+            exchange.responseHeaders.add("Content-Type", "image/jpeg")
+            exchange.sendResponseHeaders(200, image.size.toLong())
+            exchange.responseBody.use { it.write(image) }
+        }
+        server.start()
+        val player = PlayerState(repository = object : IeyRepository by LocalIeyRepository {
+            override suspend fun artistTopSongs(id: ULong) = CatalogDetail(CatalogEntry(id, "歌手", null),
+                emptyList(), portraitUrl = "http://127.0.0.1:${server.address.port}/$id.jpg")
+        })
+        val view = scene(800, 650, Gesture(), remoteArtwork = true) {
+            SongActions(player, song) { open -> SongActionButton(song, open) }
+        }
+        try {
+            fun settle() = repeat(4) { view.render(System.nanoTime()).close() }
+            fun click(node: SemanticsNode) {
+                val action = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                assertTrue(action.config[SemanticsActions.OnClick].action!!.invoke())
+                settle()
+            }
+            fun label(name: String) = view.nodes().first {
+                it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { line -> line.text == name }
+            }
+            settle()
+            click(view.nodes().first { "合唱的更多操作" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+            assertTrue(requests.isEmpty())
+            click(label("查看歌手"))
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (requests.size < 2 && System.nanoTime() < deadline) { settle(); Thread.sleep(15) }
+            assertEquals(setOf("/101.jpg", "/102.jpg"), requests.toSet())
+            click(label("歌手 B"))
+            assertEquals("artist/102", player.stack.last())
+        } finally { view.close(); server.stop(0) }
+    }
+
+    @Test
+    fun collectionTitlesSitToTheRightOfTheirCovers() {
+        for (width in listOf(390, 700, 1440)) {
+            for ((route, kind) in listOf("list/9000" to "playlist", "album/6002" to "album")) {
+                val player = PlayerState().apply { open(route) }
+                frame(width, 900, verify = {
+                    fun bounds(tag: String) = nodes().single {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "$kind-$tag"
+                    }.boundsInRoot
+                    val cover = bounds("cover")
+                    val title = bounds("title")
+                    assertEquals(cover.width, cover.height, 1f)
+                    assertTrue(cover.right < title.left && title.width > 0, "$route at $width")
+                }) { IeyApp(player, runClock = false) }
+            }
+        }
+    }
+
+    @Test
+    fun artistPhotoSeedProducesTheFidelityPlayButton() {
+        val blue = Color(0xff467eb7)
+        fun seed(color: Color) = extractArtworkSeed(androidx.compose.ui.graphics.painter.ColorPainter(color))
+        assertEquals(blue, seed(blue))
+        assertNull(seed(Color.Transparent))
+        val night = artistPhotoColors(blue, dark = true)
+        assertEquals(Color(0xfff5bd5b), night.action)
+        assertEquals(Color(0xff422c00), night.onAction)
+        val day = artistPhotoColors(blue, dark = false)
+        for (palette in listOf(day, night)) assertTrue(contrast(palette.onAction, palette.action) >= 4.5f)
+        assertNotEquals(day.panel, night.panel)
+        assertNotEquals(night.action, artistPhotoColors(Color.Red, dark = true).action)
     }
 
     @Test
@@ -1242,7 +1381,7 @@ class VisualAcceptanceTest {
                 assertTrue(SemanticsProperties.Disabled in arrow("上一周").config)
                 step("下一周")
                 step("下一周")
-                assertTrue(surface.hasText("本周 · 本机播放时长"))
+                assertTrue(surface.hasText("本周　本机播放时长"))
             }
         } finally {
             preferences.removeNode()
@@ -1465,6 +1604,11 @@ class VisualAcceptanceTest {
                 scrollDelta = Offset(0f, 1f),
                 type = PointerType.Mouse,
             )
+            assertEquals(first, cover(1), "轻触触控板不能换卡")
+            scene.sendPointerEvent(PointerEventType.Scroll, first.center,
+                scrollDelta = Offset(0f, 3f), type = PointerType.Mouse)
+            scene.sendPointerEvent(PointerEventType.Scroll, first.center,
+                scrollDelta = Offset(0f, 4f), type = PointerType.Mouse)
             releaseSecond.complete(Unit)
             settle()
             val selected = player.playlists[2]
@@ -1495,8 +1639,7 @@ class VisualAcceptanceTest {
             scene.sendPointerEvent(PointerEventType.Release, third.center + Offset(0f, 90f))
             settle()
             assertEquals(first, cover(2), "下拖应返回上一张")
-            // Keep the mouse inside the cover. One continuous drag crosses two sleeves,
-            // then a separate reverse drag at the same pointer location goes back twice.
+            // Each continuous gesture advances at most one sleeve.
             val start = first.center - Offset(0f, 60f)
             val end = start + Offset(0f, 120f)
             fun mouse(type: PointerEventType, point: Offset, down: Boolean) {
@@ -1508,7 +1651,7 @@ class VisualAcceptanceTest {
             mouse(PointerEventType.Press, start, true)
             mouse(PointerEventType.Move, end, true)
             mouse(PointerEventType.Release, end, false)
-            assertEquals(first, cover(0))
+            assertEquals(first, cover(1))
             mouse(PointerEventType.Press, end, true)
             mouse(PointerEventType.Move, start, true)
             mouse(PointerEventType.Release, start, false)
@@ -1520,6 +1663,41 @@ class VisualAcceptanceTest {
             assertEquals("list/${player.playlists[4].id}", player.stack.last())
         } finally {
             scene.close()
+        }
+    }
+
+    @Test
+    fun queueEditingSupportsBothTrackpadDirectionsWithoutChangingThePlayingSong() {
+        val player = PlayerState().apply { reduced = true }
+        runBlocking { player.loadDaily() }
+        player.play(player.daily.first(), player.daily)
+        player.queue = true
+        val surface = scene(420, 800, Gesture()) { MaterialTheme { QueuePanel(player, false, Modifier.fillMaxSize()) } }
+        try {
+            fun settle() = repeat(14) { surface.render(System.nanoTime()).close(); Thread.sleep(18) }
+            settle()
+            val edit = assertNotNull(surface.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { line -> line.text == "编辑" } == true }, "待播队列未显示编辑入口")
+            val at = edit.boundsInRoot.center
+            surface.sendPointerEvent(PointerEventType.Press, at)
+            surface.sendPointerEvent(PointerEventType.Release, at)
+            settle()
+            assertTrue(surface.hasText("完成"))
+            val next = player.nextInQueue[2]
+            fun swipe(units: Float) {
+                val row = assertNotNull(surface.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "queued-${next.id}" }, "待播歌曲未显示")
+                surface.sendPointerEvent(PointerEventType.Scroll, row.boundsInRoot.center,
+                    scrollDelta = Offset(units, 0f), type = PointerType.Mouse)
+                settle()
+            }
+            swipe(-1f)
+            assertEquals(next, player.nextInQueue[2])
+            swipe(-14f)
+            assertEquals(next, player.nextInQueue.first())
+            swipe(14f)
+            assertFalse(next in player.nextInQueue)
+            assertEquals(player.daily.first(), player.track)
+        } finally {
+            surface.close()
         }
     }
 

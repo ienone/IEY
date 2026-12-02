@@ -60,7 +60,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+            DetailBack(s)
             Label("听歌统计", MaterialTheme.typography.headlineLarge)
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -80,6 +80,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
             } else ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter,
                 intro = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     chart()
+                    RankingArtists(ranks, s, lifetime)
                     Label("歌曲播放排行", MaterialTheme.typography.titleLarge)
                 } }, filters = filters.takeIf { periods })
         }
@@ -88,11 +89,27 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
 
 @Composable
 private fun RankPeriod(lifetime: Boolean, change: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()) {
-        listOf("最近 7 天", "全部时间").forEachIndexed { index, name ->
-            SegmentedButton(selected = lifetime == (index == 1), onClick = { change(index == 1) },
-                shape = SegmentedButtonDefaults.itemShape(index, 2),
-                modifier = Modifier.heightIn(min = 48.dp).testTag("rank-period-$index")) { Text(name) }
+    SlidingTabs(listOf("最近 7 天", "全部时间"), if (lifetime) 1 else 0, Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+        tag = "rank-period") { change(it == 1) }
+}
+
+@Composable
+internal fun SlidingTabs(labels: List<String>, selected: Int, modifier: Modifier, tag: String? = null, select: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(modifier.clip(CircleShape).background(colors.surfaceContainerHigh).padding(3.dp)) {
+        val cell = maxWidth / labels.size
+        val left by animateDpAsState(cell * selected, MaterialTheme.motionScheme.defaultSpatialSpec())
+        Spacer(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).offset(x = left)
+            .width(cell).background(colors.secondaryContainer, CircleShape))
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            labels.forEachIndexed { index, name ->
+                Box(Modifier.weight(1f).clip(CircleShape).selectable(index == selected, role = Role.Tab) { select(index) }
+                    .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier).heightIn(min = 40.dp),
+                    contentAlignment = Alignment.Center) {
+                    Label(name, MaterialTheme.typography.labelLarge,
+                        color = if (index == selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -162,16 +179,17 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
             .filter { it.size >= 2 }.sortedByDescending { it.size }.take(3)
     }
     if (artists.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label(if (lifetime) "全部时间 · 上榜最多的歌手" else "最近 7 天 · 上榜最多的歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Label(if (lifetime) "全部时间　上榜最多的歌手" else "最近 7 天　上榜最多的歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { credits ->
             val artist = credits.first()
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { s.open("artist/${artist.id}") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
+                AccountAvatar(portrait, Modifier.size(40.dp), 20.dp)
                 Label(artist.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Label("${credits.size} 首上榜", MaterialTheme.typography.bodySmall, muted = true)
-                Symbol(Glyph.Forward, Modifier.size(14.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -208,7 +226,7 @@ private fun ListeningWeek(s: PlayerState) {
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Label((if (day != null) "星期${days[day]}" else if (current) "本周" else "当周") + " · 本机播放时长",
+                    Label((if (day != null) "星期${days[day]}" else if (current) "本周" else "当周") + "　本机播放时长",
                         MaterialTheme.typography.labelLarge)
                     Label(listeningDuration(if (day == null) secondsByDay.sum() else secondsByDay[day]),
                         MaterialTheme.typography.headlineLarge, maxLines = 2)

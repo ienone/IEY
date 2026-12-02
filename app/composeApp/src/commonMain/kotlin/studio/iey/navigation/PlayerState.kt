@@ -886,7 +886,7 @@ class PlayerState(
     private val portraits = mutableMapOf<ULong, String>()
     internal suspend fun artistPortrait(id: ULong): String? {
         portraits[id]?.let { return it }
-        val url = try { repository.artistTopSongs(id).entry.coverUrl }
+        val url = try { repository.artistTopSongs(id).let { it.portraitUrl ?: it.entry.coverUrl } }
             catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
             catch (_: Exception) { null }
         if (url != null) {

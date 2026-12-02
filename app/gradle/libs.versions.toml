@@ -20,6 +20,7 @@ coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = 
 foundationBaseline = { module = "org.jetbrains.compose.foundation:foundation", version = "1.11.1" }
 materialBaseline = { module = "org.jetbrains.compose.material3:material3", version = "1.11.0-alpha07" }
 material = { module = "org.jetbrains.compose.material3:material3", version.ref = "material" }
+materialColorUtilities = { module = "com.materialkolor:material-color-utilities", version = "6.1.0" }
 events = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "events" }
 nav = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "nav" }
 foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose" }

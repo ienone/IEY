@@ -94,7 +94,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 horizontalAlignment = Alignment.CenterHorizontally,
                 contentPadding = PaddingValues(bottom = gutter + inset)) {
                 item(key = "header") {
-                    if (entry == null) Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+                    if (entry == null) HeaderBack(s)
                     else PlaylistHeader(s, entry, list, t, playing = contains && s.playing,
                         resume = contains, shuffleBusy = shuffleAt != null,
                         play = {
@@ -108,10 +108,10 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 }
                 if (list != null) stickyHeader(key = "index") {
                     val cs = MaterialTheme.colorScheme
-                    Row(line.background(cs.surface).height(56.dp)
-                        .padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically,
+                    Row((if (pinned) Modifier.fillMaxWidth() else line).background(cs.surface).height(56.dp)
+                        .padding(start = if (pinned) DetailBackInset else gutter, end = gutter), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (pinned) Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+                        if (pinned) DetailBack(s)
                         Label(if (pinned) list.summary.name else "曲目", MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f))
                         Label("${list.totalTracks} 首", MaterialTheme.typography.labelLarge, muted = true)
@@ -145,11 +145,9 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
     val colors = sampled?.let { remember(it, s.dark) { ambientScheme(it, s.dark) } } ?: MaterialTheme.colorScheme
     val paper = lerp(colors.surfaceContainer, colors.secondaryContainer, .38f)
     val scope = rememberCoroutineScope()
-    val gutter = t.gutter
-    Box(Modifier.fillMaxWidth().background(paper), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = gutter)) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 540.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val side = if (compact) (maxWidth * .30f).coerceIn(90.dp, 128.dp) else (maxWidth * .23f).coerceIn(142.dp, 204.dp)
+            val side = if (compact) (maxWidth * .25f).coerceAtMost(136.dp) else (maxWidth * .23f).coerceIn(142.dp, 204.dp)
             val cover: @Composable () -> Unit = {
                 Artwork(sleeve, sharedArt("cover${entry.id}").size(side).testTag("playlist-cover"), radius = 12.dp,
                     decodePixels = 640, sampleFallback = false, onPalette = { sampled = it })
@@ -201,27 +199,44 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                 }
             }
             val description = list?.description?.trim().orEmpty()
-            Column(Modifier.fillMaxWidth().padding(bottom = if (compact) 16.dp else 24.dp)) {
-                Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp, contentColor = colors.onSurface)
-                if (compact) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        cover()
-                        Box(Modifier.weight(1f)) { heading() }
-                    }
-                    if (description.isNotEmpty()) PlaylistDescription(description, colors)
-                    Spacer(Modifier.height(12.dp))
-                    actions()
-                } else Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                    cover()
-                    Column(Modifier.weight(1f)) {
-                        heading()
-                        if (description.isNotEmpty()) PlaylistDescription(description, colors)
-                        Spacer(Modifier.height(14.dp))
-                        actions()
-                    }
-                }
+            CollectionHero(s, t, colors, paper, cover) {
+                heading()
+                if (description.isNotEmpty()) PlaylistDescription(description, colors)
+                Spacer(Modifier.height(14.dp))
+                actions()
+            }
+    }
+}
+
+@Composable
+internal fun CollectionHero(s: PlayerState, tokens: IeyDensityTokens, colors: ColorScheme,
+    paper: androidx.compose.ui.graphics.Color, art: @Composable () -> Unit, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+        listOf(colors.secondaryContainer, paper, colors.surface)))) {
+        val gutter = tokens.gutter
+        val narrow = maxWidth < 580.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            HeaderBack(s)
+            val body = Modifier.widthIn(max = tokens.maxContent).fillMaxWidth().padding(horizontal = gutter)
+                .padding(bottom = if (narrow) 20.dp else 32.dp)
+            Row(body, horizontalArrangement = Arrangement.spacedBy(if (narrow) 12.dp else 32.dp),
+                verticalAlignment = if (narrow) Alignment.Top else Alignment.CenterVertically) {
+                art()
+                Column(Modifier.weight(1f)) { content() }
             }
         }
+    }
+}
+
+@Composable
+internal fun DetailBack(s: PlayerState) {
+    Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = DetailBackSize)
+}
+
+@Composable
+internal fun HeaderBack(s: PlayerState) {
+    Box(Modifier.fillMaxWidth().padding(start = DetailBackInset, top = DetailBackInset, bottom = DetailBackInset)) {
+        DetailBack(s)
     }
 }
 

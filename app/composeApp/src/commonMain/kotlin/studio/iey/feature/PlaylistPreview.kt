@@ -29,7 +29,7 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun CompactPlaylistShelf(s: PlayerState) {
+internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle("推荐歌单") { s.open("playlists") }
         if (s.playlists.isEmpty()) {
@@ -53,11 +53,11 @@ internal fun CompactPlaylistShelf(s: PlayerState) {
                         .clickable(role = Role.Button) { s.openPlaylist(list) }
                         .testTag("home-playlist-${list.id}").padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(sleeve, Modifier.size(cover), radius = 15.dp, onPalette = { palette = it })
+                        Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it })
                         Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             val ink = colors?.ink ?: MaterialTheme.colorScheme.onSurface
-                            Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3)
+                            Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3, modifier = if (s.playlistPreview?.id == list.id) sharedArt("title${list.id}") else Modifier)
                             if (list.trackCount > 0) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium,
                                 color = ink.copy(alpha = .82f))
                         }
@@ -69,7 +69,7 @@ internal fun CompactPlaylistShelf(s: PlayerState) {
 }
 
 @Composable
-internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
+internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
     val lists = s.playlists
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
@@ -155,7 +155,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
 }
 
 @Composable
-private fun StackedDeck(
+private fun SharedTransitionScope.StackedDeck(
     s: PlayerState,
     lists: List<PlaylistSummary>,
     index: Int,
@@ -190,35 +190,37 @@ private fun StackedDeck(
                     if (depth == 0) return@pointerInput
                     awaitPointerEventScope {
                         var lastWheel = Long.MIN_VALUE
-                        var lastStep = 0L
-                        var lastDirection = 0
+                        var stepped = false
                         var wheelTravel = 0f
                         var pressedId: PointerId? = null
                         var origin = 0f
                         var carried = 0f
                         var dragging = false
+                        var dragStepped = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull() ?: continue
                             if (event.type == PointerEventType.Scroll) {
-                                val dy = change.scrollDelta.y
-                                if (dy == 0f || change.isConsumed) continue
-                                val sign = if (dy > 0f) 1 else -1
+                                val delta = change.scrollDelta
+                                val travel = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
+                                if (travel == 0f || change.isConsumed) continue
                                 val now = change.uptimeMillis
-                                val newGesture = lastDirection != sign || now - lastWheel > 160
-                                wheelTravel += abs(dy)
-                                if (newGesture || (now - lastStep >= 140 && wheelTravel >= 3f)) {
-                                    step(sign)
-                                    lastStep = now
+                                if (lastWheel == Long.MIN_VALUE || now - lastWheel > 220) {
                                     wheelTravel = 0f
+                                    stepped = false
                                 }
                                 lastWheel = now
-                                lastDirection = sign
+                                wheelTravel += travel
+                                if (!stepped && abs(wheelTravel) >= 3f) {
+                                    step(if (wheelTravel > 0) 1 else -1)
+                                    stepped = true
+                                }
                                 change.consume()
                             } else if (change.pressed && !change.previousPressed) {
                                 pressedId = change.id
                                 origin = change.position.y
                                 carried = 0f
+                                dragStepped = false
                                 dragging = false
                             } else if (change.id == pressedId) {
                                 if (change.pressed) {
@@ -226,10 +228,10 @@ private fun StackedDeck(
                                     if (abs(change.position.y - origin) > viewConfiguration.touchSlop) dragging = true
                                     if (dragging) {
                                         change.consume()
-                                        while (abs(carried) >= threshold) {
+                                        if (!dragStepped && abs(carried) >= threshold) {
                                             val sign = if (carried > 0) 1 else -1
                                             step(-sign)
-                                            carried -= sign * threshold
+                                            dragStepped = true
                                         }
                                     }
                                 } else {
@@ -301,7 +303,7 @@ private fun StackedDeck(
                     Box(Modifier.size(cover)) {
                         Artwork(
                             sleeve,
-                            Modifier.fillMaxSize()
+                            sharedArt("cover${list.id}").fillMaxSize()
                                 .testTag("deck-cover-${list.id}"),
                             radius = 0.dp,
                             captionPalette = s.artworkPalette(sleeve),
@@ -312,6 +314,7 @@ private fun StackedDeck(
                                 list.name,
                                 MaterialTheme.typography.titleMedium,
                                 color = Color.White,
+                                modifier = sharedArt("title${list.id}"),
                                 maxLines = 2,
                             )
                             Label(

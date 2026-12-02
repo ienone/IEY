@@ -15,7 +15,7 @@ interface AudioController {
 
     fun seek(id: ULong, positionMs: Long)
 
-    /** Oldest-to-newest stereo RMS levels (unsigned bytes), for this playing selection only. */
+    /** Simultaneous frequency bands, ordered bass to treble (unsigned levels 0–255). */
     fun waveform(id: ULong): ByteArray? = null
 
     fun setVolume(volume: Float)

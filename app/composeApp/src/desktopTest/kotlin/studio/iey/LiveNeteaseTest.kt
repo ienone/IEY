@@ -1138,21 +1138,9 @@ class LiveNeteaseTest {
                     if (width >= 1180) {
                         val reader = scene.artwork("comments-panel").boundsInRoot
                         val stage = scene.artwork("player-surface").boundsInRoot
-                        assertTrue(stage.right <= reader.left + 1, "评论面板遮住播放器 $stage / $reader")
-                        val volume = assertNotNull(label("调节音量"))
-                        assertTrue(volume.boundsInRoot.center in stage)
-                        click(volume)
-                        scene.awaitFrame { label("播放音量") != null }
-                        val focused = System.nanoTime() + 400_000_000L
-                        scene.awaitFrame { System.nanoTime() >= focused }
-                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
-                            androidx.compose.ui.input.key.KeyEventType.KeyDown))
-                        scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Escape,
-                            androidx.compose.ui.input.key.KeyEventType.KeyUp))
-                        val dismissed = System.nanoTime() + 600_000_000L
-                        scene.awaitFrame { System.nanoTime() >= dismissed }
-                        assertTrue(label("播放音量") == null, "Esc 应收起音量调节")
-                        assertNotNull(tag("comments-panel"), "收起音量后应继续阅读评论")
+                        assertEquals(width.toFloat(), stage.width, 1f)
+                        assertTrue(reader.left > stage.left && reader.left < stage.right)
+
                     }
                     check(ImageIO.write(scene.capture(), "png", File(output, "comment-list-$width.png")))
                     jump("comments-list", index)
@@ -1399,7 +1387,7 @@ class LiveNeteaseTest {
                         val source = scene.cdnCover("album-cover", checkNotNull(record.entry.coverUrl))
                         scene.awaitFrame { coverError(scene.capture(), cover, source) < 18.0 }
                         assertEquals(cover.size.width, cover.size.height)
-                        assertTrue(cover.size.width >= 160)
+                        assertTrue(cover.boundsInRoot.right < scene.artwork("album-title").boundsInRoot.left)
                         val settled = System.nanoTime() + 300_000_000L
                         scene.awaitFrame { System.nanoTime() >= settled }
                         check(ImageIO.write(scene.capture(), "png", File(output, "album-$width.png")))
@@ -2507,7 +2495,7 @@ class LiveNeteaseTest {
                         assertEquals(cover.bottom, picture.bottom, 1f)
                         if (width >= 600) {
                             assertTrue(picture.left >= cover.left + cover.width * .50f)
-                            assertTrue(assertNotNull(tag("listener-stats")).boundsInRoot.right <= picture.left)
+                            assertTrue(assertNotNull(tag("listener-stats")).boundsInRoot.top >= cover.bottom)
                             val viewport = assertNotNull(tag("page-viewport")).boundsInRoot
                             assertEquals(viewport.top, cover.top, 1f)
                             assertEquals(viewport.right, cover.right, 1f)
@@ -2563,7 +2551,7 @@ class LiveNeteaseTest {
                     click(tag("edition-archive"))
                     scene.awaitUiFrame { tag("edition-date-$previous") != null }
                     click(tag("edition-date-$previous"))
-                    scene.awaitUiFrame { tag("track-row-${past.tracks.first().id}") != null && label("${past.tracks.size} 首 · ${studio.iey.feature.listeningDuration(past.tracks.sumOf { it.durationMs } / 1000)}") != null }
+                    scene.awaitUiFrame { tag("track-row-${past.tracks.first().id}") != null && label("${past.tracks.size} 首　${studio.iey.feature.listeningDuration(past.tracks.sumOf { it.durationMs } / 1000)}") != null }
                     click(tag("edition-play"))
                     assertEquals(past.tracks.map { it.id }, s.upcoming.map { it.id })
                     assertEquals("daily/$previous", s.queueSource)

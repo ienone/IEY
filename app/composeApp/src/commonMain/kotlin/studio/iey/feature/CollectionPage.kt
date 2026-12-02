@@ -73,9 +73,9 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         val wide = maxWidth >= 780.dp
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp),
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = 48.dp)
+                DetailBack(s)
                 Spacer(Modifier.width(6.dp))
                 Label(title, if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.weight(1f), maxLines = 2)
@@ -98,7 +98,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
                 val detail = listOfNotNull(if (!liked && !authenticated) {
                     if (s.history.persistent) "本机记录" else "本次使用"
                 } else null, count,
-                    if (duration > 0) listeningDuration(duration) else null).joinToString(" · ")
+                    if (duration > 0) listeningDuration(duration) else null).joinToString("　")
                 Label(detail, MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {

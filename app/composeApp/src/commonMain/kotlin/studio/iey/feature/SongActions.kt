@@ -83,7 +83,12 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 if (artists) {
                     MenuAction("返回歌曲操作", Glyph.Back) { artists = false }
                     song.artistRefs.forEach { ref ->
-                        MenuAction(ref.name, Glyph.Profile) { close(); s.open("artist/${ref.id}") }
+                        key(ref.id) {
+                            val portrait by produceState<String?>(null, s, ref.id) { value = s.artistPortrait(ref.id) }
+                            DropdownMenuItem(text = { Text(ref.name) }, leadingIcon = {
+                                AccountAvatar(portrait, Modifier.size(32.dp).testTag("song-artist-avatar-${ref.id}"), 18.dp)
+                            }, onClick = { close(); s.open("artist/${ref.id}") })
+                        }
                     }
                 } else {
                     val current = s.track?.id == song.id

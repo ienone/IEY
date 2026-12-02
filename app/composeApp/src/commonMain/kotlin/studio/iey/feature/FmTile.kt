@@ -22,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.*
+import kotlin.time.TimeSource
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
 import studio.iey.navigation.*
@@ -53,7 +54,7 @@ internal fun RadioTile(
     val button by animateColorAsState(if (playing) colors.pause else colors.play, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    val animateWave = LocalVisualActivity.current && playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val animateSpectrum = LocalVisualActivity.current && playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
     val surface = modifier.fillMaxWidth().testTag("fm-panel")
         .clip(RoundedCornerShape(20.dp)).background(colors.paper)
     val transport: @Composable (Dp) -> Unit = { size ->
@@ -73,8 +74,8 @@ internal fun RadioTile(
                         Label(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
                             MaterialTheme.typography.labelLarge, color = colors.ink)
                         if (song != null) Label(song.artist, MaterialTheme.typography.labelSmall, color = colors.ink)
-                        FmWaveform(s.audio, song?.id, s.fmActive, animateWave, colors.wave, true,
-                            Modifier.fillMaxWidth().height(8.dp))
+                        FmSpectrum(s.audio, song?.id, s.fmActive, animateSpectrum, colors.wave, true,
+                            Modifier.fillMaxWidth().height(12.dp))
                     }
                 }
                 DropdownMenu(expanded = showActions && song != null, onDismissRequest = { showActions = false },
@@ -107,7 +108,7 @@ internal fun RadioTile(
                 }
                 if (song != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    FmWaveform(s.audio, song.id, s.fmActive, animateWave, colors.wave, false,
+                    FmSpectrum(s.audio, song.id, s.fmActive, animateSpectrum, colors.wave, false,
                         Modifier.weight(1f).padding(end = 10.dp).height(40.dp))
                     FmTrackActions(s, song, scope, colors)
                 }
@@ -178,7 +179,7 @@ private fun FmCover(sleeve: Sleeve, size: Dp, sampled: (AmbientPalette) -> Unit)
 }
 
 @Composable
-private fun FmWaveform(
+private fun FmSpectrum(
     audio: AudioController?,
     trackId: ULong?,
     fmActive: Boolean,
@@ -187,39 +188,61 @@ private fun FmWaveform(
     compact: Boolean,
     modifier: Modifier,
 ) {
+    val count = if (compact) 16 else 32
     var visible by remember { mutableStateOf(false) }
-    var levels by remember(audio, trackId, fmActive) { mutableStateOf(byteArrayOf()) }
-    LaunchedEffect(audio, trackId, animate, visible) {
-        if (audio == null || trackId == null || !animate || !visible) return@LaunchedEffect
+    var bars by remember(audio, trackId, fmActive, count) { mutableStateOf(SpectrumBars(count)) }
+    LaunchedEffect(audio, trackId, fmActive, count, animate, visible) {
+        if (audio == null || trackId == null || !fmActive || !animate || !visible) return@LaunchedEffect
+        var last = TimeSource.Monotonic.markNow()
         while (true) {
-            val next = audio.waveform(trackId)
-            if (next != null && !next.contentEquals(levels)) levels = next
-            delay(40)
+            val bands = audio.waveform(trackId)
+            val seconds = (last.elapsedNow().inWholeMicroseconds / 1_000_000f).coerceIn(.005f, .12f)
+            last = TimeSource.Monotonic.markNow()
+            bars = bars.advance(bands, seconds)
+            delay(32)
         }
     }
     Canvas(modifier.testTag("fm-waveform").onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
-        // Fixed columns react to fast and slow envelopes of the most recent PCM.
-        val samples = levels
-        fun energy(count: Int): Float {
-            val n = minOf(count, samples.size)
-            if (n == 0) return 0f
-            var sum = 0f
-            for (j in samples.size - n until samples.size) sum += (samples[j].toInt() and 255) / 255f
-            return (sum / n).pow(.65f)
+        val frame = bars
+        val step = size.width / count
+        val stroke = minOf(step * .70f, if (compact) 2.5.dp.toPx() else 5.dp.toPx(), size.height)
+        val floor = size.height - stroke / 2
+        val travel = size.height - stroke
+        for (i in 0 until count) {
+            val x = step * (i + .5f)
+            val level = frame.heights[i]
+            val top = floor - travel * level
+            drawLine(ink.copy(alpha = .45f + .55f * level), Offset(x, floor), Offset(x, top - .01f), stroke, StrokeCap.Round)
+            if (!compact && (frame.peaks[i] - level) * travel > stroke) {
+                val y = floor - travel * frame.peaks[i]
+                drawLine(ink.copy(alpha = .62f), Offset(x - stroke * .27f, y), Offset(x + stroke * .27f, y),
+                    stroke * .38f, StrokeCap.Round)
+            }
         }
-        val attack = energy(2)
-        val body = energy(6)
-        val sustain = energy(13)
-        val bins = if (compact) 15 else 31
-        val gap = size.width / bins
-        val stroke = minOf(gap * .62f, 4.dp.toPx())
-        for (i in 0 until bins) {
-            val distance = abs(2f * i / (bins - 1) - 1f)
-            val level = when (i % 3) { 0 -> attack; 1 -> body; else -> sustain }
-            val half = level * (1f - .7f * distance) * (size.height - stroke) * .5f
-            val x = (i + .5f) * gap
-            drawLine(ink.copy(alpha = if (half < .5f) .46f else 1f),
-                Offset(x, center.y - half), Offset(x, center.y + half + .01f), stroke, StrokeCap.Round)
+    }
+}
+
+internal class SpectrumBars(val heights: FloatArray, val peaks: FloatArray) {
+    constructor(count: Int) : this(FloatArray(count), FloatArray(count))
+
+    fun advance(bands: ByteArray?, seconds: Float): SpectrumBars {
+        val count = heights.size
+        val size = bands?.size ?: 0
+        val rise = 1f - exp(-seconds / .018f)
+        val fall = 1f - exp(-seconds / .095f)
+        val next = SpectrumBars(count)
+        var changed = false
+        for (i in 0 until count) {
+            var magnitude = 0
+            if (bands != null) for (bin in i * size / count until (i + 1) * size / count) {
+                magnitude = maxOf(magnitude, bands[bin].toInt() and 255)
+            }
+            val target = (magnitude / 255f).pow(1.4f)
+            val level = heights[i] + (target - heights[i]) * if (target > heights[i]) rise else fall
+            next.heights[i] = if (abs(level - target) < .002f) target else level
+            next.peaks[i] = maxOf(next.heights[i], peaks[i] - seconds * 1.35f)
+            changed = changed || next.heights[i] != heights[i] || next.peaks[i] != peaks[i]
         }
+        return if (changed) next else this
     }
 }

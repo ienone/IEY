@@ -117,14 +117,13 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                         SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
                         SettingsPane.Storage -> "封面与头像缓存"
                         SettingsPane.Keyboard -> "桌面播放与导航"
-                        SettingsPane.Appearance -> s.themeMode.label + " · " + s.appPalette.label
-                        SettingsPane.Lyrics -> s.lyricSize.label + "字号 · " + if (s.lyricTranslations) "显示译文" else "仅原文"
+                        SettingsPane.Appearance -> s.themeMode.label + "　" + s.appPalette.label
+                        SettingsPane.Lyrics -> s.lyricSize.label + "字号　" + if (s.lyricTranslations) "显示译文" else "仅原文"
                         SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
-                            if (s.audio == null) "" else " · " + s.preferredQuality.label
+                            if (s.audio == null) "" else "　" + s.preferredQuality.label
                     }
                     Label(summary, MaterialTheme.typography.bodySmall, muted = true)
                 }
-                Symbol(Glyph.Forward, Modifier.size(16.dp), cs.onSurfaceVariant)
             }
         }
     }
@@ -397,7 +396,6 @@ private fun SettingsAction(title: String, summary: String, open: () -> Unit) {
             Label(title, MaterialTheme.typography.bodyLarge, maxLines = 2)
             Label(summary, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
         }
-        Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -513,7 +511,10 @@ internal fun LyricChoices(s: PlayerState) {
 internal fun PlayerLayoutChoices(s: PlayerState) {
     SwitchRow("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
     RowDivider()
-    SwitchRow("展开辅助按钮", s.showPlayerTools) { s.showPlayerTools = it }
+    SwitchRow("极简模式", !s.showPlayerTools) { minimal ->
+        s.showPlayerTools = !minimal
+        if (minimal) s.lyrics = false
+    }
     RowDivider()
     SwitchRow("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
     if (s.showPlayerTools) {

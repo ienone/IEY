@@ -130,7 +130,7 @@ internal class DesktopAppearanceStore(
         preferences.put("lyricAlignment", settings.lyricAlignment.name)
         preferences.putBoolean("lyricBlur", settings.lyricBlur)
         preferences.putBoolean("showPlayerCredits", settings.showPlayerCredits)
-        preferences.put("playerTools", settings.playerTools.joinToString(",") { it.name })
+        preferences.put("playerTools", "v2:" + settings.playerTools.joinToString(",") { it.name })
         preferences.putBoolean("showPlayerTools", settings.showPlayerTools)
         preferences.putBoolean("showSideLyrics", settings.showSideLyrics)
         preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)

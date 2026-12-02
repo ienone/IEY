@@ -18,7 +18,6 @@ internal enum class PlayerShortcut(val title: String, val key: Key, val cap: Str
 }
 
 internal class PlaybackKeyboard(val mac: Boolean) {
-    var dockedComments = false
     val modifierLabel = if (mac) "⌘" else "Ctrl"
     private val pressed = mutableSetOf<Key>()
     private var editor: Any? = null
@@ -32,7 +31,7 @@ internal class PlaybackKeyboard(val mac: Boolean) {
     fun handle(event: KeyEvent, state: PlayerState, preview: Boolean): Boolean {
         if (event.type == KeyEventType.KeyUp) return pressed.remove(event.key)
         if (event.type != KeyEventType.KeyDown || state.loginVisible || state.playlistDestination != null || state.playlistDraft != null ||
-            state.commentsTrack != null && !dockedComments) return false
+            state.commentsTrack != null) return false
         val primary = if (mac) event.isMetaPressed else event.isCtrlPressed
         val alternate = if (mac) event.isCtrlPressed else event.isMetaPressed
         val modified = primary || alternate && event.key == Key.K
