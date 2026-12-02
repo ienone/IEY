@@ -548,3 +548,13 @@ fun Action(
         Symbol(icon, Modifier.size(iconSize), animFg)
     }
 }
+
+@Composable
+internal fun IeyMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier = modifier, shape = shape,
+        containerColor = colors.surfaceContainerHighest, tonalElevation = 0.dp, shadowElevation = 8.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.outline), content = content)
+}

@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
@@ -150,46 +152,53 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                             drawLine(cs.secondary, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 3.dp.toPx())
                             drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
                         } else Modifier)) {
-                        Row(Modifier.fillMaxWidth().graphicsLayer {
-                                translationY = sorting.translation(track.id)
-                                if (lifted) {
-                                    this.shape = itemShape
-                                    shadowElevation = 5.dp.toPx()
-                                    scaleX = .97f
-                                }
-                            }
-                            .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
-                            .clickable(role = Role.Button, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
-                                if (editing) actions = true else s.play(track, queue, s.queueSource)
-                            }
-                            .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(track.sleeve, Modifier.size(42.dp), radius = 8.dp)
-                            Column(Modifier.weight(1f)) {
-                                Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
-                                Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                            }
-                            if (!editing) {
-                                TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
-                            } else Box {
-                                IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
-                                    .testTag("queue-handle-${track.id}")
-                                    .semantics { contentDescription = "${track.name}的队列操作" }) {
-                                    Symbol(if (unique) Glyph.DragHandle else Glyph.More, Modifier.size(24.dp), cs.onSurfaceVariant)
-                                }
-                                DropdownMenu(actions, onDismissRequest = { actions = false }) {
-                                    fun move(to: Int) {
-                                        actions = false
-                                        s.moveQueuedSong(index, to)
+                        val remove = {
+                            val next = s.nextInQueue
+                            val position = if (next.getOrNull(index)?.id == track.id) index else next.indexOfFirst { it.id == track.id }
+                            s.removeQueuedSong(position)
+                        }
+                        RemoveBySwipe(enabled = editable && !editing, itemShape, remove) {
+                            Row(Modifier.fillMaxWidth().graphicsLayer {
+                                    translationY = sorting.translation(track.id)
+                                    if (lifted) {
+                                        this.shape = itemShape
+                                        shadowElevation = 5.dp.toPx()
+                                        scaleX = .97f
                                     }
-                                    if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
-                                    if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
-                                    if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
-                                    if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
-                                    DropdownMenuItem(text = { Text("从队列移除") }, leadingIcon = { Symbol(Glyph.Close) }, onClick = {
-                                        actions = false
-                                        s.removeQueuedSong(index)
-                                    })
+                                }
+                                .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                                .clickable(role = Role.Button, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
+                                    if (editing) actions = true else s.play(track, queue, s.queueSource)
+                                }
+                                .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Artwork(track.sleeve, Modifier.size(42.dp), radius = 8.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                    Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                }
+                                if (!editing) {
+                                    TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
+                                } else Box {
+                                    IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
+                                        .testTag("queue-handle-${track.id}")
+                                        .semantics { contentDescription = "${track.name}的队列操作" }) {
+                                        Symbol(if (unique) Glyph.DragHandle else Glyph.More, Modifier.size(24.dp), cs.onSurfaceVariant)
+                                    }
+                                    IeyMenu(actions, onDismissRequest = { actions = false }) {
+                                        fun move(to: Int) {
+                                            actions = false
+                                            s.moveQueuedSong(index, to)
+                                        }
+                                        if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
+                                        if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
+                                        if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
+                                        if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
+                                        DropdownMenuItem(text = { Text("从队列移除") }, leadingIcon = { Symbol(Glyph.Close) }, onClick = {
+                                            actions = false
+                                            remove()
+                                        })
+                                    }
                                 }
                             }
                         }
@@ -229,4 +238,22 @@ private fun QueueMode(s: PlayerState) {
             }
         }
     }
+}
+
+@Composable
+private fun RemoveBySwipe(enabled: Boolean, shape: RoundedCornerShape, remove: () -> Unit, row: @Composable () -> Unit) {
+    if (!enabled) { row(); return }
+    val state = rememberSwipeToDismissBoxState()
+    val latestRemove by rememberUpdatedState(remove)
+    val colors = MaterialTheme.colorScheme
+    SwipeToDismissBox(state = state, modifier = Modifier.clip(shape), enableDismissFromStartToEnd = false,
+        onDismiss = { if (it == SwipeToDismissBoxValue.EndToStart) latestRemove() },
+        backgroundContent = {
+            if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart)
+                Box(Modifier.fillMaxSize().background(colors.errorContainer).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                    Text("移除", color = colors.onErrorContainer, style = MaterialTheme.typography.labelLarge)
+                }
+        }) { Box(Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction("从队列移除") { latestRemove(); true })
+        }) { row() } }
 }

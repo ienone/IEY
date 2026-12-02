@@ -41,7 +41,7 @@ internal fun DialingRegionPicker(
             Spacer(Modifier.width(4.dp))
             ExposedDropdownMenuDefaults.TrailingIcon(expanded)
         }
-        DropdownMenu(
+        IeyMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.width(268.dp),

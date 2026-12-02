@@ -92,7 +92,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                     Spacer(Modifier.width(6.dp))
                     Text("排序")
                 }
-                DropdownMenu(menu, { menu = false }) {
+                IeyMenu(menu, { menu = false }) {
                     PlaylistOrder.entries.forEach { option ->
                         DropdownMenuItem(text = { Text(option.label) },
                             trailingIcon = if (order == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
