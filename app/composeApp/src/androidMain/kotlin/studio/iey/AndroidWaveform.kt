@@ -13,6 +13,7 @@ import studio.iey.bindings.spectrumFromPcm16
 @OptIn(UnstableApi::class)
 internal class AndroidWaveform : TeeAudioProcessor.AudioBufferSink {
     private val window = ByteArray(2048 * 4)
+    private val readWindow = ByteArray(window.size)
     @Volatile private var wantedUntil = 0L
     private var sampleRate = 0
     private var channels = 0
@@ -35,20 +36,17 @@ internal class AndroidWaveform : TeeAudioProcessor.AudioBufferSink {
         wantedUntil = 0L
     }
 
-    fun read(): ByteArray {
-        val rate: Int
-        val pcm = synchronized(this) {
+    fun read(): ByteArray = synchronized(readWindow) {
+        val rate = synchronized(this) {
             val now = SystemClock.elapsedRealtime()
             if (now > wantedUntil) reset()
             wantedUntil = now + 300
             if (filled < window.size) return byteArrayOf()
-            rate = sampleRate
-            ByteArray(window.size).also {
-                window.copyInto(it, 0, cursor, window.size)
-                window.copyInto(it, window.size - cursor, 0, cursor)
-            }
+            window.copyInto(readWindow, 0, cursor, window.size)
+            window.copyInto(readWindow, window.size - cursor, 0, cursor)
+            sampleRate
         }
-        return spectrumFromPcm16(rate.toUInt(), pcm)
+        spectrumFromPcm16(rate.toUInt(), readWindow)
     }
 
     override fun handleBuffer(buffer: ByteBuffer) {
@@ -65,6 +63,15 @@ internal class AndroidWaveform : TeeAudioProcessor.AudioBufferSink {
             val stride = sampleBytes * channels
             val frames = data.remaining() / stride
             data.position(data.position() + (frames - window.size / 4).coerceAtLeast(0) * stride)
+            if (encoding == C.ENCODING_PCM_16BIT && channels == 2) {
+                val bytes = data.remaining() / stride * stride
+                val first = minOf(bytes, window.size - cursor)
+                data.get(window, cursor, first)
+                data.get(window, 0, bytes - first)
+                cursor = (cursor + bytes) % window.size
+                filled = (filled + bytes).coerceAtMost(window.size)
+                return
+            }
             while (data.remaining() >= stride) {
                 var left = 0
                 var right = 0

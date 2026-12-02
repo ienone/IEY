@@ -1,29 +1,24 @@
 package studio.iey
 
 import android.app.Application
-import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +44,6 @@ import studio.iey.navigation.PlayerState
 import studio.iey.navigation.followPlayback
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
-import studio.iey.theme.IeyTheme
 import studio.iey.theme.ThemeMode
 
 private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
@@ -134,16 +128,24 @@ class IeyApplication : Application() {
     internal val sessions by lazy { AndroidSessionStore(this) }
     internal val listening by lazy { AndroidListeningTime(getSharedPreferences("listening", MODE_PRIVATE)) }
     internal val player by lazy {
-        scope.async {
-            val repo = withContext(Dispatchers.IO) { RustIeyRepository(IeyCore(), sessions::save, sessions::clear) }
-            val state = PlayerState(
-                darkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
-                repository = repo, audio = audio, listeningTime = listening,
-                appearanceStore = AndroidAppearanceStore(getSharedPreferences("appearance", Context.MODE_PRIVATE)),
-                playbackPreferences = AndroidPlaybackPreferences(getSharedPreferences("playback", Context.MODE_PRIVATE)),
-                searchHistoryStore = AndroidSearchHistory(getSharedPreferences("search", Context.MODE_PRIVATE)),
-                sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
-            )
+        scope.async(Dispatchers.IO) {
+            studio.iey.feature.configureArtworkCache()
+            val appearancePrefs = getSharedPreferences("appearance", MODE_PRIVATE)
+            val playbackPrefs = getSharedPreferences("playback", MODE_PRIVATE)
+            val searchPrefs = getSharedPreferences("search", MODE_PRIVATE)
+            val time = listening
+            val guest = !sessions.hasStoredSession()
+            val repo = RustIeyRepository(IeyCore(), sessions::save, sessions::clear)
+            val state = withContext(Dispatchers.Main.immediate) {
+                PlayerState(
+                    darkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
+                    repository = repo, audio = audio, listeningTime = time,
+                    appearanceStore = AndroidAppearanceStore(appearancePrefs),
+                    playbackPreferences = AndroidPlaybackPreferences(playbackPrefs),
+                    searchHistoryStore = AndroidSearchHistory(searchPrefs),
+                    sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
+                ).apply { sessionChecked = guest }
+            }
             scope.launch {
                 snapshotFlow { state.sessionChecked }.first { it }
                 state.followPlayback()
@@ -171,20 +173,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        studio.iey.feature.configureArtworkCache()
         enableEdgeToEdge()
+        val loading = app.player
+        if (!loading.isCompleted) {
+            // Show the window without composing a second Material theme solely for loading.
+            val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            val panel = FrameLayout(this).apply {
+                setBackgroundColor(if (dark) 0xff202023.toInt() else 0xfffaf8fa.toInt())
+                addView(ProgressBar(context), FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            }
+            setContentView(panel)
+        }
+        lifecycleScope.launch { showPlayer(loading.await()) }
+    }
+
+    private fun showPlayer(active: AndroidPlayer) {
         setContent {
             val systemDark = isSystemInDarkTheme()
-            val runtime by produceState<AndroidPlayer?>(null) { value = app.player.await() }
-            val active = runtime
-            if (active == null) {
-                IeyTheme(AppearanceSettings().appPalette.palette, systemDark, false) {
-                    Surface(Modifier.fillMaxSize()) {
-                        Box(contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    }
-                }
-                return@setContent
-            }
             val player = active.state
             val dark = player.dark
             val photoUnderIcons = remember { mutableStateOf(false) }

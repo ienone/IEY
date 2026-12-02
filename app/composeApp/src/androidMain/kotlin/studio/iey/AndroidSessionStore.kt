@@ -19,6 +19,13 @@ internal class AndroidSessionStore(context: Context) {
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     @Synchronized
+    fun hasStoredSession(): Boolean = try {
+        file.openRead().use { true }
+    } catch (_: FileNotFoundException) {
+        false
+    }
+
+    @Synchronized
     fun read(): String? {
         val bytes = try { file.readFully() } catch (_: FileNotFoundException) { return null }
         require(bytes.size > 12 && bytes[0] == 1.toByte()) { "无法读取登录记录" }
