@@ -28,6 +28,14 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
             }
         }
     }
+    launch {
+        snapshotFlow { sleepTimer }.collectLatest { timer ->
+            if (timer is SleepTimer.Deadline) {
+                delay(timer.remaining())
+                expireSleepTimer(timer)
+            }
+        }
+    }
     launch { snapshotFlow { pendingFmNext }.collectLatest { finishFmStep() } }
     if (audio != null) launch { audio.synchronize(this@followPlayback) }
     else {

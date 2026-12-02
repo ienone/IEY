@@ -51,6 +51,7 @@ class PlaybackSessionTest {
             val audio = object : AudioController {
                 override fun play(id: ULong) { calls += "play $id" }
                 override fun toggle(id: ULong) { calls += "toggle $id" }
+                override fun pause() { calls += "pause" }
                 override fun stop() { calls += "stop" }
                 override fun seek(id: ULong, positionMs: Long) { calls += "seek $id $positionMs" }
                 override fun setVolume(volume: Float) {}

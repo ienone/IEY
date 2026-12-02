@@ -358,7 +358,9 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     Lyrics(s, false)
                 }
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha)) {
+            Row(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 6.dp).alpha(expandedAlpha),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SleepTimerControl(s, compact)
                 VolumeControl(s, inDock = false)
             }
             val center = sleeveLeft + sleeve / 2

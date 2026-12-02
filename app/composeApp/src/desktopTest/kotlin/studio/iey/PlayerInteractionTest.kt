@@ -37,6 +37,8 @@ import studio.iey.feature.PlayerDockLayout
 import studio.iey.feature.TransportMotion
 import studio.iey.feature.TimedLyricText
 import studio.iey.theme.IeyTheme
+import studio.iey.navigation.SleepTimer
+import kotlin.time.Duration.Companion.minutes
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
@@ -222,6 +224,44 @@ class PlayerInteractionTest {
         val radio = s.track
         s.finishTrack()
         assertNotEquals(radio, s.track)
+    }
+
+    @Test
+    fun sleepTimerStopsAtTheSongBoundaryBeforeAnyAutomaticQueueAdvance() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(3)
+        val s = PlayerState()
+        s.play(songs[0], songs)
+        val expired = SleepTimer.Deadline(15.minutes)
+        s.changeSleepTimer(expired)
+        s.changeSleepTimer(null)
+        s.expireSleepTimer(expired)
+        assertTrue(s.playing)
+        for (mode in listOf(PlaybackMode.ListLoop, PlaybackMode.RepeatTrack, PlaybackMode.InOrder)) {
+            s.play(songs[0], songs)
+            s.changePlaybackMode(mode)
+            s.changeSleepTimer(SleepTimer.AfterSong(songs[0].id))
+            s.finishTrack()
+            assertNull(s.sleepTimer)
+            assertFalse(s.playing)
+            assertEquals(songs[0], s.track)
+            assertEquals(songs[0].durationMs, s.positionMs)
+            s.togglePlayback()
+            assertEquals(if (mode == PlaybackMode.RepeatTrack) songs[0] else songs[1], s.track)
+        }
+        s.play(songs[0], songs)
+        s.changeSleepTimer(SleepTimer.AfterSong(songs[0].id))
+        s.skip(1)
+        assertNull(s.sleepTimer)
+        s.toggleFm()
+        val fm = assertNotNull(s.track)
+        s.changeSleepTimer(SleepTimer.AfterSong(fm.id))
+        s.finishTrack()
+        assertNull(s.pendingFmNext)
+        assertFalse(s.playing)
+        assertEquals(fm, s.track)
+        s.togglePlayback()
+        s.finishFmStep()
+        assertNotEquals(fm.id, s.track?.id)
     }
 
     @Test
