@@ -130,11 +130,11 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
 
 @Composable
 private fun SavedArtist(s: PlayerState, item: CatalogEntry, modifier: Modifier, small: Boolean) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button) { s.open("artist/${item.id}") }
+    Column(modifier.clip(RoundedCornerShape(16.dp)).artHover(Sleeve(item.id, item.coverUrl)).clickable(role = Role.Button) { s.open("artist/${item.id}") }
         .testTag("saved-artist-${item.id}").padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AccountAvatar(item.coverUrl, Modifier.widthIn(max = if (small) 74.dp else 152.dp).fillMaxWidth().aspectRatio(1f),
-            if (small) 28.dp else 46.dp)
+            if (small) 28.dp else 46.dp, Sleeve(item.id, item.coverUrl))
         Text(item.name, style = if (small) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

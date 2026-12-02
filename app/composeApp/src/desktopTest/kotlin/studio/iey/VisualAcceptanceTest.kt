@@ -1788,6 +1788,45 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun tappingACoverResumesTheSameSelectionAcrossSongPages() {
+        val (album, artist) = runBlocking {
+            LocalIeyRepository.searchAlbums("", 0, 1).first() to LocalIeyRepository.searchArtists("", 0, 1).first()
+        }
+        for ((route, source) in listOf("album/${album.id}" to "album/${album.id}",
+            "artist/${artist.id}" to "artist/${artist.id}", Tab.Profile.name to "recent")) {
+            val player = PlayerState().apply {
+                reduced = true
+                if (route == Tab.Profile.name) selectTab(Tab.Profile) else open(route)
+            }
+            val view = scene(1280, if (route == Tab.Profile.name) 2100 else 1100, Gesture()) { IeyApp(player, runClock = false) }
+            try {
+                fun settle() = repeat(6) { view.render(System.nanoTime()).close() }
+                settle()
+                val cover = checkNotNull(view.nodes().firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("song-cover-") == true &&
+                        !node.boundsInRoot.isEmpty
+                }) { "$route 缺少可见的歌曲封面" }
+                val id = cover.config[SemanticsProperties.TestTag].substringAfterLast('-').toULong()
+                fun click() {
+                    view.sendPointerEvent(PointerEventType.Press, cover.boundsInRoot.center)
+                    view.sendPointerEvent(PointerEventType.Release, cover.boundsInRoot.center)
+                    settle()
+                }
+                click()
+                assertEquals(id, player.track?.id, route)
+                assertEquals(source, player.queueSource, route)
+                assertTrue(player.playing, route)
+                player.seekMs(8_000)
+                click()
+                assertFalse(player.playing, route)
+                click()
+                assertTrue(player.playing, route)
+                assertEquals(8_000L, player.positionMs, route)
+            } finally { view.close() }
+        }
+    }
+
+    @Test
     fun trackHoverColorsOnlyThatItemAndNeverRetintsTheShell() {
         val player = PlayerState().apply { reduced = true }
         val scene = scene(1440, 900, Gesture()) { IeyApp(player, runClock = false) }

@@ -1,0 +1,129 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
+package studio.iey
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.unit.dp
+import java.io.ByteArrayInputStream
+import javax.imageio.ImageIO
+import kotlin.test.*
+import kotlinx.coroutines.Dispatchers
+import studio.iey.feature.*
+import studio.iey.navigation.PlayerState
+
+class HoverInteractionTest {
+    @Test
+    fun listHighlightCanReverseBetweenTwoRows() {
+        val player = PlayerState()
+        val scene = ImageComposeScene(160, 180, coroutineContext = Dispatchers.Unconfined) {
+            HoverHost(player) {
+                Column(Modifier.background(Color.White)) {
+                    for (id in 1..3) {
+                        Spacer(Modifier.size(120.dp, 50.dp).artHover(Sleeve(id.toULong(), null)))
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun advance(ms: Int) {
+            time += ms * 1_000_000L
+            scene.render(time).close()
+        }
+        fun move(y: Float) {
+            scene.sendPointerEvent(PointerEventType.Move, Offset(60f, y), type = PointerType.Mouse)
+            advance(16)
+        }
+        fun highlightCenter() = scene.render(time).use { frame ->
+            frame.encodeToData()!!.use { data ->
+                val image = ImageIO.read(ByteArrayInputStream(data.bytes))
+                (0 until 150).filter { y -> image.getRGB(60, y) != Color.White.toArgb() }.average()
+            }
+        }
+        try {
+            advance(16)
+            move(25f)
+            repeat(3) { advance(16) }
+            assertTrue(highlightCenter() in 23.0..26.0)
+            move(125f)
+            advance(65)
+            val midway = highlightCenter()
+            assertTrue(midway in 30.0..115.0, "向下移动到 $midway")
+            move(25f)
+            val reversed = highlightCenter()
+            assertTrue(reversed in 30.0..120.0, "折返由 $reversed 开始")
+            advance(200)
+            assertTrue(highlightCenter() in 23.0..26.0)
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun tooltipStaysAcrossTheGapAndMovesFromItsCurrentPosition() {
+        val player = PlayerState()
+        val scene = ImageComposeScene(300, 150, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme(colorScheme = lightColorScheme(inverseSurface = Color.Magenta)) {
+                HoverHost(player) {
+                    Box(Modifier.fillMaxSize().background(Color.White).padding(start = 20.dp, top = 65.dp)) {
+                        HintStrip {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (label in listOf("上一首", "下一首")) {
+                                    ControlHint(label) { Spacer(Modifier.size(64.dp, 48.dp).background(Color.Gray)) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun render(ms: Long = 16) {
+            time += ms * 1_000_000
+            scene.render(time).close()
+        }
+        fun move(x: Float, y: Float = 85f) {
+            scene.sendPointerEvent(PointerEventType.Move, Offset(x, y), type = PointerType.Mouse)
+            render()
+        }
+        fun bubbleX(): Int? = scene.render(time).use { frame ->
+            frame.encodeToData()!!.use { data ->
+                val image = ImageIO.read(ByteArrayInputStream(data.bytes))
+                (0 until image.width).firstOrNull { x ->
+                    (0 until 65).any { y -> image.getRGB(x, y) == 0xffff00ff.toInt() }
+                }
+            }
+        }
+        try {
+            render()
+            move(52f)
+            assertNull(bubbleX())
+            Thread.sleep(240)
+            repeat(3) { render() }
+            val first = assertNotNull(bubbleX())
+            move(90f)
+            Thread.sleep(200)
+            render()
+            assertEquals(first, bubbleX())
+            move(126f)
+            render(75)
+            val mid = assertNotNull(bubbleX())
+            render(240)
+            val end = assertNotNull(bubbleX())
+            assertTrue(first < mid && mid < end, "气泡位置 $first → $mid → $end")
+            move(230f, 120f)
+            Thread.sleep(150)
+            repeat(2) { render() }
+            assertNull(bubbleX())
+        } finally {
+            scene.close()
+        }
+    }
+}

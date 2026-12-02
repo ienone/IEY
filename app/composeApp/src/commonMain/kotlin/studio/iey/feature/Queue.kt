@@ -106,7 +106,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     .background(cs.primaryContainer, RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(song.sleeve, Modifier.size(60.dp), radius = 11.dp, decodePixels = 192)
+                    SongCover(s, song.sleeve, Modifier.size(60.dp).clickable(role = Role.Button,
+                        onClickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback), s.queueSource)
                     Column(Modifier.weight(1f)) {
                         Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer)
                         Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer, maxLines = 2)
@@ -174,13 +175,13 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                                             scaleX = .97f
                                         }
                                     }
-                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer).artHover(track.sleeve)
                                     .clickable(role = Role.Button, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
                                         if (editing) actions = true else s.play(track, queue, s.queueSource)
                                     }
                                     .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Artwork(track.sleeve, Modifier.size(42.dp), radius = 8.dp)
+                                    SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
                                     Column(Modifier.weight(1f)) {
                                         Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                         Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)

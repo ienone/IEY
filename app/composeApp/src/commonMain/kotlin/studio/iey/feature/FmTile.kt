@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -110,7 +111,11 @@ internal fun RadioTile(
                     horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     FmSpectrum(s.audio, song.id, s.fmActive, animateSpectrum, colors.wave, false,
                         Modifier.weight(1f).padding(end = 10.dp).height(40.dp))
-                    FmTrackActions(s, song, scope, colors)
+                    HintStrip {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            FmTrackActions(s, song, scope, colors)
+                        }
+                    }
                 }
             }
         }
@@ -158,12 +163,18 @@ private fun FmAction(
         return
     }
     val selected = icon == Glyph.Heart && filled
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val scale = animateFloatAsState(if (pressed) .90f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
+    val corner by animateDpAsState(if (pressed || selected) 14.dp else 24.dp, MaterialTheme.motionScheme.fastSpatialSpec())
     ControlHint(title) {
         Box(
             Modifier.size(48.dp)
-                .clip(CircleShape)
+                .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = click)
+                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+                .clip(RoundedCornerShape(corner))
                 .background(if (selected) colors.play else colors.ink.copy(alpha = .10f))
-                .clickable(enabled = enabled, role = Role.Button, onClick = click)
+                .indication(interactions, LocalIndication.current)
                 .semantics { contentDescription = label },
             Alignment.Center,
         ) {
@@ -193,12 +204,18 @@ private fun FmSpectrum(
     var bars by remember(audio, trackId, fmActive, count) { mutableStateOf(SpectrumBars(count)) }
     LaunchedEffect(audio, trackId, fmActive, count, animate, visible) {
         if (audio == null || trackId == null || !fmActive || !animate || !visible) return@LaunchedEffect
+        var spare = SpectrumBars(count)
         var last = TimeSource.Monotonic.markNow()
         while (true) {
             val bands = audio.waveform(trackId)
             val seconds = (last.elapsedNow().inWholeMicroseconds / 1_000_000f).coerceIn(.005f, .12f)
             last = TimeSource.Monotonic.markNow()
-            bars = bars.advance(bands, seconds)
+            val previous = bars
+            val next = previous.advance(bands, seconds, spare)
+            if (next !== previous) {
+                bars = next
+                spare = previous
+            }
             delay(32)
         }
     }
@@ -225,12 +242,11 @@ private fun FmSpectrum(
 internal class SpectrumBars(val heights: FloatArray, val peaks: FloatArray) {
     constructor(count: Int) : this(FloatArray(count), FloatArray(count))
 
-    fun advance(bands: ByteArray?, seconds: Float): SpectrumBars {
+    fun advance(bands: ByteArray?, seconds: Float, next: SpectrumBars = SpectrumBars(heights.size)): SpectrumBars {
         val count = heights.size
         val size = bands?.size ?: 0
         val rise = 1f - exp(-seconds / .018f)
         val fall = 1f - exp(-seconds / .095f)
-        val next = SpectrumBars(count)
         var changed = false
         for (i in 0 until count) {
             var magnitude = 0

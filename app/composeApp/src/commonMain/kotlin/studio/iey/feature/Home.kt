@@ -173,8 +173,8 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                     layout(constraints.maxWidth, body.height) { body.placeRelative(rect.left.roundToInt(), 0) }
                                 }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .testTag("daily-card-$index")
-                                .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(track, songs, "daily") }
+                                .artHover(sleeve).testTag("daily-card-$index")
+                                .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(track, songs, "daily") }
                         ) {
                             Artwork(
                                 sleeve,
@@ -211,7 +211,7 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
         modifier
             .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
-            .background(cs.secondaryContainer)
+            .background(cs.secondaryContainer).artHover()
             .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
     ) {
         Box(

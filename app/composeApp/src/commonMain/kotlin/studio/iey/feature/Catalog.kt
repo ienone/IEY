@@ -84,7 +84,7 @@ private fun SearchResultRow(
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = open)
+            .artHover(sleeve).clickable(role = Role.Button, onClick = open)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -92,7 +92,7 @@ private fun SearchResultRow(
         Artwork(
             sleeve,
             Modifier.size(40.dp),
-            shape = if (round) CircleShape else RoundedCornerShape(8.dp),
+            shape = if (round) CircleShape else RoundedCornerShape(8.dp), onPalette = listPalette(sleeve),
         )
         Column(Modifier.weight(1f)) {
             Label(title, MaterialTheme.typography.titleMedium)

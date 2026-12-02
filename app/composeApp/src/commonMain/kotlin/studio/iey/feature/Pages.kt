@@ -293,6 +293,42 @@ internal fun TrackRows(
     }
 }
 
+private val coverMorph by lazy { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
+
+@Composable
+private fun playbackShape(current: Boolean): Shape {
+    val progress = animateFloatAsState(if (current) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
+    val resting by remember { derivedStateOf { progress.value == 0f } }
+    if (resting) return MaterialShapes.Square.toShape()
+    return remember {
+        GenericShape { size, _ ->
+            val path = coverMorph.toPath(progress.value.coerceIn(0f, 1f))
+            path.transform(Matrix().apply { scale(size.width, size.height) })
+            addPath(path)
+        }
+    }
+}
+
+@Composable
+internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
+    preview: Boolean? = null, signal: Boolean = false) {
+    val current = s.track?.id == sleeve.id
+    val playing = current && s.playing
+    val shape = playbackShape(current)
+    val interactions = if (preview == null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
+    val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
+    Box(modifier.testTag("song-cover-${sleeve.id}").then(if (interactions != null) Modifier.hoverable(interactions) else Modifier),
+        contentAlignment = Alignment.BottomEnd) {
+        Artwork(sleeve, Modifier.matchParentSize(), shape = shape, onPalette = { s.cacheTrackPalette(sleeve, it) })
+        if (showPreview) {
+            Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f))
+                .testTag("track-preview-${sleeve.id}"), contentAlignment = Alignment.Center) {
+                Symbol(if (playing && source == s.queueSource) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
+            }
+        } else if (signal && current) TrackSignal(playing, s.reduced)
+    }
+}
+
 @Composable
 internal fun TrackRow(
     song: TrackSummary,
@@ -321,31 +357,17 @@ internal fun TrackRow(
     val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
-    val sameSelection = current && source == s.queueSource
     val fontScale = LocalDensity.current.fontScale
     val stackedTime = !wideColumns && fontScale > 1.25f
     val wrapTitle = t.size == SizeClass.Compact || stackedTime
     val base = if (current) colors.secondaryContainer else colors.surfaceContainer
-    val morph = remember { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
-    val progress =
-        animateFloatAsState(
-            if (current) 1f else 0f,
-            MaterialTheme.motionScheme.fastSpatialSpec(),
-        )
-    val thumbnail = remember {
-        GenericShape { size, _ ->
-            val path = morph.toPath(progress.value.coerceIn(0f, 1f))
-            path.transform(Matrix().apply { scale(size.width, size.height) })
-            addPath(path)
-        }
-    }
     SongActions(s, song) { openMenu ->
-        val light = animateFloatAsState(if (hovered || openMenu.expanded) 1f else 0f,
+        val light = animateFloatAsState(if (openMenu.expanded) 1f else 0f,
             MaterialTheme.motionScheme.fastEffectsSpec())
         SegmentedListItem(
             onClick = {
                 onChoose?.invoke()
-                if (sameSelection) s.togglePlayback() else s.play(song, sequence, source)
+                s.selectSong(song, sequence, source)
             },
             onLongClick = openMenu,
             onLongClickLabel = "歌曲操作",
@@ -355,7 +377,7 @@ internal fun TrackRow(
                     .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
                     .testTag("track-row-${song.id}")
                     .clip(shape)
-                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) },
+                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve),
             interactionSource = interactions,
             verticalAlignment = Alignment.CenterVertically,
             colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
@@ -365,20 +387,8 @@ internal fun TrackRow(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         color = if (current) colors.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Artwork(
-                            sleeve,
-                            Modifier.size(40.dp),
-                            shape = thumbnail,
-                            onPalette = { s.cacheTrackPalette(sleeve, it) },
-                        )
-                        if ((hovered || focused) && !openMenu.expanded) {
-                            Box(Modifier.matchParentSize().clip(thumbnail).background(Color.Black.copy(alpha = .55f))
-                                .testTag("track-preview-${song.id}"), contentAlignment = Alignment.Center) {
-                                Symbol(if (sameSelection && playing) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
-                            }
-                        } else if (current) TrackSignal(playing, s.reduced)
-                    }
+                    SongCover(s, sleeve, Modifier.size(40.dp), source,
+                        preview = (hovered || focused) && !openMenu.expanded, signal = true)
                 }
             },
             supportingContent =

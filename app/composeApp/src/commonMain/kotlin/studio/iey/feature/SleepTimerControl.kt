@@ -40,7 +40,7 @@ internal fun SleepTimerControl(s: PlayerState, compact: Boolean) {
     }
     val colors = MaterialTheme.colorScheme
     Box {
-        if (remaining == null) ControlHint("定时停止播放") {
+        if (remaining == null) {
             Action(Glyph.Timer, "定时停止播放", { show = true }, if (show) ActionTone.Tonal else ActionTone.Ghost,
                 size = 48.dp, iconSize = 24.dp)
         } else FilledTonalButton(onClick = { show = true },

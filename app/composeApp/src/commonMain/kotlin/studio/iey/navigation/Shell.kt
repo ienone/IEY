@@ -46,7 +46,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     LaunchedEffect(s, s.date, s.retry) { s.loadDaily() }
     LaunchedEffect(s, s.retry) { s.loadPlaylists() }
     LaunchedEffect(s, s.retry) { s.loadLibrary() }
-    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
     LaunchedEffect(s, runClock) {
         while (runClock) {
             s.refreshDate()
@@ -69,7 +68,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
             s.together?.takeIf { it.visible }?.let { TogetherDialog(s, it) }
             if (s.loginVisible) LoginDialog(s)
-            SharedTransitionLayout {
+            HoverTransitionLayout(s) {
                 val shared = this
                 WorkspaceWithComments(s) {
                     AmbientFlowBackground(
@@ -345,6 +344,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     }
 }
 
+@Composable
+private fun HoverTransitionLayout(s: PlayerState, content: @Composable SharedTransitionScope.() -> Unit) {
+    HoverHost(s) { SharedTransitionLayout(content = content) }
+}
+
 internal fun Modifier.behindPanel(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { hideFromAccessibility() }
         .focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
@@ -393,18 +397,18 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                     onClick = { s.selectTab(tab) },
                     icon = { Symbol(tab.icon) },
                     label = { Text(if (tab == Tab.Library) "音乐库" else tab.label) },
-                    railExpanded = false,
+                    railExpanded = false, modifier = Modifier.artHover(),
                 )
             }
             WideNavigationRailItem(selected = selectedRoute == Tab.Profile.name, onClick = { s.selectTab(Tab.Profile) },
-                icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false)
+                icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false, modifier = Modifier.artHover())
             libraryLinks.forEach { item ->
                 WideNavigationRailItem(
                     selected = selectedRoute == item.route,
                     onClick = { s.open(item.route) },
                     icon = { Symbol(item.icon) },
                     label = { Text(if (item.route == "liked") "喜欢" else item.title) },
-                    railExpanded = false,
+                    railExpanded = false, modifier = Modifier.artHover(),
                 )
             }
             WideNavigationRailItem(
@@ -412,7 +416,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 onClick = { s.open(playlistRoute) },
                 icon = { Symbol(Glyph.Queue) },
                 label = { Text("歌单") },
-                railExpanded = false,
+                railExpanded = false, modifier = Modifier.artHover(),
             )
             Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
         }
@@ -445,7 +449,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .selectable(selected, role = Role.Tab) { s.openPlaylist(list) }
+                        .artHover(list.sleeve).selectable(selected, role = Role.Tab) { s.openPlaylist(list) }
                         .heightIn(min = 48.dp)
                         .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -454,7 +458,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                     Artwork(
                         list.sleeve,
                         Modifier.size(32.dp).testTag("rail-art-${list.id}"),
-                        radius = 6.dp,
+                        radius = 6.dp, onPalette = listPalette(list.sleeve),
                     )
                     Label(
                         list.name,
@@ -502,7 +506,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, action: () -
             .heightIn(min = 48.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else Color.Transparent)
-            .selectable(selected, role = Role.Tab, onClick = action)
+            .artHover().selectable(selected, role = Role.Tab, onClick = action)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -536,7 +540,7 @@ private fun BottomTabs(s: PlayerState) {
             val selected = s.tab == t
             val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Column(
-                Modifier.weight(1f).fillMaxHeight().clickable(
+                Modifier.weight(1f).fillMaxHeight().artHover().clickable(
                     interactionSource = interactions, indication = null, role = Role.Tab,
                 ) { s.selectTab(t) },
                 horizontalAlignment = Alignment.CenterHorizontally,

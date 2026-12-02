@@ -72,33 +72,35 @@ internal fun Transport(
         }
     }
     val angle = { sin(phase() * .3f) * 9 * morph }
-    Box(
-        modifier
-            .size(size)
-            .alpha(if (enabled) 1f else .38f)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactions,
-                indication = null,
-                role = Role.Button,
-                onClick = toggle,
+    ControlHint(description) {
+        Box(
+            modifier
+                .size(size)
+                .alpha(if (enabled) 1f else .38f)
+                .clickable(
+                    enabled = enabled,
+                    interactionSource = interactions,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = toggle,
+                )
+                .semantics { contentDescription = description }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = angle()
+                }
+                .clip(outline)
+                .background(fill)
+                .indication(interactions, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Symbol(
+                if (playing) Glyph.Pause else Glyph.Play,
+                Modifier.size(size * .42f).graphicsLayer { rotationZ = -angle() },
+                ink,
             )
-            .semantics { contentDescription = description }
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                rotationZ = angle()
-            }
-            .clip(outline)
-            .background(fill)
-            .indication(interactions, LocalIndication.current),
-        contentAlignment = Alignment.Center,
-    ) {
-        Symbol(
-            if (playing) Glyph.Pause else Glyph.Play,
-            Modifier.size(size * .42f).graphicsLayer { rotationZ = -angle() },
-            ink,
-        )
+        }
     }
 }
 
@@ -475,6 +477,21 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
 }
 
 @Composable
+private fun transportNeighbor(s: PlayerState): Modifier {
+    val squeeze = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(s.playing) }
+    LaunchedEffect(s.playing, s.reduced) {
+        val changed = previous != s.playing
+        previous = s.playing
+        if (changed && !s.reduced) {
+            squeeze.animateTo(.9f, tween(65))
+            squeeze.animateTo(1f, spring(dampingRatio = .68f, stiffness = 550f))
+        } else squeeze.snapTo(1f)
+    }
+    return Modifier.graphicsLayer { scaleX = squeeze.value; scaleY = 1f + (1f - scaleX) * .35f }
+}
+
+@Composable
 private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
     fraction: () -> Float, short: Boolean, landscape: Boolean, split: Boolean, scrollControls: Boolean,
     onMeasured: ((Int) -> Unit)?) {
@@ -522,77 +539,84 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             ElapsedTime(s)
             TimeLabel(current.seconds)
         }
-        Row(
-            Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Action(
-                Glyph.Previous,
-                "上一首",
-                { s.skip(-1) },
-                tone = ActionTone.Primary,
-                shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
-                size = 56.dp,
-                iconSize = 28.dp,
-            )
-            Transport(s.playing, morph, phase, 80.dp) {
-                s.togglePlayback()
-            }
-            Action(
-                Glyph.Next,
-                "下一首",
-                { s.skip(1) },
-                tone = ActionTone.Primary,
-                shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
-                size = 56.dp,
-                iconSize = 28.dp,
-            )
-        }
-        if (s.showPlayerTools) FlowRow(
-            Modifier.padding(top = if (short) 2.dp else 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            val liked = s.isLiked(current.id)
-            if (PlayerTool.Favorite in s.playerTools) IconToggleButton(
-                checked = liked,
-                onCheckedChange = { scope.launch { s.favorite() } },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" },
+        val neighbor = transportNeighbor(s)
+        HintStrip {
+            Row(
+                Modifier.padding(top = if (short) 2.dp else 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Symbol(
-                    Glyph.Heart,
-                    Modifier.size(26.dp),
-                    if (liked) cs.primary else cs.onSurface,
-                    filled = liked,
+                Action(
+                    Glyph.Previous,
+                    "上一首",
+                    { s.skip(-1) },
+                    tone = ActionTone.Primary,
+                    shape = RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp),
+                    size = 56.dp,
+                    modifier = neighbor,
+                    iconSize = 28.dp,
+                )
+                Transport(s.playing, morph, phase, 80.dp) {
+                    s.togglePlayback()
+                }
+                Action(
+                    Glyph.Next,
+                    "下一首",
+                    { s.skip(1) },
+                    tone = ActionTone.Primary,
+                    shape = RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
+                    size = 56.dp,
+                    modifier = neighbor,
+                    iconSize = 28.dp,
                 )
             }
-            if (PlayerTool.Lyrics in s.playerTools) Action(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
-                if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词",
-                { s.lyrics = !s.lyrics }, ActionTone.Ghost, size = 48.dp)
-            if (s.showPlayerTools && PlayerTool.Info in s.playerTools) Action(
-                Glyph.Info,
-                "音频信息",
-                { s.audioInfo = true },
-                tone = ActionTone.Ghost,
-                size = 48.dp,
-                iconSize = 26.dp,
-            )
-            if (s.showPlayerTools && PlayerTool.Comments in s.playerTools) Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
-            if (PlayerTool.Queue in s.playerTools) Action(
-                Glyph.Queue,
-                "待播队列",
-                { s.queue = true },
-                tone = ActionTone.Ghost,
-                size = 48.dp,
-                iconSize = 26.dp,
-            )
-            if (PlayerTool.Together in s.playerTools) s.together?.let { room ->
-                Action(Glyph.Together, "一起听", room::open, ActionTone.Ghost, size = 48.dp)
+        }
+        if (s.showPlayerTools) HintStrip {
+            FlowRow(
+                Modifier.padding(top = if (short) 2.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                val liked = s.isLiked(current.id)
+                if (PlayerTool.Favorite in s.playerTools) IconToggleButton(
+                    checked = liked,
+                    onCheckedChange = { scope.launch { s.favorite() } },
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" },
+                ) {
+                    Symbol(
+                        Glyph.Heart,
+                        Modifier.size(26.dp),
+                        if (liked) cs.primary else cs.onSurface,
+                        filled = liked,
+                    )
+                }
+                if (PlayerTool.Lyrics in s.playerTools) Action(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
+                    if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词",
+                    { s.lyrics = !s.lyrics }, ActionTone.Ghost, size = 48.dp)
+                if (s.showPlayerTools && PlayerTool.Info in s.playerTools) Action(
+                    Glyph.Info,
+                    "音频信息",
+                    { s.audioInfo = true },
+                    tone = ActionTone.Ghost,
+                    size = 48.dp,
+                    iconSize = 26.dp,
+                )
+                if (s.showPlayerTools && PlayerTool.Comments in s.playerTools) Action(Glyph.Comment, "歌曲评论", { s.commentsTrack = current }, tone = ActionTone.Ghost, size = 48.dp)
+                if (PlayerTool.Queue in s.playerTools) Action(
+                    Glyph.Queue,
+                    "待播队列",
+                    { s.queue = true },
+                    tone = ActionTone.Ghost,
+                    size = 48.dp,
+                    iconSize = 26.dp,
+                )
+                if (PlayerTool.Together in s.playerTools) s.together?.let { room ->
+                    Action(Glyph.Together, "一起听", room::open, ActionTone.Ghost, size = 48.dp)
+                }
+                if (PlayerTool.Timer in s.playerTools) SleepTimerControl(s, short || landscape)
+                if (PlayerTool.Volume in s.playerTools) VolumeControl(s, inDock = false)
+                PlayerDisplayOptions(s)
             }
-            if (PlayerTool.Timer in s.playerTools) SleepTimerControl(s, short || landscape)
-            if (PlayerTool.Volume in s.playerTools) VolumeControl(s, inDock = false)
-            PlayerDisplayOptions(s)
         }
     }
 }
@@ -716,39 +740,45 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
                     MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = cs.onSurface,
                 )
-            if (roomy) DockAction(Glyph.Previous, "上一首") { s.skip(-1) }
-            Transport(
-                s.playing,
-                morph.coerceIn(0f, 1f),
-                phase,
-                48.dp,
-                fill = cs.primary,
-                ink = cs.onPrimary,
-            ) {
-                s.togglePlayback()
-            }
-            DockAction(Glyph.Next, "下一首") { s.skip(1) }
-            VolumeControl(s, inDock = true)
-            if (roomy) {
-                DockAction(Glyph.Queue, "待播队列") { s.queue = true }
-                DockAction(Glyph.Lyrics, "打开歌词") {
-                    s.lyrics = true
-                    s.expansionTarget = 1f
-                }
-            } else {
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    DockAction(Glyph.Menu, "更多播放操作") { menu = true }
-                    IeyMenu(menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("上一首") }, leadingIcon = { Symbol(Glyph.Previous) },
-                            onClick = { menu = false; s.skip(-1) })
-                        DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
-                            leadingIcon = { Symbol(Glyph.Heart, filled = liked) },
-                            onClick = { menu = false; scope.launch { s.favorite() } })
-                        DropdownMenuItem(text = { Text("待播队列") }, leadingIcon = { Symbol(Glyph.Queue) },
-                            onClick = { menu = false; s.queue = true })
-                        DropdownMenuItem(text = { Text("打开歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
-                            onClick = { menu = false; s.lyrics = true; s.expansionTarget = 1f })
+            HintStrip {
+                Row(horizontalArrangement = Arrangement.spacedBy(if (roomy) 8.dp else 2.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    val neighbor = transportNeighbor(s)
+                    if (roomy) DockAction(Glyph.Previous, "上一首", modifier = neighbor) { s.skip(-1) }
+                    Transport(
+                        s.playing,
+                        morph.coerceIn(0f, 1f),
+                        phase,
+                        48.dp,
+                        fill = cs.primary,
+                        ink = cs.onPrimary,
+                    ) {
+                        s.togglePlayback()
+                    }
+                    DockAction(Glyph.Next, "下一首", modifier = neighbor) { s.skip(1) }
+                    VolumeControl(s, inDock = true)
+                    if (roomy) {
+                        DockAction(Glyph.Queue, "待播队列") { s.queue = true }
+                        DockAction(Glyph.Lyrics, "打开歌词") {
+                            s.lyrics = true
+                            s.expansionTarget = 1f
+                        }
+                    } else {
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            DockAction(Glyph.Menu, "更多播放操作") { menu = true }
+                            IeyMenu(menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("上一首") }, leadingIcon = { Symbol(Glyph.Previous) },
+                                    onClick = { menu = false; s.skip(-1) })
+                                DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
+                                    leadingIcon = { Symbol(Glyph.Heart, filled = liked) },
+                                    onClick = { menu = false; scope.launch { s.favorite() } })
+                                DropdownMenuItem(text = { Text("待播队列") }, leadingIcon = { Symbol(Glyph.Queue) },
+                                    onClick = { menu = false; s.queue = true })
+                                DropdownMenuItem(text = { Text("打开歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
+                                    onClick = { menu = false; s.lyrics = true; s.expansionTarget = 1f })
+                            }
+                        }
                     }
                 }
             }
@@ -806,10 +836,10 @@ internal fun VolumeControl(s: PlayerState, inDock: Boolean) {
 }
 
 @Composable
-private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, click: () -> Unit) {
+private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, modifier: Modifier = Modifier, click: () -> Unit) {
     ControlHint(label) {
         Box(
-            Modifier.size(48.dp)
+            modifier.size(48.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape)
                 .clickable(role = Role.Button, onClick = click)
                 .semantics { contentDescription = label },

@@ -46,6 +46,7 @@ internal fun listeningDuration(seconds: Long): String {
 
 @Composable
 internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
+    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
     var allTime by rememberSaveable(s.nickname) { mutableStateOf(false) }
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val periods = !guest && s.repository is ListeningRankRepository
@@ -144,15 +145,15 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
             val end = if (index == ranks.lastIndex) 20.dp else 4.dp
             val shape = RoundedCornerShape(top, top, end, end)
             SongActions(s, song) { menu ->
-                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer)
-                    .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.play(song, songs, source) }
+                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer).artHover(song.sleeve)
+                    .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(song, songs, source) }
                     .testTag("stats-rank-${song.id}").heightIn(min = 62.dp).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
                         Label((index + 1).toString(), MaterialTheme.typography.titleMedium,
                             color = if (index == 0) colors.primary else colors.onSurfaceVariant)
                     }
-                    Artwork(song.sleeve, Modifier.size(44.dp), radius = 10.dp)
+                    SongCover(s, song.sleeve, Modifier.size(44.dp), source)
                     Column(Modifier.weight(1f)) {
                         TrackTitle(song.name, s.playing && active, style = MaterialTheme.typography.titleSmall)
                         Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
@@ -183,11 +184,12 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
         Label(if (lifetime) "全部时间　上榜最多的歌手" else "最近 7 天　上榜最多的歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { credits ->
             val artist = credits.first()
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { s.open("artist/${artist.id}") }
+            val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
+            val sleeve = Sleeve(artist.id, portrait)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(sleeve).clickable(role = Role.Button) { s.open("artist/${artist.id}") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
-                AccountAvatar(portrait, Modifier.size(40.dp), 20.dp)
+                AccountAvatar(portrait, Modifier.size(40.dp), 20.dp, sleeve)
                 Label(artist.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Label("${credits.size} 首上榜", MaterialTheme.typography.bodySmall, muted = true)
             }

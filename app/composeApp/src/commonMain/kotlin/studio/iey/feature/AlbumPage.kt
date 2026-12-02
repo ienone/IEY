@@ -56,8 +56,8 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
                         .padding(start = gutter, top = 20.dp, bottom = 8.dp))
                 }
                 itemsIndexed(tracks, key = { index, track -> "$index/${track.id}" }) { index, song ->
-                    AlbumTrack(s, song, index, tracks.lastIndex, release?.artists.orEmpty(), release?.coverUrl,
-                        Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp)) { s.play(song, tracks, source) }
+                    AlbumTrack(s, song, index, tracks.lastIndex, release?.artists.orEmpty(), release?.coverUrl, source,
+                        Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp)) { s.selectSong(song, tracks, source) }
                 }
             } else item {
                 Box(Modifier.fillMaxWidth().padding(gutter), contentAlignment = Alignment.Center) {
@@ -141,15 +141,16 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
 }
 
 @Composable
-private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int, credits: List<String>, albumCover: String?,
+private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int, credits: List<String>, albumCover: String?, source: String,
     modifier: Modifier, play: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val sleeve = Sleeve(song.id, song.coverUrl ?: albumCover)
     val active = s.track?.id == song.id
     val top = if (index == 0) 20.dp else 4.dp
     val bottom = if (index == last) 20.dp else 4.dp
     SongActions(s, song, modifier) { openMenu ->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
-            .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
+            .background(if (active) cs.secondaryContainer else cs.surfaceContainer).artHover(sleeve)
             .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play).testTag("album-track-${song.id}")
             .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,7 +159,7 @@ private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int
                 else Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                     color = if (active) cs.primary else cs.onSurfaceVariant)
             }
-            Artwork(Sleeve(song.id, song.coverUrl ?: albumCover), Modifier.size(42.dp), radius = 8.dp)
+            SongCover(s, sleeve, Modifier.size(42.dp), source)
             Column(Modifier.weight(1f)) {
                 TrackTitle(song.name, active && s.playing)
                 if (song.artists.isNotEmpty() && song.artists != credits) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)

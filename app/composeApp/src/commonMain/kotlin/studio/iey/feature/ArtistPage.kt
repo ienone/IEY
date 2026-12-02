@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -164,8 +163,8 @@ internal fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: Catalog
                 itemsIndexed(rows, key = { index, row -> "track/$index/${row.first().id}" }) { rowIndex, row ->
                     Row(rowModifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         row.forEachIndexed { index, song ->
-                            ArtistSong(s, song, rowIndex * columns + index + 1, Modifier.weight(1f)) {
-                                s.play(song, detail.tracks, source)
+                            ArtistSong(s, song, rowIndex * columns + index + 1, source, Modifier.weight(1f)) {
+                                s.selectSong(song, detail.tracks, source)
                             }
                         }
                         if (row.size < columns) Spacer(Modifier.weight(1f))
@@ -305,17 +304,15 @@ internal fun ArtistBiography(biography: String?) {
 }
 
 @Composable
-private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier: Modifier, play: () -> Unit) {
+private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, source: String, modifier: Modifier, play: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == track.id
     val interactions = remember { MutableInteractionSource() }
-    val hovered by interactions.collectIsHoveredAsState()
     val base = if (current) colors.secondaryContainer else colors.surface
     val sleeve = track.sleeve
-    val accent = s.trackPalette(sleeve)?.c0 ?: colors.primary
     SongActions(s, track, modifier) { openMenu ->
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (hovered) lerp(base, accent, .20f) else base)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(base).artHover(sleeve)
                 .combinedClickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current,
                     onLongClick = openMenu, onLongClickLabel = "歌曲操作",
                     role = Role.Button, onClick = play)
@@ -323,7 +320,7 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, modifier:
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Label(rank.toString(), MaterialTheme.typography.labelLarge, muted = true, modifier = Modifier.width(20.dp))
-            Artwork(sleeve, Modifier.size(52.dp), radius = 9.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
+            SongCover(s, sleeve, Modifier.size(52.dp), source)
             Column(Modifier.weight(1f)) {
                 TrackTitle(track.name, current && s.playing)
                 val album = track.album.trim()
@@ -374,11 +371,11 @@ internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Mo
     showArtists: Boolean, open: (CatalogEntry) -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button) { open(release) }
+            .artHover(Sleeve(release.id, release.coverUrl)).clickable(role = Role.Button) { open(release) }
     ) {
         Artwork(Sleeve(release.id, release.coverUrl),
             sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
-            radius = 12.dp)
+            radius = 12.dp, onPalette = listPalette(Sleeve(release.id, release.coverUrl)))
         BalancedText(release.name, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
             minLines = titleLines, maxLines = 2)
