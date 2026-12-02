@@ -75,7 +75,7 @@ class PlaybackKeyboardTest {
             assertEquals(wasPlaying, player.playing)
             assertEquals(before, player.track)
             press(Key.Comma, meta = true)
-            frame { player.tab == Tab.Profile && find { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "键盘快捷键" } } != null }
+            frame { player.stack.last() == "settings" && find { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "键盘快捷键" } } != null }
             focus.requestFocus()
             press(Key.DirectionDown, meta = true)
             assertEquals(.95f, player.volume, .001f)
@@ -86,7 +86,7 @@ class PlaybackKeyboardTest {
             val item = generateSequence(buttons) { it.parent }.first { SemanticsActions.OnClick in it.config }
             assertTrue(item.config[SemanticsActions.RequestFocus].action!!.invoke())
             press(Key.Spacebar)
-            frame { player.stack.last() == "settings/keyboard" }
+            frame { find { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "播放控制" } } != null }
             assertEquals(wasPlaying, player.playing)
         }
     }

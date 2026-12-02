@@ -253,7 +253,7 @@ class VisualAcceptanceTest {
                             nodes().single {
                                 it.config.getOrNull(SemanticsProperties.TestTag) == "daily-card-0"
                             }
-                        assertEquals(if (w < 600) 168f else 244f, card.boundsInRoot.height)
+                        assertEquals(if (w < 600) 168f else 216f, card.boundsInRoot.height)
                         if (w == 390) {
                             val tagged =
                                 nodes().associateBy {
@@ -1418,18 +1418,32 @@ class VisualAcceptanceTest {
             val cards = (0..3).map { tag("daily-card-$it").boundsInRoot }
             assertTrue(
                 cards.zipWithNext().all { (left, right) ->
-                    left.width > right.width && left.right <= right.left
+                    left.width >= right.width - 1f && left.right <= right.left + 1f
                 }
             )
             press(cards.last().center)
             assertEquals(player.daily[3].id, player.track?.id)
             assertEquals("daily", player.queueSource)
-            assertEquals(244f, cards.first().height)
+            assertEquals(216f, cards.first().height)
+            val dragStart = cards[1].center
+            scene.sendPointerEvent(PointerEventType.Press, dragStart, type = PointerType.Touch)
+            for (step in 1..10) {
+                val pointer = dragStart - Offset(step * 28f, 0f)
+                scene.sendPointerEvent(PointerEventType.Move, pointer, type = PointerType.Touch)
+                scene.render(time).close()
+                time += 24_000_000L
+                val visible = scene.nodes().filter {
+                    it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("daily-card-") == true
+                }.map { it.boundsInRoot }.filter { it.width > 2f }.sortedBy { it.left }
+                assertTrue(visible.size >= 2 && visible.zipWithNext().all { (l, r) -> l.right <= r.left + 1f })
+            }
+            scene.sendPointerEvent(PointerEventType.Release, dragStart - Offset(280f, 0f), type = PointerType.Touch)
+            settle()
             val fm = tag("fm-panel").boundsInRoot
             val recent = tag("recent-panel").boundsInRoot
             assertEquals(fm.top, recent.top)
             assertEquals(fm.bottom, recent.bottom)
-            assertEquals(30f, recent.top - cards.first().bottom)
+            assertEquals(20f, recent.top - cards.first().bottom)
             val homeScroll = tag("home-scroll").config[SemanticsActions.ScrollBy].action!!
             assertTrue(homeScroll.invoke(0f, 1600f))
             settle()

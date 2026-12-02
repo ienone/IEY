@@ -148,7 +148,31 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     Column {
         SectionTitle("推荐新歌") { s.open("new") }
         if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
-        else TrackRows(s.newSongs.take(8), s, t, s.newSongs)
+        else NewSongGrid(s, t, preview = true)
+    }
+}
+
+@Composable
+internal fun SharedTransitionScope.NewSongGrid(s: PlayerState, t: IeyDensityTokens, preview: Boolean) {
+    val tracks = if (preview) s.newSongs.take(8) else s.newSongs
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 640.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            tracks.chunked(columns).forEachIndexed { row, group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    group.forEach { track ->
+                        key(track.id) {
+                            Box(Modifier.weight(1f).then(if (row * columns + group.indexOf(track) < 8)
+                                sharedArt("new-song-${track.id}") else Modifier)) {
+                                TrackRow(track, s, t, s.newSongs, "new", row == 0,
+                                    row == (tracks.size - 1) / columns, segmented = true)
+                            }
+                        }
+                    }
+                    if (group.size < columns) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 
@@ -183,11 +207,9 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
                 .clickable(role = Role.Button) { s.openPlaylist(list) }
                 .semantics { contentDescription = list.name }) {
-                Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"), radius = 0.dp)
-                Box(Modifier.matchParentSize().then(captionVisibility).background(Brush.verticalGradient(
-                    0f to Color.Transparent, .30f to Color.Transparent, .64f to Color.Black.copy(alpha = .60f),
-                    1f to Color.Black.copy(alpha = .90f)
-                )))
+                Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}")
+                    .progressiveBottomBlur(s.artworkPalette(list.sleeve)), radius = 0.dp,
+                    onPalette = { s.cacheTrackPalette(list.sleeve, it) })
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().layout { measurable, constraints ->
                     val mask = info.maskRect
                     val width = mask.width.roundToInt().coerceIn(1, constraints.maxWidth)

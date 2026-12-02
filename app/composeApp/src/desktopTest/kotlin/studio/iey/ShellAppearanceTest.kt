@@ -22,7 +22,7 @@ import studio.iey.theme.AppPalette
 class ShellAppearanceTest {
     @Test
     fun onlyChangesShellColorsForThemeSettings() {
-        val state = PlayerState(root = Tab.Profile)
+        val state = PlayerState(root = Tab.Profile).apply { open("settings") }
         val scene = ImageComposeScene(1180, 800, coroutineContext = Dispatchers.Unconfined) {
             CompositionLocalProvider(
                 LocalRemoteArtwork provides false,

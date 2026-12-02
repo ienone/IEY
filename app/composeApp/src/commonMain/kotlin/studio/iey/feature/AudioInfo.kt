@@ -123,9 +123,9 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
                     HorizontalDivider(color = colors.outlineVariant)
                 }
                 song?.album?.takeIf { it.isNotBlank() }?.let { album ->
-                    Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Label("专辑", MaterialTheme.typography.labelMedium, muted = true)
-                        Text(album, style = MaterialTheme.typography.bodyMedium)
+                        Text(album, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
                 format?.sizeBytes?.takeIf { it > 0 }?.let { bytes ->

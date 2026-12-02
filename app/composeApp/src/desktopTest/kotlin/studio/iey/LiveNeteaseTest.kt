@@ -84,7 +84,7 @@ class LiveNeteaseTest {
     fun loginQrCanBeReadFromProfilePage() {
         RustIeyRepository(IeyCore()).use { repo ->
             DesktopAudioController().use { audio ->
-                val player = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
+                val player = PlayerState(root = Tab.Profile, repository = repo, audio = audio).apply { open("settings") }
                 val scene = appScene(player)
                 try {
                     scene.awaitFrame { player.verses != null || player.lyricsFailed }
@@ -203,7 +203,7 @@ class LiveNeteaseTest {
                     clickText("验证码登录")
                     scene.awaitFrame { contains("+852") && contains("获取验证码") }
                     closeDialog()
-                    assertEquals(listOf(Tab.Profile.name), player.stack.toList())
+                    assertEquals(listOf(Tab.Profile.name, "settings"), player.stack.toList())
 
                     player.selectTab(Tab.Home)
                     scene.awaitFrame { contains("登录看每日推荐") }
@@ -1879,7 +1879,7 @@ class LiveNeteaseTest {
         }).use { repo ->
             val name = runBlocking { repo.restoreSession(checkNotNull(stored)) }
             DesktopAudioController().use { audio ->
-                val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
+                val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio).apply { open("settings") }
                 s.signedIn(name)
                 s.query = "海阔天空"
                 s.rememberSearch()
@@ -2261,7 +2261,7 @@ class LiveNeteaseTest {
                             assertEquals(played?.id, s.history.value.plays.single().track.id)
                             assertTrue(s.recent.any { it.id == played?.id })
                         }
-                        s.selectTab(Tab.Profile)
+                        s.open("settings")
                         scene.awaitUiFrame { label("历史记录") != null }
                         click(label("历史记录"))
                         scene.awaitUiFrame { label("记录本机播放") != null && label("清空本机播放记录") != null }
@@ -2861,7 +2861,7 @@ class LiveNeteaseTest {
         RustIeyRepository(IeyCore()).use { repo ->
             val name = checkNotNull(restoreDesktopSession(repo))
             for ((width, height) in listOf(1280 to 850, 700 to 850)) {
-                val s = PlayerState(repository = repo, root = Tab.Profile, darkMode = width > 1000)
+                val s = PlayerState(repository = repo, root = Tab.Profile, darkMode = width > 1000).apply { open("settings") }
                 s.signedIn(name)
                 val scene = appScene(s, width, height, ui, PlaybackKeyboard(mac = true))
                 fun label(value: String) = scene.findNode { node ->
@@ -2887,7 +2887,7 @@ class LiveNeteaseTest {
             val nickname = runBlocking { repo.restoreSession(checkNotNull(MacSessionKeychain.read())) }
             DesktopAudioController(DesktopAudioEngine()).use { audio ->
                 for ((width, height) in listOf(1280 to 850, 700 to 850, 390 to 844)) {
-                    val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
+                    val s = PlayerState(root = Tab.Profile, repository = repo, audio = audio).apply { open("settings") }
                     s.signedIn(nickname)
                     val scene = appScene(s, width, height)
                     fun label(text: String) = scene.findNode { node ->
@@ -3036,7 +3036,7 @@ class LiveNeteaseTest {
                 val reference = scene.cdnCover(firstTag, checkNotNull(releases.first().coverUrl))
                 scene.awaitFrame { coverError(scene.capture(), art, reference) < 16 }
                 save("albums")
-                player.selectTab(Tab.Profile)
+                player.open("settings")
                 scene.awaitFrame { hasTag("profile-account") && !hasTag(firstTag) }
                 val settings = scene.artwork("settings-list")
                 assertTrue(settings.subtree().none { node ->

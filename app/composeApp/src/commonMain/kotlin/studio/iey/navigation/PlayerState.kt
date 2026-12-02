@@ -21,6 +21,7 @@ import studio.iey.theme.AppPalette
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
+import studio.iey.theme.LyricAlignment
 import studio.iey.theme.LyricSize
 import studio.iey.theme.ThemeMode
 
@@ -29,7 +30,7 @@ enum class Tab(val label: String, val icon: Glyph) {
     Discover("发现", Glyph.Discover),
     Library("曲库", Glyph.Library),
     Search("搜索", Glyph.Search),
-    Profile("设置", Glyph.Settings),
+    Profile("我的", Glyph.Profile),
 }
 
 internal enum class Feed {
@@ -392,8 +393,16 @@ class PlayerState(
 
     internal suspend fun loadCharts() = load(Feed.Charts, repository::toplists) { charts = it }
 
-    internal suspend fun loadNewSongs() =
-        load(Feed.NewSongs, repository::newSongs) { newSongs = it }
+    private var newSongsRequest: Pair<Long, Int>? = null
+    private val newSongsLock = Mutex()
+    internal suspend fun loadNewSongs() = newSongsLock.withLock {
+        val key = accountGeneration to retry
+        if (newSongsRequest == key) return@withLock
+        load(Feed.NewSongs, repository::newSongs) {
+            newSongs = it
+            newSongsRequest = key
+        }
+    }
 
     internal fun listened(song: TrackSummary) {
         history.record(song, Clock.System.now().toEpochMilliseconds())
@@ -698,6 +707,24 @@ class PlayerState(
     var autoResume: Boolean
         get() = appearance.autoResume
         set(value) = updateAppearance(appearance.copy(autoResume = value))
+    var lyricAlignment: LyricAlignment
+        get() = appearance.lyricAlignment
+        set(value) = updateAppearance(appearance.copy(lyricAlignment = value))
+    var lyricBlur: Boolean
+        get() = appearance.lyricBlur
+        set(value) = updateAppearance(appearance.copy(lyricBlur = value))
+    var showPlayerCredits: Boolean
+        get() = appearance.showPlayerCredits
+        set(value) = updateAppearance(appearance.copy(showPlayerCredits = value))
+    var playerTools: Set<studio.iey.theme.PlayerTool>
+        get() = appearance.playerTools
+        set(value) = updateAppearance(appearance.copy(playerTools = value))
+    var showPlayerTools: Boolean
+        get() = appearance.showPlayerTools
+        set(value) = updateAppearance(appearance.copy(showPlayerTools = value))
+    var showSideLyrics: Boolean
+        get() = appearance.showSideLyrics
+        set(value) = updateAppearance(appearance.copy(showSideLyrics = value))
     var lyricWordTiming: Boolean
         get() = appearance.lyricWordTiming
         set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
@@ -843,6 +870,19 @@ class PlayerState(
             if (visits.size > 1) visits.removeRange(1, visits.size)
         }
         tab = next
+    }
+
+    private val portraits = mutableMapOf<ULong, String>()
+    internal suspend fun artistPortrait(id: ULong): String? {
+        portraits[id]?.let { return it }
+        val url = try { repository.artistTopSongs(id).entry.coverUrl }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { null }
+        if (url != null) {
+            if (portraits.size >= 48) portraits.remove(portraits.keys.first())
+            portraits[id] = url
+        }
+        return url
     }
 
     fun open(route: String) {

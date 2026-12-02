@@ -16,7 +16,9 @@ internal fun buildArtworkDiskCache(directory: Path): DiskCache = DiskCache.Build
 
 internal fun configureArtworkCache() {
     SingletonImageLoader.setSafe { context ->
-        ImageLoader.Builder(context).diskCache { openArtworkDiskCache(artworkCacheDirectory(context)) }.build()
+        ImageLoader.Builder(context)
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(40L * 1024 * 1024).build() }
+            .diskCache { openArtworkDiskCache(artworkCacheDirectory(context)) }.build()
     }
 }
 

@@ -51,6 +51,10 @@ internal fun SharedTransitionScope.Pages(
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
+    if (route == "settings" || route.startsWith("settings/")) {
+        SettingsPage(s, SettingsPane.entries.firstOrNull { it.route == route }, t, dockInset)
+        return
+    }
     if (route == "daily") {
         DailyRecommendationPage(s, t, dockInset)
         return
@@ -107,7 +111,7 @@ internal fun SharedTransitionScope.Pages(
             ),
         verticalArrangement =
             Arrangement.spacedBy(
-                if (home && !compact) 30.dp else if (compact && !home) 12.dp else 16.dp
+                if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
             ),
     ) {
         if (compact && route in listOf(Tab.Home.name, Tab.Discover.name, Tab.Library.name))
@@ -121,15 +125,14 @@ internal fun SharedTransitionScope.Pages(
                 PageTitle("推荐新歌", s)
                 if (s.newSongs.isEmpty())
                     StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
-                else GroupedTracks(s.newSongs, s, t, "new")
+                else NewSongGrid(s, t, preview = false)
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)
                 SleeveGallery(s.playlists, s)
             }
             route == Tab.Library.name -> LibraryPage(s, t)
-            route == Tab.Profile.name -> ProfilePage(s)
-            route.startsWith("settings/") -> ProfilePage(s, SettingsPane.entries.firstOrNull { it.route == route })
+            route == Tab.Profile.name -> ListenerPage(s, compact)
         }
     }
 }
@@ -180,49 +183,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 }
             }
         }
-        if (!compact) {
-            ControlHint("听歌统计") {
-                Action(Glyph.Stats, "听歌统计", { s.open("stats") }, tone = ActionTone.Ghost, size = 48.dp, iconSize = 22.dp)
-            }
-            val inSettings = s.stack.lastOrNull().let { it == Tab.Profile.name || it?.startsWith("settings/") == true }
-            ControlHint("设置") {
-                IconButton(
-                    onClick = { s.open(Tab.Profile.name) },
-                    modifier = Modifier.size(48.dp).semantics {
-                        selected = inSettings
-                        contentDescription = "设置"
-                    },
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = if (inSettings) cs.primaryContainer else Color.Transparent,
-                        contentColor = if (inSettings) cs.onPrimaryContainer else cs.onSurface,
-                    ),
-                ) { Symbol(Glyph.Settings, Modifier.size(22.dp)) }
-            }
-            val account = s.account
-            Surface(
-                onClick = { if (s.nickname == null) s.requestLogin() else s.open(Tab.Profile.name) },
-                shape = CircleShape,
-                color = cs.surfaceContainerHigh,
-            ) {
-                Row(
-                    Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    AccountAvatar(account?.avatarUrl, Modifier.size(32.dp), 18.dp)
-                    Label(
-                        s.nickname ?: "登录",
-                        MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.widthIn(max = 80.dp),
-                    )
-                }
-            }
-        }
-        val mode = if (s.dark) "切换至浅色模式" else "切换至深色模式"
-        ControlHint(mode) {
-            Action(if (s.dark) Glyph.Sun else Glyph.Moon, mode, { s.dark = !s.dark },
-                tone = ActionTone.Ghost, size = 48.dp, iconSize = 22.dp)
-        }
+
     }
 }
 
