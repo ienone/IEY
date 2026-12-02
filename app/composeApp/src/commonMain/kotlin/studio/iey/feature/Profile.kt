@@ -37,6 +37,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     Appearance("settings/appearance", "外观与动效", Glyph.Sun),
     Lyrics("settings/lyrics", "歌词显示", Glyph.Lyrics),
     Playback("settings/playback", "启动与播放", Glyph.Play),
+    Player("settings/player", "播放器与系统", Glyph.Radio),
     History("settings/search", "历史记录", Glyph.History),
     Storage("settings/storage", "存储空间", Glyph.Storage),
     Keyboard("settings/keyboard", "键盘快捷键", Glyph.Keyboard),
@@ -103,6 +104,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
                 Column(Modifier.weight(1f)) {
                     Label(pane.title, MaterialTheme.typography.titleMedium)
                     val summary = when (pane) {
+                        SettingsPane.Player -> "播放页、系统媒体控制与一起听"
                         SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
                         SettingsPane.Storage -> "封面与头像缓存"
                         SettingsPane.Keyboard -> "桌面播放与导航"
@@ -122,6 +124,22 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?) {
 @Composable
 private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
     when (pane) {
+        SettingsPane.Player -> {
+            SettingsGroup("播放页") {
+                SwitchRow("启动时优先显示歌词", s.openWithLyrics, "下次启动后，展开播放器时先看歌词") { s.openWithLyrics = it }
+            }
+            val system = LocalSystemMediaSettings.current
+            if (system != null) SettingsGroup("系统媒体控制") {
+                if (system.notifications == null) SwitchRow("在控制中心显示播放信息", s.systemMedia,
+                    "显示歌曲与封面，支持键盘媒体键和进度控制") { s.systemMedia = it }
+                else SettingsAction("系统播放通知", "管理通知栏与锁屏上的媒体控件", system.notifications)
+            }
+            s.together?.let { session ->
+                SettingsGroup("一起听") {
+                    SettingsAction("一起听房间", if (session.room == null) "创建房间或加入好友的邀请" else "查看成员与邀请链接", session::open)
+                }
+            }
+        }
         SettingsPane.Storage -> ArtworkStorageSettings()
         SettingsPane.Keyboard -> LocalPlaybackKeyboard.current?.let { keyboard ->
             for (navigation in listOf(false, true)) {
@@ -171,6 +189,8 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                 RowDivider()
                 SwitchRow("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
                 RowDivider()
+                SwitchRow("显示音译", s.lyricRomanization, "有音译时，在原词下方显示读音") { s.lyricRomanization = it }
+                RowDivider()
                 SwitchRow("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
             }
         }
@@ -196,7 +216,11 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                     { if (it == Tab.Library) "音乐库" else it.label }) { s.startupTab = it }
                 if (s.canRememberPlayback) {
                     RowDivider()
-                    SwitchRow("记住上次播放", s.rememberPosition, "下次打开时恢复队列与进度，点播放继续", s::rememberPlayback)
+                    SwitchRow("记住上次播放", s.rememberPosition, "在本机保存队列与进度", s::rememberPlayback)
+                    if (s.rememberPosition && s.audio != null) {
+                        RowDivider()
+                        SwitchRow("启动时继续播放", s.autoResume, "打开应用后从上次停下的位置开始播放") { s.autoResume = it }
+                    }
                 }
             }
             if (s.audio != null) SettingsGroup("播放") {
@@ -354,6 +378,21 @@ private fun ThemeModeRow(s: PlayerState) {
             Label("明暗模式", MaterialTheme.typography.bodyLarge)
             chooser()
         }
+    }
+}
+
+internal class SystemMediaSettings(val notifications: (() -> Unit)? = null)
+internal val LocalSystemMediaSettings = staticCompositionLocalOf<SystemMediaSettings?> { null }
+
+@Composable
+private fun SettingsAction(title: String, summary: String, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 64.dp)
+        .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Label(title, MaterialTheme.typography.bodyLarge, maxLines = 2)
+            Label(summary, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+        }
+        Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -62,6 +62,10 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
         startupTab = AppearanceSettings.restoredStartup(preferences.getString("startupTab", null)),
         lyricSize = AppearanceSettings.restoredLyricSize(preferences.getString("lyricSize", null)),
         lyricTranslations = preferences.getBoolean("lyricTranslations", true),
+        lyricRomanization = preferences.getBoolean("lyricRomanization", false),
+        systemMedia = preferences.getBoolean("systemMedia", true),
+        openWithLyrics = preferences.getBoolean("openWithLyrics", false),
+        autoResume = preferences.getBoolean("autoResume", false),
         lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
     )
 
@@ -74,6 +78,10 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
             .putString("startupTab", settings.startupTab.name)
             .putString("lyricSize", settings.lyricSize.name)
             .putBoolean("lyricTranslations", settings.lyricTranslations)
+            .putBoolean("lyricRomanization", settings.lyricRomanization)
+            .putBoolean("systemMedia", settings.systemMedia)
+            .putBoolean("openWithLyrics", settings.openWithLyrics)
+            .putBoolean("autoResume", settings.autoResume)
             .putBoolean("lyricWordTiming", settings.lyricWordTiming)
             .apply()
     }
@@ -176,7 +184,14 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent.createChooser(share, null))
                 }
             }
-            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks) {
+            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
+                studio.iey.feature.LocalSystemMediaSettings provides remember {
+                    studio.iey.feature.SystemMediaSettings {
+                        val settings = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        startActivity(settings)
+                    }
+                }) {
                 AccountSessionGate(player, loginRequested = false, restore = {
                     val stored = withContext(Dispatchers.IO) {
                         try { app.sessions.read() } catch (error: Exception) { throw SessionStorageFailure(error) }
