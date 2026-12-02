@@ -353,6 +353,59 @@ class DesktopBridgeTest {
     }
 
     @Test
+    fun aStalledMediaResponseDoesNotBlockTheNextSong() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(3)
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun streamInfo(id: ULong, quality: Quality) =
+                LocalIeyRepository.streamInfo(id, quality).copy(url = "https://example.test/$id")
+        }
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val audio = DesktopAudioController {
+            object : DesktopAudioEngine(NoHandle) {
+                @Volatile var state: PlaybackState = PlaybackState.Idle
+                override fun loadUrl(url: String) {
+                    if (url.endsWith("/${songs.first().id}")) {
+                        entered.complete(Unit)
+                        release.await(8, TimeUnit.SECONDS)
+                        error("timeout: receive response")
+                    }
+                    if (url.endsWith("/${songs[1].id}")) error("timeout: receive response")
+                    state = PlaybackState.Ready
+                }
+                override fun play() { state = PlaybackState.Playing }
+                override fun pause() { state = PlaybackState.Paused }
+                override fun snapshot() = PlaybackSnapshot(state, 0u, 8000u)
+            }
+        }
+        audio.use {
+            val player = PlayerState(repository = repo, audio = audio)
+            val sync = launch { audio.synchronize(player) }
+            try {
+                player.play(songs.first(), songs)
+                withTimeout(5000) { entered.await() }
+                player.play(songs.last(), songs)
+                withTimeout(3000) { while (!player.playing) delay(10) }
+                assertEquals(songs.last().id, player.stream?.songId)
+                release.countDown()
+                delay(100)
+                assertNull(player.playbackError)
+                assertTrue(player.playing)
+
+                player.play(songs[1], songs)
+                withTimeout(5000) { while (player.playbackError == null) delay(10) }
+                player.skip(1)
+                withTimeout(3000) { while (!player.playing) delay(10) }
+                assertEquals(songs.last().id, player.track?.id)
+                assertNull(player.playbackError)
+            } finally {
+                release.countDown()
+                sync.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
     fun switchingAndPausingWhileDecoderIsLoadingUsesLatestRequest() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(2)
         val repo =

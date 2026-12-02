@@ -1,4 +1,4 @@
-use crate::waveform::{Envelope, BINS};
+use crate::waveform::{SpectrumTap, BINS};
 use rtrb::Consumer;
 use std::sync::{
     atomic::{
@@ -91,7 +91,7 @@ pub(crate) struct Renderer {
     current: Option<Packet>,
     offset: usize,
     gain: f32,
-    envelope: Envelope,
+    spectrum: SpectrumTap,
 }
 impl Renderer {
     pub fn new(signals: Arc<Signals>, consumer: Consumer<Packet>) -> Self {
@@ -101,7 +101,7 @@ impl Renderer {
             current: None,
             offset: 0,
             gain: 1.0,
-            envelope: Envelope::default(),
+            spectrum: SpectrumTap::default(),
         }
     }
     pub fn render(&mut self, output: &mut [[f32; 2]]) {
@@ -109,7 +109,7 @@ impl Renderer {
         let gate = self.signals.gate.load(SeqCst);
         let epoch = gate >> 1;
         let requested = self.signals.requested.swap(false, Relaxed);
-        let capture = self.envelope.begin(epoch, requested, output.len());
+        let capture = self.spectrum.begin(epoch, requested, output.len());
         if !capture && self.signals.wave_epoch.load(Relaxed) != 0 {
             self.signals.wave_epoch.store(0, SeqCst);
         }
@@ -155,7 +155,7 @@ impl Renderer {
             let count = (packet.len - self.offset).min(output.len() - written);
             let input = &packet.pcm[self.offset..self.offset + count];
             if capture {
-                self.envelope.push(input);
+                self.spectrum.push(input);
             }
             for (out, source) in output[written..written + count].iter_mut().zip(input) {
                 self.gain += (target - self.gain).clamp(-1.0 / 240.0, 1.0 / 240.0);
@@ -170,7 +170,7 @@ impl Renderer {
         }
         if let Some(frame) = position {
             self.signals
-                .publish(epoch, frame, requested.then_some(&self.envelope.levels));
+                .publish(epoch, frame, requested.then_some(&self.spectrum.levels));
         }
         if ended {
             self.signals.ended.store(epoch, SeqCst);
