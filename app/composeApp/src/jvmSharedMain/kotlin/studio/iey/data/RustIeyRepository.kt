@@ -8,6 +8,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.toLocalDateTime
 import studio.iey.bindings.Availability as RustAvailability
 import studio.iey.bindings.BridgeException
 import studio.iey.bindings.CatalogEntry as RustEntry
@@ -23,7 +24,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, AutoCloseable {
+) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -60,6 +61,16 @@ class RustIeyRepository(
 
     override suspend fun newSongs() =
         withContext(Dispatchers.IO) { core.personalizedNewSongs(18u).map { it.toTrack() } }
+
+    override suspend fun newReleases(region: ReleaseRegion): List<NewRelease> {
+        val area = region.areaId ?: return newSongs().map { NewRelease(it) }
+        return withContext(Dispatchers.IO) {
+            val zone = kotlinx.datetime.TimeZone.of("Asia/Shanghai")
+            core.newReleases(area).map { item ->
+                NewRelease(item.song.toTrack(), item.albumPublishedMs?.let { kotlin.time.Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date })
+            }
+        }
+    }
 
     override suspend fun personalFm() =
         withContext(Dispatchers.IO) { core.personalFm().map { it.toTrack() } }

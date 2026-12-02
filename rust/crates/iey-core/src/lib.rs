@@ -7,7 +7,7 @@ mod session;
 mod stream;
 
 pub use catalog::{
-    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, DailySelection,
+    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, DailySelection, NewRelease,
     PlayRecordEntry, PlaylistAddition, PlaylistCategory, PlaylistDetail, PlaylistPage,
     PlaylistSummary, RecentPlay, SavedCatalogPage, TrackSummary,
 };

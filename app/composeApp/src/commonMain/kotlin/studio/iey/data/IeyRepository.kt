@@ -134,6 +134,16 @@ interface RecommendationArchive {
     suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection
 }
 
+enum class ReleaseRegion(val label: String, val areaId: UInt?) {
+    Recommended("推荐", null), All("全部", 0u), Chinese("华语", 7u), Western("欧美", 96u), Japan("日本", 8u), Korea("韩国", 16u)
+}
+
+data class NewRelease(val song: TrackSummary, val albumDate: kotlinx.datetime.LocalDate? = null)
+
+interface NewReleaseRepository {
+    suspend fun newReleases(region: ReleaseRegion): List<NewRelease>
+}
+
 interface SavedCatalogRepository {
     suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
     suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean

@@ -208,6 +208,9 @@ impl IeyCore {
     ) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.personalized_new_songs(limit as usize).await?)
     }
+    pub async fn new_releases(&self, region: u32) -> Result<Vec<NewRelease>, BridgeError> {
+        Ok(self.inner.new_releases(region).await?)
+    }
     pub async fn user_playlists(&self, user_id: u64) -> Result<Vec<PlaylistSummary>, BridgeError> {
         Ok(self.inner.user_playlists(user_id).await?)
     }
