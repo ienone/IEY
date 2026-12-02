@@ -2,8 +2,9 @@ pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
     DialingRegion, LyricDocument, LyricLine, NewRelease, PlayRecordEntry, PlaylistAddition,
-    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, SavedCatalogPage,
-    StreamFormat, StreamResolution, TrackSummary, TrialRange, UserProfile, WordTiming,
+    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, RoomSnapshot,
+    SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay, TogetherRoom,
+    TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -232,6 +233,7 @@ struct LyricLine {
     text: String,
     words: Vec<WordTiming>,
     translation: Option<String>,
+    romanization: Option<String>,
 }
 #[uniffi::remote(Record)]
 struct LyricDocument {
@@ -274,4 +276,29 @@ struct SongComments {
     total_count: u64,
     has_more: bool,
     cursor: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+struct TogetherMember {
+    user_id: u64,
+    nickname: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct TogetherRoom {
+    room_id: String,
+    room_users: Vec<TogetherMember>,
+}
+#[uniffi::remote(Record)]
+struct TogetherPlay {
+    song: u64,
+    user: u64,
+    playing: bool,
+    progress: u64,
+    sequence: u64,
+}
+
+#[uniffi::remote(Record)]
+struct RoomSnapshot {
+    play: Option<TogetherPlay>,
+    order: Vec<u64>,
 }

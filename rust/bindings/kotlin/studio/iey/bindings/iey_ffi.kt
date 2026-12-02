@@ -747,6 +747,24 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_beat(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_create(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_join(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_leave(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_poll(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_queue(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_report(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_status(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_tracks(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_toplists(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_user_play_record(
@@ -892,6 +910,24 @@ external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Lo
 external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_today_selection(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_beat(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`playing`: Byte,`progress`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_create(`ptr`: Long,`owner`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_join(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`inviter`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_leave(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_poll(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`ids`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_queue(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`ids`: RustBuffer.ByValue,`sequence`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_report(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`former`: Long,`song`: Long,`action`: RustBuffer.ByValue,`playing`: Byte,`progress`: Long,`sequence`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_status(`ptr`: Long,`owner`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_tracks(`ptr`: Long,`owner`: Long,`ids`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_toplists(`ptr`: Long,
 ): Long
@@ -1178,6 +1214,33 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_today_selection() != 52223) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_beat() != 43793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_create() != 19587) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_join() != 2286) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_leave() != 53789) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_poll() != 36848) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_queue() != 51926) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_report() != 52025) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_status() != 26908) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_tracks() != 15534) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_toplists() != 6053) {
@@ -2121,6 +2184,24 @@ public interface IeyCoreInterface {
     suspend fun `startQrLogin`(): QrChallenge
     
     suspend fun `todaySelection`(): DailySelection
+    
+    suspend fun `togetherBeat`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `playing`: kotlin.Boolean, `progress`: kotlin.ULong)
+    
+    suspend fun `togetherCreate`(`owner`: kotlin.ULong): TogetherRoom
+    
+    suspend fun `togetherJoin`(`owner`: kotlin.ULong, `room`: kotlin.String, `inviter`: kotlin.ULong): TogetherRoom
+    
+    suspend fun `togetherLeave`(`owner`: kotlin.ULong, `room`: kotlin.String)
+    
+    suspend fun `togetherPoll`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>): RoomSnapshot
+    
+    suspend fun `togetherQueue`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sequence`: kotlin.ULong)
+    
+    suspend fun `togetherReport`(`owner`: kotlin.ULong, `room`: kotlin.String, `former`: kotlin.ULong, `song`: kotlin.ULong, `action`: kotlin.String, `playing`: kotlin.Boolean, `progress`: kotlin.ULong, `sequence`: kotlin.ULong)
+    
+    suspend fun `togetherStatus`(`owner`: kotlin.ULong): TogetherRoom?
+    
+    suspend fun `togetherTracks`(`owner`: kotlin.ULong, `ids`: List<kotlin.ULong>): List<TrackSummary>
     
     suspend fun `toplists`(): List<PlaylistSummary>
     
@@ -3159,6 +3240,199 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherBeat`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `playing`: kotlin.Boolean, `progress`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_beat(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterBoolean.lower(`playing`),FfiConverterULong.lower(`progress`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherCreate`(`owner`: kotlin.ULong) : TogetherRoom {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_create(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherJoin`(`owner`: kotlin.ULong, `room`: kotlin.String, `inviter`: kotlin.ULong) : TogetherRoom {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_join(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`inviter`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherLeave`(`owner`: kotlin.ULong, `room`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_leave(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherPoll`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>) : RoomSnapshot {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_poll(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeRoomSnapshot.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherQueue`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sequence`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_queue(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterSequenceULong.lower(`ids`),FfiConverterULong.lower(`sequence`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherReport`(`owner`: kotlin.ULong, `room`: kotlin.String, `former`: kotlin.ULong, `song`: kotlin.ULong, `action`: kotlin.String, `playing`: kotlin.Boolean, `progress`: kotlin.ULong, `sequence`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_report(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`former`),FfiConverterULong.lower(`song`),FfiConverterString.lower(`action`),FfiConverterBoolean.lower(`playing`),FfiConverterULong.lower(`progress`),FfiConverterULong.lower(`sequence`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherStatus`(`owner`: kotlin.ULong) : TogetherRoom? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_status(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherTracks`(`owner`: kotlin.ULong, `ids`: List<kotlin.ULong>) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `toplists`() : List<PlaylistSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -3855,6 +4129,8 @@ data class LyricLine (
     val `words`: List<WordTiming>
     , 
     val `translation`: kotlin.String?
+    , 
+    val `romanization`: kotlin.String?
     
 ){
     
@@ -3876,6 +4152,7 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterString.read(buf),
             FfiConverterSequenceTypeWordTiming.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3884,7 +4161,8 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterOptionalULong.allocationSize(value.`durationMs`) +
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterSequenceTypeWordTiming.allocationSize(value.`words`) +
-            FfiConverterOptionalString.allocationSize(value.`translation`)
+            FfiConverterOptionalString.allocationSize(value.`translation`) +
+            FfiConverterOptionalString.allocationSize(value.`romanization`)
     )
 
     override fun write(value: LyricLine, buf: ByteBuffer) {
@@ -3893,6 +4171,7 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterSequenceTypeWordTiming.write(value.`words`, buf)
             FfiConverterOptionalString.write(value.`translation`, buf)
+            FfiConverterOptionalString.write(value.`romanization`, buf)
     }
 }
 
@@ -4325,6 +4604,44 @@ public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
 
 
 
+data class RoomSnapshot (
+    val `play`: TogetherPlay?
+    , 
+    val `order`: List<kotlin.ULong>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRoomSnapshot: FfiConverterRustBuffer<RoomSnapshot> {
+    override fun read(buf: ByteBuffer): RoomSnapshot {
+        return RoomSnapshot(
+            FfiConverterOptionalTypeTogetherPlay.read(buf),
+            FfiConverterSequenceULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RoomSnapshot) = (
+            FfiConverterOptionalTypeTogetherPlay.allocationSize(value.`play`) +
+            FfiConverterSequenceULong.allocationSize(value.`order`)
+    )
+
+    override fun write(value: RoomSnapshot, buf: ByteBuffer) {
+            FfiConverterOptionalTypeTogetherPlay.write(value.`play`, buf)
+            FfiConverterSequenceULong.write(value.`order`, buf)
+    }
+}
+
+
+
 data class SavedCatalogPage (
     val `items`: List<CatalogEntry>
     , 
@@ -4590,6 +4907,135 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalTypeTrialRange.write(value.`trialRange`, buf)
             FfiConverterTypeAvailability.write(value.`availability`, buf)
             FfiConverterTypeStreamFormat.write(value.`format`, buf)
+    }
+}
+
+
+
+data class TogetherMember (
+    val `userId`: kotlin.ULong
+    , 
+    val `nickname`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherMember: FfiConverterRustBuffer<TogetherMember> {
+    override fun read(buf: ByteBuffer): TogetherMember {
+        return TogetherMember(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherMember) = (
+            FfiConverterULong.allocationSize(value.`userId`) +
+            FfiConverterOptionalString.allocationSize(value.`nickname`)
+    )
+
+    override fun write(value: TogetherMember, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`userId`, buf)
+            FfiConverterOptionalString.write(value.`nickname`, buf)
+    }
+}
+
+
+
+data class TogetherPlay (
+    val `song`: kotlin.ULong
+    , 
+    val `user`: kotlin.ULong
+    , 
+    val `playing`: kotlin.Boolean
+    , 
+    val `progress`: kotlin.ULong
+    , 
+    val `sequence`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay> {
+    override fun read(buf: ByteBuffer): TogetherPlay {
+        return TogetherPlay(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherPlay) = (
+            FfiConverterULong.allocationSize(value.`song`) +
+            FfiConverterULong.allocationSize(value.`user`) +
+            FfiConverterBoolean.allocationSize(value.`playing`) +
+            FfiConverterULong.allocationSize(value.`progress`) +
+            FfiConverterULong.allocationSize(value.`sequence`)
+    )
+
+    override fun write(value: TogetherPlay, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`song`, buf)
+            FfiConverterULong.write(value.`user`, buf)
+            FfiConverterBoolean.write(value.`playing`, buf)
+            FfiConverterULong.write(value.`progress`, buf)
+            FfiConverterULong.write(value.`sequence`, buf)
+    }
+}
+
+
+
+data class TogetherRoom (
+    val `roomId`: kotlin.String
+    , 
+    val `roomUsers`: List<TogetherMember>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherRoom: FfiConverterRustBuffer<TogetherRoom> {
+    override fun read(buf: ByteBuffer): TogetherRoom {
+        return TogetherRoom(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeTogetherMember.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherRoom) = (
+            FfiConverterString.allocationSize(value.`roomId`) +
+            FfiConverterSequenceTypeTogetherMember.allocationSize(value.`roomUsers`)
+    )
+
+    override fun write(value: TogetherRoom, buf: ByteBuffer) {
+            FfiConverterString.write(value.`roomId`, buf)
+            FfiConverterSequenceTypeTogetherMember.write(value.`roomUsers`, buf)
     }
 }
 
@@ -5491,6 +5937,70 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay?> {
+    override fun read(buf: ByteBuffer): TogetherPlay? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTogetherPlay.read(buf)
+    }
+
+    override fun allocationSize(value: TogetherPlay?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTogetherPlay.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TogetherPlay?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTogetherPlay.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTogetherRoom: FfiConverterRustBuffer<TogetherRoom?> {
+    override fun read(buf: ByteBuffer): TogetherRoom? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTogetherRoom.read(buf)
+    }
+
+    override fun allocationSize(value: TogetherRoom?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTogetherRoom.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TogetherRoom?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTogetherRoom.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeTrialRange: FfiConverterRustBuffer<TrialRange?> {
     override fun read(buf: ByteBuffer): TrialRange? {
         if (buf.get().toInt() == 0) {
@@ -5945,6 +6455,34 @@ public object FfiConverterSequenceTypeSongComment: FfiConverterRustBuffer<List<S
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSongComment.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTogetherMember: FfiConverterRustBuffer<List<TogetherMember>> {
+    override fun read(buf: ByteBuffer): List<TogetherMember> {
+        val len = buf.getInt()
+        return List<TogetherMember>(len) {
+            FfiConverterTypeTogetherMember.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TogetherMember>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTogetherMember.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TogetherMember>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTogetherMember.write(it, buf)
         }
     }
 }

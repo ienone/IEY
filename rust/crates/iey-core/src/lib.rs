@@ -5,6 +5,8 @@ pub use comments::{SongComment, SongComments};
 mod lyrics;
 mod session;
 mod stream;
+mod together;
+pub use together::{RoomSnapshot, TogetherMember, TogetherPlay, TogetherRoom};
 
 pub use catalog::{
     AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, DailySelection, NewRelease,

@@ -57,6 +57,7 @@ data class LyricLine(
     val text: String,
     val words: List<WordTiming>,
     val translation: String?,
+    val romanization: String? = null,
 )
 
 data class LyricDocument(val lines: List<LyricLine>)
