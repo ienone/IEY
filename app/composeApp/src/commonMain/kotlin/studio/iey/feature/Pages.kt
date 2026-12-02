@@ -55,6 +55,10 @@ internal fun SharedTransitionScope.Pages(
         SettingsPage(s, SettingsPane.entries.firstOrNull { it.route == route }, t, dockInset)
         return
     }
+    if (route == Tab.Profile.name) {
+        ListenerPage(s, t, dockInset)
+        return
+    }
     if (route == "daily") {
         DailyRecommendationPage(s, t, dockInset)
         return
@@ -132,7 +136,6 @@ internal fun SharedTransitionScope.Pages(
                 SleeveGallery(s.playlists, s)
             }
             route == Tab.Library.name -> LibraryPage(s, t)
-            route == Tab.Profile.name -> ListenerPage(s, compact)
         }
     }
 }

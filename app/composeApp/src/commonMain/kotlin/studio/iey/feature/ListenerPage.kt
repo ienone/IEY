@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -21,19 +25,29 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import studio.iey.data.*
 import studio.iey.navigation.Feed
 import studio.iey.navigation.PlayerState
+import studio.iey.theme.AmbientPalette
+import studio.iey.theme.IeyDensityTokens
+import studio.iey.theme.SizeClass
 
 @Composable
-internal fun ListenerPage(s: PlayerState, compact: Boolean) {
+internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
+    val compact = t.size == SizeClass.Compact
     val owner = s.account?.id
     LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
-    Column(Modifier.fillMaxWidth().testTag("listener-page"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        ProfileCover(s, compact)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().testTag("listener-page").verticalScroll(rememberScrollState())
+        .padding(bottom = t.gutter + dockInset), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        val coverInset = if (compact) Modifier.padding(start = t.gutter, end = t.gutter, top = 12.dp) else Modifier
+        ProfileCover(s, compact, coverInset, t)
+        BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = t.gutter)) {
             val lists = s.libraryPlaylists
             val showLists = lists.isNotEmpty() || s.nickname != null
             if (maxWidth >= 740.dp && LocalDensity.current.fontScale <= 1.35f && showLists) {
@@ -54,26 +68,47 @@ internal fun ListenerPage(s: PlayerState, compact: Boolean) {
 }
 
 @Composable
-private fun ProfileCover(s: PlayerState, compact: Boolean) {
+private fun ProfileCover(s: PlayerState, compact: Boolean, modifier: Modifier, t: IeyDensityTokens) {
     val details = s.listenerDetails
     val colors = MaterialTheme.colorScheme
     val cover = details?.backgroundUrl
     val photo = LocalRemoteArtwork.current && cover != null
-    val ink = if (photo) Color.White else colors.onSecondaryContainer
+    val ink = if (compact && photo) Color.White else if (compact) colors.onSecondaryContainer else colors.onSurface
     val type = MaterialTheme.typography
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val pad = if (compact) 16.dp else 28.dp
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 22.dp else 28.dp))
-        .background(colors.secondaryContainer).testTag("listener-cover")) {
-        if (photo) {
+    val panel = if (compact) colors.secondaryContainer else colors.surfaceContainerHigh
+    BoxWithConstraints(modifier.fillMaxWidth().then(if (compact) Modifier.clip(RoundedCornerShape(22.dp)) else Modifier)
+        .background(panel).testTag("listener-cover")) {
+        val gutter = if (compact) pad else t.gutter + ((maxWidth - t.maxContent) / 2).coerceAtLeast(0.dp)
+        // Leave room for the identity and its actions even on a narrow desktop or with enlarged type.
+        val photoWidth = if (photo && !compact)
+            minOf(maxWidth * .49f, (maxWidth - gutter - 284.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceAtLeast(0.dp))
+        else 0.dp
+        if (photo && compact) {
             AsyncImage(cover, null, Modifier.matchParentSize().testTag("listener-background"), contentScale = ContentScale.Crop)
-            val shadow = Color.Black
-            val scrim = if (compact) Brush.verticalGradient(listOf(Color.Transparent, shadow.copy(alpha = .58f)))
-                else Brush.horizontalGradient(listOf(shadow.copy(alpha = .68f), shadow.copy(alpha = .24f), shadow.copy(alpha = .48f)))
-            Spacer(Modifier.matchParentSize().background(scrim))
+            Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .58f)))))
+        } else if (photoWidth > 0.dp) {
+            val context = LocalPlatformContext.current
+            val request = remember(context, cover) {
+                ImageRequest.Builder(context).data(cover).apply { enablePaletteSampling() }.build()
+            }
+            val cache = LocalArtworkPalettes.current
+            var painter by remember(cover) { mutableStateOf<Painter?>(null) }
+            var palette by remember(cover) { mutableStateOf<AmbientPalette?>(null) }
+            val source = Sleeve(s.account?.id ?: 0uL, cover)
+            LaunchedEffect(cache, source, painter) {
+                painter?.let { palette = cache.sample(source.sampleKey, it) }
+            }
+            val bridge = lerp(panel, palette?.c0 ?: panel, if (s.dark) .35f else .38f)
+            FeatheredHeaderCover(photoWidth, panel, bridge) { image ->
+                AsyncImage(request, null, image.testTag("listener-background"), contentScale = ContentScale.Crop,
+                    onSuccess = { painter = it.painter })
+            }
         }
-        Column(Modifier.fillMaxWidth().heightIn(min = if (compact) 168.dp else 172.dp)
-            .padding(pad), verticalArrangement = Arrangement.Bottom) {
+        Column(Modifier.fillMaxWidth().padding(start = gutter, end = if (compact) pad else maxOf(pad, photoWidth))
+            .heightIn(min = if (compact) 168.dp else (maxWidth * .21f).coerceIn(194.dp, 244.dp))
+            .padding(vertical = pad), verticalArrangement = if (compact) Arrangement.Bottom else Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
                 val avatar = if (compact) 62.dp else 82.dp
                 AccountAvatar(s.account?.avatarUrl, Modifier.size(avatar).border(2.dp, ink.copy(alpha = .72f), CircleShape),
@@ -85,15 +120,6 @@ private fun ProfileCover(s: PlayerState, compact: Boolean) {
                     val facts = listOfNotNull(details?.level?.let { "Lv.$it" }, details?.follows?.let { "$it 关注" },
                         details?.followers?.let { "$it 粉丝" })
                     if (facts.isNotEmpty()) Label(facts.joinToString("   ·   "), type.labelLarge, color = ink, maxLines = 2)
-                }
-                if (!compact && !guest) TextButton(onClick = { s.open("stats") }, shape = RoundedCornerShape(16.dp)) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        details?.listenSongs?.let { Label(it.toString(), type.headlineLarge, color = ink) }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Label(if (details?.listenSongs != null) "首听过的歌" else "听歌统计", type.labelLarge, color = ink)
-                            Symbol(Glyph.Forward, Modifier.size(15.dp), ink)
-                        }
-                    }
                 }
             }
             details?.signature?.let {
@@ -107,13 +133,13 @@ private fun ProfileCover(s: PlayerState, compact: Boolean) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (guest) FilledTonalButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
                 else FilledTonalButton(onClick = { s.open("liked") }, modifier = Modifier.testTag("listener-likes"),
-                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (photo) Color.White else colors.primary,
-                        contentColor = if (photo) Color(0xff252129) else colors.onPrimary)) {
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = if (compact && photo) Color.White else colors.primary,
+                        contentColor = if (compact && photo) Color(0xff252129) else colors.onPrimary)) {
                     Symbol(Glyph.Heart, Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(if (s.likedCount > 0) "喜欢的音乐 · ${s.likedCount} 首" else "喜欢的音乐")
                 }
-                if (compact && !guest) TextButton(onClick = { s.open("stats") }) {
+                if (!guest) TextButton(onClick = { s.open("stats") }, modifier = Modifier.testTag("listener-stats")) {
                     Label(details?.listenSongs?.let { "听过 $it 首" } ?: "听歌统计", type.labelLarge, color = ink)
                     Symbol(Glyph.Forward, Modifier.size(14.dp), ink)
                 }
