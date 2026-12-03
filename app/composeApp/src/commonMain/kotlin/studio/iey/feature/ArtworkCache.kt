@@ -25,7 +25,7 @@ internal fun configureArtworkCache() {
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
             .components { add(NetEaseCoverThumbnail) }
-            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(40L * 1024 * 1024).build() }
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(24L * 1024 * 1024).weakReferencesEnabled(false).build() }
             .diskCache { openArtworkDiskCache(artworkCacheDirectory(context)) }.build()
     }
 }

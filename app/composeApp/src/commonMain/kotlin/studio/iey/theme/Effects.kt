@@ -10,9 +10,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 
-internal enum class ArtworkFade(val horizontal: Boolean, val clearAt: Float, val softAt: Float, val radius: Dp) {
+internal enum class ArtworkFade(val horizontal: Boolean, val clearAt: Float, val softAt: Float, val radius: Dp, val tintClearAt: Float = clearAt) {
     Caption(false, .26f, 1f, 12.dp),
-    PortraitLeft(true, .25f, .015f, 32.dp),
+    // Let the tint travel farther than the blur so details inside the photo stay sharp.
+    PortraitLeft(true, .29f, 0f, 22.dp, tintClearAt = .48f),
     PortraitBottom(false, .42f, .94f, 12.dp);
 
     fun slope(size: IntSize): Float {
@@ -94,12 +95,12 @@ internal fun Modifier.artworkFade(
 private fun Modifier.artworkScrim(fade: ArtworkFade, tint: Color, solidEdge: Float = 0f): Modifier =
     drawWithCache {
         val softAt = if (solidEdge > 0f) solidEdge / size.width else fade.softAt
-        val stops = Array(13) { i ->
-            val t = i / 12f
+        val stops = Array(33) { i ->
+            val t = i / 32f
             val eased = t * t * (3f - 2f * t)
-            val fraction = fade.clearAt + (softAt - fade.clearAt) * t
+            val fraction = fade.tintClearAt + (softAt - fade.tintClearAt) * t
             fraction to tint.copy(alpha = tint.alpha * eased)
-        }.let { if (fade.clearAt < fade.softAt) it else it.reversedArray() }
+        }.let { if (fade.tintClearAt < fade.softAt) it else it.reversedArray() }
         val scrim = if (fade.horizontal) {
             Brush.horizontalGradient(*stops)
         } else {
