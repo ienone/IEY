@@ -955,10 +955,10 @@ class LiveNeteaseTest {
                         assertEquals(recent.id, player.track?.id)
                         assertEquals("recent", player.queueSource)
                         player.selectTab(Tab.Discover)
-                        scene.awaitUiFrame { player.charts.isNotEmpty() && tagged("chart-open-${player.charts.first().playlist.id}") != null }
+                        scene.awaitUiFrame { player.charts.isNotEmpty() && tagged("chart-tab-${player.charts.first().playlist.id}") != null }
                         if (width < 600) click(label(player.charts[1].playlist.name))
                         val chart = player.charts[if (width < 600) 1 else 0]
-                        scene.awaitUiFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                        scene.awaitUiFrame { chart.preview != null && tagged("chart-tab-${chart.playlist.id}") != null }
                         save("discover")
                         if (width == 390 && player.playlists.size >= 3) {
                             val viewport = scene.artwork("page-viewport").boundsInRoot
@@ -996,14 +996,16 @@ class LiveNeteaseTest {
                             scene.awaitUiFrame { player.stack.last().startsWith("list/") }
                             assertEquals("list/${player.playlists[leading].id}", player.stack.last())
                             player.pop()
-                            scene.awaitUiFrame { tagged("chart-open-${chart.playlist.id}") != null }
+                            scene.awaitUiFrame { chart.preview != null && tagged("chart-tab-${chart.playlist.id}") != null }
                         }
-                        val song = chart.tracks[1]
+                        val song = checkNotNull(chart.preview).tracks[1]
                         click(scene.artwork("chart-song-${chart.playlist.id}-${song.id}"))
                         assertEquals(song.id, player.track?.id)
                         assertEquals("playlist/${chart.playlist.id}", player.queueSource)
-                        scene.awaitUiFrame { player.upcoming.size > chart.tracks.size }
+                        scene.awaitUiFrame { player.upcoming.size > checkNotNull(chart.preview).tracks.size }
                         assertEquals(song.id, player.track?.id)
+                        scene.hoverChart(chart.playlist.id)
+                        scene.awaitUiFrame { tagged("chart-open-${chart.playlist.id}") != null }
                         click(scene.artwork("chart-open-${chart.playlist.id}"))
                         assertEquals("list/${chart.playlist.id}", player.stack.last())
                         player.expansionTarget = 1f
@@ -1199,6 +1201,8 @@ class LiveNeteaseTest {
                     }
                     fun jump(index: Int) = check(scene.artwork("playlist-scroll").config[SemanticsActions.ScrollToIndex].action!!.invoke(index))
                     AutoCloseable { scene.close() }.use {
+                        scene.awaitFrame { tag("chart-tab-${chart.id}") != null }
+                        scene.hoverChart(chart.id)
                         scene.awaitFrame { tag("chart-open-${chart.id}") != null }
                         click(tag("chart-open-${chart.id}"))
                         scene.awaitFrame { tag("playlist-description") != null && tag("track-row-${first.tracks.first().id}") != null }
@@ -1220,7 +1224,7 @@ class LiveNeteaseTest {
                         scene.awaitFrame { System.nanoTime() >= settled }
                         check(ImageIO.write(scene.capture(), "png", File(output, "playlist-scrolled-$width.png")))
                         click(action("返回"))
-                        scene.awaitFrame { s.stack.last() == Tab.Discover.name && tag("chart-open-${chart.id}") != null }
+                        scene.awaitFrame { s.stack.last() == Tab.Discover.name && tag("chart-tab-${chart.id}") != null }
                     }
                 }
             }
@@ -3218,6 +3222,10 @@ class LiveNeteaseTest {
         }
 
     // Keep scene traversal, disposal and Compose effects on the Swing UI thread.
+    private fun ImageComposeScene.hoverChart(id: ULong) {
+        sendPointerEvent(PointerEventType.Move, artwork("chart-tab-$id").boundsInRoot.center, type = PointerType.Mouse)
+    }
+
     private suspend fun ImageComposeScene.awaitUiFrame(ready: () -> Boolean) {
         withTimeout(45_000) {
             do {

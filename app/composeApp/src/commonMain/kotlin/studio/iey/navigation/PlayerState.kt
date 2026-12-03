@@ -46,6 +46,19 @@ internal enum class Feed {
     NewSongs,
 }
 
+internal class OfficialChart(val playlist: PlaylistSummary) {
+    var preview by mutableStateOf<ChartPreview?>(null)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
+    suspend fun load(repository: IeyRepository) {
+        if (preview != null) return
+        failed = false
+        request({ repository.chartTracks(playlist.id) }, { preview = ChartPreview(playlist, it) }, { failed = true })
+    }
+}
+
 internal data class PlayerNotice(val message: String, val openQueue: Boolean = false)
 
 internal class PlaylistDestination(val song: TrackSummary) {
@@ -250,7 +263,7 @@ class PlayerState(
         else -> list.libraryKind == PlaylistKind.Saved
     }
 
-    var charts by mutableStateOf(emptyList<ChartPreview>())
+    internal var charts by mutableStateOf(emptyList<OfficialChart>())
         private set
 
     var newSongs by mutableStateOf(emptyList<TrackSummary>())
@@ -427,8 +440,8 @@ class PlayerState(
     private val chartsLock = Mutex()
     internal suspend fun loadCharts() = chartsLock.withLock {
         val key = Triple(accountGeneration, date, retry)
-        if (chartsRequest != key) load(Feed.Charts, repository::toplists) {
-            charts = it
+        if (chartsRequest != key) load(Feed.Charts, repository::chartCatalog) {
+            charts = it.map(::OfficialChart)
             chartsRequest = key
         }
     }

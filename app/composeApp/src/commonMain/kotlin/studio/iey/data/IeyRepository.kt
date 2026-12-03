@@ -1,5 +1,6 @@
 package studio.iey.data
 
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
@@ -211,7 +212,13 @@ interface IeyRepository {
 
     suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt)
 
-    suspend fun toplists(): List<ChartPreview>
+    suspend fun chartCatalog(): List<PlaylistSummary>
+
+    suspend fun chartTracks(id: ULong): List<TrackSummary> = playlistDetail(id, 0, 3).tracks
+
+    suspend fun toplists(): List<ChartPreview> = coroutineScope {
+        chartCatalog().map { async { ChartPreview(it, chartTracks(it.id)) } }.awaitAll()
+    }
 
     suspend fun recentSongs(): List<TrackSummary>
 

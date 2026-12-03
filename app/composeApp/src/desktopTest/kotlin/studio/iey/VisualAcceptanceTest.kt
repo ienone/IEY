@@ -1494,6 +1494,97 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun officialChartLoadsIndependentlyAndHoverOpensThePointedChart() {
+        val catalog = CompletableDeferred<List<PlaylistSummary>>()
+        val firstTracks = CompletableDeferred<List<TrackSummary>>()
+        val charts = runBlocking { LocalIeyRepository.chartCatalog() }
+        val (first, second, third) = charts
+        val requests = mutableListOf<ULong>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun chartCatalog() = catalog.await()
+            override suspend fun chartTracks(id: ULong): List<TrackSummary> {
+                requests += id
+                return if (id == first.id) firstTracks.await() else LocalIeyRepository.chartTracks(id)
+            }
+        }
+        val player = PlayerState(root = Tab.Discover, repository = repo)
+        val view = scene(1440, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun draw(frames: Int = 6) = repeat(frames) { time += 16_666_667; view.render(time).close() }
+        fun tag(id: String) = view.nodes().singleOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == id }
+        fun tab(id: ULong) = assertNotNull(tag("chart-tab-$id"))
+        fun select(id: ULong) {
+            check(tab(id).config[SemanticsActions.OnClick].action!!.invoke())
+            draw(25)
+        }
+        fun capture(name: String) {
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+        }
+        try {
+            draw()
+            assertNotNull(tag("chart-loading"))
+            capture("discover-chart-loading")
+            catalog.complete(charts)
+            draw()
+            tab(second.id)
+            assertEquals(listOf(first.id), requests)
+            assertNotNull(tag("chart-loading"))
+            select(second.id)
+            val song = runBlocking { LocalIeyRepository.chartTracks(second.id) }.first()
+            assertNotNull(tag("chart-song-${second.id}-${song.id}"))
+            firstTracks.complete(listOf(song))
+            select(first.id)
+            select(second.id)
+            assertEquals(1, requests.count { it == second.id })
+
+            val before = tab(charts.last().id).boundsInRoot.left
+            view.sendPointerEvent(PointerEventType.Move, tab(third.id).boundsInRoot.center, type = PointerType.Mouse)
+            draw(35)
+            val arrow = assertNotNull(tag("chart-open-${third.id}")).boundsInRoot.center
+            assertTrue(tab(charts.last().id).boundsInRoot.left > before + 30f)
+            assertTrue(tab(second.id).config[SemanticsProperties.Selected])
+            assertFalse(third.id in requests)
+            view.sendPointerEvent(PointerEventType.Move, arrow, type = PointerType.Mouse)
+            draw(12)
+            capture("discover-chart-hover")
+            view.sendPointerEvent(PointerEventType.Press, arrow, type = PointerType.Mouse)
+            view.sendPointerEvent(PointerEventType.Release, arrow, type = PointerType.Mouse)
+            draw()
+            assertEquals("list/${third.id}", player.stack.last())
+        } finally { view.close() }
+    }
+
+    @Test
+    fun chartTabsProvideAnOpenActionOnTouchAndKeyboardFocus() {
+        for (width in listOf(390, 1440)) {
+            val player = PlayerState(root = Tab.Discover)
+            val view = scene(width, 900, Gesture()) { IeyApp(player, runClock = false) }
+            var time = 0L
+            fun draw() = repeat(30) { time += 16_666_667; view.render(time).close() }
+            fun node(tag: String) = view.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+            try {
+                draw()
+                val target = player.charts.last().playlist
+                val tab = assertNotNull(node("chart-tab-${target.id}"))
+                if (width == 390) {
+                    view.sendPointerEvent(PointerEventType.Press, tab.boundsInRoot.center, type = PointerType.Touch)
+                    view.sendPointerEvent(PointerEventType.Release, tab.boundsInRoot.center, type = PointerType.Touch)
+                } else {
+                    check(tab.config[SemanticsActions.RequestFocus].action!!.invoke())
+                }
+                draw()
+                val open = assertNotNull(node("chart-open-${target.id}"))
+                assertTrue(open.boundsInRoot.width >= 36f, "width=$width, arrow=${open.boundsInRoot}")
+                check(open.config[SemanticsActions.OnClick].action!!.invoke())
+                draw()
+                assertEquals("list/${target.id}", player.stack.last())
+            } finally { view.close() }
+        }
+    }
+
+    @Test
     fun browseChartsLibraryAndSearchFacetsThroughTheShell() {
         val state = PlayerState()
         val gesture = Gesture()
@@ -1546,7 +1637,11 @@ class VisualAcceptanceTest {
             assertTrue(scene.hasText("原创榜"))
             press("新歌榜")
             assertEquals(Tab.Discover.name, state.stack.last())
-            press("完整榜单")
+            fun tagged(id: String) = scene.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == id }
+            scene.sendPointerEvent(PointerEventType.Move, tagged("chart-tab-3779629").boundsInRoot.center, type = PointerType.Mouse)
+            settle()
+            check(tagged("chart-open-3779629").config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
             assertEquals("list/3779629", state.stack.last())
             press("音乐库")
             assertTrue(scene.hasText("自建与收藏歌单"))
