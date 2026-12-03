@@ -108,6 +108,8 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
     val start = System.nanoTime()
     studio.iey.feature.configureArtworkCache()
     val state = PlayerState(repository = Covers)
+    if (java.lang.Boolean.getBoolean("iey.fullFlow")) state.style = studio.iey.theme.BackgroundStyle.FullAmbientFlow
+    println("background=${state.style}")
     val view = ImageComposeScene(w, h, Density(2f), coroutineContext = dispatcher) {
         val nav = rememberNavigationEventDispatcherOwner(parent = null)
         CompositionLocalProvider(LocalRemoteArtwork provides true, LocalNavigationEventDispatcherOwner provides nav) {

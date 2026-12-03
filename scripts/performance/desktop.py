@@ -11,6 +11,7 @@ parser.add_argument("--checkout", type=Path, default=here.parents[1])
 parser.add_argument("--runs", type=int, default=3)
 parser.add_argument("--pixels", nargs=2, type=int, default=(2200, 1480), metavar=("WIDTH", "HEIGHT"))
 parser.add_argument("--cycles", type=int, default=3)
+parser.add_argument("--full-flow", action="store_true", help="Use animated backgrounds throughout the workspace in Metal runs")
 scenario = parser.add_mutually_exclusive_group()
 scenario.add_argument("--artwork", action="store_true", help="Measure JPEG decoding and memory reuse across CDN mirrors")
 scenario.add_argument("--search", action="store_true", help="Measure first layout of populated search results")
@@ -52,6 +53,7 @@ for _ in range(args.runs):
         subprocess.run([
             "/usr/bin/time", "-l", *jvm,
             f"-Diey.width={args.pixels[0]}", f"-Diey.height={args.pixels[1]}",
+            f"-Diey.fullFlow={str(args.full_flow).lower()}",
             f"-Diey.followLyrics={str(args.lyrics).lower()}",
             f"-Diey.cycles={args.cycles}", f"-Diey.newSongs={args.new_songs}", f"-Diey.sampleMemory={str(args.sample_memory).lower()}",
             f"-Xlog:gc:file={csv.with_suffix('.gc')}",
