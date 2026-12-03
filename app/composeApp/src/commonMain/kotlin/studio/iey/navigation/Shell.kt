@@ -43,9 +43,6 @@ internal val WindowControlsInset = 88.dp
 @Composable
 fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
     if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
-    LaunchedEffect(s, s.date, s.retry, s.dailyRetry) { s.loadDaily() }
-    LaunchedEffect(s, s.retry, s.playlistsRetry) { s.loadPlaylists() }
-    LaunchedEffect(s, s.retry) { s.loadLibrary() }
     LaunchedEffect(s, runClock) {
         while (runClock) {
             s.refreshDate()
@@ -55,7 +52,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     val owner = s.account?.id
     LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
     val song = s.track
-    LaunchedEffect(s, song?.id) { song?.let { s.loadLyrics(it.id) } }
+    LaunchedEffect(s, song?.id) {
+        if (song != null && s.verses == null) s.loadLyrics(song.id)
+    }
     AppThemes(s) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
@@ -137,7 +136,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val floatingDock = desktop && !compact
                         val viewportBottom = if (floatingDock) 0.dp else reserved
                         val pageDockInset = rememberUpdatedState(if (floatingDock) reserved else 0.dp)
-                        val pageDensity = rememberUpdatedState(t)
                         val edge = if (compact) 0.dp else DesktopContentEdge
                         val animatedRail by animateDpAsState(if (roomy) 200.dp else 84.dp,
                             if (s.reduced) snap() else scheme.defaultEffectsSpec(), label = "导航宽度")
@@ -180,6 +178,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
                         val pageWidth = (maxWidth - railWidth - edge).coerceAtLeast(0.dp)
                         val pageHeight = (maxHeight - bottomInset - header - edge).coerceAtLeast(0.dp)
+                        // Compact navigation slides on scroll. Keep that changing inset
+                        // out of page state so it only affects measurement.
+                        val pageDensity = rememberUpdatedState(if (compact) t else t.copy(viewportHeight = pageHeight - reserved))
                         val expandedWidth = maxWidth
                         val expandedHeight = maxHeight - bottomInset
                         val coverPixels = playerCoverPixels(maxWidth, expandedHeight, LocalDensity.current)

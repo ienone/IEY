@@ -8,6 +8,11 @@ import kotlinx.coroutines.launch
 
 /** Desktop follows its window lifecycle. On Android the same jobs also serve lock-screen playback. */
 internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit = coroutineScope {
+    // The Android player outlives activity recreation. Start the feeds once per
+    // session and retain their in-flight work and playlist previews on rotation.
+    launch { snapshotFlow { Triple(date, retry, dailyRetry) }.collectLatest { loadDaily() } }
+    launch { snapshotFlow { retry to playlistsRetry }.collectLatest { loadPlaylists() } }
+    launch { snapshotFlow { retry }.collectLatest { loadLibrary() } }
     launch {
         snapshotFlow { Triple(history, listenerOwner, history.retry) }.collectLatest { (local, owner, _) ->
             if (owner != null) local.observe(owner) { notice = PlayerNotice(it) }

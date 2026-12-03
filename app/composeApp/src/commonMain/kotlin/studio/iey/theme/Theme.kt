@@ -36,6 +36,7 @@ data class IeyDensityTokens(
     val gutter: Dp,
     val row: Dp = 56.dp,
     val maxContent: Dp = 1120.dp,
+    val viewportHeight: Dp = Dp.Infinity,
 ) {
     companion object {
         fun at(width: Dp) =

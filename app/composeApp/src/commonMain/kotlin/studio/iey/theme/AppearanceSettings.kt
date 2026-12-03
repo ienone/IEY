@@ -38,6 +38,12 @@ enum class LyricSize(val label: String, val scale: Float) {
 enum class ThemeMode(val label: String) {
     System("跟随系统"), Light("浅色"), Dark("深色");
 
+    fun isDark(systemDark: Boolean) = when (this) {
+        System -> systemDark
+        Light -> false
+        Dark -> true
+    }
+
     companion object {
         fun restore(value: String?, legacyDark: Boolean?): ThemeMode =
             entries.firstOrNull { it.name == value } ?: when (legacyDark) {

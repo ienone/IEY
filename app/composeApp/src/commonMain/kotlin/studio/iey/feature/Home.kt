@@ -27,13 +27,14 @@ import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
 
+internal val IeyDensityTokens.homeTopPadding: Dp
+    get() = if (size == SizeClass.Compact || viewportHeight < 308.dp) 12.dp else 24.dp
+
 @Composable
 internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens, scroll: ScrollState) {
     val compact = t.size == SizeClass.Compact
-    val restoredOffset = remember { scroll.value }
-    val defer = if (compact) restoredOffset == 0 && (LocalMobileUi.current || LocalShortTabMotion.current)
-        else LocalShortTabMotion.current
-    val sections = rememberShelfStage(defer && !s.reduced)
+    val atTop = remember(scroll) { scroll.value == 0 }
+    val sections = rememberShelfStage(LocalShortTabMotion.current && atTop && !s.reduced)
     val unavailable = compact && s.daily.isEmpty() && s.playlists.isEmpty() &&
         s.songsStatus.endsWith("失败") && s.playlistsStatus.endsWith("失败")
     if (unavailable) {
@@ -51,7 +52,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                 if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
             }
         }
-    } else DailyCarousel(s, compact)
+    } else DailyCarousel(s, t)
     val pinned = s.pinnedPlaylists
     if (pinned.isNotEmpty()) {
         SectionTitle("已固定") { s.open("userplaylists") }
@@ -116,10 +117,6 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                 }
             }
         }
-    if (sections < 2 && restoredOffset > 0) {
-        val height = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
-        Spacer(Modifier.height(with(LocalDensity.current) { (height + restoredOffset).toDp() }))
-    }
     if (!compact && sections == 2) PlaylistPreview(s, t)
 }
 
@@ -153,7 +150,8 @@ internal fun SectionPlay(
 }
 
 @Composable
-private fun DailyCarousel(s: PlayerState, compact: Boolean) {
+private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
+    val compact = t.size == SizeClass.Compact
     val songs = s.daily
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val heading = if (guest) s.recommendationTitle else "今日推荐"
@@ -174,7 +172,13 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 if (guest && !compact) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
-            val height = if (largeText) 228.dp else if (compact) 168.dp else 216.dp
+            // Leave room for the section heading and a gap above the dock in landscape.
+            val height = when {
+                largeText -> 228.dp
+                compact -> 168.dp
+                else -> (t.viewportHeight - t.homeTopPadding - 68.dp).coerceIn(112.dp, 216.dp)
+            }
+            val short = height < 160.dp
             val leadWidth =
                 if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
             if (songs.isEmpty()) {
@@ -234,9 +238,9 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 }
                                 .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 12.dp)) {
                                 Label(track.name, MaterialTheme.typography.headlineLarge.copy(
-                                    fontSize = if (largeText) 22.sp else if (compact) 24.sp else 32.sp,
-                                    lineHeight = if (largeText) 26.sp else if (compact) 28.sp else 36.sp,
-                                    fontWeight = FontWeight.Black), color = Color.White, maxLines = 2)
+                                    fontSize = if (largeText) 22.sp else if (compact || short) 24.sp else 32.sp,
+                                    lineHeight = if (largeText) 26.sp else if (compact || short) 28.sp else 36.sp,
+                                    fontWeight = FontWeight.Black), color = Color.White, maxLines = if (short) 1 else 2)
                                 Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }

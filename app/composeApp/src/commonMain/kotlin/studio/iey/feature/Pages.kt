@@ -82,7 +82,7 @@ internal fun SharedTransitionScope.Pages(
                     .testTag(if (home) "home-scroll" else "library-scroll")
                     .verticalScroll(scroll)
                     .padding(horizontal = t.gutter)
-                    .padding(top = if (compact) 12.dp else if (home) 24.dp else 16.dp, bottom = t.gutter + dockInset),
+                    .padding(top = if (home) t.homeTopPadding else if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
                 verticalArrangement = Arrangement.spacedBy(
                     if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
                 ),
