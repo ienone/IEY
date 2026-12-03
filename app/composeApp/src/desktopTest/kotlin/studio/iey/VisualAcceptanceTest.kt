@@ -1916,13 +1916,17 @@ class VisualAcceptanceTest {
     @Test
     fun compactRecommendationsRecoverTogetherAndLongListsOnlyComposeVisibleRows() {
         var offline = true
+        val songsReady = CompletableDeferred<Unit>()
+        val listsReady = CompletableDeferred<Unit>()
         val repo = object : IeyRepository by LocalIeyRepository {
             override suspend fun dailySongs(): List<TrackSummary> {
                 if (offline) throw IOException()
+                songsReady.await()
                 return LocalIeyRepository.dailySongs()
             }
             override suspend fun personalizedPlaylists(limit: Int): List<PlaylistSummary> {
                 if (offline) throw IOException()
+                listsReady.await()
                 return LocalIeyRepository.personalizedPlaylists(limit)
             }
             override suspend fun newSongs(): List<TrackSummary> {
@@ -1936,9 +1940,20 @@ class VisualAcceptanceTest {
         fun settle() = repeat(32) { time += 16_666_667L; view.render(time).close() }
         try {
             settle()
-            assertTrue(view.hasText("打开音乐库"))
+            fun libraryBounds() = view.nodes().single {
+                it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "打开音乐库" }
+            }.boundsInRoot
+            val initial = libraryBounds()
             offline = false
             view.chooseItem("重试")
+            settle()
+            assertTrue(view.hasText("正在加载推荐"))
+            assertEquals(initial, libraryBounds())
+            songsReady.complete(Unit)
+            settle()
+            assertFalse(view.hasText("打开音乐库"))
+            assertTrue(player.daily.isNotEmpty())
+            listsReady.complete(Unit)
             settle()
             assertFalse(view.hasText("打开音乐库"))
             assertTrue(player.daily.isNotEmpty() && player.playlists.isNotEmpty())

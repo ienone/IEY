@@ -34,18 +34,22 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
     val compact = t.size == SizeClass.Compact
     val atTop = remember(scroll) { scroll.value == 0 }
     val sections = rememberShelfStage(LocalShortTabMotion.current && atTop && !s.reduced)
-    val unavailable = compact && s.daily.isEmpty() && s.playlists.isEmpty() &&
-        s.songsStatus.endsWith("失败") && s.playlistsStatus.endsWith("失败")
+    val unavailable = compact && s.recommendationsUnavailable
     if (unavailable) {
         TonalGroup(contentPadding = PaddingValues(20.dp)) {
-            Label("暂时无法加载推荐", MaterialTheme.typography.titleLarge)
+            val retrying = s.retryingRecommendations
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Label(if (retrying) "正在加载推荐" else "暂时无法加载推荐", MaterialTheme.typography.titleLarge)
+                if (retrying && loadingAnimationEnabled) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                Button(enabled = !retrying, onClick = {
                     s.dailyRetry++
                     s.playlistsRetry++
                 }) { Text("重试") }
-                FilledTonalButton(onClick = { s.selectTab(Tab.Library) }) { Text("打开音乐库") }
+                if (s.deviceMusic != null) FilledTonalButton(onClick = { s.open("device") }) { Text("本地音乐") }
+                else FilledTonalButton(onClick = { s.selectTab(Tab.Library) }) { Text("打开音乐库") }
                 if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
             }
         }
@@ -66,7 +70,6 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
             }
         }
     }
-    // The retry panel leaves composition as soon as loading starts. Keep FM alive with the page.
     LaunchedEffect(s, s.nickname, s.accountGeneration, s.dailyRetry) { s.prepareFm() }
     if (compact && sections > 0) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {

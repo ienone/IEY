@@ -53,6 +53,19 @@ enum class Tab(val label: String, val icon: Glyph) {
     Profile("我的", Glyph.Profile),
 }
 
+private enum class RecommendationState {
+    Loading, Ready, Failed, Retrying;
+
+    val unavailable get() = this == Failed || this == Retrying
+    fun start() = if (unavailable) Retrying else Loading
+    fun label(noun: String, empty: Boolean) = when (this) {
+        Loading -> "正在加载$noun"
+        Retrying -> "正在重试"
+        Failed -> "${noun}加载失败"
+        Ready -> if (empty) "暂无推荐$noun" else ""
+    }
+}
+
 internal enum class Feed {
     Account,
     Profile,
@@ -257,11 +270,14 @@ class PlayerState(
 
     internal var dailyRetry by mutableIntStateOf(0)
     internal var playlistsRetry by mutableIntStateOf(0)
-    var songsStatus by mutableStateOf("正在加载曲目")
-        private set
-
-    var playlistsStatus by mutableStateOf("正在加载歌单")
-        private set
+    private var songsLoad by mutableStateOf(RecommendationState.Loading)
+    private var playlistsLoad by mutableStateOf(RecommendationState.Loading)
+    val songsStatus get() = songsLoad.label("曲目", daily.isEmpty())
+    val playlistsStatus get() = playlistsLoad.label("歌单", playlists.isEmpty())
+    internal val recommendationsUnavailable get() = daily.isEmpty() && playlists.isEmpty() &&
+        songsLoad.unavailable && playlistsLoad.unavailable
+    internal val retryingRecommendations get() = songsLoad == RecommendationState.Retrying ||
+        playlistsLoad == RecommendationState.Retrying
 
     var positionMs by mutableLongStateOf(initialPositionSeconds * 1000L)
         private set
@@ -994,7 +1010,7 @@ class PlayerState(
     val favorites = mutableStateListOf<TrackSummary>()
 
     suspend fun loadDaily() {
-        songsStatus = "正在加载曲目"
+        songsLoad = songsLoad.start()
         val editionDate = date
         sessionRequest(
             {
@@ -1005,14 +1021,14 @@ class PlayerState(
                 daily = edition.tracks
                 dailyReasons = edition.reasons
                 dailyDate = editionDate
-                songsStatus = if (daily.isEmpty()) "暂无推荐曲目" else ""
+                songsLoad = RecommendationState.Ready
                 if (track == null && daily.isNotEmpty()) {
                     installQueue(daily, daily.first(), radio = false)
                     track = daily.first()
                     positionMs = positionMs.coerceAtMost(daily.first().durationMs)
                 }
             },
-            { songsStatus = "曲目加载失败" },
+            { songsLoad = RecommendationState.Failed },
         )
     }
 
@@ -1085,14 +1101,14 @@ class PlayerState(
 
     suspend fun loadPlaylists() {
         invalidatePlaylistCache()
-        playlistsStatus = "正在加载歌单"
+        playlistsLoad = playlistsLoad.start()
         sessionRequest(
             { repository.personalizedPlaylists() },
             {
                 playlists = it
-                playlistsStatus = if (it.isEmpty()) "暂无推荐歌单" else ""
+                playlistsLoad = RecommendationState.Ready
             },
-            { playlistsStatus = "歌单加载失败" },
+            { playlistsLoad = RecommendationState.Failed },
         )
     }
 
@@ -1743,8 +1759,8 @@ class PlayerState(
         dailyReasons = emptyMap()
         newSongs = emptyList()
         playlists = emptyList()
-        songsStatus = "正在加载曲目"
-        playlistsStatus = "正在加载歌单"
+        songsLoad = RecommendationState.Loading
+        playlistsLoad = RecommendationState.Loading
         feedStatus.putAll(initialFeedStatus)
         search = CatalogSearch(query.trim(), repository)
         discovery = PlaylistDiscovery(repository)
