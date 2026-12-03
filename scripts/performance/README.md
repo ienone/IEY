@@ -19,6 +19,8 @@ python3 scripts/performance/desktop.py /tmp/iey-flow --lyrics --full-flow
 python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
 python3 scripts/performance/desktop.py /tmp/iey-library --library 10000 --runs 1
 python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 2100 --cycles 8 --sample-memory
+# 复用上方 current 构建的 classpath。依次输出通知次数、保存耗时中位数、P95 和最大值（纳秒）。
+java -Djava.awt.headless=true -cp "$(cat qa_artifacts/performance/current/classpath)" scripts/performance/AppearanceProbe.java
 ```
 
 每次启动读取目标版本的打包 JVM 参数，独立进程使用输出目录下的 home 和测试封面。每个目录对应一个版本，同目录重复运行会追加样本。严谨对比时用 `--runs 1` 交替运行。探针通过 Gradle 初始化脚本临时加入 desktopTest，不随应用打包。升级 Compose 后若内部场景字段变动，需同步检查探针。
