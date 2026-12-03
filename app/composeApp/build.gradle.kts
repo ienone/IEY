@@ -70,10 +70,12 @@ val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
     compileSdk = 37
+    testBuildType = "profile"
     ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
         minSdk = androidApiFloor
+        testInstrumentationRunner = "studio.iey.HardwarePaletteTest"
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
         versionCode = 10
@@ -81,6 +83,17 @@ android {
     }
     buildTypes {
         create("preview") {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // Record ART rules using original method names, with the same release settings.
+        create("profile") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
@@ -91,6 +104,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
+    sourceSets["main"].baselineProfiles.srcDir("src/androidMain/baselineProfiles")
+    sourceSets["main"].resources.srcDir("src/commonMain/resources")
 }
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
@@ -216,3 +231,6 @@ tasks.register<Test>("accountPreview") {
     systemProperty("java.awt.headless", "true")
     outputs.upToDateWhen { false }
 }
+    dependsOn(buildDesktopRust)
+    systemProperty("jna.library.path", rustRelease)
+    inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
