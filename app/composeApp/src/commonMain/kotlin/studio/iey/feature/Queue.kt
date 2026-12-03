@@ -220,7 +220,13 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                                         .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
                                         .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
                                             if (editing) actions = true
-                                            else queuePosition().takeIf { it >= 0 }?.let { s.skip(it + 1) }
+                                            else queuePosition().takeIf { it >= 0 }?.let {
+                                                s.skip(it + 1)
+                                                if (searching) {
+                                                    searching = false
+                                                    showQueueStart = true
+                                                }
+                                            }
                                         }
                                         .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

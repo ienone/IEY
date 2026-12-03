@@ -3059,9 +3059,10 @@ class VisualAcceptanceTest {
                 image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
             }
         }
-        fun bounds(tag: String) = view.nodes().single {
+        fun node(tag: String) = view.nodes().single {
             it.config.getOrNull(SemanticsProperties.TestTag) == tag
-        }.boundsInRoot
+        }
+        fun bounds(tag: String) = node(tag).boundsInRoot
         try {
             settle("landscape-queue")
             val initial = bounds("queue-list").height
@@ -3077,9 +3078,11 @@ class VisualAcceptanceTest {
             assertTrue(input.config[SemanticsActions.SetText].action!!(AnnotatedString(target.name)))
             settle("landscape-queue-match")
             assertTrue(bounds("queued-${target.id}").height >= 48f)
-            view.tap("退出查找")
+            assertTrue(node("queued-${target.id}").config[SemanticsActions.OnClick].action!!())
             height.value = 320
             settle("landscape-queue-restored")
+            assertEquals(target.id, player.track?.id)
+            assertTrue(bounds("queued-${player.nextInQueue.first().id}").height >= 48f)
             assertEquals(initial, bounds("queue-list").height, 1f)
         } finally { view.close() }
     }
