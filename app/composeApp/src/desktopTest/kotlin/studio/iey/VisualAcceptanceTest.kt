@@ -2319,6 +2319,33 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun discoveryMountsVisibleRowsAndPlaysBeyondThePreview() {
+        val player = PlayerState(root = Tab.Discover)
+        val view = scene(390, 700, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(36) { time += 25_000_000L; view.render(time).close() }
+        fun row(index: Int) = view.nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "track-row-${player.newSongs[index].id}"
+        }
+        try {
+            settle()
+            assertTrue(player.newSongs.size > 8)
+            assertNull(row(7))
+            val list = view.nodes().first { SemanticsActions.ScrollBy in it.config &&
+                SemanticsProperties.VerticalScrollAxisRange in it.config }
+            assertTrue(list.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5000f))
+            settle()
+            assertNull(row(8))
+            val point = assertNotNull(row(7)).boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
+            settle()
+            assertEquals(player.newSongs[7], player.track)
+            assertEquals(player.newSongs[8], player.nextInQueue.first())
+        } finally { view.close() }
+    }
+
+    @Test
     fun officialChartLoadsIndependentlyAndHoverOpensThePointedChart() {
         val catalog = CompletableDeferred<List<PlaylistSummary>>()
         val firstTracks = CompletableDeferred<List<TrackSummary>>()
@@ -2352,7 +2379,17 @@ class VisualAcceptanceTest {
             assertNotNull(tag("chart-loading"))
             select(second.id)
             val song = runBlocking { LocalIeyRepository.chartTracks(second.id) }.first()
-            assertNotNull(tag("chart-song-${second.id}-${song.id}"))
+            fun leadAction() = assertNotNull(tag("chart-song-${second.id}-${song.id}"))
+                .subtree().firstNotNullOf { it.config.getOrNull(SemanticsActions.OnClick) }
+            player.play(song, listOf(song), "daily")
+            draw()
+            assertEquals("播放${song.name}", leadAction().label)
+            check(leadAction().action!!.invoke())
+            draw()
+            assertEquals("playlist/${second.id}", player.queueSource)
+            assertEquals("暂停${song.name}", leadAction().label)
+            check(leadAction().action!!.invoke())
+            assertFalse(player.playing)
             firstTracks.complete(listOf(song))
             select(first.id)
             select(second.id)

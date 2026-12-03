@@ -46,7 +46,7 @@ internal fun LoadingLine(label: String) {
 
 // A placeholder is one accessible progress item. Paint its bars in a single
 // pass so loading a shelf needs no nested layout or width subcomposition.
-private fun DrawScope.block(color: Color, x: Dp, y: Dp, width: Dp, height: Dp, radius: Dp) {
+internal fun DrawScope.block(color: Color, x: Dp, y: Dp, width: Dp, height: Dp, radius: Dp) {
     if (width <= 0.dp) return
     val left = if (layoutDirection == LayoutDirection.Rtl) size.width - (x + width).toPx() else x.toPx()
     drawRoundRect(color, Offset(left, y.toPx()), Size(width.toPx(), height.toPx()), CornerRadius(radius.toPx()))

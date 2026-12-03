@@ -35,12 +35,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.carousel.*
@@ -119,24 +119,16 @@ internal fun SharedTransitionScope.RecommendationsPage(s: PlayerState, t: IeyDen
             state = scroll,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
                 top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
-            verticalArrangement = Arrangement.spacedBy(if (songs) 3.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (songs) 0.dp else 16.dp),
         ) {
             item {
-                Box(Modifier.padding(bottom = if (songs) 10.dp else 0.dp)) {
+                Box(Modifier.padding(bottom = if (songs) 13.dp else 0.dp)) {
                     PageTitle(if (songs) "推荐新歌" else "推荐歌单", s)
                 }
             }
             if (songs) {
-                val tracks = s.newSongs
-                val count = tracks.size
-                if (count == 0) item {
-                    StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) {
-                        scope.launch { s.loadNewSongs() }
-                    }
-                }
-                val mounted = if (previewOnly) minOf(count, NewSongPreviewSize) else count
-                items((mounted + songColumns - 1) / songColumns) { row ->
-                    NewSongRow(s, t, tracks, row, songColumns, count)
+                newSongRows(this@RecommendationsPage, s, t, songColumns, deferTail = previewOnly) {
+                    scope.launch { s.loadNewSongs() }
                 }
             } else {
                 val lists = s.playlists
@@ -204,50 +196,54 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     val enteringTab = s.pageMotion == PageMotion.NextTab || s.pageMotion == PageMotion.PreviousTab
     val atTop = remember(scroll) { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0 }
     val stage = rememberShelfStage(enteringTab && atTop && !s.reduced, waitForChart = !compact)
-    LazyColumn(
-        Modifier.widthIn(max = t.maxContent).fillMaxSize(),
-        state = scroll,
-        contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
-            top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
-    ) {
-        if (showSearch) item("search") { SearchHeader(s, true, sharedArt("search-surface")) }
-        if (!compact) item("title") { Label("发现", MaterialTheme.typography.headlineLarge) }
-        item("charts") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
-                if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
-                    ChartSkeleton(withTabs = true)
-                }) { scope.launch { s.loadCharts() } }
-                else ChartCountdown(s, compact)
+    BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
+        val columns = songColumns(maxWidth - t.gutter * 2)
+        val gap = if (compact) 12.dp else 16.dp
+        LazyColumn(
+            Modifier.fillMaxSize(), state = scroll,
+            contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = gap, bottom = t.gutter + dockInset),
+        ) {
+            if (showSearch) item("search") {
+                Box(Modifier.padding(bottom = gap)) { SearchHeader(s, true, sharedArt("search-surface")) }
             }
-        }
-        if (stage >= 1) item("playlists") {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle("推荐歌单") { s.open("playlists") }
-                    FilledTonalButton(onClick = { s.open("browse-playlists") },
-                        modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                        Symbol(Glyph.Discover, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("歌单广场")
-                    }
+            if (!compact) item("title") {
+                Label("发现", MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = gap))
+            }
+            item("charts") {
+                Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+                    if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
+                        ChartSkeleton(withTabs = true)
+                    }) { scope.launch { s.loadCharts() } }
+                    else ChartCountdown(s, compact)
                 }
-                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus, loading = { label ->
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        if (maxWidth < 540.dp) LoadingCarousel(label, shelfCoverWidth(maxWidth), shelfCoverWidth(maxWidth) + 48.dp)
-                        else LoadingCarousel(label, 290.dp, 180.dp)
-                    }
-                }) { s.playlistsRetry++ }
-                else RecommendedSleeves(s)
             }
-        }
-        if (stage >= 2) item("songs") {
-            Column {
-                SectionTitle("推荐新歌") { s.open("new") }
-                if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { scope.launch { s.loadNewSongs() } }
-                else NewSongPreview(s, t)
+            if (stage >= 1) item("playlists") {
+                Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle("推荐歌单") { s.open("playlists") }
+                        FilledTonalButton(onClick = { s.open("browse-playlists") },
+                            modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                            Symbol(Glyph.Discover, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("歌单广场")
+                        }
+                    }
+                    if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus, loading = { label ->
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth < 540.dp) LoadingCarousel(label, shelfCoverWidth(maxWidth), shelfCoverWidth(maxWidth) + 48.dp)
+                            else LoadingCarousel(label, 290.dp, 180.dp)
+                        }
+                    }) { s.playlistsRetry++ }
+                    else RecommendedSleeves(s)
+                }
+            }
+            if (stage >= 2) {
+                item("songs") { SectionTitle("推荐新歌") { s.open("new") } }
+                newSongRows(this@DiscoverPage, s, t, columns, limit = NewSongPreviewSize) {
+                    scope.launch { s.loadNewSongs() }
+                }
             }
         }
     }
@@ -256,31 +252,29 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
 @Composable
 private fun songColumns(width: Dp) = if (width >= 640.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
 
-@Composable
-private fun SharedTransitionScope.NewSongPreview(s: PlayerState, t: IeyDensityTokens) {
-    val tracks = s.newSongs
-    val count = minOf(NewSongPreviewSize, tracks.size)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = songColumns(maxWidth)
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            repeat((count + columns - 1) / columns) { NewSongRow(s, t, tracks, it, columns, count) }
-        }
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.NewSongRow(
-    s: PlayerState, t: IeyDensityTokens, tracks: List<TrackSummary>, row: Int, columns: Int, count: Int,
+private fun LazyListScope.newSongRows(
+    shared: SharedTransitionScope, s: PlayerState, t: IeyDensityTokens, columns: Int,
+    limit: Int = Int.MAX_VALUE, deferTail: Boolean = false, retry: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        repeat(columns) { column ->
-            val index = row * columns + column
-            if (index >= count) Spacer(Modifier.weight(1f))
-            else {
-                val track = tracks[index]
-                val transition = if (index < NewSongPreviewSize) sharedArt("new-song-${track.id}") else Modifier
-                Box(Modifier.weight(1f).then(transition)) {
-                    TrackRow(track, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
+    val tracks = s.newSongs
+    val count = minOf(limit, tracks.size)
+    if (count == 0) item {
+        StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }, retry = retry)
+    }
+    val mounted = if (deferTail) minOf(count, NewSongPreviewSize) else count
+    items((mounted + columns - 1) / columns) { row ->
+        Row(Modifier.padding(top = if (row == 0) 0.dp else 3.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(columns) { column ->
+                val index = row * columns + column
+                if (index >= count) Spacer(Modifier.weight(1f))
+                else {
+                    val track = tracks[index]
+                    val transition = if (index < NewSongPreviewSize) {
+                        shared.sharedArt("new-song-${track.id}")
+                    } else Modifier
+                    Box(Modifier.weight(1f).then(transition)) {
+                        TrackRow(track, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
+                    }
                 }
             }
         }
@@ -459,37 +453,39 @@ private fun ChartSkeleton(withTabs: Boolean) {
     val bar = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)
     Column(Modifier.fillMaxWidth().testTag("chart-loading").progressSemantics().semantics { contentDescription = "正在加载官方排行榜" },
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (withTabs) Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            repeat(4) { Spacer(Modifier.weight(1f, fill = false).width(86.dp).height(34.dp).background(color, RoundedCornerShape(12.dp))) }
+        if (withTabs) Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+            val width = minOf(86.dp, (size.width.toDp() - 18.dp) / 4)
+            repeat(4) { block(color, (width + 6.dp) * it, 7.dp, width, 34.dp, 12.dp) }
         }
         ChartPodium(lead = { modifier ->
             BoxWithConstraints(modifier) {
-                val art = chartArtSize(maxWidth)
-                Row(Modifier.fillMaxWidth().background(color, RoundedCornerShape(24.dp, 42.dp, 24.dp, 24.dp))
-                    .padding(horizontal = 10.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Spacer(Modifier.size(art).background(bar, RoundedCornerShape(22.dp)))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Spacer(Modifier.fillMaxWidth(.8f).height(16.dp).background(bar, CircleShape))
-                        Spacer(Modifier.fillMaxWidth(.5f).height(9.dp).background(bar, CircleShape))
-                    }
+                val art = chartArtSize(maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f))
+                Canvas(Modifier.fillMaxWidth().height(art + 24.dp).background(color, chartLeadShape)) {
+                    val textWidth = size.width.toDp() - art - 34.dp
+                    block(bar, 10.dp, 12.dp, art, art, 22.dp)
+                    block(bar, art + 24.dp, art / 2 - 4.dp, textWidth * .8f, 16.dp, 8.dp)
+                    block(bar, art + 24.dp, art / 2 + 20.dp, textWidth * .5f, 9.dp, 5.dp)
                 }
             }
         }, runners = { modifier, wide, compact ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val height = if (wide) 78.dp else 48.dp
+            val art = if (wide) 54.dp else 42.dp
+            Canvas(modifier.height(height * 2 + 4.dp)) {
+                val left = if (compact) 8.dp else 42.dp
+                val text = left + art + 12.dp
                 repeat(2) { index ->
-                    Row(Modifier.fillMaxWidth().height(if (wide) 78.dp else 48.dp).padding(horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (!compact) Spacer(Modifier.width(22.dp).height(14.dp).background(color, CircleShape))
-                        Spacer(Modifier.size(if (wide) 54.dp else 42.dp).background(color, RoundedCornerShape(8.dp)))
-                        Spacer(Modifier.fillMaxWidth(if (index == 0) .52f else .68f).height(12.dp).background(color, CircleShape))
-                    }
+                    val center = (height + 4.dp) * index + height / 2
+                    if (!compact) block(color, 8.dp, center - 7.dp, 22.dp, 14.dp, 7.dp)
+                    block(color, left, center - art / 2, art, art, 8.dp)
+                    val width = (size.width.toDp() - text - 8.dp) * if (index == 0) .52f else .68f
+                    block(color, text, center - 6.dp, width, 12.dp, 6.dp)
                 }
             }
         })
     }
 }
+
+private val chartLeadShape = RoundedCornerShape(24.dp, 42.dp, 24.dp, 24.dp)
 
 private fun chartArtSize(width: Dp) = (width * if (width < 420.dp) .36f else .43f).coerceIn(84.dp, 212.dp)
 
@@ -510,26 +506,25 @@ private fun ChartPodium(showRunners: Boolean = true, lead: @Composable (Modifier
 
 @Composable
 private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) {
-    fun play(track: TrackSummary) = s.play(track, chart.tracks, "playlist/${chart.playlist.id}")
+    val source = "playlist/${chart.playlist.id}"
+    fun select(track: TrackSummary) = s.selectSong(track, chart.tracks, source)
     val first = chart.tracks.first()
     ChartPodium(showRunners = chart.tracks.size > 1, lead = { modifier ->
-        val current = first.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}"
         SongActions(s, first, modifier) { menu ->
-            ChartLead(s, first, "playlist/${chart.playlist.id}", tones, first.id == s.track?.id, s.playing, s.reduced, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
-                if (current) s.togglePlayback() else play(first)
+            ChartLead(s, first, source, tones, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
+                select(first)
             }
         }
     }, runners = { modifier, wide, compact ->
         Column(modifier, verticalArrangement = Arrangement.Center) {
-            chart.tracks.drop(1).take(2).forEachIndexed { index, track ->
+            chart.tracks.subList(1, minOf(3, chart.tracks.size)).forEachIndexed { index, track ->
                 if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-                val playing = track.id == s.track?.id && s.playing && s.queueSource == "playlist/${chart.playlist.id}"
+                val playing = track.id == s.track?.id && s.playing && s.queueSource == source
                 SongActions(s, track) { menu ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .artCombinedClickable(track.sleeve, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
                             onLongClick = menu) {
-                            if (track.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}") s.togglePlayback()
-                            else play(track)
+                            select(track)
                         }
                         .testTag("chart-song-${chart.playlist.id}-${track.id}")
                         .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 2.dp),
@@ -537,7 +532,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                         if (!compact) Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
                             color = tones.primary)
                         Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
-                            SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), "playlist/${chart.playlist.id}")
+                            SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), source)
                             if (compact) {
                                 Badge(Modifier.align(Alignment.BottomStart), containerColor = tones.primaryContainer,
                                     contentColor = tones.onPrimaryContainer) { Text("${index + 2}") }
@@ -557,22 +552,23 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 }
 
 @Composable
-private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones: ColorScheme, current: Boolean, playback: Boolean, reduced: Boolean, modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
-    val playing = current && playback
+private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones: ColorScheme,
+    modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
+    val current = track.id == s.track?.id
+    val playing = current && s.playing && s.queueSource == source
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val small = maxWidth < 420.dp * scale
         val art = chartArtSize(maxWidth / scale)
-        val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 42.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
-        Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer)
+        Row(Modifier.fillMaxWidth().clip(chartLeadShape).background(tones.primaryContainer)
             .artCombinedClickable(track.sleeve, onClickLabel = "$action${track.name}", onLongClick = openMenu, onClick = play)
             .padding(start = 10.dp, end = if (small) 14.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
                 SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source)
-                if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(playing, reduced) }
+                if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(s.playing, s.reduced) }
                 Box(Modifier.size((if (small) 44.dp else 58.dp) * scale.coerceAtMost(1.5f))
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {
                     Label("01", MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
