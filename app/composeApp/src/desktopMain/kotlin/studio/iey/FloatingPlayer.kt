@@ -35,10 +35,10 @@ internal fun FloatingPlayerWindow(s: PlayerState) {
 @Composable
 internal fun FloatingPlayerContent(s: PlayerState, pinned: Boolean, togglePin: () -> Unit) {
     val song = s.track
-    val lines = remember(s.verses) { s.verses?.lines.orEmpty().filter { it.text.isNotBlank() } }
+    val lines = rememberLyricCues(s, romanization = false).orEmpty()
     val line by remember(lines, s) { derivedStateOf {
         val time = s.positionMs - s.lyricOffset
-        lines.getOrNull(lines.cueAt(time) { it.startMs })
+        lines.getOrNull(lines.cueAt(time) { it.line.startMs })
     } }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         val wide = maxWidth >= 440.dp
@@ -59,13 +59,19 @@ internal fun FloatingPlayerContent(s: PlayerState, pinned: Boolean, togglePin: (
                 FilterChip(selected = pinned, onClick = togglePin, label = { Text("置顶") })
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val show: @Composable (studio.iey.data.LyricLine?) -> Unit = { cue ->
-                    SelectionContainer {
+                val show: @Composable (LyricCue?) -> Unit = { cue ->
+                    if (cue?.gap != null) {
+                        val colors = MaterialTheme.colorScheme
+                        MusicalPause(cue.gap, Modifier.fillMaxWidth(), TextAlign.Center, 1f,
+                            colors.onSurface.copy(alpha = .38f), colors.primary) {
+                            cue.pauseProgress(s.positionMs - s.lyricOffset)
+                        }
+                    } else SelectionContainer {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(cue?.text ?: song?.name.orEmpty(), style = MaterialTheme.typography.titleLarge,
+                            Text(cue?.line?.text ?: song?.name.orEmpty(), style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, maxLines = 2)
-                            if (s.lyricTranslations && !cue?.translation.isNullOrBlank())
-                                Label(cue.translation.orEmpty(), muted = true)
+                            if (s.lyricTranslations && !cue?.line?.translation.isNullOrBlank())
+                                Label(cue.line.translation.orEmpty(), muted = true)
                         }
                     }
                 }

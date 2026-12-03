@@ -2763,6 +2763,39 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun floatingLyricsFollowInstrumentalBreaksAndBackwardSeeks() {
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun lyrics(id: ULong) = LyricDocument(listOf(
+                LyricLine(0, null, "第一句", emptyList(), null),
+                LyricLine(2000, null, "", emptyList(), null),
+                LyricLine(9000, null, "第二句", emptyList(), null),
+            ))
+        }
+        val player = PlayerState(repository = repo).apply { reduced = true }
+        runBlocking {
+            player.loadDaily()
+            player.loadLyrics(player.track!!.id)
+        }
+        val view = scene(520, 178, Gesture()) {
+            studio.iey.theme.IeyTheme(player.ambientPalette, true, true) { FloatingPlayerContent(player, true) {} }
+        }
+        var time = 0L
+        fun seek(ms: Long) {
+            player.syncPlayback(ms, false)
+            repeat(3) { time += 16_666_667; view.render(time).close() }
+        }
+        try {
+            seek(9000)
+            assertTrue(view.hasText("第二句"))
+            seek(4000)
+            assertFalse(view.hasText("第一句"))
+            assertTrue(view.nodes().any { "间奏" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+            seek(0)
+            assertTrue(view.hasText("第一句"))
+        } finally { view.close() }
+    }
+
+    @Test
     fun floatingLyricsUseTheCurrentTrackAndPlayback() {
         val player = PlayerState().apply { reduced = true }
         runBlocking {
