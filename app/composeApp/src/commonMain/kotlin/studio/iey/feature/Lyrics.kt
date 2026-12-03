@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -141,6 +142,11 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
         val centered = pinned || !compact
         val focusHeight = maxHeight * (if (centered) .5f else .38f)
         val alignment = s.lyricAlignment.alignment
+        val horizontal = when (alignment) {
+            TextAlign.Left -> AbsoluteAlignment.Left
+            TextAlign.Right -> AbsoluteAlignment.Right
+            else -> Alignment.CenterHorizontally
+        }
         val scrollSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
         LaunchedEffect(lines, target, following, s.reduced, focusHeight) {
             if (!following) return@LaunchedEffect
@@ -209,7 +215,8 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                             following = true
                         }
                         .semantics { selected = active }
-                        .padding(horizontal = if (pinned) 24.dp else 8.dp, vertical = if (pinned) 21.dp else if (compact) 6.dp else 10.dp)
+                        .padding(horizontal = if (pinned) 18.dp else 2.dp, vertical = if (pinned) 21.dp else if (compact) 6.dp else 10.dp),
+                    horizontalAlignment = horizontal,
                 ) {
                     // Fade the text itself so nested text layers need no offscreen blur or alpha buffers.
                     val strength = if (pinned && following && current >= 0)
@@ -231,14 +238,16 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                             2 -> 1.25.dp
                             else -> 1.75.dp
                         } else 0.dp, if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
-                    Column(Modifier.fillMaxWidth().blur(softness).graphicsLayer {
+                    // Keep the full row tappable, but blur only the text bounds. Leave
+                    // six dp inside the layer so soft edges have room on both sides.
+                    Column(Modifier.blur(softness).padding(horizontal = 6.dp).graphicsLayer {
                         scaleX = .975f + .025f * emphasis.value
                         scaleY = scaleX
-                        transformOrigin = TransformOrigin(when (alignment) { androidx.compose.ui.text.style.TextAlign.Center -> .5f; androidx.compose.ui.text.style.TextAlign.Right -> 1f; else -> 0f }, .5f)
-                    }) textBlock@{
-                        val paragraph = Modifier.fillMaxWidth().testTag("lyric-text-${cue.sourceIndex}")
+                        transformOrigin = TransformOrigin(when (alignment) { TextAlign.Center -> .5f; TextAlign.Right -> 1f; else -> 0f }, .5f)
+                    }, horizontalAlignment = horizontal) textBlock@{
+                        val paragraph = Modifier.testTag("lyric-text-${cue.sourceIndex}")
                         if (cue.gap != null) {
-                            MusicalPause(cue.gap, paragraph, alignment, readingScale,
+                            MusicalPause(cue.gap, paragraph.fillMaxWidth(), alignment, readingScale,
                                 ink.copy(alpha = OuterLyricAlpha * strength), accent) {
                                 if (!active) -1f else
                                     (position() - s.lyricOffset - line.startMs).toFloat() / requireNotNull(line.durationMs)
@@ -251,12 +260,12 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         } else if (line.text.hasLyricText()) Text(line.text, paragraph, style = style,
                             color = lerp(ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha * strength), accent, emphasis.value))
                         if (s.lyricRomanization && line.romanization != null && line.romanization.hasLyricText()) {
-                            Text(line.romanization, Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = alignment, style = MaterialTheme.typography.bodyMedium,
+                            Text(line.romanization, Modifier.padding(top = 3.dp), textAlign = alignment, style = MaterialTheme.typography.bodyMedium,
                                 fontSize = (readingScale * if (pinned) 13 else if (compact) 14 else 16).sp, color = lerp(ink.copy(alpha = (supportAlpha - .03f) * strength), accent, emphasis.value))
                         }
                         val translation = line.translation
                         if (s.lyricTranslations && translation != null && translation.hasLyricText() && translation.trim() != line.text.trim()) {
-                            Text(translation, Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = alignment, fontSize = (readingScale * if (pinned) 14 else if (compact) 15 else 18).sp,
+                            Text(translation, Modifier.padding(top = 3.dp), textAlign = alignment, fontSize = (readingScale * if (pinned) 14 else if (compact) 15 else 18).sp,
                                 lineHeight = (readingScale * if (compact) 20 else 24).sp,
                                 color = lerp(ink.copy(alpha = supportAlpha * strength), accent, emphasis.value))
                         }
