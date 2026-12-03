@@ -49,7 +49,6 @@ import studio.iey.navigation.followPlayback
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.readAppearance
-import studio.iey.theme.ambientScheme
 import studio.iey.theme.writeAppearance
 
 private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
@@ -103,14 +102,7 @@ class IeyApplication : Application() {
         scope.async(Dispatchers.IO) {
             studio.iey.feature.configureArtworkCache()
             val appearancePrefs = getSharedPreferences("appearance", MODE_PRIVATE)
-            val appearance = AndroidAppearanceStore(appearancePrefs)
             val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            // Resolve the first Material scheme while the native library opens.
-            launch(Dispatchers.Default) {
-                val settings = appearance.read()
-                ambientScheme(settings.appPalette.palette, settings.themeMode.isDark(systemDark),
-                    settings.paletteStyle, settings.highContrastDark)
-            }
             val playbackPrefs = getSharedPreferences("playback", MODE_PRIVATE)
             val searchPrefs = getSharedPreferences("search", MODE_PRIVATE)
             val time = listening
@@ -121,7 +113,7 @@ class IeyApplication : Application() {
                 PlayerState(
                     darkMode = systemDark,
                     repository = repo, audio = audio, listeningTime = time, deviceMusic = music,
-                    appearanceStore = appearance,
+                    appearanceStore = AndroidAppearanceStore(appearancePrefs),
                     playbackPreferences = AndroidPlaybackPreferences(playbackPrefs),
                     searchHistoryStore = AndroidSearchHistory(searchPrefs),
                     sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
