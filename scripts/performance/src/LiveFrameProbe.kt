@@ -77,8 +77,10 @@ fun main(args: Array<String>) {
 private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.CoroutineDispatcher) {
     Covers.prepare()
     val gpu = metal()
-    val w = 2200
-    val h = 1480
+    val w = Integer.getInteger("iey.width", 2200)
+    val h = Integer.getInteger("iey.height", 1480)
+    val cycles = Integer.getInteger("iey.cycles", 3)
+    println("pixels=${w}x$h cycles=$cycles")
     val surface = Surface.makeRenderTarget(gpu, false, ImageInfo.makeN32Premul(w, h))
     val recorder = PictureRecorder()
     val bean = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
@@ -134,7 +136,7 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
     checkNotNull(state.track)
     println("covers=" + coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache!!.size)
     val cpu = bean.processCpuTime
-    repeat(3) { cycle ->
+    repeat(cycles) { cycle ->
         for (step in 0..1) {
             state.selectTab(if (step == 0) Tab.Discover else Tab.Home)
             sample("tab", cycle * 2 + step, 60)
@@ -146,6 +148,15 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         val scroll = node("home-scroll").config[SemanticsActions.ScrollBy].action!!
         check(scroll(0f, if (cycle % 2 == 0) 440f else -440f))
         sample("scroll", cycle, 60)
+        if (java.lang.Boolean.getBoolean("iey.sampleMemory")) {
+            val process = ProcessBuilder("/usr/bin/vmmap", "-summary", ProcessHandle.current().pid().toString())
+                .redirectErrorStream(true).start()
+            val footprint = process.inputStream.bufferedReader().useLines { lines ->
+                lines.filter { it.trimStart().startsWith("Physical footprint") }.joinToString(" ") { it.trim() }
+            }
+            check(process.waitFor() == 0 && footprint.isNotEmpty()) { "Cannot read the probe's physical footprint" }
+            println("cycle=${cycle + 1} $footprint")
+        }
     }
     println("active_cpu_ms=" + (bean.processCpuTime - cpu) / 1e6)
     state.syncPlayback(0, false)
