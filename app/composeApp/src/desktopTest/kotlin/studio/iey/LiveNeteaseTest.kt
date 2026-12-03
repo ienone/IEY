@@ -81,6 +81,54 @@ class LiveNeteaseTest {
     }
 
     @Test
+    fun liveChartHoverScreenshot() = runBlocking(ui) {
+        val output = File(System.getProperty("iey.qa")).apply { mkdirs() }
+        RustIeyRepository(IeyCore()).use { repo ->
+            val releaseCatalog = CompletableDeferred<Unit>()
+            val source = object : IeyRepository by repo {
+                override suspend fun chartCatalog(): List<PlaylistSummary> {
+                    releaseCatalog.await()
+                    return repo.chartCatalog()
+                }
+            }
+            val player = PlayerState(root = Tab.Discover, repository = source)
+            val scene = appScene(player, context = ui)
+            suspend fun save(name: String) {
+                val settle = System.nanoTime() + 800_000_000L
+                scene.awaitUiFrame { System.nanoTime() >= settle }
+                check(ImageIO.write(scene.capture(), "png", File(output, "discover-chart-$name.png")))
+            }
+            try {
+                scene.awaitUiFrame {
+                    player.playlists.size >= 5 && player.playlists.take(5).all { player.trackPalette(it.sleeve) != null }
+                }
+                scene.artwork("chart-loading")
+                save("loading")
+                releaseCatalog.complete(Unit)
+                scene.awaitUiFrame {
+                    player.charts.size == 4 && player.charts.all { player.trackPalette(it.playlist.sleeve) != null }
+                }
+                val selected = player.charts[1]
+                val hovered = player.charts[2]
+                val tab = scene.artwork("chart-tab-${selected.playlist.id}")
+                check(tab.config[SemanticsActions.OnClick].action!!.invoke())
+                scene.awaitUiFrame {
+                    val tracks = selected.preview?.tracks.orEmpty()
+                    tracks.size == 3 && tracks.all { player.trackPalette(it.sleeve) != null }
+                }
+                scene.hoverChart(hovered.playlist.id)
+                scene.awaitUiFrame {
+                    scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == "chart-open-${hovered.playlist.id}" } != null
+                }
+                assertTrue(scene.artwork("chart-tab-${selected.playlist.id}").config[SemanticsProperties.Selected])
+                save("hover")
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
     fun loginQrCanBeReadFromProfilePage() {
         RustIeyRepository(IeyCore()).use { repo ->
             DesktopAudioController().use { audio ->

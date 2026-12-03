@@ -317,7 +317,7 @@ private fun playbackShape(current: Boolean): Shape {
 
 // Components painting their own hover feedback still forward presses, drags and keyboard focus to Material.
 @Composable
-private fun rememberWithoutHoverIndication(source: MutableInteractionSource): MutableInteractionSource =
+internal fun rememberWithoutHoverIndication(source: MutableInteractionSource): MutableInteractionSource =
     remember(source) {
         object : MutableInteractionSource by source {
             override val interactions = source.interactions.filterNot { it is HoverInteraction }

@@ -1517,15 +1517,9 @@ class VisualAcceptanceTest {
             check(tab(id).config[SemanticsActions.OnClick].action!!.invoke())
             draw(25)
         }
-        fun capture(name: String) {
-            view.render(time).use { image ->
-                image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
-            }
-        }
         try {
             draw()
             assertNotNull(tag("chart-loading"))
-            capture("discover-chart-loading")
             catalog.complete(charts)
             draw()
             tab(second.id)
@@ -1548,7 +1542,6 @@ class VisualAcceptanceTest {
             assertFalse(third.id in requests)
             view.sendPointerEvent(PointerEventType.Move, arrow, type = PointerType.Mouse)
             draw(12)
-            capture("discover-chart-hover")
             view.sendPointerEvent(PointerEventType.Press, arrow, type = PointerType.Mouse)
             view.sendPointerEvent(PointerEventType.Release, arrow, type = PointerType.Mouse)
             draw()

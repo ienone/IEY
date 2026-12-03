@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -236,15 +237,18 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                     captionPalette = s.artworkPalette(list.sleeve),
                     onPalette = { s.cacheTrackPalette(list.sleeve, it) },
                 )
-                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)) {
-                    Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
-                        modifier = sharedArt("title${list.id}"), maxLines = 2)
-                    Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
-                }
-                Spacer(Modifier.matchParentSize().visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(20.dp))
+                Box(Modifier.matchParentSize().visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(20.dp))
                     .clickable(role = Role.Button) { s.openPlaylist(list) }
-                    .semantics { contentDescription = list.name })
+                    .semantics { contentDescription = list.name }) {
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = ((size.width - 148.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f)
+                        }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
+                            modifier = sharedArt("title${list.id}"), maxLines = 2)
+                        Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
+                    }
+                }
             }
         }
     }
@@ -318,9 +322,19 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                 val reveal = list.id == (hovered ?: if (touch) selected.playlist.id else focused)
                 val palette = s.artworkPalette(list.sleeve)
                 val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
-                val ink = if (active) tones.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant
-                val corner by animateDpAsState(if (active) 12.dp else 22.dp, motion.fastSpatialSpec())
-                val fill by animateColorAsState(if (active) tones.tertiary else Color.Transparent, motion.fastEffectsSpec())
+                val tabInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
+                val arrowInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
+                val ink by animateColorAsState(when {
+                    active -> tones.onTertiary
+                    reveal -> tones.onTertiaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }, motion.fastEffectsSpec())
+                val corner by animateDpAsState(if (active) 12.dp else 18.dp, motion.fastSpatialSpec())
+                val fill by animateColorAsState(when {
+                    active -> tones.tertiary
+                    reveal -> tones.tertiaryContainer
+                    else -> Color.Transparent
+                }, motion.fastEffectsSpec())
                 val openLabel = "打开${list.name}"
                 Row(Modifier.onGloballyPositioned { bounds[list.id] = it.boundsInParent() }
                     .onFocusChanged {
@@ -329,7 +343,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                     verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.height(48.dp).testTag("chart-tab-${list.id}")
                         .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.openPlaylist(list); true }) }
-                        .selectable(active, interactionSource = null, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
+                        .selectable(active, interactionSource = tabInteractions, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
                         .padding(horizontal = if (small) 4.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
@@ -340,9 +354,10 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                     AnimatedVisibility(reveal,
                         enter = expandHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeIn(motion.fastEffectsSpec()),
                         exit = shrinkHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeOut(motion.fastEffectsSpec())) {
-                        Box(Modifier.size(48.dp).clip(CircleShape).testTag("chart-open-${list.id}")
-                            .clickable(enabled = reveal, role = Role.Button) { s.openPlaylist(list) }
-                            .semantics { contentDescription = openLabel }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.height(48.dp).width(if (compact) 48.dp else 36.dp).testTag("chart-open-${list.id}")
+                            .clickable(interactionSource = arrowInteractions, indication = artRipple(list.sleeve),
+                                enabled = reveal, role = Role.Button) { s.openPlaylist(list) }
+                            .semantics { contentDescription = openLabel }, contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart) {
                             Symbol(Glyph.Down, Modifier.size(18.dp).rotate(-90f), ink)
                         }
                     }
