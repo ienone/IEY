@@ -47,7 +47,8 @@ private fun TextLayoutResult.wordRuns(words: List<WordTiming>): List<TimedRun> {
 internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyle,
     ink: Color, accent: Color, modifier: Modifier) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
-    val positionMs = rememberDisplayPosition(s)
+    val display = rememberDisplayPosition(s)
+    val positionMs = { display() - s.lyricOffset }
     val smooth = s.playing && !s.reduced && studio.iey.theme.LocalVisualActivity.current
     val clock = remember(line) { Animatable(positionMs().toFloat()) }
     LaunchedEffect(s, line, smooth) {

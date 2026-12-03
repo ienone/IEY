@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.semantics.*
 import kotlin.test.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -52,6 +53,8 @@ import kotlin.time.Duration.Companion.minutes
 import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
+    private val sceneDispatcher = java.util.concurrent.Executor(java.awt.EventQueue::invokeLater).asCoroutineDispatcher()
+
     @Test
     fun fmSpectrumAttacksAndReleasesAtFixedFrequencyPositions() {
         val bands = ByteArray(64).apply { this[4] = 255.toByte(); this[59] = 210.toByte() }
@@ -98,27 +101,35 @@ class PlayerInteractionTest {
         val cues = lyricCues(raw, 24000, translations = true, romanization = true)
         assertEquals(listOf(0, 2, 4, 6, 7, 8, 9), cues.map { it.sourceIndex })
         assertEquals(listOf("前奏", "间奏", "尾奏"), cues.mapNotNull { it.gap })
+        assertEquals(listOf(6000L, 6500L, 6000L), cues.filter { it.gap != null }.map { it.line.durationMs })
         assertFalse(lyricCues(raw, 24000, false, false).any { it.sourceIndex == 8 })
         assertTrue(lyricCues(listOf(line(0, ""), line(5000, "")), 10000, true, true).isEmpty())
     }
 
     @Test
-    fun lyricsMoveIntoFocusAndHighlightAllThreeTexts() {
+    fun lyricsMoveIntoFocusAndHighlightAllThreeTexts() = runBlocking(sceneDispatcher) {
         val lines = List(5) { i -> LyricLine(i * 3000L, null, "Original $i", emptyList(), "翻译 $i", "romaji $i") }
         val s = PlayerState(repository = object : IeyRepository by LocalIeyRepository {
             override suspend fun lyrics(id: ULong) = LyricDocument(lines)
         })
-        runBlocking { s.loadDaily(); s.loadLyrics(s.track!!.id) }
+        s.loadDaily()
+        s.loadLyrics(s.track!!.id)
         s.lyricTranslations = true
         s.lyricRomanization = true
         s.syncPlayback(0, false)
-        val view = ImageComposeScene(500, 540, coroutineContext = Dispatchers.Unconfined) {
+        // Compose posts deferred semantics updates to the desktop event thread.
+        // Keep rendering and reading bounds on that same thread.
+        val view = ImageComposeScene(500, 540, coroutineContext = sceneDispatcher) {
             MaterialTheme(colorScheme = androidx.compose.material3.darkColorScheme(primary = Color.Red, onSurface = Color.White)) {
                 Lyrics(s, compact = false)
             }
         }
         var time = 0L
-        fun frames(count: Int) = repeat(count) { time += 16_666_667; view.render(time).close() }
+        suspend fun frames(count: Int) = repeat(count) {
+            kotlinx.coroutines.yield()
+            time += 16_666_667
+            view.render(time).close()
+        }
         fun bounds(value: String) = view.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }.first {
             it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == value }
         }.boundsInRoot
@@ -193,7 +204,7 @@ class PlayerInteractionTest {
         val scene = ImageComposeScene(1000, 620, coroutineContext = Dispatchers.Unconfined) {
             IeyTheme(s.appPalette.palette, true) { palette ->
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    NowPlayingStage(s, IeyDensityTokens.at(1000.dp), palette, dock, motion, 0f, 0f, {}, {}, 512)
+                    NowPlayingStage(s, IeyDensityTokens.at(1000.dp), palette, dock, motion, 0f, {}, {}, 512, maxWidth, maxHeight)
                 }
             }
         }
@@ -612,6 +623,7 @@ class PlayerInteractionTest {
     fun changingVolumeAndMuteReachDesktopEngineAndSurviveSwitchingTracks() {
         val output = mutableListOf<Float>()
         val engine = object : DesktopAudioEngine(NoHandle) {
+            override fun setEqualizer(bands: List<Byte>, balance: Byte) = Unit
             override fun setVolume(volume: Float) { output += volume }
         }
         DesktopAudioController(engine).use { audio ->
