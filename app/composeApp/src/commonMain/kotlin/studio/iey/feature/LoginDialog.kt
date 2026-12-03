@@ -16,8 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -48,113 +49,41 @@ internal fun LoginDialog(s: PlayerState) {
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         BoxWithConstraints(Modifier.padding(16.dp).widthIn(max = 740.dp).fillMaxWidth()) {
-            val split = maxWidth >= 628.dp && repo is AccountLoginRepository
+            val split = maxWidth >= 628.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) && repo is AccountLoginRepository
             val inset = if (split) 28.dp else 20.dp
             Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh) {
                 Column(
-                    Modifier.fillMaxWidth().padding(inset),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 14.dp, bottom = inset)
+                        .semantics { paneTitle = "登录网易云音乐" },
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Canvas(Modifier.size(42.dp)) {
-                            val r = size.minDimension / 2
-                            drawCircle(colors.primary)
-                            for (ring in 1..3) drawCircle(
-                                colors.onPrimary.copy(alpha = .40f),
-                                r * (.48f + ring * .13f),
-                                style = Stroke(1.dp.toPx()),
-                            )
-                            drawCircle(colors.tertiaryContainer, r * .39f)
-                            drawCircle(colors.onTertiaryContainer, r * .10f)
-                        }
-                        Text(
-                            "登录网易云音乐",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        IconButton(
-                            onClick = s::dismissLogin,
-                            enabled = !submitting,
-                            modifier = Modifier.semantics { contentDescription = "关闭登录" },
-                        ) {
-                            val ink = LocalContentColor.current
-                            Canvas(Modifier.size(20.dp)) {
-                                val a = size.width * .22f
-                                val b = size.width - a
-                                drawLine(
-                                    ink,
-                                    Offset(a, a),
-                                    Offset(b, b),
-                                    2.dp.toPx(),
-                                    StrokeCap.Round,
-                                )
-                                drawLine(
-                                    ink,
-                                    Offset(b, a),
-                                    Offset(a, b),
-                                    2.dp.toPx(),
-                                    StrokeCap.Round,
-                                )
-                            }
+                        Text("网易云音乐", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold)
+                        IconButton(onClick = s::dismissLogin, enabled = !submitting,
+                            modifier = Modifier.semantics { contentDescription = "关闭登录" }) {
+                            Symbol(Glyph.Close)
                         }
                     }
                     val scan: @Composable (Modifier) -> Unit = { modifier ->
-                        if (repo != null)
-                            Column(
-                                modifier
-                                    .background(
-                                        colors.secondaryContainer,
-                                        RoundedCornerShape(20.dp),
-                                    )
-                                    .padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement =
-                                    Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                            ) {
-                                Text(
-                                    "扫码登录",
-                                    color = colors.onSecondaryContainer,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                ScanLogin(repo, { !submitting }, s::completeLogin)
-                            }
+                        if (repo != null) Box(modifier.testTag("login-scan")
+                            .clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainer),
+                            contentAlignment = Alignment.Center) {
+                            ScanLogin(repo, { !submitting }, s::completeLogin)
+                        }
                     }
                     val form: @Composable (Modifier) -> Unit = { modifier ->
                         if (repo is AccountLoginRepository)
                             Column(
-                                modifier,
-                                verticalArrangement =
-                                    Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                                modifier.testTag("login-form"),
+                                verticalArrangement = Arrangement.spacedBy(18.dp),
                             ) {
-                                PrimaryTabRow(
-                                    selectedTabIndex = if (useCode) 0 else 1,
-                                    containerColor = Color.Transparent,
-                                ) {
-                                    listOf("验证码登录", "密码登录").forEachIndexed { index, label ->
-                                        val selected = useCode == (index == 0)
-                                        Tab(
-                                            selected = selected,
-                                            selectedContentColor = colors.primary,
-                                            unselectedContentColor = colors.onSurfaceVariant,
-                                            enabled = !submitting,
-                                            onClick = { useCode = index == 0 },
-                                            text = {
-                                                Text(
-                                                    label,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight =
-                                                        if (selected) FontWeight.Bold
-                                                        else FontWeight.Medium,
-                                                )
-                                            },
-                                        )
-                                    }
-                                }
+                                ConnectedButtonGroup(listOf("验证码", "密码"), if (useCode) 0 else 1,
+                                    enabled = !submitting) { useCode = it == 0 }
                                 key(useCode) {
                                     CredentialForm(repo, s, useCode, accountFields, submitting) {
                                         submitting = it
@@ -168,31 +97,40 @@ internal fun LoginDialog(s: PlayerState) {
                     ) {
                         when {
                             repo == null -> Text("当前为离线模式，无法连接网易云音乐")
-                            split ->
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(26.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    scan(Modifier.weight(.39f))
-                                    form(Modifier.weight(.61f))
-                                }
+                            split -> LoginColumns(scan, form)
                             else -> {
                                 if (showScan || repo !is AccountLoginRepository)
-                                    scan(Modifier.fillMaxWidth())
+                                    scan(Modifier.widthIn(max = 268.dp).fillMaxWidth().aspectRatio(1f))
                                 else form(Modifier.fillMaxWidth())
                                 if (repo is AccountLoginRepository)
                                     TextButton(
                                         onClick = { showScan = !showScan },
                                         enabled = !submitting,
                                     ) {
-                                        Text(if (showScan) "使用账号登录" else "使用扫码登录")
+                                        Text(if (showScan) "账号登录" else "扫码登录")
                                     }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+// Measure the form first so either method, larger type and inline errors determine the row height.
+@Composable
+private fun LoginColumns(scan: @Composable (Modifier) -> Unit, form: @Composable (Modifier) -> Unit) {
+    Layout(content = { scan(Modifier); form(Modifier) }, modifier = Modifier.fillMaxWidth()) { children, bounds ->
+        val gap = 28.dp.roundToPx()
+        val available = bounds.maxWidth - gap
+        val left = (available * .4f).toInt()
+        val right = available - left
+        val fields = children[1].measure(Constraints(minWidth = right, maxWidth = right))
+        val code = children[0].measure(Constraints.fixed(left, fields.height))
+        layout(bounds.maxWidth, fields.height) {
+            code.placeRelative(0, 0)
+            fields.placeRelative(left + gap, 0)
         }
     }
 }
@@ -234,7 +172,7 @@ private fun ScanLogin(
         }
     }
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 236.dp),
+        Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
     ) {
@@ -252,18 +190,13 @@ private fun ScanLogin(
             }
             else -> {
                 Box(
-                    Modifier.size(196.dp).clip(RoundedCornerShape(16.dp)).background(Color.White),
+                    Modifier.fillMaxSize().background(Color.White).padding(12.dp),
                     Alignment.Center,
                 ) {
                     val modules = qr?.modules
-                    if (modules == null) CircularProgressIndicator(Modifier.size(32.dp))
+                    if (modules == null) CircularProgressIndicator(Modifier.size(32.dp), color = Color.DarkGray)
                     else LoginCode(modules)
                 }
-                Text(
-                    "使用网易云音乐 App 扫一扫",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
             }
         }
     }
@@ -271,7 +204,7 @@ private fun ScanLogin(
 
 @Composable
 private fun LoginCode(modules: List<BooleanArray>) {
-    Canvas(Modifier.size(184.dp).semantics { contentDescription = "网易云音乐登录二维码" }) {
+    Canvas(Modifier.aspectRatio(1f).semantics { contentDescription = "网易云音乐登录二维码" }) {
         drawRect(Color.White)
         val cell = floor(size.minDimension / modules.size)
         val inset = floor((size.minDimension - cell * modules.size) / 2)
@@ -354,7 +287,7 @@ private fun CredentialForm(
             }
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         OutlinedTextField(
             account,
             {
@@ -397,7 +330,7 @@ private fun CredentialForm(
             Modifier.fillMaxWidth().testTag("login-secret"),
             enabled = enabled,
             singleLine = true,
-            label = { Text(if (useCode) "短信验证码" else "密码") },
+            label = { Text(if (useCode) "短信验证码" else "输入密码") },
             visualTransformation =
                 if (useCode) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions =
@@ -436,7 +369,7 @@ private fun CredentialForm(
         Button(
             onClick = { request(false) },
             enabled = canSubmit,
-            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("login-submit"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("login-submit"),
         ) {
             Text(if (busy && !sending) "正在登录…" else "登录")
         }

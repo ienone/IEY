@@ -2,7 +2,6 @@
 
 package studio.iey
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.*
@@ -70,7 +69,10 @@ class DesktopBridgeTest {
         val actions = mutableListOf<String>()
         val core =
             object : IeyCore(NoHandle) {
-                override suspend fun startQrLogin(): QrChallenge = awaitCancellation()
+                override suspend fun startQrLogin() = object : QrChallenge(NoHandle) {
+                    override fun url() = "https://example.invalid/iey-layout-fixture"
+                }
+                override suspend fun pollQrLogin(challenge: QrChallenge): QrLoginState = awaitCancellation()
 
                 override suspend fun sendLoginCode(phone: String, country: String) {
                     actions += "send/$country/$phone"
@@ -104,7 +106,7 @@ class DesktopBridgeTest {
         val saved = mutableListOf<String>()
         RustIeyRepository(core, saved::add).use { repo ->
             for ((method, identity) in
-                listOf("验证码登录" to "12345", "密码登录" to "12345", "密码登录" to "user@example.test")) {
+                listOf("验证码" to "12345", "密码" to "12345", "密码" to "user@example.test")) {
                 val state = PlayerState(expanded = 1f, repository = repo)
                 state.open("liked")
                 val origin = state.stack.toList()
@@ -115,7 +117,7 @@ class DesktopBridgeTest {
                     ImageComposeScene(
                         width,
                         780,
-                        content = { MaterialTheme { if (state.loginVisible) LoginDialog(state) } },
+                        content = { studio.iey.theme.IeyTheme(state.appPalette.palette, true, true) { if (state.loginVisible) LoginDialog(state) } },
                     )
                 try {
                     fun render() {
@@ -156,8 +158,24 @@ class DesktopBridgeTest {
                     }
                     render()
                     click(method)
+                    if (width > 600) {
+                        until { nodes().any { "网易云音乐登录二维码" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() } }
+                        val scan = tag("login-scan").boundsInWindow
+                        val form = tag("login-form").boundsInWindow
+                        assertEquals(scan.top, form.top, 1f)
+                        assertEquals(scan.bottom, tag("login-submit").boundsInWindow.bottom, 1f)
+                        assertTrue(scan.right < form.left)
+                    }
+                    System.getProperty("iey.qa")?.let { dir ->
+                        val variant = if (width < 600) "compact" else if (method == "验证码") "sms" else "password"
+                        scene.render(System.nanoTime() + 500_000_000L).use { image ->
+                            image.encodeToData()!!.use { data ->
+                                java.io.File(dir, "login-$variant.png").apply { parentFile.mkdirs() }.writeBytes(data.bytes)
+                            }
+                        }
+                    }
                     fill("login-account", identity)
-                    val sms = method == "验证码登录"
+                    val sms = method == "验证码"
                     if (sms) {
                         click("获取验证码")
                         until {
@@ -326,6 +344,7 @@ class DesktopBridgeTest {
             }
         }
         val engine = object : DesktopAudioEngine(NoHandle) {
+            override fun setEqualizer(bands: List<Byte>, balance: Byte) = Unit
             override fun snapshot() = PlaybackSnapshot(PlaybackState.Idle, 0u, null)
             override fun setVolume(volume: Float) { calls += "volume" }
             override fun loadUrl(url: String) { calls += "load" }
@@ -363,6 +382,7 @@ class DesktopBridgeTest {
         val release = CountDownLatch(1)
         val audio = DesktopAudioController {
             object : DesktopAudioEngine(NoHandle) {
+                override fun setEqualizer(bands: List<Byte>, balance: Byte) = Unit
                 @Volatile var state: PlaybackState = PlaybackState.Idle
                 override fun loadUrl(url: String) {
                     if (url.endsWith("/${songs.first().id}")) {
@@ -420,6 +440,7 @@ class DesktopBridgeTest {
         val played = CopyOnWriteArrayList<String>()
         val engine =
             object : DesktopAudioEngine(NoHandle) {
+                override fun setEqualizer(bands: List<Byte>, balance: Byte) = Unit
                 @Volatile var state: PlaybackState = PlaybackState.Idle
                 var position = 0uL
 
