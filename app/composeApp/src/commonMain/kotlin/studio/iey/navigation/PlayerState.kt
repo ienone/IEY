@@ -1493,14 +1493,26 @@ class PlayerState(
         val position = (current + 1 + index).mod(upcoming.size)
         val order = upcoming.toMutableList()
         val removed = order.removeAt(position)
-        val prior = upcoming
-        val priorOriginal = originalOrder
-        originalOrder = originalOrder?.filterNot { it.id == removed.id }
+        val source = queueSource
+        val version = playlistQueueVersion
+        val originalIndex = originalOrder?.let { original ->
+            val index = original.indexOfFirst { it.id == removed.id }
+            if (index >= 0) originalOrder = original.toMutableList().apply { removeAt(index) }
+            index
+        }
         upcoming = order
         notice = PlayerNotice("已从队列移除《${removed.name}》", undo = {
-            if (upcoming == order) {
-                upcoming = prior
-                originalOrder = priorOriginal
+            // Pagination may have appended songs while the snackbar was visible.
+            // Restore just this row, including its position before shuffling.
+            val original = originalOrder
+            val sameQueue = queueSource == source && playlistQueueVersion == version &&
+                (original != null) == (originalIndex != null)
+            val unchangedPrefix = upcoming.size >= order.size && upcoming.subList(0, order.size) == order
+            if (sameQueue && unchangedPrefix && upcoming.subList(order.size, upcoming.size).none { it.id == removed.id }) {
+                upcoming = upcoming.toMutableList().apply { add(position, removed) }
+                if (original != null && originalIndex != null && originalIndex in 0..original.size) {
+                    originalOrder = original.toMutableList().apply { add(originalIndex, removed) }
+                }
             }
         })
     }
@@ -1603,12 +1615,17 @@ class PlayerState(
         if (fmActive || fromIndex !in next.indices || toIndex !in next.indices || fromIndex == toIndex) return
         val anchor = queueIndex
         if (anchor < 0) return
-        val order = next.toMutableList()
-        order.add(toIndex, order.removeAt(fromIndex))
-        // The first songs after the anchor occupy the physical tail of the cyclic queue.
-        val tailSize = upcoming.lastIndex - anchor
-        upcoming = if (playbackMode == PlaybackMode.InOrder) upcoming.take(anchor + 1) + order
-            else order.drop(tailSize) + upcoming[anchor] + order.take(tailSize)
+        // Shift only the affected interval, even if it wraps around the current song.
+        val order = upcoming.toMutableList()
+        fun position(index: Int) = (anchor + 1 + index) % order.size
+        val step = if (fromIndex < toIndex) 1 else -1
+        var index = fromIndex
+        while (index != toIndex) {
+            order[position(index)] = next[index + step]
+            index += step
+        }
+        order[position(toIndex)] = next[fromIndex]
+        upcoming = order
         originalOrder = originalOrder?.let { original ->
             val moved = next[fromIndex]
             val relativeTo = next[toIndex]
