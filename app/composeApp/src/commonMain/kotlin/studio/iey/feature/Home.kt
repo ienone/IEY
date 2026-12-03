@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.*
-import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
@@ -38,7 +37,6 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
     val unavailable = compact && s.daily.isEmpty() && s.playlists.isEmpty() &&
         s.songsStatus.endsWith("失败") && s.playlistsStatus.endsWith("失败")
     if (unavailable) {
-        val scope = rememberCoroutineScope()
         TonalGroup(contentPadding = PaddingValues(20.dp)) {
             Label("暂时无法加载推荐", MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
@@ -46,7 +44,6 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                 Button(onClick = {
                     s.dailyRetry++
                     s.playlistsRetry++
-                    if (s.fmStatus.endsWith("失败")) scope.launch { s.prepareFm() }
                 }) { Text("重试") }
                 FilledTonalButton(onClick = { s.selectTab(Tab.Library) }) { Text("打开音乐库") }
                 if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
@@ -69,7 +66,8 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
             }
         }
     }
-    LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
+    // The retry panel leaves composition as soon as loading starts. Keep FM alive with the page.
+    LaunchedEffect(s, s.nickname, s.retry, s.dailyRetry) { s.prepareFm() }
     if (compact && sections > 0) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
