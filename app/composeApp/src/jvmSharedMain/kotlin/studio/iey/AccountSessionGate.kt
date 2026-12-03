@@ -40,9 +40,22 @@ internal fun AccountSessionGate(
         content()
         return
     }
-    val actions = remember(state) { Channel<StartupAction>(Channel.CONFLATED).apply { trySend(StartupAction.Restore) } }
-    var failure by remember(state) { mutableStateOf<StartupFailure?>(null) }
-    LaunchedEffect(state) {
+    val session = remember(state) { AccountRestoration(state, loginRequested, restore, discardInMemory, unlock) }
+    LaunchedEffect(session) { session.run() }
+    session.Content(content)
+}
+
+internal class AccountRestoration(
+    private val state: PlayerState,
+    private val loginRequested: Boolean,
+    private val restore: suspend () -> String?,
+    private val discardInMemory: suspend () -> Unit,
+    private val unlock: suspend () -> String?,
+) {
+    private val actions = Channel<StartupAction>(Channel.CONFLATED).apply { trySend(StartupAction.Restore) }
+    private var failure by mutableStateOf<StartupFailure?>(null)
+
+    suspend fun run() {
         actions.consumeAsFlow().collectLatest { action ->
             failure = null
             try {
@@ -56,6 +69,7 @@ internal fun AccountSessionGate(
                     if (action == StartupAction.Login) state.requestLogin()
                 }
                 state.sessionChecked = true
+                actions.close()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
@@ -68,26 +82,34 @@ internal fun AccountSessionGate(
             }
         }
     }
-    IeyTheme(state.appPalette.palette, state.dark, state.reduced) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Box(contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    val problem = failure
-                    if (problem == null && !state.reduced) LoadingIndicator()
-                    else Symbol(if (problem == null) Glyph.Library else Glyph.Info, Modifier.size(42.dp),
-                        MaterialTheme.colorScheme.primary)
-                    Text(problem?.title ?: "正在恢复网易云账号", style = MaterialTheme.typography.titleLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { actions.trySend(StartupAction.Browse) }) { Text("先逛逛") }
-                        if (problem != null) {
-                            val (action, label) = when (problem) {
-                                StartupFailure.Expired -> StartupAction.Login to "重新登录"
-                                StartupFailure.Locked -> StartupAction.Unlock to "授权恢复"
-                                else -> StartupAction.Restore to "重试"
+
+    @Composable
+    fun Content(content: @Composable () -> Unit) {
+        if (state.sessionChecked) {
+            content()
+            return
+        }
+        IeyTheme(state.appPalette.palette, state.dark, state.reduced) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                Box(contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        val problem = failure
+                        if (problem == null && !state.reduced) LoadingIndicator()
+                        else Symbol(if (problem == null) Glyph.Library else Glyph.Info, Modifier.size(42.dp),
+                            MaterialTheme.colorScheme.primary)
+                        Text(problem?.title ?: "正在恢复网易云账号", style = MaterialTheme.typography.titleLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { actions.trySend(StartupAction.Browse) }) { Text("先逛逛") }
+                            if (problem != null) {
+                                val (action, label) = when (problem) {
+                                    StartupFailure.Expired -> StartupAction.Login to "重新登录"
+                                    StartupFailure.Locked -> StartupAction.Unlock to "授权恢复"
+                                    else -> StartupAction.Restore to "重试"
+                                }
+                                Button(onClick = { actions.trySend(action) }) { Text(label) }
                             }
-                            Button(onClick = { actions.trySend(action) }) { Text(label) }
                         }
                     }
                 }

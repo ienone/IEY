@@ -172,9 +172,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val loading = app.player
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val loading = app.player
         if (!loading.isCompleted) {
             // Show the window without composing a second Material theme solely for loading.
             val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES

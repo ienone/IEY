@@ -14,14 +14,19 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
+import java.awt.EventQueue
 import java.awt.Toolkit
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
+import java.util.concurrent.Executor
 import okio.Path.Companion.toOkioPath
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -199,9 +204,10 @@ private data class DesktopPlayer(
     val state: PlayerState,
     val repository: RustIeyRepository?,
     val audio: DesktopAudioController?,
+    val restoration: AccountRestoration?,
 )
 
-private fun prepareDesktopPlayer(): DesktopPlayer {
+private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
     studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
     val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
@@ -229,12 +235,22 @@ private fun prepareDesktopPlayer(): DesktopPlayer {
                 sessionStore = sessions,
             )
         }
-    return DesktopPlayer(state, repository, audio)
+    val restoration = if (keychain != null && repository != null) AccountRestoration(
+        state, loginRequested,
+        restore = { restoreDesktopSession(repository, interactive = false) },
+        discardInMemory = repository::abandonRestoration,
+        unlock = { restoreDesktopSession(repository) },
+    ) else null
+    return DesktopPlayer(state, repository, audio, restoration)
 }
 
 fun main(args: Array<String>) = runBlocking {
-    val loading = async(Dispatchers.IO) { prepareDesktopPlayer() }
     val loginRequested = "--login" in args
+    val loading = async(Dispatchers.IO) { prepareDesktopPlayer(loginRequested) }
+    // Start restoration alongside window creation. The window can show the result directly
+    // when the local lookup finishes before its first composition.
+    val ui = Executor(EventQueue::invokeLater).asCoroutineDispatcher()
+    val restoring = launch(ui) { loading.await().restoration?.run() }
     val customChrome = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
     val keyboard = PlaybackKeyboard(mac = customChrome)
     try {
@@ -285,11 +301,8 @@ fun main(args: Array<String>) = runBlocking {
                     }) {
                     val floating = customChrome && windowState.placement == WindowPlacement.Floating
                     Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize()) {
-                        if (repository != null && customChrome) {
-                            AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository, interactive = false) },
-                                unlock = { restoreDesktopSession(repository) },
-                                discardInMemory = repository::abandonRestoration) { IeyApp(state) }
-                        } else IeyApp(state)
+                        val restoration = loaded.restoration
+                        if (restoration == null) IeyApp(state) else restoration.Content { IeyApp(state) }
                         if (customChrome) {
                             if (!state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
                             WindowControls(windowState, ::exitApplication)
@@ -299,6 +312,7 @@ fun main(args: Array<String>) = runBlocking {
             }
         }
     } finally {
+        restoring.cancelAndJoin()
         val loaded = loading.await()
         loaded.state.savePlaybackOnExit()
         withContext(Dispatchers.IO) {
