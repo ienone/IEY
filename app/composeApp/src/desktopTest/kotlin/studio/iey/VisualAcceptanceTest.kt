@@ -260,6 +260,52 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun coverFollowsTouchImmediatelyAndSettlesAfterRelease() {
+        val state = PlayerState(expanded = 1f)
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun frame() { time += 16_666_667L; view.render(time).close() }
+        fun cover() = view.nodes().single {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "travel-sleeve"
+        }.boundsInRoot
+        fun touch(type: PointerEventType, point: Offset) {
+            view.sendPointerEvent(type, point, timeMillis = time / 1_000_000L, type = PointerType.Touch)
+            frame()
+        }
+        try {
+            repeat(30) { frame() }
+            val origin = cover()
+            for (reduced in listOf(false, true)) {
+                state.reduced = reduced
+                repeat(4) { frame() }
+                val before = state.track?.id
+                touch(PointerEventType.Press, origin.center)
+                touch(PointerEventType.Move, origin.center - Offset(32f, 0f))
+                val right = cover().right
+                touch(PointerEventType.Move, origin.center - Offset(96f, 0f))
+                assertEquals(64f, right - cover().right, 1f, "Cover should follow the finger within one frame")
+                touch(PointerEventType.Release, origin.center - Offset(96f, 0f))
+                assertTrue(state.track?.id != before)
+                if (reduced) assertEquals(origin.right, cover().right, 1f)
+                else {
+                    assertTrue(cover().right < origin.right)
+                    // Catch the returning cover. A short second gesture must not count the residual offset.
+                    val selected = state.track?.id
+                    val point = cover().center
+                    touch(PointerEventType.Press, point)
+                    touch(PointerEventType.Move, point - Offset(26f, 0f))
+                    touch(PointerEventType.Release, point - Offset(26f, 0f))
+                    assertEquals(selected, state.track?.id)
+                }
+                repeat(45) { frame() }
+                assertEquals(origin.right, cover().right, 1f)
+            }
+        } finally { view.close() }
+    }
+
+    @Test
     fun compactMinimalPlayerKeepsOptionsAndCanCollapseByTouch() {
         val state = PlayerState(expanded = 1f).apply { showPlayerTools = false }
         val view = scene(360, 720, Gesture()) {

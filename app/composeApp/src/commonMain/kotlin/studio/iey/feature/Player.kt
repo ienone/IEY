@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
 import kotlin.math.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.LocalWindowDragArea
@@ -426,13 +429,13 @@ internal fun NowPlayingStage(
                     onMeasured = if (!landscape && (!scrollControls || p >= .999f)) { size -> measuredControls = size } else null)
             }
         }
-        var swipe by remember { mutableFloatStateOf(0f) }
-        val offset by animateFloatAsState(swipe, spatial.fastSpatialSpec())
+        // Follow input in the layer. Only the release needs a spring.
+        val offset = remember { mutableFloatStateOf(0f) }
         val coverInteractive = p == 1f && !focusLyrics && (s.showPlayerTools || !split)
         Box(
             Modifier.offset(sleeveLeft, sleeveTop)
                 .size(sleeve)
-                .graphicsLayer { translationX = offset; alpha = 1f - focusProgress * expandedAlpha }
+                .graphicsLayer { translationX = offset.floatValue; alpha = 1f - focusProgress * expandedAlpha }
                 .testTag("travel-sleeve")
                 .then(
                     if (coverInteractive)
@@ -446,18 +449,8 @@ internal fun NowPlayingStage(
                             .semantics { contentDescription = "点按封面查看歌词" }
                     else Modifier
                 )
-                .pointerInput(coverInteractive) {
-                    if (coverInteractive)
-                        detectHorizontalDragGestures(
-                            onDragEnd = {
-                                if (abs(swipe) > size.width * .14f) s.skip(if (swipe < 0) 1 else -1)
-                                swipe = 0f
-                            },
-                            onDragCancel = { swipe = 0f },
-                        ) { change, delta ->
-                            change.consume()
-                            swipe += delta
-                        }
+                .pointerInput(coverInteractive, s, s.reduced, spatial) {
+                    if (coverInteractive) swipeCover(s, offset, spatial.fastSpatialSpec())
                 }
                 .clipToBounds(),
             contentAlignment = Alignment.Center,
@@ -1061,4 +1054,37 @@ private fun PlayerDisplayOptions(s: PlayerState, mobile: Boolean, close: () -> U
         SegmentedSettings("歌词") { lyricChoices(s) }
         SegmentedSettings("布局") { playerLayoutChoices(s, showWideOptions = !mobile, desktop = !mobile) }
     }
+}
+
+private suspend fun PointerInputScope.swipeCover(
+    s: PlayerState,
+    position: MutableFloatState,
+    release: AnimationSpec<Float>,
+) = coroutineScope {
+    var offset by position
+    var returning: Job? = null
+    var start = 0f
+    fun settle() {
+        if (s.reduced) offset = 0f
+        else returning = launch {
+            animate(offset, 0f, animationSpec = release) { x, _ -> offset = x }
+        }
+    }
+    try {
+        detectHorizontalDragGestures(
+            onDragStart = {
+                returning?.cancel()
+                start = offset
+            },
+            onDragEnd = {
+                val distance = offset - start
+                if (abs(distance) > size.width * .14f) s.skip(if (distance < 0) 1 else -1)
+                settle()
+            },
+            onDragCancel = { settle() },
+        ) { change, delta ->
+            change.consume()
+            offset += delta
+        }
+    } finally { offset = 0f }
 }
