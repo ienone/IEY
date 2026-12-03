@@ -3041,6 +3041,50 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun landscapeQueueLeavesRoomForSongsWhenTheKeyboardOpens() {
+        val player = PlayerState().apply { reduced = true }
+        runBlocking { player.loadDaily() }
+        player.play(player.daily.first(), player.daily, "daily")
+        player.queue = true
+        val height = mutableStateOf(320)
+        val view = scene(844, 320, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) {
+                Box(Modifier.height(height.value.dp)) { IeyApp(player, runClock = false) }
+            }
+        }
+        var time = 0L
+        fun settle(name: String) {
+            repeat(18) { time += 33_333_333L; view.render(time).close() }
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+        }
+        fun bounds(tag: String) = view.nodes().single {
+            it.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }.boundsInRoot
+        try {
+            settle("landscape-queue")
+            val initial = bounds("queue-list").height
+            view.tap("查找待播歌曲")
+            height.value = 164
+            settle("landscape-queue-keyboard")
+            val remaining = bounds("queue-list").height
+            assertTrue(initial >= 160f && remaining >= 72f, "Queue heights before and during search: $initial, $remaining")
+            assertTrue(bounds("queued-${player.nextInQueue.first().id}").height >= 48f)
+            val target = player.nextInQueue.last()
+            val input = view.nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null &&
+                it.config.getOrNull(SemanticsProperties.Focused) == true }
+            assertTrue(input.config[SemanticsActions.SetText].action!!(AnnotatedString(target.name)))
+            settle("landscape-queue-match")
+            assertTrue(bounds("queued-${target.id}").height >= 48f)
+            view.tap("退出查找")
+            height.value = 320
+            settle("landscape-queue-restored")
+            assertEquals(initial, bounds("queue-list").height, 1f)
+        } finally { view.close() }
+    }
+
+    @Test
     fun queueEditingSupportsBothTrackpadDirectionsWithoutChangingThePlayingSong() {
         val player = PlayerState().apply { reduced = true }
         runBlocking { player.loadDaily() }
