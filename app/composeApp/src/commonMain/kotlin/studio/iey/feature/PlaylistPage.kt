@@ -151,9 +151,14 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
             LazyListState(minOf(savedScroll.firstVisibleItemIndex, 1))
         }
         var previousView by remember { mutableStateOf(rowSource) }
-        LaunchedEffect(rowSource) {
-            if (previousView != rowSource && visit.locate == null && savedScroll.firstVisibleItemIndex > 0)
-                savedScroll.requestScrollToItem(1)
+        // Keep the filter and its results together above the phone keyboard.
+        val keyboardOpen = tools && WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        LaunchedEffect(rowSource, keyboardOpen, scroll) {
+            if (visit.locate == null) {
+                if (keyboardOpen) scroll.requestScrollToItem(1)
+                else if (previousView != rowSource && savedScroll.firstVisibleItemIndex > 0)
+                    savedScroll.requestScrollToItem(1)
+            }
             previousView = rowSource
         }
         val locateInset = with(LocalDensity.current) { 64.dp.roundToPx() }
