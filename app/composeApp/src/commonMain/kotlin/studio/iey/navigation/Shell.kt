@@ -50,7 +50,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
         }
     }
     val owner = s.account?.id
-    LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
+    LaunchedEffect(s, owner, s.accountGeneration) { if (owner != null) s.loadListenerDetails(owner) }
     val song = s.track
     LaunchedEffect(s, song?.id) {
         if (song != null && s.verses == null) s.loadLyrics(song.id)

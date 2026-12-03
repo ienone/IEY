@@ -356,7 +356,7 @@ class VisualAcceptanceTest {
             settle()
             assertFalse(view.hasText("加载失败"))
             assertEquals(listOf("likes"), calls.drop(initial.size))
-            state.retry++
+            state.signedIn("另一位听众")
             settle()
             assertEquals(initial.sorted(), calls.drop(initial.size + 1).sorted())
         } finally { view.close() }
@@ -1981,7 +1981,7 @@ class VisualAcceptanceTest {
             assertNull(loading())
             assertEquals(reserved.height, assertNotNull(firstCover()).boundsInRoot.height, 1f)
             pending = CompletableDeferred()
-            player.retry++
+            player.dailyRetry++
             draw()
             assertNotNull(firstCover())
             assertNull(loading())

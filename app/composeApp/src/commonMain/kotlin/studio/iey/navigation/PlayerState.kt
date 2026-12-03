@@ -255,7 +255,6 @@ class PlayerState(
     var lyricsFailed by mutableStateOf(false)
         private set
 
-    var retry by mutableIntStateOf(0)
     internal var dailyRetry by mutableIntStateOf(0)
     internal var playlistsRetry by mutableIntStateOf(0)
     var songsStatus by mutableStateOf("正在加载曲目")
@@ -381,7 +380,8 @@ class PlayerState(
     internal var selectionVersion = 0
         private set
 
-    private var accountGeneration = 0L
+    internal var accountGeneration by mutableLongStateOf(0L)
+        private set
 
     private suspend fun <T> sessionRequest(loader: suspend () -> T, accept: (T) -> Unit, failure: () -> Unit) {
         val generation = accountGeneration
@@ -404,7 +404,7 @@ class PlayerState(
 
     private val retries = mutableStateMapOf<Feed, Int>()
     internal fun retryFeed(feed: Feed) { retries[feed] = (retries[feed] ?: 0) + 1 }
-    internal fun feedVersion(feed: Feed) = retry to retries[feed]
+    internal fun feedVersion(feed: Feed) = accountGeneration to retries[feed]
 
     internal val libraryRequests = mapOf<Feed, suspend () -> Unit>(
         Feed.Account to {
@@ -468,10 +468,10 @@ class PlayerState(
         }
     }
 
-    private var statsRequest: Triple<Long, LocalDate, Int>? = null
+    private var statsRequest: Pair<Long, LocalDate>? = null
     private val statsLock = Mutex()
     internal suspend fun loadStats() = statsLock.withLock {
-        val key = Triple(accountGeneration, date, retry)
+        val key = accountGeneration to date
         if (statsRequest != key) load(Feed.Stats, repository::playStats) {
             weekly = it
             statsRequest = key
@@ -483,25 +483,25 @@ class PlayerState(
         if (nickname != null && allTimeRanking == null) load(Feed.AllTimeRanking, source::allTimeRanking) { allTimeRanking = it }
     }
 
-    private var chartsRequest: Triple<Long, LocalDate, Int>? = null
+    private var chartsRequest: Pair<Long, LocalDate>? = null
     private val chartsLock = Mutex()
     internal suspend fun loadCharts() = chartsLock.withLock {
-        val key = Triple(accountGeneration, date, retry)
+        val key = accountGeneration to date
         if (chartsRequest != key) load(Feed.Charts, repository::chartCatalog) {
             charts = it.map(::OfficialChart)
             chartsRequest = key
         }
     }
 
-    private var newSongsRequest: Triple<Long, LocalDate, Int>? = null
+    private var newSongsRequest: Pair<Long, LocalDate>? = null
     private val newSongsLock = Mutex()
 
     private suspend fun recommendedSongs(): List<TrackSummary> {
-        val key = Triple(accountGeneration, date, retry)
+        val key = accountGeneration to date
         return newSongsLock.withLock {
             if (newSongsRequest == key) return@withLock newSongs
             val tracks = repository.newSongs()
-            if (key == Triple(accountGeneration, date, retry)) {
+            if (key == (accountGeneration to date)) {
                 newSongs = tracks
                 newSongsRequest = key
             }
@@ -1717,33 +1717,51 @@ class PlayerState(
         if (result.storageFailed) notice = PlayerNotice("已登录，但账号未能保存到本机")
     }
 
-    fun signedIn(name: String) {
-        accountGeneration++
-        invalidatePlaylistCache()
-        userLists = emptyList()
-        playlistDestination = null
-        playlistDraft = null
-        weekly = null
-        allTimeRanking = null
+    // Drop account-owned results before new requests start. A failed refresh must
+    // never leave the previous listener's likes or recommendations on screen.
+    private fun changeListener(name: String?) {
+        nickname = name
         account = null
         listenerDetails = null
         savedCatalog = null
-        recorded = emptyList()
-        history = ListeningHistory(historyStore)
+        together?.reset()
+        playlistDestination = null
+        playlistDraft = null
+        changingPlaylist = null
+        userLists = emptyList()
         playlistEdits.clear()
         libraryListsReady = false
+        invalidatePlaylistCache()
+        likedIds = emptySet()
+        favorites.clear()
+        favoriteEdits.clear()
+        recorded = emptyList()
+        history = ListeningHistory(historyStore)
+        weekly = null
+        allTimeRanking = null
+        daily = emptyList()
+        dailyReasons = emptyMap()
+        newSongs = emptyList()
+        playlists = emptyList()
+        songsStatus = "正在加载曲目"
+        playlistsStatus = "正在加载歌单"
+        feedStatus.putAll(initialFeedStatus)
         search = CatalogSearch(query.trim(), repository)
         discovery = PlaylistDiscovery(repository)
-        dismissLogin()
+        radioMode = RadioMode.DEFAULT
+        discardedFm.clear()
         fmLoading = false
         if (!fmActive) {
             fmSongs = emptyList()
             fmIndex = 0
+            fmStatus = ""
         }
-        radioMode = RadioMode.DEFAULT
-        discardedFm.clear()
-        nickname = name
-        retry++
+        accountGeneration++
+    }
+
+    fun signedIn(name: String) {
+        changeListener(name)
+        dismissLogin()
     }
 
     internal suspend fun signOut() {
@@ -1754,41 +1772,10 @@ class PlayerState(
             try { history.flush() } catch (_: okio.IOException) { }
             val previousOwner = resumeOwner
             resumeReadyOwner = null
-            accountGeneration++
-            together?.reset()
-            playlistDestination = null
-            playlistDraft = null
-            search = CatalogSearch(query.trim(), repository)
-            discovery = PlaylistDiscovery(repository)
             selectionVersion++
             audio?.stop()
-            nickname = null
-            account = null
-            listenerDetails = null
-            savedCatalog = null
-            userLists = emptyList()
-            playlistEdits.clear()
-            libraryListsReady = false
-            changingPlaylist = null
-            likedIds = emptySet()
-            favorites.clear()
-            favoriteEdits.clear()
-            recorded = emptyList()
-            history = ListeningHistory(historyStore)
-            weekly = null
-            allTimeRanking = null
-            daily = emptyList()
-            newSongs = emptyList()
-            dailyReasons = emptyMap()
-            playlists = emptyList()
-            invalidatePlaylistCache()
-            radioMode = RadioMode.DEFAULT
-            discardedFm.clear()
-            fmSongs = emptyList()
-            fmIndex = 0
-            fmLoading = false
             fmActive = false
-            fmStatus = ""
+            changeListener(null)
             upcoming = emptyList()
             originalOrder = null
             stoppedAtQueueEnd = false
@@ -1817,10 +1804,8 @@ class PlayerState(
             audioInfo = false
             expansionTarget = 0f
             smsSentAt = null
-            feedStatus.putAll(initialFeedStatus)
             notice = PlayerNotice("已退出登录")
             selectTab(Tab.Profile)
-            retry++
             if (previousOwner != null) try { sessionStore?.clear(previousOwner) } catch (_: okio.IOException) {
                 notice = PlayerNotice("已退出登录，上次播放记录未能清除")
             }

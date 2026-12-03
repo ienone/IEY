@@ -10,8 +10,8 @@ import kotlinx.coroutines.launch
 internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit = coroutineScope {
     // The Android player outlives activity recreation. Start the feeds once per
     // session and retain their in-flight work and playlist previews on rotation.
-    launch { snapshotFlow { Triple(date, retry, dailyRetry) }.collectLatest { loadDaily() } }
-    launch { snapshotFlow { retry to playlistsRetry }.collectLatest { loadPlaylists() } }
+    launch { snapshotFlow { Triple(date, accountGeneration, dailyRetry) }.collectLatest { loadDaily() } }
+    launch { snapshotFlow { accountGeneration to playlistsRetry }.collectLatest { loadPlaylists() } }
     for ((feed, load) in libraryRequests) {
         launch { snapshotFlow { feedVersion(feed) }.collectLatest { load() } }
     }
