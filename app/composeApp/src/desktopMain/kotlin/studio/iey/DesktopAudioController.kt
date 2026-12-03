@@ -79,7 +79,10 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
         requests.value = null
     }
 
-    override fun waveform(id: ULong): ByteArray? = lifetime.read {
+    override suspend fun waveform(id: ULong): ByteArray? =
+        withContext(Dispatchers.Default) { readSpectrum(id) }
+
+    private fun readSpectrum(id: ULong): ByteArray? = lifetime.read {
         if (closed) return null
         val selection = requests.value?.selection ?: return null
         if (selection.id != id || selection != loadedSelection) return null

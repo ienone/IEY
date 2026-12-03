@@ -11,7 +11,14 @@ import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.ImageComposeScene
@@ -28,6 +35,8 @@ import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.NoHandle
 import studio.iey.data.*
 import studio.iey.feature.CollectionPage
+import studio.iey.feature.SpectrumBars
+import studio.iey.feature.drawFmSpectrum
 import studio.iey.theme.IeyDensityTokens
 import androidx.compose.ui.unit.dp
 import studio.iey.feature.Lyrics
@@ -46,10 +55,10 @@ class PlayerInteractionTest {
     @Test
     fun fmSpectrumAttacksAndReleasesAtFixedFrequencyPositions() {
         val bands = ByteArray(64).apply { this[4] = 255.toByte(); this[59] = 210.toByte() }
-        for (count in listOf(16, 32)) {
+        for (count in listOf(8, 16)) {
             val bass = 4 * count / 64
             val treble = 59 * count / 64
-            val hit = studio.iey.feature.SpectrumBars(count).advance(bands, .032f)
+            val hit = SpectrumBars(count).advance(bands, .032f)
             assertTrue(hit.heights[bass] > .8f && hit.heights[treble] > .5f)
             var fading = hit.advance(null, .032f)
             assertTrue(fading.heights[bass] in 0f..hit.heights[bass])
@@ -59,6 +68,25 @@ class PlayerInteractionTest {
                 fading = fading.advance(null, .032f)
             }
             assertTrue(fading.peaks.all { it == 0f })
+        }
+    }
+
+    @Test
+    fun fmSpectrumDrawsBassAtTheCenterAndTrebleAtBothEdges() {
+        for (count in listOf(8, 16)) {
+            val width = count * 20
+            for (bin in listOf(0, 63)) {
+                val bands = ByteArray(64).apply { this[bin] = 255.toByte() }
+                val frame = SpectrumBars(count).advance(bands, .032f)
+                val bitmap = ImageBitmap(width, 40)
+                CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(width.toFloat(), 40f)) {
+                    drawFmSpectrum(frame, Color.White, compact = count == 8)
+                }
+                val pixels = bitmap.toPixelMap()
+                val lit = (5 until width step 10).filter { x -> pixels[x, 20].alpha > .5f }
+                val expected = if (bin == 0) listOf(width / 2 - 5, width / 2 + 5) else listOf(5, width - 5)
+                assertEquals(expected, lit)
+            }
         }
     }
 

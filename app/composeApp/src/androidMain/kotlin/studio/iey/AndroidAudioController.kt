@@ -8,6 +8,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -36,8 +38,14 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
     private var model: PlayerState? = null
     private var loaded: Selection? = null
     internal val envelope = AndroidWaveform()
-    override fun waveform(id: ULong): ByteArray? =
-        if (loaded?.id == id && loaded == requests.value?.selection) envelope.read() else null
+    override suspend fun waveform(id: ULong): ByteArray? {
+        val selection = loaded ?: return null
+        if (selection.id != id || selection != requests.value?.selection) return null
+        // Keep player state on the main looper. Only the PCM copy and FFT run on a worker.
+        val bands = withContext(Dispatchers.Default) { envelope.read() }
+        return bands.takeIf { loaded == selection && requests.value?.selection == selection }
+    }
+
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) app.listening.flush()

@@ -794,7 +794,7 @@ class LiveNeteaseTest {
                     var reads = 0
                     var signal = byteArrayOf()
                     val meter = object : AudioController by audio {
-                        override fun waveform(id: ULong): ByteArray? {
+                        override suspend fun waveform(id: ULong): ByteArray? {
                             reads++
                             return audio.waveform(id)?.also { signal = it }
                         }
@@ -874,7 +874,7 @@ class LiveNeteaseTest {
                             tap("下一首 FM")
                             scene.awaitFrame { player.playing && player.fmTrack?.id != previous && player.positionMs > 1600 }
                             save("next")
-                            assertNull(audio.waveform(previous))
+                            assertNull(runBlocking { audio.waveform(previous) })
                             player.expansionTarget = 1f
                             waitMs(600)
                             val hidden = reads
