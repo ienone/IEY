@@ -85,7 +85,7 @@ class ArtworkCacheTest {
             val cover = "a.jpg?param=96y96"
             assertEquals(DataSource.DISK, fetch(1, cover))
             assertEquals(DataSource.MEMORY_CACHE, fetch(2, cover))
-            assertEquals(DataSource.DISK, fetch(2, cover, 64))
+            assertEquals(DataSource.MEMORY_CACHE, fetch(2, cover, 64))
             assertEquals(DataSource.DISK, fetch(2, "a.jpg?param=80y80"))
             assertEquals(DataSource.DISK, fetch(2, "b.jpg?param=96y96"))
             for (suffix in listOf("a.jpg?token=x", "a.jpg#fragment", "a.gif")) {
@@ -94,6 +94,33 @@ class ArtworkCacheTest {
             }
         } finally {
             loader.shutdown()
+        }
+    }
+
+    @Test
+    fun resizeUpgradesSamplesButKeepsOnlyOneNativeResolutionCover() = runBlocking {
+        val file = Files.createTempFile("iey-resize", ".jpg").toFile()
+        val context = PlatformContext.INSTANCE
+        val loader = ImageLoader.Builder(context).build()
+        try {
+            val image = java.awt.image.BufferedImage(600, 600, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            javax.imageio.ImageIO.write(image, "jpg", file)
+            suspend fun load(size: Int): SuccessResult = assertIs(loader.execute(
+                ImageRequest.Builder(context).data(file.toURI().toString()).apply { coverSize(size) }.build()
+            ))
+            val small = load(96)
+            assertEquals(96, small.image.width)
+            val full = load(768)
+            assertEquals(600, full.image.width)
+            for (size in listOf(1024, 512, 896, 96)) {
+                val resized = load(size)
+                assertEquals(DataSource.MEMORY_CACHE, resized.dataSource)
+                assertSame(full.image, resized.image)
+            }
+            assertEquals(1, assertNotNull(loader.memoryCache).keys.size)
+        } finally {
+            loader.shutdown()
+            file.delete()
         }
     }
 

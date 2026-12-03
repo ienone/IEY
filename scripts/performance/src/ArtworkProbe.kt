@@ -18,6 +18,7 @@ import okio.Buffer
 import okio.FileSystem
 import studio.iey.feature.NetEaseCoverThumbnail
 import studio.iey.feature.configureArtworkCache
+import studio.iey.feature.coverSize
 
 // Replace transport only. Coil still selects the URL, decodes JPEGs and manages its real cache.
 fun main() = runBlocking {
@@ -25,14 +26,15 @@ fun main() = runBlocking {
     configureArtworkCache()
     val loader = SingletonImageLoader.get(context)
     val cache = checkNotNull(loader.memoryCache)
-    val jpeg = ByteArrayOutputStream().also {
-        ImageIO.write(BufferedImage(192, 192, BufferedImage.TYPE_INT_RGB), "jpg", it)
+    fun jpeg(size: Int) = ByteArrayOutputStream().also {
+        ImageIO.write(BufferedImage(size, size, BufferedImage.TYPE_INT_RGB), "jpg", it)
     }.toByteArray()
+    var bytes = jpeg(192)
     var fetches = 0
     val fixture = Fetcher.Factory<Uri> { _, _, _ ->
         Fetcher {
             fetches++
-            SourceFetchResult(ImageSource(Buffer().write(jpeg), FileSystem.SYSTEM), "image/jpeg", DataSource.NETWORK)
+            SourceFetchResult(ImageSource(Buffer().write(bytes), FileSystem.SYSTEM), "image/jpeg", DataSource.NETWORK)
         }
     }
     suspend fun measure(mirrors: Int): Long {
@@ -60,6 +62,16 @@ fun main() = runBlocking {
             val median = List(11) { measure(mirrors) }.sorted()[5]
             println("mirrors=$mirrors fetches=$fetches hits=${96 - fetches} bytes=${cache.size} ms=${median / 1e6}")
         }
+        // A fixed source URL, as used by local artwork, stays the same across resizes.
+        bytes = jpeg(600)
+        cache.clear()
+        fetches = 0
+        val widths = listOf(96, 768, 1024, 512, 896, 96).map { size ->
+            val request = ImageRequest.Builder(context).data("https://example.org/fixture.jpg")
+                .fetcherFactory(fixture).apply { coverSize(size) }.build()
+            (loader.execute(request) as SuccessResult).image.width
+        }
+        println("resize widths=$widths fetches=$fetches entries=${cache.keys.size} bytes=${cache.size}")
     } finally {
         loader.shutdown()
     }
