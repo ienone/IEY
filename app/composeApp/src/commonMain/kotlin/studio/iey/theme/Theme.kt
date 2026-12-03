@@ -153,6 +153,9 @@ private object ReducedMotion : MotionScheme {
     override fun <T> slowEffectsSpec() = defaultEffectsSpec<T>()
 }
 
+internal val loadingAnimationEnabled: Boolean
+    @Composable get() = LocalVisualActivity.current && MaterialTheme.motionScheme !== ReducedMotion
+
 @Composable
 fun IeyTheme(raw: AmbientPalette, dark: Boolean, reducedMotion: Boolean = false, content: @Composable (AmbientPalette) -> Unit) {
     val motion = remember(reducedMotion) { if (reducedMotion) ReducedMotion else MotionScheme.expressive() }

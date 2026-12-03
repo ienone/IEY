@@ -1033,6 +1033,78 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun dailyLoadingReservesCarouselSpaceAndKeepsContentOnRefresh() {
+        var pending = CompletableDeferred<List<TrackSummary>>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun dailySongs() = pending.await()
+        }
+        val player = PlayerState(repository = repo)
+        val view = scene(839, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun draw() = repeat(6) { time += 16_666_667L; view.render(time).close() }
+        fun loading() = view.nodes().firstOrNull {
+            "正在加载曲目" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        }
+        fun firstCover() = view.nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "daily-card-0"
+        }
+        try {
+            draw()
+            val reserved = assertNotNull(loading()).boundsInRoot
+            assertFalse(view.hasText("暂无推荐曲目"))
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("home-loading-carousel", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            pending.complete(runBlocking { LocalIeyRepository.dailySongs() })
+            draw()
+            assertNull(loading())
+            assertEquals(reserved.height, assertNotNull(firstCover()).boundsInRoot.height, 1f)
+            pending = CompletableDeferred()
+            player.retry++
+            draw()
+            assertNotNull(firstCover())
+            assertNull(loading())
+            pending.complete(emptyList())
+            draw()
+            assertTrue(view.hasText("暂无推荐曲目"))
+            assertNull(firstCover())
+        } finally { view.close() }
+    }
+
+    @Test
+    fun listenerLikesWaitForLibraryBeforeShowingAnEmptyCollection() {
+        val lists = CompletableDeferred<List<PlaylistSummary>>()
+        val result = CompletableDeferred<LikedSongs>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun userPlaylists() = lists.await()
+            override suspend fun likedSongs(playlists: List<PlaylistSummary>) = result.await()
+        }
+        val player = PlayerState(repository = repo, root = Tab.Profile)
+        val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun draw() = repeat(5) { time += 16_666_667L; view.render(time).close() }
+        fun panel() = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "listener-liked-panel" }
+        fun waiting() = panel().subtree().any {
+            it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate
+        }
+        try {
+            draw()
+            val toggle = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "listener-likes" }
+            check(toggle.config[SemanticsActions.OnClick].action!!.invoke())
+            draw()
+            assertTrue(waiting())
+            assertFalse(view.hasText("还没有喜欢的音乐"))
+            lists.complete(emptyList())
+            draw()
+            assertTrue(waiting())
+            result.complete(LikedSongs(emptySet(), emptyList()))
+            draw()
+            assertFalse(waiting())
+            assertTrue(view.hasText("还没有喜欢的音乐"))
+        } finally { view.close() }
+    }
+
+    @Test
     fun listenerCardsExpandInPlaceAndOpenTheirFullPages() {
         val player = PlayerState(root = Tab.Profile)
         val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }

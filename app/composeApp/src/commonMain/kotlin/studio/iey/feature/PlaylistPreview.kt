@@ -121,7 +121,7 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
                     when {
                         failed -> StatusLine("歌单加载失败") { retry++ }
                         detail == null ->
-                            LoadingIndicator(modifier = Modifier.testTag("playlist-loading"))
+                            Box(Modifier.testTag("playlist-loading")) { LoadingTracks("正在加载歌单曲目") }
                         songs.isEmpty() -> Label("暂无曲目", muted = true)
                         else ->
                             TrackRows(

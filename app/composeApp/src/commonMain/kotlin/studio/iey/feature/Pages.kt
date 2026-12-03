@@ -136,7 +136,8 @@ internal fun SharedTransitionScope.Pages(
             }
             route == "playlists" -> {
                 PageTitle("推荐歌单", s)
-                SleeveGallery(s.playlists, s)
+                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
+                else SleeveGallery(s.playlists, s)
             }
             route == Tab.Library.name -> LibraryPage(s, t)
         }

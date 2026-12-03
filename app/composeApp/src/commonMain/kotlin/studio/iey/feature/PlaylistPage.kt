@@ -126,6 +126,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 item(key = "footer-${visible.size}") {
                     Box(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp), contentAlignment = Alignment.Center) {
                         when {
+                            list == null && status == "正在加载歌单" -> LoadingTracks(status)
                             status.isNotEmpty() -> StatusLine(status) { retry++ }
                             hasNext -> TextButton(onClick = { visit.wanted += pageSize }) { Text("加载更多曲目") }
                             tracks.isEmpty() -> Label("这张歌单还没有曲目", muted = true)

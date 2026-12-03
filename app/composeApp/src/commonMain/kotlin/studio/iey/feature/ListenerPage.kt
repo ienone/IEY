@@ -70,7 +70,7 @@ internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
                     "liked" -> Column(Modifier.fillMaxWidth().testTag("listener-liked-panel")) {
                         SectionTitle("查看全部喜欢的音乐", modifier = Modifier.testTag("listener-all-liked")) { s.open("liked") }
                         val tracks = s.favorites.toList()
-                        if (tracks.isEmpty()) Label(s.feedStatus[Feed.Likes] ?: "还没有喜欢的音乐", muted = true)
+                        if (tracks.isEmpty()) StatusLine(s.feedStatus[Feed.Likes] ?: "还没有喜欢的音乐", loading = { LoadingTracks(it) }) { s.retry++ }
                         else TrackRows(tracks.take(6), s, t, sequence = tracks, source = "liked")
                     }
                     "stats" -> Column(Modifier.fillMaxWidth().testTag("listener-stats-panel")) {
@@ -205,7 +205,7 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
     Column(Modifier.fillMaxWidth()) {
         SectionTitle("我的歌单") { s.open("userplaylists") }
         if (lists.isEmpty()) {
-            Label(s.feedStatus[Feed.Lists] ?: "还没有歌单", muted = true, modifier = Modifier.padding(12.dp))
+            StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
         } else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = when {
                 maxWidth >= 690.dp || (lists.size == 4 && maxWidth >= 500.dp) -> 4
@@ -246,7 +246,7 @@ private fun ListeningShelf(s: PlayerState, limit: Int = 4) {
     val songs = s.recent
     Column(Modifier.fillMaxWidth()) {
         SectionTitle("最近听过") { s.open("recent") }
-        if (songs.isEmpty()) Label(s.feedStatus[Feed.Recent] ?: "暂无播放记录", muted = true, modifier = Modifier.padding(12.dp))
+        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无播放记录", loading = { LoadingTracks(it) }) { s.retry++ }
         else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             songs.take(limit).forEach { song ->
                 Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artClickable(song.sleeve) {

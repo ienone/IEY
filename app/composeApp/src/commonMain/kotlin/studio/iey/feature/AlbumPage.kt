@@ -61,7 +61,7 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
                 }
             } else item {
                 Box(Modifier.fillMaxWidth().padding(gutter), contentAlignment = Alignment.Center) {
-                    StatusLine(if (detail == null) status else "暂无曲目") { retry++ }
+                    StatusLine(if (detail == null) status else "暂无曲目", loading = { LoadingTracks(it) }) { retry++ }
                 }
             }
         }

@@ -95,6 +95,7 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
 @Composable
 internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
     val library = s.savedCatalog ?: return
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (kind in listOf(SavedMedia.Artists, SavedMedia.Albums)) {
             val page = library.pages.getValue(kind)
@@ -122,7 +123,9 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                             else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
                         }
                     }
-                }
+                } else if (page.failed) {
+                    StatusLine("收藏加载失败") { scope.launch { page.loadMore() } }
+                } else if (!page.complete) LoadingLine("正在读取收藏的${kind.label}")
             }
         }
     }

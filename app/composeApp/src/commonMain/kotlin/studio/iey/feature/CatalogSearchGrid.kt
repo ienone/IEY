@@ -121,7 +121,8 @@ internal fun <T> SearchPageFooter(page: CatalogPage<T>, name: String) {
         when {
             page.failed -> StatusLine("搜索失败") { scope.launch { page.loadMore() } }
             page.complete -> Label("没有找到匹配的结果", muted = true)
-            page.loading || page.items.isEmpty() -> Label(if (page.items.isEmpty()) "正在搜索" else "正在加载更多$name", muted = true)
+            page.items.isEmpty() && name == "歌曲" -> LoadingTracks("正在搜索歌曲")
+            page.loading || page.items.isEmpty() -> LoadingLine(if (page.items.isEmpty()) "正在搜索" else "正在加载更多$name")
             else -> TextButton(onClick = { scope.launch { page.loadMore() } }) { Text("加载更多$name") }
         }
     }
@@ -207,7 +208,7 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
         when {
             failed -> StatusLine("曲目加载失败") { attempt++ }
             songs.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                Label(if (songs == null) "正在读取曲目" else "暂无曲目", muted = true)
+                if (songs == null) LoadingLine("正在读取曲目") else Label("暂无曲目", muted = true)
             }
             else -> songs.forEach { track ->
                 val source = "playlist/${list.id}"

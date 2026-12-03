@@ -63,7 +63,11 @@ internal fun TonalGroup(
 }
 
 @Composable
-internal fun StatusLine(text: String, retry: () -> Unit) {
+internal fun StatusLine(text: String, loading: @Composable (String) -> Unit = { LoadingLine(it) }, retry: () -> Unit) {
+    if (text.startsWith("正在")) {
+        loading(text)
+        return
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Label(text, muted = true)
         if (text.endsWith("失败")) TextButton(onClick = retry) { Text("重试") }
@@ -150,7 +154,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     }
     Column {
         SectionTitle("推荐新歌") { s.open("new") }
-        if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
+        if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { s.retry++ }
         else NewSongGrid(s, t, preview = true)
     }
 }
