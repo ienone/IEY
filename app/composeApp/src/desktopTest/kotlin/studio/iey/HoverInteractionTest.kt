@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -22,9 +23,47 @@ import javax.imageio.ImageIO
 import kotlin.test.*
 import kotlinx.coroutines.Dispatchers
 import studio.iey.feature.*
+import studio.iey.data.LocalIeyRepository
 import studio.iey.navigation.PlayerState
+import studio.iey.theme.IeyDensityTokens
 
 class HoverInteractionTest {
+    @Test
+    fun songRowDrawsOnlyOneArtworkTint() {
+        val player = PlayerState()
+        val song = kotlinx.coroutines.runBlocking { LocalIeyRepository.dailySongs() }.last()
+        for (grouped in listOf(false, true)) {
+            val scene = ImageComposeScene(600, 80, coroutineContext = Dispatchers.Unconfined) {
+                MaterialTheme {
+                    HoverHost(player) {
+                        val row: @Composable () -> Unit = {
+                            TrackRow(song, player, IeyDensityTokens.at(840.dp), listOf(song), "test", true, true)
+                        }
+                        if (grouped) HoverRowGroup(row) else row()
+                    }
+                }
+            }
+            var time = 0L
+            fun sample(): Int {
+                repeat(12) { time += 16_666_667; scene.render(time).close() }
+                return scene.render(time).use { frame ->
+                    frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)).getRGB(310, 8) }
+                }
+            }
+            try {
+                val base = Color(sample())
+                scene.sendPointerEvent(PointerEventType.Move, Offset(310f, 25f), type = PointerType.Mouse)
+                val actual = sample()
+                val expected = player.artworkPalette(song.sleeve).c0.copy(alpha = if (grouped) .15f else .12f)
+                    .compositeOver(base).toArgb()
+                for (shift in listOf(0, 8, 16)) {
+                    val difference = (actual shr shift and 255) - (expected shr shift and 255)
+                    assertTrue(kotlin.math.abs(difference) <= 2, "grouped=$grouped actual=${actual.toUInt().toString(16)} expected=${expected.toUInt().toString(16)}")
+                }
+            } finally { scene.close() }
+        }
+    }
+
     @Test
     fun listHighlightCanReverseBetweenTwoRows() {
         val player = PlayerState()

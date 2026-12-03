@@ -558,7 +558,6 @@ fun Action(
                 .clip(if (shape === CircleShape) androidx.compose.foundation.shape.RoundedCornerShape(size * corner.value) else shape)
                 .background(animBg)
                 .indication(interactions, LocalIndication.current)
-                .then(if (hovered || pressed) Modifier.background(fg.copy(alpha = if (pressed) .12f else .08f)) else Modifier)
                 .semantics { contentDescription = name },
             contentAlignment = Alignment.Center,
         ) {
