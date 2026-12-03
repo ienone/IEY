@@ -9,14 +9,14 @@ import kotlinx.coroutines.withContext
 import studio.iey.data.*
 
 internal class CatalogSearch(val query: String, repository: IeyRepository) {
-    val lyricScroll = LazyListState()
+    val lyricScroll by lazy { LazyListState() }
     val lyricSongs = catalogList(TrackSummary::id) { offset, limit ->
         (repository as MoreDiscovery).lyricSearch(query, offset, limit)
     }
-    val songScroll = LazyListState()
-    val playlistScroll = LazyStaggeredGridState()
-    val artistScroll = LazyGridState()
-    val albumScroll = LazyGridState()
+    val songScroll by lazy { LazyListState() }
+    val playlistScroll by lazy { LazyStaggeredGridState() }
+    val artistScroll by lazy { LazyGridState() }
+    val albumScroll by lazy { LazyGridState() }
     val songs = catalogList(TrackSummary::id) { offset, limit -> repository.searchTracks(query, offset, limit) }
     val playlists = catalogList(PlaylistSummary::id) { offset, limit -> repository.searchPlaylists(query, offset, limit) }
     var exactArtist by mutableStateOf<CatalogEntry?>(null)
@@ -86,12 +86,22 @@ internal class SavedCatalogLibrary(val owner: ULong, private val repository: Sav
     }
 }
 
+// Published snapshots stay immutable for playback queues. Only check IDs in
+// the incoming batch and share the existing list storage when appending.
+internal class DistinctRows<T>(private val id: (T) -> ULong) {
+    private val rows = mutableStateListOf<T>()
+    private val seen = HashSet<ULong>()
+    val items: List<T> get() = rows.toList()
+
+    fun append(batch: List<T>): Boolean = rows.addAll(batch.filter { seen.add(id(it)) })
+}
+
 internal class CatalogPage<T>(
-    private val id: (T) -> ULong,
+    id: (T) -> ULong,
     private val fetch: suspend (Int, Int) -> CatalogSlice<T>,
 ) {
-    var items by mutableStateOf(emptyList<T>())
-        private set
+    private val rows = DistinctRows(id)
+    val items get() = rows.items
     var complete by mutableStateOf(false)
         private set
     var failed by mutableStateOf(false)
@@ -110,10 +120,9 @@ internal class CatalogPage<T>(
         try {
             val limit = 24
             request({ fetch(offset, limit) }, { page ->
-                val combined = (items + page.items).distinctBy(id)
+                val added = rows.append(page.items)
                 // Some upstream searches repeat the final page even as the raw offset advances.
-                complete = !page.more || combined.size == items.size
-                items = combined
+                complete = !page.more || !added
                 offset += page.items.size
                 total = page.total ?: total
             }, { failed = true })

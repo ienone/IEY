@@ -3,10 +3,27 @@ package studio.iey
 import kotlin.test.*
 import kotlinx.coroutines.*
 import studio.iey.data.*
+import studio.iey.navigation.CatalogPage
 import studio.iey.navigation.SavedCatalogLibrary
 
 class SavedCatalogTest {
     private val artist = CatalogEntry(71u, "Artist", null)
+
+    @Test
+    fun paginationKeepsPlaybackSnapshotsAndAdvancesByRawCount() = runBlocking {
+        val offsets = mutableListOf<Int>()
+        val page = CatalogPage<Int>({ it.toULong() }) { offset, _ ->
+            offsets += offset
+            CatalogSlice(if (offset == 0) listOf(1, 1, 2) else listOf(2, 3), more = true)
+        }
+        page.loadMore()
+        val playing = page.items
+        repeat(3) { page.loadMore() }
+        assertEquals(listOf(1, 2), playing)
+        assertEquals(listOf(1, 2, 3), page.items)
+        assertEquals(listOf(0, 3, 5), offsets)
+        assertTrue(page.complete)
+    }
 
     @Test
     fun aCompletedEditInvalidatesEarlierPagesAndSurvivesLeavingTheScreen() = runBlocking {
