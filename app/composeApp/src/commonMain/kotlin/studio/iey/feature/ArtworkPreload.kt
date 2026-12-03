@@ -34,6 +34,7 @@ internal class ArtworkPreviews {
 }
 
 internal fun ImageRequest.Builder.coverSize(pixels: Int) {
+    extras[NetEaseCoverThumbnail.pixels] = pixels
     size(pixels, pixels)
     precision(Precision.EXACT)
     memoryCacheKeyExtra("player-cover-pixels", pixels.toString())
@@ -75,7 +76,7 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
     LaunchedEffect(next, playerPixels, loader) {
         if (next.isNullOrBlank()) return@LaunchedEffect
         delay(450)
-        val request = ImageRequest.Builder(context).data(playerCoverUrl(next, playerPixels))
+        val request = ImageRequest.Builder(context).data(next)
             .scale(Scale.FILL).apply {
                 extras[NetEaseCoverThumbnail.enabled] = true
                 coverSize(playerPixels)

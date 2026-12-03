@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter.State
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
@@ -62,12 +63,20 @@ internal class ArtworkPaletteCache {
 
 internal val LocalArtworkPalettes = staticCompositionLocalOf { ArtworkPaletteCache() }
 
-private val thumbnailSize = Regex("([?&])param=\\d+y\\d+(?=&|#|$)")
+// Keep the visible preview through a failed upgrade even if Coil evicts its cache entry.
+// This holder belongs to one request and releases the preview when the full image arrives.
+private class CoverPreview {
+    private var visible: Painter? = null
 
-internal fun playerCoverUrl(url: String, pixels: Int): String {
-    val host = url.substringAfter("://").substringBefore('/').lowercase()
-    if (!host.endsWith(".music.126.net")) return url
-    return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
+    fun apply(state: State, fallback: Painter): State {
+        when (state) {
+            is State.Loading -> visible = state.painter
+            is State.Success -> visible = null
+            is State.Error -> return state.copy(painter = visible ?: fallback)
+            State.Empty -> visible = null
+        }
+        return state
+    }
 }
 
 internal expect fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation?
@@ -95,16 +104,18 @@ fun Artwork(
         }
     val remote = LocalRemoteArtwork.current && !sleeve.url.isNullOrBlank()
     val cache = LocalArtworkPalettes.current
-    var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
+    val decoded = if (onPalette != null && remote) remember(sleeve) {
+        mutableStateOf<Pair<Sleeve, Painter>?>(null)
+    } else null
     val sampler = if (listTint) LocalListSampler.current else null
-    val accept by rememberUpdatedState(onPalette)
     val shouldSample = onPalette != null
     if (shouldSample) {
-        val source = if (remote) decoded else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
+        val accept by rememberUpdatedState(onPalette)
+        val source = if (remote) decoded?.value else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
         LaunchedEffect(cache, source) {
             if (source != null) {
                 val key = source.first.sampleKey
-                cache.sample(key, source.second)?.let { accept?.invoke(it) }
+                cache.sample(key, source.second)?.let { accept(it) }
             }
         }
     }
@@ -143,7 +154,7 @@ fun Artwork(
             val request =
                 remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, caption, fadeIn) {
                     ImageRequest.Builder(context)
-                        .data(if (decodePixels != null) playerCoverUrl(url, decodePixels) else url)
+                        .data(url)
                         .placeholderMemoryCacheKey(
                             cache.previews.cached(url, context)
                                 ?: previewUrl?.let { cache.previews.cached(it, context) }
@@ -162,21 +173,28 @@ fun Artwork(
                         }
                         .build()
                 }
-            key(sleeve, request) {
+            key(sleeve, request, shouldSample) {
+                val preview = remember { CoverPreview() }
                 AsyncImage(
                     request,
                     null,
                     Modifier.fillMaxSize(),
-                    error = fallback,
+                    transform = { preview.apply(it, fallback) },
                     contentScale = ContentScale.Crop,
-                    onError = { decoded = if (demo && sampleFallback && shouldSample) Sleeve(sleeve.id, null) to fallback else null },
-                    onSuccess = {
-                        if (caption == null && !cropArtistMatte) cache.previews.record(url, it.result)
-                        val image = it.result.image
-                        deferred?.value = image
-                        if (onAspectRatio != null && image.width > 0 && image.height > 0)
-                            onAspectRatio(image.width.toFloat() / image.height)
-                        if (shouldSample) decoded = sleeve to image.asPainter(context)
+                    onState = { state ->
+                        when (state) {
+                            is State.Success -> {
+                                if (caption == null && !cropArtistMatte) cache.previews.record(url, state.result)
+                                val image = state.result.image
+                                deferred?.value = image
+                                if (onAspectRatio != null && image.width > 0 && image.height > 0)
+                                    onAspectRatio(image.width.toFloat() / image.height)
+                                decoded?.value = sleeve to image.asPainter(context)
+                            }
+                            is State.Error -> decoded?.value = if (demo && sampleFallback && state.painter === fallback)
+                                Sleeve(sleeve.id, null) to fallback else null
+                            else -> Unit
+                        }
                     },
                 )
             }
