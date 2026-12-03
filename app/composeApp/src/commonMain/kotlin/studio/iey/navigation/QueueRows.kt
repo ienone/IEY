@@ -1,0 +1,29 @@
+package studio.iey.navigation
+
+import studio.iey.data.SavedQueue
+import studio.iey.data.TrackSummary
+
+// Each occurrence keeps its identity through edits. Only positions need to survive a restart.
+internal class QueueRow(val key: Long, val song: TrackSummary)
+
+internal fun List<QueueRow>.songs(): List<TrackSummary> = object : AbstractList<TrackSummary>() {
+    override val size get() = this@songs.size
+    override fun get(index: Int) = this@songs[index].song
+}
+
+internal fun SavedQueue.restoreOrder(rows: List<QueueRow>): List<QueueRow>? {
+    originalSlots?.let { slots ->
+        if (slots.size != rows.size) return null
+        val seen = BooleanArray(rows.size)
+        return slots.map { index ->
+            if (index !in rows.indices || seen[index]) return null
+            seen[index] = true
+            rows[index]
+        }
+    }
+    val ids = originalIds?.takeIf { it.size == rows.size } ?: return null
+    // A legacy save cannot distinguish identical copies. Consume each saved row once.
+    val remaining = mutableMapOf<ULong, ArrayDeque<QueueRow>>()
+    for (row in rows) remaining.getOrPut(row.song.id) { ArrayDeque() }.addLast(row)
+    return ids.map { remaining[it]?.removeFirstOrNull() ?: return null }
+}

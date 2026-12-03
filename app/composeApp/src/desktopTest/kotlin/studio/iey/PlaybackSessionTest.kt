@@ -6,9 +6,105 @@ import okio.Path.Companion.toOkioPath
 import studio.iey.data.*
 import studio.iey.navigation.AudioController
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.QueueRow
+import studio.iey.navigation.restoreOrder
 import kotlin.test.*
 
 class PlaybackSessionTest {
+    @Test
+    fun legacyShuffleConsumesEachCopyOnceAndRejectsBrokenPermutations() = runBlocking {
+        val (a, b) = LocalIeyRepository.dailySongs()
+        val songs = listOf(a, a, b)
+        val rows = songs.mapIndexed { index, song -> QueueRow(index.toLong(), song) }
+        val legacy = SavedQueue(songs, listOf(a.id, b.id, a.id))
+        assertEquals(listOf(rows[0], rows[2], rows[1]), legacy.restoreOrder(rows))
+        assertNull(legacy.copy(originalIds = listOf(a.id, b.id, b.id)).restoreOrder(rows))
+        for (slots in listOf(listOf(0, 1), listOf(1, 1, 2), listOf(-1, 0, 1), listOf(0, 1, 3)))
+            assertNull(legacy.copy(originalSlots = slots).restoreOrder(rows))
+    }
+
+    @Test
+    fun queueDragSavesOnceOnReleaseAndExitStillCapturesAnUnfinishedMove() = runBlocking {
+        val writes = mutableListOf<PlaybackSession>()
+        val store = object : PlaybackSessionStore {
+            override suspend fun read(owner: String): PlaybackSession? = null
+            override suspend fun save(owner: String, value: PlaybackSession) { writes.add(value) }
+            override suspend fun clear(owner: String) = Unit
+        }
+        val player = PlayerState(sessionStore = store)
+        val songs = LocalIeyRepository.dailySongs().take(6)
+        player.play(songs.first(), songs)
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { player.observePlaybackSession() }
+        suspend fun frame() {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            yield()
+        }
+        try {
+            assertEquals(1, writes.size)
+            player.draggingQueue = true
+            repeat(100) {
+                player.moveQueuedSong(0, 1)
+                frame()
+            }
+            player.moveQueuedSong(0, 2)
+            frame()
+            assertEquals(1, writes.size)
+            player.draggingQueue = false
+            frame()
+            assertEquals(2, writes.size)
+            assertEquals(player.upcoming, writes.last().queue.tracks)
+            player.draggingQueue = true
+            player.moveQueuedSong(2, 0)
+            player.savePlaybackOnExit()
+            assertEquals(songs, writes.last().queue.tracks)
+            assertNotEquals(songs, writes[1].queue.tracks)
+        } finally { job.cancelAndJoin() }
+    }
+
+    @Test
+    fun shuffleAndRestartKeepTheSelectedOccurrence() = runBlocking {
+        val (a, b, c) = LocalIeyRepository.dailySongs()
+        val songs = listOf(a, b, a, c)
+        val dir = Files.createTempDirectory("iey-shuffled-repeat-").toFile()
+        try {
+            val files = FilePlaybackSessions(dir.toOkioPath())
+            val player = PlayerState(sessionStore = files)
+            val observing = launch(start = CoroutineStart.UNDISPATCHED) { player.observePlaybackSession() }
+            try {
+                player.play(a, songs)
+                player.skip(2)
+                player.changePlaybackMode(PlaybackMode.Shuffle)
+                player.changePlaybackMode(PlaybackMode.InOrder)
+                assertEquals(listOf(c), player.nextInQueue)
+                player.changePlaybackMode(PlaybackMode.Shuffle)
+                withTimeout(5000) { while (files.read("local") == null) delay(5) }
+                player.savePlaybackOnExit()
+            } finally { observing.cancelAndJoin() }
+            val restored = PlayerState(sessionStore = files)
+            restored.changePlaybackMode(PlaybackMode.Shuffle)
+            val resume = launch { restored.observePlaybackSession() }
+            try {
+                withTimeout(5000) { while (restored.track == null) delay(5) }
+                assertEquals(player.upcoming, restored.upcoming)
+                restored.changePlaybackMode(PlaybackMode.InOrder)
+                assertEquals(songs, restored.upcoming)
+                assertEquals(listOf(c), restored.nextInQueue)
+            } finally { resume.cancelAndJoin() }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
+    fun removingTheOtherCopyInShuffleKeepsTheCurrentCopyInItsOriginalPlace() = runBlocking {
+        val (a, b, c) = LocalIeyRepository.dailySongs()
+        val player = PlayerState()
+        player.play(a, listOf(a, b, a, c))
+        player.changePlaybackMode(PlaybackMode.Shuffle)
+        player.removeQueuedSong(player.nextInQueue.indexOf(a))
+        player.changePlaybackMode(PlaybackMode.InOrder)
+        assertEquals(listOf(a, b, c), player.upcoming)
+        assertEquals(listOf(b, c), player.nextInQueue)
+    }
+
     @Test
     fun repeatedSongsAdvancePastTheSecondOccurrenceAfterEditsAndRestart() = runBlocking {
         val (a, b, c, extra) = LocalIeyRepository.dailySongs()

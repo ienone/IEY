@@ -11,6 +11,8 @@ data class SavedQueue(
     val manualIds: Set<ULong> = emptySet(),
     // null needs a page from the provider, empty marks a finished queue.
     val playlistOrder: List<ULong>? = null,
+    // Original order expressed as positions in tracks. Older saves only have originalIds.
+    val originalSlots: List<Int>? = null,
 )
 
 @Serializable
