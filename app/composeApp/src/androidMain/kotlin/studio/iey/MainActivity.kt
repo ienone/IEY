@@ -11,6 +11,8 @@ import android.widget.FrameLayout
 import android.widget.ProgressBar
 import androidx.lifecycle.lifecycleScope
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawn
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,8 +20,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.ComposeView
-import androidx.core.view.doOnPreDraw
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,39 +148,20 @@ class MainActivity : ComponentActivity() {
         val loading = app.player
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (loading.isCompleted) {
-            lifecycleScope.launch {
-                val active = loading.await()
-                setContentView(ComposeView(this@MainActivity).apply { showPlayer(active) })
-            }
-            return
+        if (!loading.isCompleted) {
+            val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            setContentView(FrameLayout(this).apply {
+                setBackgroundColor(if (dark) 0xff202023.toInt() else 0xfffaf8fa.toInt())
+                addView(ProgressBar(context), FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            })
         }
-
-        val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        val progress = ProgressBar(this)
-        val panel = FrameLayout(this).apply {
-            setBackgroundColor(if (dark) 0xff202023.toInt() else 0xfffaf8fa.toInt())
-            addView(progress, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        }
-        setContentView(panel)
-        // Submit the cheap native frame first, then initialize Compose while the repository
-        // is opening. Reuse that composition and keep the spinner visible until data is ready.
-        panel.doOnPreDraw {
-            panel.post {
-                lifecycleScope.launch {
-                    val view = ComposeView(this@MainActivity)
-                    panel.addView(view, 0)
-                    if (!loading.isCompleted) view.setContent {}
-                    view.showPlayer(loading.await())
-                    panel.removeView(progress)
-                }
-            }
-        }
+        lifecycleScope.launch { showPlayer(loading.await()) }
     }
 
-    private fun ComposeView.showPlayer(active: AndroidPlayer) {
+    private fun showPlayer(active: AndroidPlayer) {
         setContent {
+            ReportDrawn()
             val systemDark = isSystemInDarkTheme()
             val player = active.state
             val dark = player.dark
