@@ -10,6 +10,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import kotlinx.coroutines.flow.filterNot
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
@@ -311,6 +314,15 @@ private fun playbackShape(current: Boolean): Shape {
     }
 }
 
+// Components painting their own hover feedback still forward presses, drags and keyboard focus to Material.
+@Composable
+private fun rememberWithoutHoverIndication(source: MutableInteractionSource): MutableInteractionSource =
+    remember(source) {
+        object : MutableInteractionSource by source {
+            override val interactions = source.interactions.filterNot { it is HoverInteraction }
+        }
+    }
+
 @Composable
 internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
     preview: Boolean? = null, signal: Boolean = false, onClick: (() -> Unit)? = null,
@@ -318,10 +330,13 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
     val current = s.track?.id == sleeve.id
     val playing = current && s.playing
     val shape = playbackShape(current)
-    val interactions = if (preview == null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
+    val interactions = if (preview == null || onClick != null) remember { MutableInteractionSource() } else null
     val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
     Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
-        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}").then(if (interactions != null) Modifier.hoverable(interactions) else Modifier),
+        interactionSource = if (preview == false) interactions else rememberWithoutHoverIndication(checkNotNull(interactions)),
+        indication = LocalIndication.current,
+        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}")
+        .then(if (onClick == null && interactions != null) Modifier.hoverable(interactions) else Modifier),
         contentAlignment = Alignment.BottomEnd) {
         Artwork(sleeve, Modifier.matchParentSize(), shape = shape, onPalette = { s.cacheTrackPalette(sleeve, it) })
         if (showPreview) {
@@ -358,7 +373,8 @@ internal fun TrackRow(
     val shape = RoundedCornerShape(top, top, bottom, bottom)
     val sleeve = song.sleeve
     val accent = s.artworkPalette(sleeve).c0
-    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val interactions = remember { MutableInteractionSource() }
+    val itemInteractions = rememberWithoutHoverIndication(interactions)
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val fontScale = LocalDensity.current.fontScale
@@ -382,7 +398,7 @@ internal fun TrackRow(
                     .testTag("track-row-${song.id}")
                     .clip(shape)
                     .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve, hovered),
-            interactionSource = interactions,
+            interactionSource = itemInteractions,
             verticalAlignment = Alignment.CenterVertically,
             colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
             contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp,
