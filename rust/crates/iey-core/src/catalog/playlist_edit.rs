@@ -130,3 +130,134 @@ mod tests {
         assert!(created_summary(&json!({"playlist":{"id":3,"userId":8}}), 4, "a").is_err());
     }
 }
+
+impl IeyCore {
+    async fn editable_list(&self, owner: u64, id: u64) -> Result<(u64, Query, PlaylistDetail)> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let list = self.playlist_detail(id, 0, 0).await?;
+        drop(self.current(epoch)?);
+        if list.summary.creator_id != Some(owner) || list.summary.special_type == 5 {
+            return Err(invalid("playlist is not editable by this listener"));
+        }
+        Ok((
+            epoch,
+            q.param("id", &id.to_string()).param("pid", &id.to_string()),
+            list,
+        ))
+    }
+
+    pub async fn edit_playlist_info(
+        &self,
+        owner: u64,
+        id: u64,
+        name: String,
+        description: String,
+    ) -> Result<()> {
+        let (epoch, q, before) = self.editable_list(owner, id).await?;
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(invalid("empty playlist name"));
+        }
+        if name != before.summary.name {
+            self.response(
+                epoch,
+                self.client
+                    .playlist_name_update(&q.clone().param("name", name))
+                    .await,
+            )?;
+        }
+        if description != before.description.unwrap_or_default() {
+            self.response(
+                epoch,
+                self.client
+                    .playlist_desc_update(&q.param("desc", &description))
+                    .await,
+            )?;
+        }
+        Ok(())
+    }
+
+    pub async fn delete_playlist(&self, owner: u64, id: u64) -> Result<()> {
+        let (epoch, q, _) = self.editable_list(owner, id).await?;
+        self.response(epoch, self.client.playlist_delete(&q).await)?;
+        Ok(())
+    }
+
+    pub async fn change_playlist_tracks(
+        &self,
+        owner: u64,
+        id: u64,
+        operation: String,
+        ids: Vec<u64>,
+    ) -> Result<()> {
+        let (epoch, q, before) = self.editable_list(owner, id).await?;
+        let original = membership(before)?;
+        let ids = checked_edit(&original, &operation, ids)?;
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let result = if operation == "order" {
+            let encoded = serde_json::to_string(&ids).map_err(|e| invalid(e.to_string()))?;
+            self.client
+                .song_order_update(&q.param("ids", &encoded))
+                .await
+        } else {
+            let encoded = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+            self.client
+                .playlist_tracks(&q.param("op", &operation).param("tracks", &encoded))
+                .await
+        };
+        let write = self.response(epoch, result);
+        let after = self.playlist_detail(id, 0, 0).await?;
+        drop(self.current(epoch)?);
+        let actual = membership(after)?;
+        let members: std::collections::HashSet<_> = actual.iter().copied().collect();
+        let confirmed = match operation.as_str() {
+            "order" => actual == ids,
+            "add" => ids.iter().all(|i| members.contains(i)),
+            _ => ids.iter().all(|i| !members.contains(i)),
+        };
+        if !confirmed {
+            write?;
+            return Err(invalid("playlist update not confirmed"));
+        }
+        Ok(())
+    }
+}
+
+fn membership(list: PlaylistDetail) -> Result<Vec<u64>> {
+    match list.track_ids {
+        Some(ids) => Ok(ids),
+        None if list.total_tracks == list.tracks.len() => {
+            Ok(list.tracks.into_iter().map(|t| t.id).collect())
+        }
+        None => Err(invalid("missing membership")),
+    }
+}
+
+fn checked_edit(original: &[u64], operation: &str, ids: Vec<u64>) -> Result<Vec<u64>> {
+    use std::collections::HashSet;
+    let existing: HashSet<_> = original.iter().copied().collect();
+    let requested: HashSet<_> = ids.iter().copied().collect();
+    if requested.contains(&0) || ids.len() != requested.len() {
+        return Err(invalid("invalid song selection"));
+    }
+    match operation {
+        "order" if original.len() == ids.len() && requested == existing => Ok(ids),
+        "add" => Ok(ids.into_iter().filter(|i| !existing.contains(i)).collect()),
+        "del" => Ok(ids.into_iter().filter(|i| existing.contains(i)).collect()),
+        _ => Err(invalid("invalid operation or playlist membership changed")),
+    }
+}
+
+#[test]
+fn editing_preserves_unselected_tracks_and_rejects_stale_order() {
+    assert_eq!(checked_edit(&[1, 2], "add", vec![2, 3]).unwrap(), vec![3]);
+    assert_eq!(checked_edit(&[1, 2], "del", vec![2, 3]).unwrap(), vec![2]);
+    assert!(checked_edit(&[1, 2, 3], "order", vec![2, 1]).is_err());
+    assert!(checked_edit(&[1, 2], "order", vec![2, 2]).is_err());
+    assert_eq!(
+        checked_edit(&[1, 2], "order", vec![2, 1]).unwrap(),
+        vec![2, 1]
+    );
+}

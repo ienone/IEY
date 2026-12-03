@@ -2,6 +2,7 @@ use super::*;
 use std::collections::HashMap;
 use std::ops::Range;
 
+mod collections;
 mod daily;
 mod details;
 mod discovery;
@@ -328,6 +329,39 @@ impl IeyCore {
                 return Err(invalid("user playlist page made no progress"));
             }
         }
+    }
+
+    pub async fn lyric_search(
+        &self,
+        keywords: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>> {
+        let body = self.search(keywords, "1006", offset, limit).await?;
+        search_rows(&body, "songs", "songCount")
+    }
+
+    pub async fn radio_mode(&self, owner: u64, mode: String) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let (mode, scene) = match mode.as_str() {
+            "FAMILIAR" | "EXPLORE" => (mode.as_str(), ""),
+            "EXERCISE" | "FOCUS" | "NIGHT_EMO" => ("SCENE_RCMD", mode.as_str()),
+            _ => return Err(invalid("unknown radio mode")),
+        };
+        let q = q.param("mode", mode).param("submode", scene);
+        let mut body = self.response(epoch, self.client.personal_fm_mode(&q).await)?;
+        decode(body["data"].take())
+    }
+
+    pub async fn dislike_daily(&self, owner: u64, song: u64) -> Result<()> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        self.response(
+            epoch,
+            self.client
+                .recommend_songs_dislike(&q.param("id", &song.to_string()))
+                .await,
+        )?;
+        Ok(())
     }
 
     pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>> {
