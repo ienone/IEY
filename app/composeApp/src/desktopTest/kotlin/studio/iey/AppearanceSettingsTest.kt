@@ -136,6 +136,35 @@ class AppearanceSettingsTest {
     }
 
     @Test
+    fun lyricOffsetsEvictTheLeastRecentlyEditedSongAcrossRestarts() = withTestPreferences { node ->
+        val sample = runBlocking { LocalIeyRepository.dailySongs().first() }
+        fun open() = PlayerState(appearanceStore = DesktopAppearanceStore(node))
+        fun PlayerState.select(id: Int) {
+            val song = sample.copy(id = id.toULong())
+            play(song, listOf(song))
+        }
+        node.put("lyricOffsets", (1..200).joinToString(",") { "$it:200" })
+        open().apply {
+            select(1)
+            lyricOffset = 200
+        }
+        open().apply {
+            select(201)
+            lyricOffset = -20000
+        }
+        open().apply {
+            select(1)
+            assertEquals(200L, lyricOffset)
+            select(2)
+            assertEquals(0L, lyricOffset)
+            select(201)
+            assertEquals(-15000L, lyricOffset)
+            lyricOffset = 0
+        }
+        assertEquals(0L, open().apply { select(201) }.lyricOffset)
+    }
+
+    @Test
     fun restoresAllAppearanceChoicesWhenReopening() {
         withTestPreferences { node ->
             val initial = PlayerState(appearanceStore = DesktopAppearanceStore(node))
