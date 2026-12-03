@@ -19,10 +19,12 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.Scale
 import coil3.transform.Transformation
 import androidx.compose.ui.platform.LocalDensity
+import studio.iey.theme.motionEnabled
 import studio.iey.theme.ArtworkFade
 import studio.iey.theme.progressiveBottomBlur
 import kotlin.math.*
@@ -135,8 +137,11 @@ fun Artwork(
                 }
             }
             val url = requireNotNull(sleeve.url)
+            // Coil skips memory hits. Keep the travelling player cover on its own
+            // transition and avoid rebuilding requests when the window loses focus.
+            val fadeIn = LocalMobileUi.current && decodePixels == null && motionEnabled
             val request =
-                remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, caption) {
+                remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, caption, fadeIn) {
                     ImageRequest.Builder(context)
                         .data(if (decodePixels != null) playerCoverUrl(url, decodePixels) else url)
                         .placeholderMemoryCacheKey(
@@ -144,6 +149,7 @@ fun Artwork(
                                 ?: previewUrl?.let { cache.previews.cached(it, context) }
                         )
                         .apply {
+                            if (fadeIn) crossfade(140)
                             if (!cropArtistMatte) extras[NetEaseCoverThumbnail.enabled] = true
                             if (caption != null) transformations(caption)
                             if (cropArtistMatte) {

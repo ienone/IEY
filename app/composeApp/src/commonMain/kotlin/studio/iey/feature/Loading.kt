@@ -1,9 +1,8 @@
 package studio.iey.feature
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.progressSemantics
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -11,6 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import studio.iey.theme.loadingAnimationEnabled
@@ -39,20 +44,24 @@ internal fun LoadingLine(label: String) {
     }
 }
 
+// A placeholder is one accessible progress item. Paint its bars in a single
+// pass so loading a shelf needs no nested layout or width subcomposition.
+private fun DrawScope.block(color: Color, x: Dp, y: Dp, width: Dp, height: Dp, radius: Dp) {
+    if (width <= 0.dp) return
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - (x + width).toPx() else x.toPx()
+    drawRoundRect(color, Offset(left, y.toPx()), Size(width.toPx(), height.toPx()), CornerRadius(radius.toPx()))
+}
+
 @Composable
 internal fun LoadingTracks(label: String, count: Int = 3) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
-    val shape = RoundedCornerShape(6.dp)
-    Column(Modifier.fillMaxWidth().progressSemantics().semantics { contentDescription = label }) {
+    Canvas(Modifier.fillMaxWidth().height(58.dp * count).progressSemantics().semantics { contentDescription = label }) {
+        val width = size.width.toDp() - 72.dp
         repeat(count) { index ->
-            Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Spacer(Modifier.size(40.dp).background(color, RoundedCornerShape(10.dp)))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Spacer(Modifier.fillMaxWidth(.64f - (index % 3) * .09f).height(11.dp).background(color, shape))
-                    Spacer(Modifier.fillMaxWidth(.31f).height(8.dp).background(color, shape))
-                }
-            }
+            val top = 58.dp * index
+            block(color, 10.dp, top + 9.dp, 40.dp, 40.dp, 10.dp)
+            block(color, 62.dp, top + 16.dp, width * (.64f - index % 3 * .09f), 11.dp, 6.dp)
+            block(color, 62.dp, top + 33.dp, width * .31f, 8.dp, 6.dp)
         }
     }
 }
@@ -60,18 +69,17 @@ internal fun LoadingTracks(label: String, count: Int = 3) {
 @Composable
 internal fun LoadingCarousel(label: String, cardWidth: Dp, height: Dp) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
-    BoxWithConstraints(Modifier.fillMaxWidth().height(height).clipToBounds()
+    val caption = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)
+    Canvas(Modifier.fillMaxWidth().height(height).clipToBounds()
         .progressSemantics().semantics { contentDescription = label }) {
-        val count = (maxWidth / (cardWidth + 8.dp)).toInt() + 1
-        Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(count) {
-                Column(Modifier.width(cardWidth).fillMaxHeight().background(color, RoundedCornerShape(19.dp))
-                    .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
-                    val caption = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)
-                    Spacer(Modifier.fillMaxWidth(.62f).height(12.dp).background(caption, RoundedCornerShape(6.dp)))
-                    Spacer(Modifier.fillMaxWidth(.35f).height(8.dp).background(caption, RoundedCornerShape(4.dp)))
-                }
-            }
+        val step = cardWidth + 8.dp
+        val inner = cardWidth - 32.dp
+        repeat((size.width.toDp() / step).toInt() + 1) { index ->
+            val left = step * index
+            block(color, left, 0.dp, cardWidth, height, 19.dp)
+            val start = left + 16.dp
+            block(caption, start, size.height.toDp() - 42.dp, inner * .62f, 12.dp, 6.dp)
+            block(caption, start, size.height.toDp() - 24.dp, inner * .35f, 8.dp, 4.dp)
         }
     }
 }
