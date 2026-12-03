@@ -75,7 +75,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                                 scope.launch { s.addToPlaylist(target, list) }
                             }.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, onPalette = listPalette(list.sleeve))
+                            Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, listTint = true)
                             Column(Modifier.weight(1f)) {
                                 Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                 if (failed) Label("收藏失败，点按重试", MaterialTheme.typography.bodySmall, color = colors.error)

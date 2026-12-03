@@ -36,7 +36,7 @@ private val SavedMedia.title get() = "收藏的$label"
 private fun SavedMedia.count(number: Int) = "$number " + if (this == SavedMedia.Artists) "位" else "张"
 
 @Composable
-internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry, color: Color = MaterialTheme.colorScheme.onSurface) {
+internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry, color: Color = MaterialTheme.colorScheme.onSurface, iconOnly: Boolean = false) {
     if (s.repository !is SavedCatalogRepository) return
     val library = s.savedCatalog
     val id = item.id
@@ -60,35 +60,39 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
         saved == true -> "取消收藏${kind.label}"
         else -> "收藏${kind.label}"
     }
-    OutlinedButton(onClick = {
-        when {
-            guest -> s.requestLogin()
-            retryAccount -> s.retry++
-            retry -> attempt++
-            library != null && saved != null -> scope.launch {
-                request({ library.setSaved(kind, id, !saved) }, {
-                    if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
-                }, {
-                    if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
-                    attempt++
-                })
+    ControlHint(action) {
+        OutlinedButton(onClick = {
+            when {
+                guest -> s.requestLogin()
+                retryAccount -> s.retry++
+                retry -> attempt++
+                library != null && saved != null -> scope.launch {
+                    request({ library.setSaved(kind, id, !saved) }, {
+                        if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
+                    }, {
+                        if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
+                        attempt++
+                    })
+                }
+            }
+        }, enabled = !waiting, colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+            modifier = (if (iconOnly) Modifier.size(48.dp) else Modifier.heightIn(min = 48.dp)).testTag("save-${kind.route}-$id").semantics {
+                contentDescription = action
+                stateDescription = when {
+                    editing -> "正在更新"
+                    saved == true -> "已收藏"
+                    waiting -> "正在读取"
+                    retry -> "读取失败"
+                    else -> "未收藏"
+                }
+            }, contentPadding = if (iconOnly) PaddingValues(0.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+            if (waiting) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+            else Symbol(Glyph.Bookmark, Modifier.size(if (iconOnly) 22.dp else 18.dp), filled = saved == true)
+            if (!iconOnly) {
+                Spacer(Modifier.width(6.dp))
+                Text(when { retry -> "重试"; saved == true -> "已收藏"; else -> "收藏${kind.label}" })
             }
         }
-    }, enabled = !waiting, colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
-        modifier = Modifier.heightIn(min = 48.dp).testTag("save-${kind.route}-$id").semantics {
-            contentDescription = action
-            stateDescription = when {
-                editing -> "正在更新"
-                saved == true -> "已收藏"
-                waiting -> "正在读取"
-                retry -> "读取失败"
-                else -> "未收藏"
-            }
-        }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-        if (waiting) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-        else Symbol(Glyph.Bookmark, Modifier.size(18.dp), filled = saved == true)
-        Spacer(Modifier.width(6.dp))
-        Text(when { retry -> "重试"; saved == true -> "已收藏"; else -> "收藏${kind.label}" })
     }
 }
 

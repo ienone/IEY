@@ -3,9 +3,14 @@
 package studio.iey.feature
 
 import androidx.compose.animation.*
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.core.*
+import androidx.navigationevent.NavigationEvent
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.rememberNavigationEventState
+import studio.iey.navigation.backEvent
+import studio.iey.navigation.panelVisibility
+import studio.iey.navigation.RouteTravelMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -42,30 +47,76 @@ import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
+import studio.iey.theme.DesktopContentTop
+import studio.iey.theme.DesktopContentEdge
+import studio.iey.theme.ContentCornerRadius
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.request
 
 @Composable
-internal fun WorkspaceWithComments(s: PlayerState, canvas: @Composable BoxWithConstraintsScope.() -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        canvas()
-        val transition = updateTransition(s.commentsTrack, label = "歌曲评论面板")
-        val motion = MaterialTheme.motionScheme
-        val reveal by transition.animateFloat(transitionSpec = { if (s.reduced) snap() else motion.defaultSpatialSpec() }) {
-            if (it == null) 0f else 1f
+internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConstraintsScope.(Boolean, (() -> Unit)?) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+        val mobile = LocalMobileUi.current
+        val current = s.commentsTrack
+        var pinned by remember { mutableStateOf(false) }
+        var lyrics by remember { mutableStateOf(false) }
+        val canPin = !mobile && maxWidth >= 1120.dp
+        val docked = canPin && pinned && (s.queue || current != null)
+        val width = (maxWidth * .30f).coerceIn(352.dp, 456.dp)
+        val toggle: (() -> Unit)? = if (canPin) ({ pinned = !pinned }) else null
+        BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (docked) width else 0.dp)) {
+            canvas(docked, toggle)
         }
-        val song = transition.targetState ?: transition.currentState
+        val side = Modifier.align(Alignment.CenterEnd).width(width).fillMaxHeight().safeDrawingPadding()
+        if (docked && current == null && s.queue) {
+            val panel = side.padding(top = DesktopContentTop, end = DesktopContentEdge, bottom = DesktopContentEdge)
+                .clip(RoundedCornerShape(ContentCornerRadius)).testTag("listening-sidebar")
+            studio.iey.theme.PlaybackTheme { palette ->
+                val cs = MaterialTheme.colorScheme
+                Box(panel.background(cs.surface)) {
+                    studio.iey.theme.AmbientFlowBackground(palette, s.dark, s.style,
+                        s.reduced, true, lyrics && s.playing, Modifier.matchParentSize())
+                    Column(Modifier.fillMaxSize().background(cs.surfaceContainer.copy(alpha = .58f))) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf("队列", "歌词").forEachIndexed { index, title ->
+                                val selected = lyrics == (index == 1)
+                                Tab(selected, { lyrics = index == 1 }, Modifier.weight(1f).clip(CircleShape)
+                                    .background(if (selected) cs.primary.copy(alpha = .16f) else androidx.compose.ui.graphics.Color.Transparent),
+                                    text = { Text(title) }, selectedContentColor = cs.primary, unselectedContentColor = cs.onSurfaceVariant)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            PinAction(true) { pinned = false; lyrics = false }
+                            Action(Glyph.Close, "关闭侧栏", { s.queue = false }, ActionTone.Ghost, size = 48.dp)
+                        }
+                        if (lyrics) {
+                            if (s.track != null) Lyrics(s, compact = true, pinned = true)
+                        } else QueuePanel(s, false, Modifier.weight(1f), toggle, pinned = true)
+                    }
+                }
+            }
+        }
+        var retained by remember { mutableStateOf<TrackSummary?>(null) }
+        val song = current ?: retained
+        var thread by remember(song?.id) { mutableStateOf<SongComment?>(null) }
+        val close = { s.commentsTrack = null }
+        val back = { if (thread != null) thread = null else close() }
+        val event = rememberNavigationEventState(NavigationEventInfo.None)
+        NavigationBackHandler(event, isBackEnabled = mobile && current != null, onBackCompleted = back)
+        val drag = event.transitionState.backEvent
+        val reveal = panelVisibility(current != null, drag.takeIf { thread == null })
+        SideEffect { if (current != null || reveal == 0f) retained = current }
         if (song != null) key(song.id) {
-            SongCommentReader(song, s.repository, reveal.coerceIn(0f, 1f)) { s.commentsTrack = null }
+            EditableComments(s, song.id) {
+                SongCommentReader(song, s.repository, reveal, thread, drag, s.reduced, { thread = it }, back, close, if (docked) side else null, toggle)
+            }
         }
     }
 }
 
 @Composable
-private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: Float, close: () -> Unit) {
-    var thread by remember { mutableStateOf<SongComment?>(null) }
+private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: Float, thread: SongComment?,
+    drag: NavigationEvent?, reduced: Boolean, select: (SongComment?) -> Unit, back: () -> Unit, close: () -> Unit, dock: Modifier?, toggle: (() -> Unit)?) {
     var latest by remember { mutableStateOf(false) }
-    val back = { if (thread != null) thread = null else close() }
     val main = key(latest) { rememberCommentFeed(cursorPaging = latest) { page, cursor ->
         repo.comments(song.id, latest, page, cursor ?: "0")
     } }
@@ -86,22 +137,30 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: F
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (thread == null) Artwork(song.sleeve, Modifier.size(52.dp), radius = 10.dp)
-                    else Action(Glyph.Back, "返回评论列表", { thread = null }, tone = ActionTone.Tonal, size = 48.dp)
+                    else Action(Glyph.Back, "返回评论列表", { select(null) }, tone = ActionTone.Tonal, size = 48.dp)
                     Column(Modifier.weight(1f)) {
                         Label(if (thread == null) song.name else "评论回复", MaterialTheme.typography.titleLarge, maxLines = 2)
                         Label(if (thread == null) song.artist else song.name, MaterialTheme.typography.bodyMedium, muted = true)
                     }
+                    if (toggle != null) PinAction(dock != null, toggle)
                     Action(Glyph.Close, "关闭", close, tone = ActionTone.Ghost, size = 48.dp)
                 }
+                LocalCommentActions.current?.let { actions ->
+                    TextButton(onClick = { actions.edit("post", thread) }) { Text(if (thread == null) "写评论" else "回复这条评论") }
+                }
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
-                CommentsContent(song.id, repo, main, mainScroll, latest, { latest = it }, thread) { thread = it }
+                CommentsContent(song.id, repo, main, mainScroll, latest, { latest = it }, thread, drag, reduced, select)
             }
         }
     }
-    Dialog(back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    if (dock != null) {
+        panel(dock, false)
+        return
+    }
+    val reader: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
             val compact = maxWidth < 600.dp
-            Box(Modifier.matchParentSize().pointerInput(close) { detectTapGestures { close() } })
+            if (!LocalMobileUi.current) Box(Modifier.matchParentSize().pointerInput(close) { detectTapGestures { close() } })
             val width = if (compact) maxWidth else minOf(maxWidth, 420.dp)
             val height = if (compact) minOf(maxHeight * .84f, 660.dp) else maxHeight
             val size = Modifier.align(if (compact) Alignment.BottomCenter else Alignment.CenterEnd)
@@ -110,6 +169,11 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: F
             panel(size, compact)
         }
     }
+    if (LocalMobileUi.current) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .42f * reveal))
+            .pointerInput(close) { detectTapGestures { close() } })
+        reader()
+    } else Dialog(back, properties = DialogProperties(usePlatformDefaultWidth = false), content = reader)
 }
 
 private class CommentFeed {
@@ -144,22 +208,46 @@ private fun rememberCommentFeed(cursorPaging: Boolean, load: suspend (Int, Strin
 
 @Composable
 private fun ColumnScope.CommentsContent(songId: ULong, repo: IeyRepository, main: CommentFeed, mainScroll: LazyListState,
-    latest: Boolean, sort: (Boolean) -> Unit, parent: SongComment?, open: (SongComment) -> Unit) {
+    latest: Boolean, sort: (Boolean) -> Unit, parent: SongComment?, drag: NavigationEvent?, reduced: Boolean, open: (SongComment) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val motion = MaterialTheme.motionScheme
+    val mobile = LocalMobileUi.current
+    val duration = if (reduced) 0 else RouteTravelMillis
+    // Preserve the initiating edge through release or cancellation.
+    var edge by remember { mutableIntStateOf(NavigationEvent.EDGE_LEFT) }
+    SideEffect {
+        if (drag != null && parent != null) edge = drag.swipeEdge
+    }
+    val state = remember { SeekableTransitionState(parent) }
+    val transition = rememberTransition(state, label = "评论回复")
+    LaunchedEffect(parent, drag) {
+        if (drag != null && parent != null) state.seekTo(drag.progress.coerceIn(0f, 1f), null)
+        else state.animateTo(parent)
+    }
+    LaunchedEffect(transition.currentState, transition.isRunning) {
+        if (!transition.isRunning && transition.currentState == null) edge = NavigationEvent.EDGE_LEFT
+    }
     SharedTransitionLayout(Modifier.weight(1f)) {
-        AnimatedContent(parent, Modifier.fillMaxSize(), transitionSpec = {
-            val sign = if (targetState == null) -1 else 1
-            (slideInHorizontally(motion.defaultSpatialSpec()) { sign * it / 12 } + fadeIn(motion.defaultEffectsSpec()))
-                .togetherWith(fadeOut(motion.fastEffectsSpec()))
+        transition.AnimatedContent(Modifier.fillMaxSize(), transitionSpec = {
+            val sign = if (targetState != null || edge == NavigationEvent.EDGE_RIGHT) 1 else -1
+            if (mobile) {
+                // Adjacent opaque lists stay legible even when the user holds halfway.
+                slideInHorizontally(tween(duration, easing = LinearEasing)) { sign * it }
+                    .togetherWith(slideOutHorizontally(tween(duration, easing = LinearEasing)) { -sign * it })
+            } else {
+                (slideInHorizontally(tween(duration, easing = LinearEasing)) { sign * it / 12 } +
+                    fadeIn(tween(duration, easing = LinearEasing)))
+                    .togetherWith(fadeOut(tween(duration, easing = LinearEasing)))
+            }
         }) { selected ->
             if (selected == null) Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Label("评论", MaterialTheme.typography.titleLarge)
-                    main.total?.let { Label(it.grouped(), MaterialTheme.typography.labelLarge, muted = true) }
-                    Spacer(Modifier.weight(1f))
-                    SlidingTabs(listOf("最热", "最新"), if (latest) 1 else 0, Modifier.width(120.dp)) { sort(it == 1) }
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label("评论", MaterialTheme.typography.titleLarge)
+                        main.total?.let { Label(it.grouped(), MaterialTheme.typography.labelLarge, muted = true) }
+                    }
+                    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    ConnectedButtonGroup(listOf("最热", "最新"), if (latest) 1 else 0, Modifier.width(132.dp * scale)) { sort(it == 1) }
                 }
                 CommentList(main, mainScroll, open = open, transition = this@AnimatedContent)
             } else {
@@ -175,10 +263,12 @@ private fun ColumnScope.CommentsContent(songId: ULong, repo: IeyRepository, main
 @Composable
 private fun SharedTransitionScope.CommentList(feed: CommentFeed, scroll: LazyListState, parent: SongComment? = null, open: ((SongComment) -> Unit)? = null, transition: AnimatedVisibilityScope) {
     val colors = MaterialTheme.colorScheme
-    LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().testTag(if (parent == null) "comments-list" else "replies-list")) {
+    val mobile = LocalMobileUi.current
+    LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().background(colors.surfaceContainerLow).testTag(if (parent == null) "comments-list" else "replies-list")) {
         if (parent != null) {
             item(key = "parent") {
-                Column(Modifier.sharedBounds(rememberSharedContentState("comment/${parent.id}"), transition).fillMaxWidth().padding(top = 12.dp)
+                val shared = if (mobile) Modifier else Modifier.sharedBounds(rememberSharedContentState("comment/${parent.id}"), transition)
+                Column(shared.fillMaxWidth().padding(top = 12.dp)
                     .background(lerp(colors.surfaceContainerHigh, colors.secondaryContainer, .28f), RoundedCornerShape(18.dp))
                     .padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -196,7 +286,7 @@ private fun SharedTransitionScope.CommentList(feed: CommentFeed, scroll: LazyLis
             }
         }
         items(feed.rows, key = { it.id.toString() }) { comment ->
-            Box(if (parent == null) Modifier.sharedBounds(rememberSharedContentState("comment/${comment.id}"), transition) else Modifier) {
+            Box(if (!mobile && parent == null) Modifier.sharedBounds(rememberSharedContentState("comment/${comment.id}"), transition) else Modifier) {
                 CommentRow(comment, open = open)
             }
         }
@@ -226,7 +316,8 @@ private fun CommentRow(comment: SongComment, open: ((SongComment) -> Unit)? = nu
             Spacer(Modifier.height(5.dp))
             CommentText(comment)
             comment.quote?.let { QuotedReply(it) }
-            if (comment.likes > 0 || open != null && comment.replyCount > 0) {
+            val actions = LocalCommentActions.current
+            if (actions != null || comment.likes > 0 || open != null && comment.replyCount > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (open != null && comment.replyCount > 0) {
                         TextButton(onClick = { open(comment) }, modifier = Modifier.testTag("open-replies-${comment.id}"),
@@ -235,7 +326,13 @@ private fun CommentRow(comment: SongComment, open: ((SongComment) -> Unit)? = nu
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    if (comment.likes > 0) Label("${comment.likes.grouped()} 人赞过", MaterialTheme.typography.labelSmall, muted = true)
+                    if (actions != null) {
+                        TextButton(onClick = { actions.edit("post", comment) }) { Text("回复") }
+                        if (comment.authorId == actions.owner) TextButton(onClick = { actions.edit("delete", comment) }) { Text("删除") }
+                        TextButton(onClick = { actions.edit(if (comment.liked) "unlike" else "like", comment) }) {
+                            Text((if (comment.liked) "已赞 " else "赞 ") + comment.likes.grouped())
+                        }
+                    } else if (comment.likes > 0) Label("${comment.likes.grouped()} 人赞过", MaterialTheme.typography.labelSmall, muted = true)
                 }
             }
             Spacer(Modifier.height(if (open != null && comment.replyCount > 0) 2.dp else 12.dp))
@@ -278,4 +375,11 @@ private fun QuotedReply(quote: String) {
         } else Modifier).padding(10.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
         maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
         onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow })
+}
+
+
+@Composable
+internal fun PinAction(pinned: Boolean, toggle: () -> Unit) {
+    Action(if (pinned) Glyph.Unpin else Glyph.Pin, if (pinned) "取消固定" else "固定",
+        toggle, ActionTone.Ghost, size = 48.dp)
 }

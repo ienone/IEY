@@ -39,7 +39,7 @@ private enum class PlaylistOrder(val label: String) {
 
 @Composable
 internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    val lists = remember(s.userLists) { s.libraryPlaylists }
+    val lists = s.orderedPlaylists
     val owner = s.account?.id
     var category by rememberSaveable(owner) { mutableStateOf<PlaylistKind?>(null) }
     var order by rememberSaveable(owner) { mutableStateOf(PlaylistOrder.Original) }
@@ -165,7 +165,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
 private fun SharedTransitionScope.SavedPlaylistSleeve(s: PlayerState, playlist: PlaylistSummary, modifier: Modifier) {
     val sleeve = playlist.sleeve
     val palette = s.artworkPalette(sleeve)
-    val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
+    val tones = paletteScheme(palette, s.dark)
     val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 28.dp)
     Column(modifier.clip(shape).background(tones.secondaryContainer)
         .artClickable(playlist.sleeve) { s.openPlaylist(playlist) }.testTag("saved-playlist-${playlist.id}")) {

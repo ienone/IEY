@@ -3,7 +3,6 @@ package studio.iey.feature
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -57,7 +56,10 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     val weekScroll = rememberLazyListState()
     val lifetimeScroll = rememberLazyListState()
     val scroll = if (lifetime) lifetimeScroll else weekScroll
-    val chart: @Composable () -> Unit = { ListeningWeek(s) }
+    val artists = remember(ranks) {
+        ranks.flatMap { it.track.artistRefs.distinctBy(ArtistRef::id) }.groupBy(ArtistRef::id).values
+            .sortedByDescending { it.size }.take(3)
+    }
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -66,67 +68,51 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val filters: @Composable () -> Unit = { if (periods) RankPeriod(lifetime) { allTime = it } }
-            if (wide) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                Column(Modifier.weight(.83f).verticalScroll(rememberScrollState()).padding(bottom = inset + t.gutter),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    chart()
-                    RankingArtists(ranks, s, lifetime)
-                }
-                Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Label("歌曲播放排行", MaterialTheme.typography.titleLarge)
-                    filters()
-                    ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter)
-                }
-            } else ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter,
-                intro = { Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    chart()
-                    RankingArtists(ranks, s, lifetime)
-                    Label("歌曲播放排行", MaterialTheme.typography.titleLarge)
-                } }, filters = filters.takeIf { periods })
+            ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter,
+                intro = {
+                    if (wide && artists.isNotEmpty()) {
+                        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1.12f)) { ListeningWeek(s) }
+                                Box(Modifier.weight(1f).padding(20.dp)) { RankingArtists(artists, s, lifetime) }
+                            }
+                        }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        ListeningWeek(s)
+                        if (artists.isNotEmpty()) RankingArtists(artists, s, lifetime)
+                    }
+                }, filters = {
+                    val title: @Composable () -> Unit = { Label("歌曲播放排行", MaterialTheme.typography.titleLarge) }
+                    if (wide) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        title()
+                        if (periods) RankPeriod(lifetime) { allTime = it }
+                    } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        title()
+                        if (periods) RankPeriod(lifetime) { allTime = it }
+                    }
+                })
         }
     }
 }
 
 @Composable
 private fun RankPeriod(lifetime: Boolean, change: (Boolean) -> Unit) {
-    SlidingTabs(listOf("最近 7 天", "全部时间"), if (lifetime) 1 else 0, Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+    ConnectedButtonGroup(listOf("最近 7 天", "全部时间"), if (lifetime) 1 else 0, Modifier.widthIn(max = 280.dp).fillMaxWidth(),
         tag = "rank-period") { change(it == 1) }
 }
 
 @Composable
-internal fun SlidingTabs(labels: List<String>, selected: Int, modifier: Modifier, tag: String? = null, select: (Int) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    BoxWithConstraints(modifier.clip(CircleShape).background(colors.surfaceContainerHigh).padding(3.dp)) {
-        val cell = maxWidth / labels.size
-        val left by animateDpAsState(cell * selected, MaterialTheme.motionScheme.defaultSpatialSpec())
-        Spacer(Modifier.matchParentSize().wrapContentWidth(Alignment.Start).offset(x = left)
-            .width(cell).background(colors.secondaryContainer, CircleShape))
-        Row(Modifier.fillMaxWidth().selectableGroup()) {
-            labels.forEachIndexed { index, name ->
-                Box(Modifier.weight(1f).clip(CircleShape).selectable(index == selected, role = Role.Tab) { select(index) }
-                    .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier).heightIn(min = 40.dp),
-                    contentAlignment = Alignment.Center) {
-                    Label(name, MaterialTheme.typography.labelLarge,
-                        color = if (index == selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll: LazyListState,
-    lifetime: Boolean, guest: Boolean, status: String?, bottom: Dp, intro: (@Composable () -> Unit)? = null,
-    filters: (@Composable () -> Unit)? = null) {
+    lifetime: Boolean, guest: Boolean, status: String?, bottom: Dp, intro: @Composable () -> Unit,
+    filters: @Composable () -> Unit) {
     val songs = remember(ranks) { ranks.map { it.track } }
-    val peak = ranks.maxOfOrNull { it.plays }?.coerceAtLeast(1) ?: 1
     val source = if (lifetime) "stats/all" else "stats/week"
     LazyColumn(Modifier.fillMaxSize().testTag("stats-ranking"), state = scroll,
         contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        if (intro != null) item(key = "overview") { Box(Modifier.padding(bottom = 10.dp)) { intro() } }
-        if (filters != null) stickyHeader(key = "period") {
-            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(bottom = 6.dp)) { filters() }
+        item(key = "overview") { Box(Modifier.padding(bottom = 10.dp)) { intro() } }
+        stickyHeader(key = "period") {
+            Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 10.dp)) { filters() }
         }
         if (ranks.isEmpty()) item(key = "status") {
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
@@ -145,8 +131,8 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
             val end = if (index == ranks.lastIndex) 20.dp else 4.dp
             val shape = RoundedCornerShape(top, top, end, end)
             SongActions(s, song) { menu ->
-                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer)
-                    .combinedClickable(interactionSource = null, indication = artRipple(song.sleeve), role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(song, songs, source) }
+                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) currentSongColor() else colors.surfaceContainer)
+                    .artCombinedClickable(song.sleeve, onLongClick = menu) { s.selectSong(song, songs, source) }
                     .testTag("stats-rank-${song.id}").heightIn(min = 62.dp).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
@@ -155,17 +141,10 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
                     }
                     SongCover(s, song.sleeve, Modifier.size(44.dp), source)
                     Column(Modifier.weight(1f)) {
-                        TrackTitle(song.name, s.playing && active, style = MaterialTheme.typography.titleSmall)
+                        TrackTitle(song.name, active, style = MaterialTheme.typography.titleSmall)
                         Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
                     }
-                    Column(Modifier.widthIn(min = 36.dp), horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
-                        Box(Modifier.width(32.dp).height(3.dp).clip(CircleShape).background(colors.surfaceContainerHighest)) {
-                            Spacer(Modifier.fillMaxHeight().fillMaxWidth((entry.plays.toFloat() / peak).coerceIn(.06f, 1f))
-                                .background(colors.secondary, CircleShape))
-                        }
-                    }
+                    Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
                     SongActionButton(song, menu)
                 }
             }
@@ -174,14 +153,9 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
 }
 
 @Composable
-private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime: Boolean) {
-    val artists = remember(ranks) {
-        ranks.flatMap { it.track.artistRefs.distinctBy(ArtistRef::id) }.groupBy(ArtistRef::id).values
-            .filter { it.size >= 2 }.sortedByDescending { it.size }.take(3)
-    }
-    if (artists.isEmpty()) return
+private fun RankingArtists(artists: List<List<ArtistRef>>, s: PlayerState, lifetime: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label(if (lifetime) "全部时间　上榜最多的歌手" else "最近 7 天　上榜最多的歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
+        Label(if (lifetime) "全部时间　上榜歌手" else "最近 7 天　上榜歌手", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { credits ->
             val artist = credits.first()
             val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
@@ -202,7 +176,7 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
 internal fun ListeningWeek(s: PlayerState) {
     val cs = MaterialTheme.colorScheme
     if (s.awaitingWeekStats) {
-        Surface(shape = RoundedCornerShape(28.dp), color = cs.secondaryContainer) {
+        Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer) {
             Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
                 LoadingLine("正在读取听歌统计")
             }
@@ -221,7 +195,7 @@ internal fun ListeningWeek(s: PlayerState) {
     var selected by rememberSaveable(date.toString(), weeksBack) { mutableStateOf<Int?>(null) }
     val day = selected
     val days = "一二三四五六日"
-    Surface(shape = RoundedCornerShape(28.dp), color = cs.secondaryContainer, contentColor = cs.onSecondaryContainer) {
+    Surface(shape = RoundedCornerShape(28.dp), color = cs.surfaceContainer, contentColor = cs.onSurface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
             val range = "${start.month.ordinal + 1}月${start.day}日 – ${end.month.ordinal + 1}月${end.day}日"
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -253,7 +227,7 @@ internal fun ListeningWeek(s: PlayerState) {
                             72.dp * (seconds.toFloat() / peak), if (s.reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
                         )
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (chosen) cs.surfaceContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .background(if (chosen) cs.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
                             .selectable(chosen, enabled = index <= today, role = Role.RadioButton) { selected = index }
                             .semantics { contentDescription = "星期${days[index]}，${listeningDuration(seconds)}" }
                             .testTag("stats-day-$index").padding(vertical = 6.dp),
@@ -270,10 +244,10 @@ internal fun ListeningWeek(s: PlayerState) {
                                     Label(amount, MaterialTheme.typography.labelSmall)
                                 }
                                 val bar = when {
-                                    seconds == 0L -> cs.onSecondaryContainer.copy(alpha = .32f)
-                                    chosen -> cs.tertiary
-                                    seconds == peak -> cs.primary
-                                    else -> cs.secondary
+                                    seconds == 0L -> cs.onSurface.copy(alpha = .32f)
+                                    chosen -> cs.primary
+                                    day == null && seconds == peak -> cs.primary
+                                    else -> cs.primary.copy(alpha = .52f)
                                 }
                                 val width by animateDpAsState(if (seconds == 0L) 5.dp else if (chosen) 28.dp else 19.dp,
                                     MaterialTheme.motionScheme.fastSpatialSpec())
@@ -282,7 +256,7 @@ internal fun ListeningWeek(s: PlayerState) {
                                     .background(bar, CircleShape))
                             }
                             Label(if (current && index == today) "今天" else days[index].toString(), MaterialTheme.typography.labelMedium,
-                                color = if (chosen) cs.onSurface else cs.onSecondaryContainer)
+                                color = if (chosen) cs.onSurface else cs.onSurface)
                         }
                     }
                 }
