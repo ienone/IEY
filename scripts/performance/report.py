@@ -44,10 +44,15 @@ for directory in sys.argv[1:]:
         scenarios = ("startup", "expand", "lyrics")
     for phase in scenarios:
         phases = ("tab", "player", "scroll") if phase == "interaction" else (phase,)
-        for group in (("all", "first", "rest") if phase in ("tab", "player") else ("all",)):
+        groups = {"all": lambda step: True}
+        if phase in ("tab", "player"):
+            groups.update(first=lambda step: step == 0, rest=lambda step: step != 0)
+        if phase == "player":
+            groups.update(expand=lambda step: step % 2 == 0, collapse=lambda step: step % 2 == 1)
+        for group, include in groups.items():
             samples = [[r for r in run if r["phase"] in phases
                         and (phase != "startup" or int(r["frame"]) > 0)
-                        and (group == "all" or (int(r["step"]) == 0) == (group == "first"))]
+                        and include(int(r["step"]))]
                        for run in runs]
             assert len({len(rows) for rows in samples}) == 1
             print(phase, group, len(samples[0]), medians(map(metrics, samples)))
