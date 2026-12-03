@@ -899,20 +899,23 @@ class PlayerState(
             updateAppearance(appearance.copy(syncListens = value))
         }
 
-    private val offsets = appearance.lyricOffsets.split(',').mapNotNull { pair ->
+    // Keep edit order across restarts. Resolve the bounded list only on song or offset changes.
+    private var offsets by mutableStateOf(appearance.lyricOffsets.split(',').mapNotNull { pair ->
         val id = pair.substringBefore(':').toULongOrNull() ?: return@mapNotNull null
-        val offset = pair.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+        val offset = pair.substringAfter(':', "").toLongOrNull() ?: return@mapNotNull null
         id to offset.coerceIn(-15000L, 15000L)
-    }.toMutableStateMap()
-
+    }.takeLast(200))
+    private val currentOffset by derivedStateOf {
+        val id = track?.id
+        offsets.lastOrNull { it.first == id }?.second ?: 0L
+    }
     var lyricOffset: Long
-        get() = track?.id?.let { offsets[it] } ?: 0L
+        get() = currentOffset
         set(value) {
             val id = track?.id ?: return
-            offsets.remove(id)
-            if (value != 0L) offsets[id] = value.coerceIn(-15000L, 15000L)
-            while (offsets.size > 200) offsets.remove(offsets.keys.first())
-            updateAppearance(appearance.copy(lyricOffsets = offsets.entries.joinToString(",") { "${it.key}:${it.value}" }))
+            val others = offsets.filterNot { it.first == id }
+            offsets = if (value == 0L) others else others.takeLast(199) + (id to value.coerceIn(-15000L, 15000L))
+            updateAppearance(appearance.copy(lyricOffsets = offsets.joinToString(",") { "${it.first}:${it.second}" }))
         }
 
     var lyricSize by preference(AppearanceSettings::lyricSize) { copy(lyricSize = it) }
