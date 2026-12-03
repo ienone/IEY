@@ -89,7 +89,7 @@ internal class AccountRestoration(
             content()
             return
         }
-        IeyTheme(state.appPalette.palette, state.dark, state.reduced) {
+        IeyTheme(state.appPalette.palette, state.dark, state.reduced, state.paletteStyle, state.highContrastDark) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 Box(contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
