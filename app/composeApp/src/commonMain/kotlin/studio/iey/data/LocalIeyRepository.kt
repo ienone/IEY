@@ -129,7 +129,7 @@ object LocalIeyRepository : IeyRepository {
             selection(2884035, "原创榜", 4, 10, 8, 14, 7),
         )
 
-    override suspend fun toplists() = charts.map { ChartPreview(it.summary, it.tracks.take(3)) }
+    override suspend fun chartCatalog() = charts.map { it.summary }
 
     override suspend fun recentSongs() = listOf(0, 2, 6, 3, 10, 8, 4, 5).map(songs::get)
 

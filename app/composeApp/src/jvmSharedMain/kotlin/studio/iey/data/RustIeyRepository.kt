@@ -3,8 +3,6 @@ package studio.iey.data
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -117,19 +115,14 @@ class RustIeyRepository(
                 .orEmpty()
         }
 
-    override suspend fun toplists() =
-        withContext(Dispatchers.IO) {
-            val catalog = core.toplists().associateBy { it.id }
-            listOf(19723756uL, 3779629uL, 3778678uL, 2884035uL)
-                .mapNotNull(catalog::get)
-                .map { chart ->
-                    async {
-                        val page = playlistDetail(chart.id, 0, 3)
-                        ChartPreview(chart.toPlaylist(), page.tracks)
-                    }
-                }
-                .awaitAll()
-        }
+    override suspend fun chartCatalog() = withContext(Dispatchers.IO) {
+        val catalog = core.toplists().associateBy { it.id }
+        listOf(19723756uL, 3779629uL, 3778678uL, 2884035uL).mapNotNull { catalog[it]?.toPlaylist() }
+    }
+
+    override suspend fun chartTracks(id: ULong) = withContext(Dispatchers.IO) {
+        core.playlistDetail(id, 0u, 3u).tracks.map { it.toTrack() }
+    }
 
     override suspend fun recentSongs() = recentHistory().map { it.track }
 
