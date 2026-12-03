@@ -4,21 +4,26 @@ import androidx.compose.ui.graphics.Color
 import studio.iey.data.*
 import studio.iey.theme.AmbientPalette
 
+internal fun artworkIdentity(url: String): String {
+    val path = url.substringAfter("://", "")
+    if (!neteaseCdn.matches(path.substringBefore('/'))) return url
+    return "netease:" + path.substringAfter('/').substringBefore('?')
+}
+
 data class Sleeve(val id: ULong, val url: String?) {
     // NetEase rotates CDN hosts for the same image between catalog requests.
     internal val sampleKey: Sleeve
         get() {
             val source = url ?: return this
-            val path = source.substringAfter("://", "")
-            if (!neteaseCdn.matches(path.substringBefore('/'))) return this
-            return copy(url = "netease:" + path.substringAfter('/').substringBefore('?'))
+            val identity = artworkIdentity(source)
+            return if (identity == source) this else copy(url = identity)
         }
 
     internal companion object { val designCount get() = palettes.size }
 
     val design = (id % palettes.size.toUInt()).toInt()
-    val palette
-        get() = palettes[design]
+    internal val printColors get() = palettes[design]
+    val palette get() = demoSeeds[design]
 }
 
 private val neteaseCdn = Regex("""p[0-9]+\.music\.126\.net""")
@@ -29,7 +34,7 @@ val PlaylistSummary.sleeve
     get() = Sleeve(id, coverUrl)
 
 private fun colors(vararg values: Long) =
-    values.map { Color(it or 0xff000000) }.let { AmbientPalette(it[0], it[1], it[2], it[3]) }
+    values.map { Color(it or 0xff000000) }
 
 private val palettes =
     listOf(
@@ -46,3 +51,5 @@ private val palettes =
         colors(0xefd4a2, 0xa88464, 0x8f5061, 0x382f47),
         colors(0xc3b6db, 0x876776, 0x757f98, 0x403e59),
     )
+
+private val demoSeeds = palettes.map { AmbientPalette(it[0], it[1], it[2]) }

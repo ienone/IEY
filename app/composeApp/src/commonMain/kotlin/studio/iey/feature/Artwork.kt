@@ -11,7 +11,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.*
@@ -20,10 +19,8 @@ import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.Scale
-import coil3.size.Precision
 import coil3.transform.Transformation
 import androidx.compose.ui.platform.LocalDensity
 import studio.iey.theme.ArtworkFade
@@ -41,24 +38,21 @@ internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 
 // Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache {
+    val previews = ArtworkPreviews()
     private val samples = LinkedHashMap<Sleeve, AmbientPalette>()
-    private val seeds = LinkedHashMap<Sleeve, Color>()
     private val lock = Mutex()
 
     suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
-        cached(samples, source) { extractAmbientPalette(painter) }
+        sample(source) { painter }
 
-    suspend fun seed(source: Sleeve, painter: Painter): Color? =
-        cached(seeds, source) { extractArtworkSeed(painter) }
-
-    private suspend fun <T : Any> cached(cache: LinkedHashMap<Sleeve, T>, source: Sleeve, compute: () -> T?): T? =
+    suspend fun sample(source: Sleeve, painter: () -> Painter?): AmbientPalette? =
         withContext(Dispatchers.Default) {
             val key = if (source.url.isNullOrBlank()) source else Sleeve(0uL, source.url)
             lock.withLock {
-                cache[key]
-                    ?: compute()?.also {
-                        if (cache.size >= 512) cache.remove(cache.keys.first())
-                        cache[key] = it
+                samples[key]
+                    ?: painter()?.let(::extractAmbientPalette)?.also {
+                        if (samples.size >= 512) samples.remove(samples.keys.first())
+                        samples[key] = it
                     }
             }
         }
@@ -87,7 +81,8 @@ fun Artwork(
     sampleFallback: Boolean = true,
     cropArtistMatte: Boolean = false,
     captionPalette: AmbientPalette? = null,
-    onSeed: ((Color) -> Unit)? = null,
+    listTint: Boolean = false,
+    previewUrl: String? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -99,18 +94,15 @@ fun Artwork(
     val remote = LocalRemoteArtwork.current && !sleeve.url.isNullOrBlank()
     val cache = LocalArtworkPalettes.current
     var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
+    val sampler = if (listTint) LocalListSampler.current else null
     val accept by rememberUpdatedState(onPalette)
-    val acceptSeed by rememberUpdatedState(onSeed)
-    val samplePalette = onPalette != null
-    val sampleSeed = onSeed != null
-    val shouldSample = samplePalette || sampleSeed
+    val shouldSample = onPalette != null
     if (shouldSample) {
         val source = if (remote) decoded else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
-        LaunchedEffect(cache, source, samplePalette, sampleSeed) {
+        LaunchedEffect(cache, source) {
             if (source != null) {
                 val key = source.first.sampleKey
-                if (samplePalette) cache.sample(key, source.second)?.let { accept?.invoke(it) }
-                if (sampleSeed) cache.seed(key, source.second)?.let { acceptSeed?.invoke(it) }
+                cache.sample(key, source.second)?.let { accept?.invoke(it) }
             }
         }
     }
@@ -127,12 +119,30 @@ fun Artwork(
     val fade = if (captionPalette == null) Modifier else Modifier.progressiveBottomBlur(captionPalette, caption != null)
     Box(modifier.then(fade).clip(shape ?: RoundedCornerShape(radius))) {
         if (remote) {
+            // The displayed image stays hardware eligible. Only sample the item that
+            // received input, using its already decoded image without a second request.
             val context = LocalPlatformContext.current
+            val deferred = if (listTint) remember(sleeve) { mutableStateOf<coil3.Image?>(null) } else null
+            if (listTint && needsListSample(sleeve)) {
+                val player = listPlayer()
+                val image = deferred?.value
+                LaunchedEffect(image, sleeve, player) {
+                    if (image != null && player != null) {
+                        kotlinx.coroutines.delay(100)
+                        cache.sample(sleeve.sampleKey) { if (sampler == null) image.asPainter(context) else sampler(image) }
+                            ?.let { player.cacheTrackPalette(sleeve, it) }
+                    }
+                }
+            }
+            val url = requireNotNull(sleeve.url)
             val request =
-                remember(context, sleeve.url, decodePixels, shouldSample, cropArtistMatte, caption) {
+                remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, caption) {
                     ImageRequest.Builder(context)
-                        .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
-                        .crossfade(180)
+                        .data(if (decodePixels != null) playerCoverUrl(url, decodePixels) else url)
+                        .placeholderMemoryCacheKey(
+                            cache.previews.cached(url, context)
+                                ?: previewUrl?.let { cache.previews.cached(it, context) }
+                        )
                         .apply {
                             if (!cropArtistMatte) extras[NetEaseCoverThumbnail.enabled] = true
                             if (caption != null) transformations(caption)
@@ -141,11 +151,7 @@ fun Artwork(
                                 transformations(ArtistCoverCrop)
                                 enablePaletteSampling()
                             }
-                            if (decodePixels != null) {
-                                size(decodePixels, decodePixels)
-                                precision(Precision.EXACT)
-                                memoryCacheKeyExtra("player-cover-pixels", decodePixels.toString())
-                            }
+                            if (decodePixels != null) coverSize(decodePixels)
                             if (shouldSample) enablePaletteSampling()
                         }
                         .build()
@@ -155,12 +161,13 @@ fun Artwork(
                     request,
                     null,
                     Modifier.fillMaxSize(),
-                    placeholder = decoded?.second ?: remember(scheme.surfaceContainerHigh) { ColorPainter(scheme.surfaceContainerHigh) },
                     error = fallback,
                     contentScale = ContentScale.Crop,
                     onError = { decoded = if (demo && sampleFallback && shouldSample) Sleeve(sleeve.id, null) to fallback else null },
                     onSuccess = {
+                        if (caption == null && !cropArtistMatte) cache.previews.record(url, it.result)
                         val image = it.result.image
+                        deferred?.value = image
                         if (onAspectRatio != null && image.width > 0 && image.height > 0)
                             onAspectRatio(image.width.toFloat() / image.height)
                         if (shouldSample) decoded = sleeve to image.asPainter(context)
@@ -232,7 +239,7 @@ private class PrintedSleeve(private val sleeve: Sleeve) : Painter() {
     override fun DrawScope.onDraw() {
         val w = size.width
         val h = size.height
-        val (a, b, c, d) = sleeve.palette
+        val (a, b, c, d) = sleeve.printColors
         val rng = Random(71 + index)
         drawRect(Brush.verticalGradient(listOf(c, b, a)))
         scale(w / 400f, h / 400f, Offset.Zero) {

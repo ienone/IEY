@@ -1,24 +1,35 @@
 package studio.iey.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import studio.iey.navigation.Tab
 
 enum class PlayerTool(val label: String) {
     Together("一起听"), Timer("定时关闭"), Info("音频信息"), Comments("歌曲评论"),
-    Favorite("喜欢"), Lyrics("歌词视图"), Queue("待播队列"), Volume("音量");
+    Favorite("喜欢"), Lyrics("歌词视图"), Queue("待播队列"), Volume("音量"), Settings("播放器显示");
 
     companion object {
-        fun restore(value: String?): Set<PlayerTool> = if (value == null) entries.toSet()
-            else {
-                val names = value.removePrefix("v2:").split(',')
-                val selected = entries.filterTo(linkedSetOf()) { it.name in names }
-                if (!value.startsWith("v2:")) selected.addAll(listOf(Favorite, Lyrics, Queue, Volume))
-                selected
-            }
+        val defaults = listOf(Favorite, Lyrics, Queue, Comments)
+
+        fun restore(value: String?): List<PlayerTool> {
+            if (value == null) return defaults
+            val names = value.substringAfter(':').split(',')
+            val selected = names.mapNotNull { name -> entries.find { it.name == name } }.distinct()
+            if (value.startsWith("v3:")) return selected
+            // Earlier builds saved every tool by default and displayed them in a fixed order.
+            val legacy = if (value.startsWith("v2:")) selected
+                else selected + listOf(Favorite, Lyrics, Queue, Volume)
+            val order = listOf(Favorite, Lyrics, Queue, Info, Comments, Together, Timer, Volume)
+            return if (legacy.containsAll(order)) defaults else order.filter { it in legacy }
+        }
     }
 }
 
-enum class LyricAlignment(val label: String) { Left("左对齐"), Center("居中"), Right("右对齐") }
+enum class LyricAlignment(val label: String, val alignment: TextAlign) {
+    Left("左对齐", TextAlign.Left),
+    Center("居中", TextAlign.Center),
+    Right("右对齐", TextAlign.Right),
+}
 
 enum class LyricSize(val label: String, val scale: Float) {
     Small("小", .84f), Standard("标准", 1f), Large("大", 1.24f),
@@ -38,16 +49,25 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class AppPalette(val label: String, val palette: AmbientPalette) {
-    Ocean("海蓝", AmbientPalette(Color(0xff397dc3), Color(0xff268c8c), Color(0xffd38b47), Color(0xff354765))),
-    Bamboo("竹青", AmbientPalette(Color(0xff388563), Color(0xff91a447), Color(0xffba6b87), Color(0xff304e44))),
-    Iris("鸢紫", AmbientPalette(Color(0xff8963b5), Color(0xffb96d97), Color(0xff369e93), Color(0xff4c425f))),
-    Apricot("杏橙", AmbientPalette(Color(0xffc77947), Color(0xffad6d7e), Color(0xff3a8ea6), Color(0xff664b50))),
+    Leaf("嫩绿", AmbientPalette(Color(0xff82a443), Color(0xffdb9252))),
+    Bamboo("竹青", AmbientPalette(Color(0xff388563), Color(0xffba6b87), Color(0xff91a447))),
+    Lagoon("湖青", AmbientPalette(Color(0xff079caa), Color(0xffcd7258))),
+    Ocean("海蓝", AmbientPalette(Color(0xff397dc3), Color(0xffd38b47), Color(0xff268c8c))),
+    Indigo("靛蓝", AmbientPalette(Color(0xff5459bd), Color(0xffd58a91))),
+    Iris("鸢紫", AmbientPalette(Color(0xff8963b5), Color(0xff369e93), Color(0xffb96d97))),
+    Rose("蔷薇", AmbientPalette(Color(0xffc44584), Color(0xff538eb9))),
+    Coral("珊瑚", AmbientPalette(Color(0xffd65145), Color(0xff499791))),
+    Apricot("杏橙", AmbientPalette(Color(0xffc77947), Color(0xff3a8ea6), Color(0xffad6d7e))),
+    Amber("琥珀", AmbientPalette(Color(0xffbd910d), Color(0xff8067b3))),
 }
 
 data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.System,
+    val squareArtistPhoto: Boolean = true,
+    val highContrastDark: Boolean = false,
     val style: BackgroundStyle = BackgroundStyle.PlayerStageOnly,
     val reducedMotion: Boolean = false,
+    val paletteStyle: PaletteStyle = PaletteStyle.Cmf,
     val appPalette: AppPalette = AppPalette.Ocean,
     val startupTab: Tab = Tab.Home,
     val lyricSize: LyricSize = LyricSize.Standard,
@@ -59,10 +79,15 @@ data class AppearanceSettings(
     val lyricAlignment: LyricAlignment = LyricAlignment.Left,
     val lyricBlur: Boolean = true,
     val showPlayerCredits: Boolean = true,
-    val playerTools: Set<PlayerTool> = PlayerTool.entries.toSet(),
+    val playerTools: List<PlayerTool> = PlayerTool.defaults,
     val showPlayerTools: Boolean = true,
     val showSideLyrics: Boolean = true,
     val lyricWordTiming: Boolean = true,
+    val equalizer: String = "",
+    val pinnedLists: String = "",
+    val compactRail: Boolean = false,
+    val syncListens: Boolean = false,
+    val lyricOffsets: String = "",
 ) {
     companion object {
         val startupTabs = listOf(Tab.Home, Tab.Discover, Tab.Library)

@@ -9,8 +9,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
-import kotlin.math.sqrt
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.toArgb
+import com.materialkolor.palettes.TonalPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -36,18 +37,19 @@ half4 main(float2 xy) {
 }
 """
 
-internal fun tones(p: AmbientPalette, dark: Boolean) =
-    p.colors.map { seed ->
-        // Oklab separates perceptual lightness from chroma; keep the sleeve hue on both curves.
-        val lab = seed.convert(ColorSpaces.Oklab)
-        val l = lab.red.coerceIn(0f, 1f)
-        val chroma = sqrt(lab.green * lab.green + lab.blue * lab.blue)
-        val lightness = if (dark) .145f + .21f * l else .90f + .08f * (1f - l * l)
-        val maxChroma = if (dark) .038f + .016f * l else .023f + .018f * l
-        val gain = minOf(if (dark) .76f else .48f, maxChroma / chroma.coerceAtLeast(.0001f))
-        Color(lightness, lab.green * gain, lab.blue * gain, 1f, ColorSpaces.Oklab)
-            .convert(ColorSpaces.Srgb)
-    }
+// The shader still blends four corners. Keep the artwork hues, with a quieter neutral
+// corner and different tones even when Score returns only one color.
+internal fun tones(p: AmbientPalette, dark: Boolean, style: PaletteStyle = PaletteStyle.Cmf): List<Color> {
+    val roles = p.resolve(dark, style).roles
+    val third = if (style == PaletteStyle.Cmf) p.third?.let { TonalPalette.fromInt(it.toArgb()) } ?: roles.primaryPalette
+        else roles.secondaryPalette
+    return listOf(
+        Color(roles.primaryPalette.tone(if (dark) 20 else 92)),
+        Color(roles.tertiaryPalette.tone(if (dark) 19 else 91)),
+        Color(third.tone(if (dark) 12 else 96)),
+        Color(roles.neutralPalette.tone(if (dark) 5 else 99)),
+    )
+}
 
 internal val LocalVisualActivity = compositionLocalOf { true }
 
@@ -122,7 +124,11 @@ fun AmbientFlowBackground(
             MaterialTheme.motionScheme.slowEffectsSpec(),
         )
     val phase = rememberMotionPhase(velocity > .0001f && !reducedMotion, initial = .6f) { velocity }
-    val colors = remember(palette, isDark) { tones(palette, isDark) }
+    val variant = LocalPaletteStyle.current
+    val stops = remember(palette, isDark, variant) { tones(palette, isDark, variant) }
+    val colors = key(isDark) {
+        stops.map { animateColorAsState(it, MaterialTheme.motionScheme.slowEffectsSpec()).value }
+    }
     FlowCanvas(colors, { phase.value }, modifier)
 }
 

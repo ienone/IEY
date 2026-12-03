@@ -2,6 +2,8 @@
 
 package studio.iey
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -29,47 +31,151 @@ import studio.iey.theme.IeyDensityTokens
 
 class HoverInteractionTest {
     @Test
-    fun songRowDrawsOnlyOneArtworkTint() {
+    fun touchScrollSkipsSamplingAndTapReusesTheDisplayedCover() {
         val player = PlayerState()
-        val song = kotlinx.coroutines.runBlocking { LocalIeyRepository.dailySongs() }.last()
-        for (grouped in listOf(false, true)) {
-            val scene = ImageComposeScene(600, 80, coroutineContext = Dispatchers.Unconfined) {
-                MaterialTheme {
-                    HoverHost(player) {
-                        val row: @Composable () -> Unit = {
-                            TrackRow(song, player, IeyDensityTokens.at(840.dp), listOf(song), "test", true, true)
+        val url = checkNotNull(javaClass.getResource("/covers/divider.jpg")).toURI().toString()
+        val sleeve = Sleeve(901u, url)
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        var clicks = 0
+        var loaded = false
+        val scroll = ScrollState(0)
+        val scene = ImageComposeScene(180, 180, coroutineContext = Dispatchers.Unconfined) {
+            CompositionLocalProvider(LocalListSampler provides {
+                reads.incrementAndGet()
+                androidx.compose.ui.graphics.painter.ColorPainter(Color.Red)
+            }) {
+                HoverHost(player) {
+                    Column(Modifier.verticalScroll(scroll)) {
+                        Box(Modifier.fillMaxWidth().height(240.dp).background(Color.White).artClickable(sleeve) { clicks++ }) {
+                            Artwork(sleeve, Modifier.size(40.dp), listTint = true, onAspectRatio = { loaded = true })
                         }
-                        if (grouped) HoverRowGroup(row) else row()
                     }
                 }
             }
-            var time = 0L
-            fun sample(): Int {
-                repeat(12) { time += 16_666_667; scene.render(time).close() }
-                return scene.render(time).use { frame ->
-                    frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)).getRGB(310, 8) }
+        }
+        var time = 0L
+        fun draw() { time += 16_666_667; scene.render(time).close() }
+        fun until(condition: () -> Boolean) {
+            repeat(300) {
+                draw()
+                if (condition()) return
+                Thread.sleep(10)
+            }
+            fail("Timed out waiting for artwork")
+        }
+        fun touch(type: PointerEventType, y: Float) {
+            scene.sendPointerEvent(type, Offset(90f, y), type = PointerType.Touch)
+            draw()
+        }
+        try {
+            until { loaded }
+            assertEquals(0, reads.get())
+            touch(PointerEventType.Press, 130f)
+            touch(PointerEventType.Move, 50f)
+            touch(PointerEventType.Release, 50f)
+            repeat(12) { draw() }
+            assertEquals(0, reads.get())
+            assertNull(player.trackPalette(sleeve))
+            assertTrue(scroll.value > 0)
+            assertEquals(0, clicks)
+            touch(PointerEventType.Press, 90f)
+            touch(PointerEventType.Release, 90f)
+            until { player.trackPalette(sleeve) != null }
+            assertEquals(1, clicks)
+            touch(PointerEventType.Press, 90f)
+            touch(PointerEventType.Release, 90f)
+            // Material ripple also uses a real-time minimum press duration.
+            until {
+                scene.render(time).use { frame ->
+                    frame.encodeToData()!!.use { data ->
+                        ImageIO.read(ByteArrayInputStream(data.bytes)).getRGB(90, 90) == Color.White.toArgb()
+                    }
                 }
             }
-            try {
-                val base = Color(sample())
-                scene.sendPointerEvent(PointerEventType.Move, Offset(310f, 25f), type = PointerType.Mouse)
-                val actual = sample()
-                val expected = player.artworkPalette(song.sleeve).c0.copy(alpha = if (grouped) .15f else .12f)
-                    .compositeOver(base).toArgb()
-                for (shift in listOf(0, 8, 16)) {
-                    val difference = (actual shr shift and 255) - (expected shr shift and 255)
-                    assertTrue(kotlin.math.abs(difference) <= 2, "grouped=$grouped actual=${actual.toUInt().toString(16)} expected=${expected.toUInt().toString(16)}")
-                }
-            } finally { scene.close() }
-        }
+            assertEquals(1, reads.get())
+        } finally { scene.close() }
     }
 
     @Test
-    fun listHighlightCanReverseBetweenTwoRows() {
+    fun externalPointerHighlightsOnlyTheCurrentRow() {
+        val player = PlayerState()
+        val first = Sleeve(1u, null)
+        val second = Sleeve(2u, null)
+        var requested = emptyList<Sleeve>()
+        val scene = ImageComposeScene(140, 120, coroutineContext = Dispatchers.Unconfined) {
+            HoverHost(player) {
+                val pending = listOf(first, second).filter { needsListSample(it) }
+                SideEffect { requested = pending }
+                Column(Modifier.background(Color.White)) {
+                    for (sleeve in listOf(first, second)) {
+                        Spacer(Modifier.size(140.dp, 60.dp).artClickable(sleeve) {})
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun draw(ms: Long = 16) { time += ms * 1_000_000; scene.render(time).close() }
+        fun pixel(y: Int) = scene.render(time).use { frame ->
+            frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)).getRGB(70, y) }
+        }
+        try {
+            draw()
+            assertTrue(requested.isEmpty())
+            scene.sendPointerEvent(PointerEventType.Move, Offset(70f, 30f), type = PointerType.Mouse)
+            repeat(4) { draw() }
+            assertEquals(listOf(first), requested)
+            draw(120)
+            val start = pixel(30)
+            scene.sendPointerEvent(PointerEventType.Move, Offset(70f, 90f), type = PointerType.Mouse)
+            repeat(3) { draw() }
+            draw(45)
+            val middle = pixel(61)
+            assertEquals(listOf(second), requested)
+            draw(200)
+            val end = pixel(90)
+            assertNotEquals(Color.White.toArgb(), middle)
+            assertEquals(start, end)
+            assertEquals(Color.White.toArgb(), pixel(30))
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun songRowDrawsOneStableStateLayer() {
+        val player = PlayerState()
+        val song = kotlinx.coroutines.runBlocking { LocalIeyRepository.dailySongs() }.last()
+        val scene = ImageComposeScene(600, 80, coroutineContext = Dispatchers.Unconfined) {
+            MaterialTheme {
+                HoverHost(player) {
+                    TrackRow(song, player, IeyDensityTokens.at(840.dp), listOf(song), "test", true, true)
+                }
+            }
+        }
+        var time = 0L
+        fun sample(): Int {
+            repeat(12) { time += 16_666_667; scene.render(time).close() }
+            return scene.render(time).use { frame ->
+                frame.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)).getRGB(310, 8) }
+            }
+        }
+        try {
+            val base = Color(sample())
+            scene.sendPointerEvent(PointerEventType.Move, Offset(310f, 25f), type = PointerType.Mouse)
+            val actual = sample()
+            val expected = androidx.compose.material3.lightColorScheme().onSurface.copy(alpha = .08f)
+                .compositeOver(base).toArgb()
+            for (shift in listOf(0, 8, 16)) {
+                val difference = (actual shr shift and 255) - (expected shr shift and 255)
+                assertTrue(kotlin.math.abs(difference) <= 2, "actual=${actual.toUInt().toString(16)} expected=${expected.toUInt().toString(16)}")
+            }
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun skippingRowsNeverHighlightsTheIntermediateRow() {
         val player = PlayerState()
         val scene = ImageComposeScene(160, 180, coroutineContext = Dispatchers.Unconfined) {
             HoverHost(player) {
-                HoverRowGroup {
+                Box {
                     Column(Modifier.background(Color.White)) {
                         for (id in 1..3) {
                             Spacer(Modifier.size(120.dp, 50.dp).artHover(Sleeve(id.toULong(), null)))
@@ -100,11 +206,14 @@ class HoverInteractionTest {
             assertTrue(highlightCenter() in 23.0..26.0)
             move(125f)
             advance(65)
+            advance(100)
             val midway = highlightCenter()
-            assertTrue(midway in 30.0..115.0, "向下移动到 $midway")
+            assertTrue(midway in 123.0..126.0)
             move(25f)
+            advance(16)
+            advance(100)
             val reversed = highlightCenter()
-            assertTrue(reversed in 30.0..120.0, "折返由 $reversed 开始")
+            assertTrue(reversed in 23.0..26.0)
             advance(200)
             assertTrue(highlightCenter() in 23.0..26.0)
         } finally { scene.close() }
@@ -150,13 +259,13 @@ class HoverInteractionTest {
     }
 
     @Test
-    fun tooltipStaysAcrossTheGapAndMovesFromItsCurrentPosition() {
+    fun tooltipWaitsAgainAfterCrossingTheGap() {
         val player = PlayerState()
         val scene = ImageComposeScene(300, 150, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme(colorScheme = lightColorScheme(inverseSurface = Color.Magenta)) {
                 HoverHost(player) {
                     Box(Modifier.fillMaxSize().background(Color.White).padding(start = 20.dp, top = 65.dp)) {
-                        HintStrip {
+                        Box {
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 for (label in listOf("上一首", "下一首")) {
                                     ControlHint(label) { Spacer(Modifier.size(64.dp, 48.dp).background(Color.Gray)) }
@@ -188,19 +297,20 @@ class HoverInteractionTest {
             render()
             move(52f)
             assertNull(bubbleX())
-            Thread.sleep(240)
+            Thread.sleep(620)
             repeat(3) { render() }
             val first = assertNotNull(bubbleX())
             move(90f)
             Thread.sleep(200)
             render()
-            assertEquals(first, bubbleX())
+            assertNull(bubbleX())
             move(126f)
             render(75)
-            val mid = assertNotNull(bubbleX())
-            render(240)
+            assertNull(bubbleX())
+            Thread.sleep(620)
+            repeat(3) { render() }
             val end = assertNotNull(bubbleX())
-            assertTrue(first < mid && mid < end, "气泡位置 $first → $mid → $end")
+            assertTrue(first < end)
             move(230f, 120f)
             Thread.sleep(150)
             repeat(2) { render() }

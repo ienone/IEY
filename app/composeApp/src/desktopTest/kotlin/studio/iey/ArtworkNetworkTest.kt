@@ -30,6 +30,59 @@ import studio.iey.feature.playerCoverUrl
 
 class ArtworkNetworkTest {
     @Test
+    fun detailKeepsThumbnailWhileLargerCoverIsStillDownloading() {
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/art") { exchange ->
+            val large = requests.incrementAndGet() > 1
+            if (large) release.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            val bitmap = BufferedImage(128, 128, BufferedImage.TYPE_INT_RGB)
+            val graphics = bitmap.createGraphics()
+            graphics.color = if (large) java.awt.Color.BLUE else java.awt.Color.RED
+            graphics.fillRect(0, 0, 128, 128)
+            graphics.dispose()
+            val bytes = ByteArrayOutputStream().also { ImageIO.write(bitmap, "png", it) }.toByteArray()
+            exchange.responseHeaders.add("Content-Type", "image/png")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val pixels = mutableStateOf(32)
+        val sleeve = Sleeve(1u, "http://127.0.0.1:${server.address.port}/art")
+        val scene = ImageComposeScene(96, 96) {
+            Artwork(sleeve, Modifier.fillMaxSize(), decodePixels = pixels.value)
+        }
+        fun center() = scene.render(System.nanoTime()).use { image ->
+            image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)).getRGB(48, 48) }
+        }
+        fun awaitColor(expected: Int) {
+            repeat(300) {
+                if (center() == expected) return
+                Thread.sleep(10)
+            }
+            fail("Cover never reached ${expected.toUInt().toString(16)}")
+        }
+        try {
+            awaitColor(java.awt.Color.RED.rgb)
+            // Force a second network response while leaving the decoded thumbnail in memory.
+            coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).diskCache?.remove(requireNotNull(sleeve.url))
+            pixels.value = 96
+            repeat(20) {
+                assertEquals(java.awt.Color.RED.rgb, center(), "Detail flashed a blank placeholder")
+                Thread.sleep(10)
+            }
+            assertEquals(2, requests.get())
+            release.countDown()
+            awaitColor(java.awt.Color.BLUE.rgb)
+        } finally {
+            release.countDown()
+            scene.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun trimsOnlyShortUniformMattesWithAnAbruptPhotographicEdge() {
         fun textured(x: Int) = if (x % 7 < 4) 0xd0a85c else 0x235c80
         fun top(rows: Int) = artistCoverTop(380, 308) { x, y -> if (y < rows) 0x405363 else textured(x) }
