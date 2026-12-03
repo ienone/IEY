@@ -137,14 +137,18 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val floatingDock = desktop && !compact
                         val viewportBottom = if (floatingDock) 0.dp else reserved
                         val pageDockInset = rememberUpdatedState(if (floatingDock) reserved else 0.dp)
-                        val edge = if (compact) 0.dp else DesktopContentEdge
+                        // In landscape the keyboard can leave less than two rows below the search bar.
+                        val shortIme = typing && !compact && maxHeight < 280.dp
+                        val showHeader = (!compact || windowDrag != null) &&
+                            (!shortIme || s.stack.lastOrNull() == Tab.Search.name)
+                        val edge = if (compact || shortIme) 0.dp else DesktopContentEdge
                         val animatedRail by animateDpAsState(if (roomy) 200.dp else 84.dp,
                             if (s.reduced) snap() else scheme.defaultEffectsSpec(), label = "导航宽度")
-                        val railWidth = if (compact) 0.dp else animatedRail
-                        val header = if (!compact) DesktopContentTop else if (windowDrag != null) 56.dp else 0.dp
+                        val railWidth = if (compact || shortIme) 0.dp else animatedRail
+                        val header = if (!showHeader) 0.dp else if (compact) 56.dp else DesktopContentTop
                         val stageCoversPage = expansionProgress >= 1f && song != null
                         val panelOpen = s.audioInfo || (!docked && (s.queue || s.commentsTrack != null))
-                        if (!compact) {
+                        if (!compact && !shortIme) {
                             val resize = maxWidth >= 960.dp
                             val scroll = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                             Crossfade(roomy, modifier = Modifier.behindPanel(panelOpen || stageCoversPage)
@@ -156,7 +160,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .width(if (wide) 200.dp else 84.dp))
                             }
                         }
-                        if (!compact || windowDrag != null) {
+                        if (showHeader) {
                             if (!stageCoversPage) windowDrag?.invoke(Modifier.fillMaxWidth().height(header))
                             val navStart = maxOf(railWidth + 4.dp, if (windowDrag != null) WindowControlsInset else 0.dp)
                             if (desktop) Box(Modifier.behindPanel(panelOpen || stageCoversPage)

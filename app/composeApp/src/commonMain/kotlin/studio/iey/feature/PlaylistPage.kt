@@ -56,7 +56,8 @@ internal fun playlistView(tracks: List<TrackSummary>, query: String, order: Trac
 }
 
 @Composable
-private fun filteredTracks(tracks: List<TrackSummary>, query: String, order: TrackOrder): List<TrackSummary>? {
+internal fun filteredTracks(tracks: List<TrackSummary>, query: String, order: TrackOrder): List<TrackSummary>? {
+    if (query.isBlank() && order == TrackOrder.Original) return tracks
     if (tracks.size <= PageVisit.Playlist.PageSize) return remember(tracks, query, order) {
         playlistView(tracks, query, order)
     }
