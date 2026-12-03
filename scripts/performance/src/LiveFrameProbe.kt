@@ -22,6 +22,10 @@ import com.sun.jna.Pointer
 
 private fun SemanticsNode.tree(): Sequence<SemanticsNode> = sequence { yield(this@tree); children.forEach { yieldAll(it.tree()) } }
 
+private val catalogSize = Integer.getInteger("iey.newSongs", 0)
+
+private val followLyrics = java.lang.Boolean.getBoolean("iey.followLyrics")
+
 private object Covers : IeyRepository by LocalIeyRepository {
     private val directory = File(System.getProperty("user.home"), "iey-probe-covers")
     fun prepare() {
@@ -38,7 +42,22 @@ private object Covers : IeyRepository by LocalIeyRepository {
     fun track(t: TrackSummary) = t.copy(coverUrl = url(t.id))
     fun list(p: PlaylistSummary) = p.copy(coverUrl = url(p.id))
     override suspend fun dailySongs() = LocalIeyRepository.dailySongs().map(::track)
-    override suspend fun newSongs() = LocalIeyRepository.newSongs().map(::track)
+    override suspend fun newSongs(): List<TrackSummary> {
+        val songs = LocalIeyRepository.newSongs()
+        if (catalogSize == 0) return songs.map(::track)
+        return List(catalogSize) { track(songs[it % songs.size].copy(id = 100_000uL + it.toULong(), name = "Probe $it")) }
+    }
+    override suspend fun lyrics(id: ULong): LyricDocument {
+        if (!followLyrics) return LocalIeyRepository.lyrics(id)
+        return LyricDocument(List(120) { index ->
+            val start = index * 1000L
+            val words = listOf("夕暮れ", "の", "街を", "歩く").mapIndexed { i, text ->
+                WordTiming(start + i * 250L, 250L, text)
+            }
+            LyricLine(start, 1000L, words.joinToString("") { it.text }, words,
+                "走在黄昏的街道上", "yu u gu re no ma chi wo a ru ku")
+        })
+    }
     override suspend fun personalFm() = LocalIeyRepository.personalFm().map(::track)
     override suspend fun recentSongs() = LocalIeyRepository.recentSongs().map(::track)
     override suspend fun personalizedPlaylists(limit: Int) = LocalIeyRepository.personalizedPlaylists(limit).map(::list)
@@ -57,7 +76,9 @@ private fun metal(): DirectContext {
     val selector = objc.getFunction("sel_registerName").invokePointer(arrayOf("newCommandQueue"))
     val queue = checkNotNull(objc.getFunction("objc_msgSend").invokePointer(arrayOf(device, selector)))
     return DirectContext.makeMetal(Pointer.nativeValue(device), Pointer.nativeValue(queue)).apply {
-        resourceCacheLimit = 48L * 1024 * 1024
+        // This direct Metal context bypasses Skiko's window configuration.
+        val limit = System.getProperty("skiko.gpu.resourceCacheLimit", "48M")
+        resourceCacheLimit = limit.removeSuffix("M").toLong() * if (limit.endsWith("M")) 1024L * 1024 else 1L
     }
 }
 
@@ -136,7 +157,29 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
     checkNotNull(state.track)
     println("covers=" + coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache!!.size)
     val cpu = bean.processCpuTime
-    repeat(cycles) { cycle ->
+    if (catalogSize > 0) {
+        state.open("new")
+        sample("catalog", 0, 120)
+        check(state.newSongs.size == catalogSize)
+        val titles = view.semanticsOwners.asSequence().flatMap { it.unmergedRootSemanticsNode.tree() }
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            .count { it.text.startsWith("Probe ") }
+        check(titles > 0)
+        println("mounted_titles=$titles")
+    }
+    if (followLyrics) {
+        state.expansionTarget = 1f
+        sample("expand", 0, 96)
+        repeat(cycles * 2) { line ->
+            repeat(120) { i ->
+                if (i % 24 == 0) state.syncPlayback(line * 1000L + i * 1000L / 120, true)
+                frame("lyrics", line, i)
+                delay(6)
+            }
+            check(node("lyric-line-$line").config[SemanticsProperties.Selected])
+        }
+    }
+    repeat(if (catalogSize > 0 || followLyrics) 0 else cycles) { cycle ->
         for (step in 0..1) {
             state.selectTab(if (step == 0) Tab.Discover else Tab.Home)
             sample("tab", cycle * 2 + step, 60)

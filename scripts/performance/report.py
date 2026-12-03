@@ -36,7 +36,13 @@ for directory in sys.argv[1:]:
     peak = [int(re.search(r"(\d+)\s+peak memory footprint", log)[1]) for log in logs]
     print("peak MiB", round(median(peak) / 1048576, 2))
     print("phase step frames UI_p95 total_p95 max over120 over90 over60 over50ms excess120_ms excess90_ms excess60_ms")
-    for phase in ("startup", "tab", "player", "scroll", "interaction"):
+    catalog = "mounted_titles=" in logs[0]
+    if catalog:
+        print("mounted_titles", median(int(re.search(r"mounted_titles=(\d+)", log)[1]) for log in logs))
+    scenarios = ("startup", "catalog") if catalog else ("startup", "tab", "player", "scroll", "interaction")
+    if any(row["phase"] == "lyrics" for row in runs[0]):
+        scenarios = ("startup", "expand", "lyrics")
+    for phase in scenarios:
         phases = ("tab", "player", "scroll") if phase == "interaction" else (phase,)
         for group in (("all", "first", "rest") if phase in ("tab", "player") else ("all",)):
             samples = [[r for r in run if r["phase"] in phases
