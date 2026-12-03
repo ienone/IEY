@@ -3,7 +3,6 @@
 package studio.iey.feature
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +26,7 @@ import studio.iey.data.CatalogEntry
 import studio.iey.data.PlaylistEditor
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
+import studio.iey.data.isDeviceSong
 import studio.iey.navigation.PlayerState
 
 @Stable
@@ -56,8 +56,24 @@ internal fun SongActionButton(song: TrackSummary, open: SongMenuTrigger) {
 @Composable
 internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier = Modifier,
     content: @Composable (open: SongMenuTrigger) -> Unit) {
-    val open = remember(song.id) { SongMenuTrigger() }
     val scope = rememberCoroutineScope()
+    var removing by remember(song.id) { mutableStateOf(false) }
+    val library = s.deviceMusic
+    if (removing && library != null) AlertDialog(
+        onDismissRequest = { removing = false },
+        title = { Text("从本地音乐移除？") },
+        text = { Text("《${song.name}》将从 IEY 曲库移除，设备上的原文件会保留。") },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text("取消") } },
+        confirmButton = { TextButton(onClick = {
+            removing = false
+            scope.launch {
+                studio.iey.navigation.request({ library.remove(song.id) },
+                    { s.notice = studio.iey.navigation.PlayerNotice("已从本地音乐移除") },
+                    { s.notice = studio.iey.navigation.PlayerNotice("未能移除本地歌曲") })
+            }
+        }) { Text("移除") } }
+    )
+    val open = remember(song.id) { SongMenuTrigger() }
     Box(modifier.onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown &&
             (event.key == Key.Menu || event.key == Key.F10 && event.isShiftPressed)) {
@@ -97,17 +113,31 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     MenuAction(if (queued) "已在播放队列" else "添加到播放队列", Glyph.Queue, !queued) {
                         close(); s.queueSong(song, playNext = false)
                     }
-                    HorizontalDivider()
-                    val liked = s.isLiked(song.id)
-                    MenuAction(if (liked) "取消喜欢" else "喜欢这首歌", Glyph.Heart, filled = liked) {
-                        close(); scope.launch { s.favorite(song) }
+                    if (song.id.isDeviceSong && library?.location(song.id) != null) {
+                        MenuAction("从本地音乐移除", Glyph.Close) { close(); removing = true }
                     }
-                    if (s.repository is PlaylistEditor) MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
-                    MenuAction("歌曲评论", Glyph.Comment) { close(); s.commentsTrack = song }
-                    LocalMusicLinks.current?.let { share ->
-                        MenuAction(share.label(MusicLinkKind.Song), share.icon) {
-                            close()
-                            share.perform(s, MusicLinkKind.Song, song.id, song.name)
+                    if (!song.id.isDeviceSong) {
+                        HorizontalDivider()
+                        val liked = s.isLiked(song.id)
+                        MenuAction(if (liked) "取消喜欢" else "喜欢这首歌", Glyph.Heart, filled = liked) {
+                            close(); scope.launch { s.favorite(song) }
+                        }
+                        if (s.repository is PlaylistEditor) MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
+                        if (s.repository is studio.iey.data.TrackCollections) {
+                            MenuAction("相似歌曲", Glyph.Discover) { close(); s.open("similar/${song.id}") }
+                        }
+                        if (s.repository is studio.iey.data.MoreDiscovery && s.account != null && s.daily.any { it.id == song.id }) {
+                            MenuAction("日推减少此类推荐", Glyph.Discard) {
+                                close()
+                                scope.launch { s.dislikeDaily(song) }
+                            }
+                        }
+                        MenuAction("歌曲评论", Glyph.Comment) { close(); s.commentsTrack = song }
+                        LocalMusicLinks.current?.let { share ->
+                            MenuAction(share.label(MusicLinkKind.Song), share.icon) {
+                                close()
+                                share.perform(s, MusicLinkKind.Song, song.id, song.name)
+                            }
                         }
                     }
                     if (song.artistRefs.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
@@ -133,9 +163,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 val anchor = if (at == null) Modifier.align(Alignment.BottomEnd).offset(x = (-24).dp)
                     else Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
                 Box(anchor.size(1.dp)) {
-                    DropdownMenu(expanded = true, onDismissRequest = close,
-                        shape = RoundedCornerShape(18.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shadowElevation = 8.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    IeyMenu(expanded = true, onDismissRequest = close, shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.width(248.dp).testTag("song-actions")) {
                         MenuSongHeading(song, compact = false)
                         HorizontalDivider()

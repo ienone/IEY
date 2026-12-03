@@ -25,9 +25,34 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens) {
+internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens, scroll: ScrollState) {
     val compact = t.size == SizeClass.Compact
+    // Use the incoming tab's fade delay to spread first composition over frames.
+    // Reserve enough height to keep a restored scroll offset until the shelf is ready.
+    val shortTabMotion = LocalShortTabMotion.current
+    val restoredOffset = remember { scroll.value }
+    var sections by remember { mutableIntStateOf(if (!compact && shortTabMotion && !s.reduced) 0 else 2) }
+    if (sections < 2) LaunchedEffect(Unit) {
+        withFrameNanos { sections = 1 }
+        withFrameNanos { sections = 2 }
+    }
     DailyCarousel(s, compact)
+    val pinned = s.orderedPlaylists.filter { s.pinned(it.id) }
+    if (pinned.isNotEmpty()) {
+        SectionTitle("已固定") { s.open("userplaylists") }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pinned.forEach { list ->
+                Surface(onClick = { s.openPlaylist(list) }, shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.width(192.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Artwork(list.sleeve, Modifier.size(44.dp), radius = 8.dp)
+                        Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                    }
+                }
+            }
+        }
+    }
     LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
     if (compact) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -55,9 +80,9 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
         if (!guest && showRecent) RecentPanel(s, t)
         CompactPlaylistShelf(s)
         if (guest && showRecent) RecentPanel(s, t)
-    } else
+    } else if (sections > 0)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 650.dp && s.recent.size >= 3) {
+            if (maxWidth >= 650.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) && s.recent.size >= 3) {
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
@@ -75,7 +100,11 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                 }
             }
         }
-    if (!compact) PlaylistPreview(s, t)
+    if (sections < 2 && restoredOffset > 0) {
+        val height = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height
+        Spacer(Modifier.height(with(LocalDensity.current) { (height + restoredOffset).toDp() }))
+    }
+    if (!compact && sections == 2) PlaylistPreview(s, t)
 }
 
 @Composable
@@ -110,25 +139,12 @@ internal fun SectionPlay(
 @Composable
 private fun DailyCarousel(s: PlayerState, compact: Boolean) {
     val songs = s.daily
-    val date = s.dailyDate
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
         val narrow = width < 520.dp
         val largeText = compact && width < 300.dp * LocalDensity.current.fontScale
-        val dateOrLogin: @Composable () -> Unit = {
-            if (guest) {
-                TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
-            } else {
-                val day = "${date.month.ordinal + 1}月${date.day}日"
-                val weekday = "星期${"一二三四五六日"[date.dayOfWeek.ordinal]}"
-                val colors = MaterialTheme.colorScheme
-                Label("$day  $weekday", MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = colors.onTertiaryContainer, modifier = Modifier
-                        .background(colors.tertiaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-        }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -139,10 +155,9 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                     MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 ) { s.open("daily") }
                 Spacer(Modifier.weight(1f))
-                if (!largeText && !(compact && guest)) dateOrLogin()
+                if (guest && !compact) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
-            if (largeText && !guest) dateOrLogin()
             val height = if (largeText) 228.dp else if (compact) 168.dp else 216.dp
             val leadWidth =
                 if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
@@ -171,7 +186,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .testTag("daily-card-$index")
-                                .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(track, songs, "daily") }
+                                .artCombinedClickable(sleeve, menu) { s.selectSong(track, songs, "daily") }
                         ) {
                             Artwork(
                                 sleeve,

@@ -5,6 +5,8 @@
 
 package studio.iey.feature
 
+import androidx.compose.ui.platform.LocalDensity
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 
@@ -130,7 +132,7 @@ private fun SharedTransitionScope.PlaylistTile(
             sharedArt("cover${list.id}")
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .testTag("playlist-art-${list.id}"), onPalette = listPalette(list.sleeve),
+                .testTag("playlist-art-${list.id}"), listTint = true,
         )
         Label(
             list.name,
@@ -171,8 +173,8 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
         }
         item("playlists") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     SectionTitle("推荐歌单") { s.open("playlists") }
                     FilledTonalButton(onClick = { s.open("browse-playlists") },
                         modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -237,19 +239,6 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             }
             return@BoxWithConstraints
         }
-        // Let the chart and navigation transition draw before the carousel measures its
-        // masks and covers. Retain readiness so returning from a playlist can share its art.
-        var ready by rememberSaveable { mutableStateOf(false) }
-        if (!ready) {
-            LaunchedEffect(Unit) { withFrameNanos { ready = true } }
-            Row(Modifier.fillMaxWidth().height(180.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                repeat(3) {
-                    Spacer(Modifier.weight(1f).fillMaxHeight().background(
-                        MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(20.dp)))
-                }
-            }
-            return@BoxWithConstraints
-        }
         val state = rememberCarouselState { lists.size }
         HorizontalMultiBrowseCarousel(
             state = state, preferredItemWidth = 290.dp,
@@ -258,7 +247,8 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
         ) { index ->
             val list = lists[index]
             val info = carouselItemDrawInfo
-            Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))) {
+            BoxWithConstraints(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))) {
+                val fullWidth = maxWidth
                 Artwork(
                     list.sleeve,
                     sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"),
@@ -267,14 +257,14 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                     onPalette = { s.cacheTrackPalette(list.sleeve, it) },
                 )
                 Box(Modifier.matchParentSize().visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(20.dp))
-                    .clickable(role = Role.Button) { s.openPlaylist(list) }
+                    .artClickable(list.sleeve) { s.openPlaylist(list) }
                     .semantics { contentDescription = list.name }) {
-                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
                         .graphicsLayer {
-                            alpha = ((size.width - 148.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f)
+                            alpha = ((info.maskRect.width - 148.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f)
                         }.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
-                            modifier = sharedArt("title${list.id}"), maxLines = 2)
+                            maxLines = 2)
                         Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
                     }
                 }
@@ -299,7 +289,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
             preview.tracks.isEmpty() -> Label("暂无上榜歌曲", muted = true)
             else -> {
                 val palette = s.artworkPalette(chart.playlist.sleeve)
-                ChartSongs(preview, remember(palette, s.dark) { ambientScheme(palette, s.dark) }, s)
+                ChartSongs(preview, paletteScheme(palette, s.dark), s)
             }
         }
     }
@@ -350,7 +340,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                 val active = chart == selected
                 val reveal = list.id == (hovered ?: if (touch) selected.playlist.id else focused)
                 val palette = s.artworkPalette(list.sleeve)
-                val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
+                val tones = paletteScheme(palette, s.dark)
                 val tabInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
                 val arrowInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
                 val ink by animateColorAsState(when {
@@ -370,14 +360,14 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         if (it.hasFocus) focused = list.id else if (focused == list.id) focused = null
                     }.focusGroup().clip(RoundedCornerShape(corner)).background(fill),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.height(48.dp).testTag("chart-tab-${list.id}")
+                    Row(Modifier.heightIn(min = 48.dp).testTag("chart-tab-${list.id}")
                         .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.openPlaylist(list); true }) }
                         .selectable(active, interactionSource = tabInteractions, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
                         .padding(horizontal = if (small) 4.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
                         if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${list.id}"),
-                            radius = 6.dp, onPalette = listPalette(list.sleeve))
+                            radius = 6.dp, listTint = true)
                         Label(list.name, MaterialTheme.typography.labelLarge, color = ink)
                     }
                     AnimatedVisibility(reveal,
@@ -419,12 +409,12 @@ private fun ChartSkeleton(withTabs: Boolean) {
                     }
                 }
             }
-        }, runners = { modifier, wide ->
+        }, runners = { modifier, wide, compact ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 repeat(2) { index ->
                     Row(Modifier.fillMaxWidth().height(if (wide) 78.dp else 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Spacer(Modifier.width(22.dp).height(14.dp).background(color, CircleShape))
+                        if (!compact) Spacer(Modifier.width(22.dp).height(14.dp).background(color, CircleShape))
                         Spacer(Modifier.size(if (wide) 54.dp else 42.dp).background(color, RoundedCornerShape(8.dp)))
                         Spacer(Modifier.fillMaxWidth(if (index == 0) .52f else .68f).height(12.dp).background(color, CircleShape))
                     }
@@ -438,14 +428,15 @@ private fun chartArtSize(width: Dp) = (width * if (width < 420.dp) .36f else .43
 
 @Composable
 private fun ChartPodium(showRunners: Boolean = true, lead: @Composable (Modifier) -> Unit,
-    runners: @Composable (Modifier, Boolean) -> Unit) {
+    runners: @Composable (modifier: Modifier, wide: Boolean, compact: Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 720.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        val textWidth = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        if (textWidth >= 720.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             lead(Modifier.weight(1.22f))
-            if (showRunners) runners(Modifier.weight(1f), true)
+            if (showRunners) runners(Modifier.weight(1f), true, false)
         } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             lead(Modifier.fillMaxWidth())
-            if (showRunners) runners(Modifier.fillMaxWidth(), false)
+            if (showRunners) runners(Modifier.fillMaxWidth(), false, textWidth < 310.dp)
         }
     }
 }
@@ -461,29 +452,33 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                 if (current) s.togglePlayback() else play(first)
             }
         }
-    }, runners = { modifier, wide ->
+    }, runners = { modifier, wide, compact ->
         Column(modifier, verticalArrangement = Arrangement.Center) {
             chart.tracks.drop(1).take(2).forEachIndexed { index, track ->
                 if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                 val playing = track.id == s.track?.id && s.playing && s.queueSource == "playlist/${chart.playlist.id}"
                 SongActions(s, track) { menu ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(interactionSource = null, indication = artRipple(track.sleeve), role = Role.Button, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
-                            onLongClick = menu, onLongClickLabel = "歌曲操作") {
+                        .artCombinedClickable(track.sleeve, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
+                            onLongClick = menu) {
                             if (track.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}") s.togglePlayback()
                             else play(track)
                         }
                         .testTag("chart-song-${chart.playlist.id}-${track.id}")
                         .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 2.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
+                        if (!compact) Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
                             color = tones.primary)
                         Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
                             SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), "playlist/${chart.playlist.id}")
+                            if (compact) {
+                                Badge(Modifier.align(Alignment.BottomStart), containerColor = tones.primaryContainer,
+                                    contentColor = tones.onPrimaryContainer) { Text("${index + 2}") }
+                            }
                             if (track.id == s.track?.id) TrackSignal(s.playing, s.reduced)
                         }
                         Column(Modifier.weight(1f)) {
-                            TrackTitle(track.name, track.id == s.track?.id && s.playing, style = MaterialTheme.typography.titleMedium)
+                            TrackTitle(track.name, track.id == s.track?.id, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                             Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
                         }
                         SongActionButton(track, menu)
@@ -499,25 +494,27 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones
     val playing = current && playback
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val small = maxWidth < 420.dp
-        val art = chartArtSize(maxWidth)
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val small = maxWidth < 420.dp * scale
+        val art = chartArtSize(maxWidth / scale)
         val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 42.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
         Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer)
-            .combinedClickable(interactionSource = null, indication = artRipple(track.sleeve), role = Role.Button, onClickLabel = "$action${track.name}", onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play)
+            .artCombinedClickable(track.sleeve, onClickLabel = "$action${track.name}", onLongClick = openMenu, onClick = play)
             .padding(start = 10.dp, end = if (small) 14.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
                 SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source)
                 if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(playing, reduced) }
-                Box(Modifier.size(if (small) 44.dp else 58.dp)
+                Box(Modifier.size((if (small) 44.dp else 58.dp) * scale.coerceAtMost(1.5f))
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {
                     Label("01", MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
                         color = tones.onTertiary)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TrackTitle(track.name, playing, style = if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall, maxLines = 3)
+                Label(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                    color = tones.onPrimaryContainer, maxLines = 3)
                 Label(track.artist, MaterialTheme.typography.bodyMedium,
                     color = tones.onPrimaryContainer.copy(alpha = .84f), maxLines = 2)
                 Spacer(Modifier.height(if (small) 2.dp else 6.dp))

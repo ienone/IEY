@@ -2,7 +2,8 @@
 
 package studio.iey.feature
 
-import androidx.compose.animation.core.animateFloatAsState
+import studio.iey.navigation.backEvent
+import studio.iey.navigation.panelVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -30,18 +31,13 @@ import studio.iey.navigation.PlayerState
 @Composable
 internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
     val event = rememberNavigationEventState(NavigationEventInfo.None)
-    val drag =
-        (event.transitionState as? NavigationEventTransitionState.InProgress)?.latestEvent?.progress
-    val motion = MaterialTheme.motionScheme
-    val open by animateFloatAsState(if (s.audioInfo) 1f else 0f, motion.fastEffectsSpec())
-    val rebound by animateFloatAsState(drag ?: 0f, motion.defaultSpatialSpec())
-    val visibility = (open * (1f - .82f * (drag ?: rebound))).coerceIn(0f, 1f)
+    val visibility = panelVisibility(s.audioInfo, event.transitionState.backEvent)
     NavigationBackHandler(
         event,
         isBackEnabled = s.audioInfo,
         onBackCompleted = { s.audioInfo = false },
     )
-    if (visibility <= 0f) return
+    if (!s.audioInfo && visibility <= 0f) return
     val colors = MaterialTheme.colorScheme
     val close = remember { FocusRequester() }
     val input = LocalInputModeManager.current
@@ -59,6 +55,7 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
     val travel = if (s.reduced) 0f else 1f - visibility
     Surface(
         modifier = Modifier.align(if (compact) Alignment.BottomCenter else Alignment.Center)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
             .padding(horizontal = if (compact) 0.dp else 16.dp, vertical = if (compact) 0.dp else 12.dp)
             .widthIn(max = if (compact) 600.dp else 450.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).fillMaxWidth()
             .graphicsLayer {

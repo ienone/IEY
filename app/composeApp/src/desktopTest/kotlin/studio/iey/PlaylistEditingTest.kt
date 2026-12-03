@@ -7,6 +7,22 @@ import studio.iey.navigation.*
 
 class PlaylistEditingTest {
     @Test
+    fun firstPageSurvivesReopeningButNotAnAccountChange() = runBlocking {
+        val state = PlayerState()
+        val id = LocalIeyRepository.personalizedPlaylists().first().id
+        val page = LocalIeyRepository.playlistDetail(id, 0, 5)
+        val revision = state.previewRevision
+        state.cachePlaylist(page, revision)
+        state.open("list/$id")
+        assertEquals(page, (state.currentVisit as PageVisit.Playlist).detail)
+        state.pop()
+        state.signedIn("听众")
+        state.cachePlaylist(page, revision)
+        state.open("list/$id")
+        assertNull((state.currentVisit as PageVisit.Playlist).detail)
+    }
+
+    @Test
     fun homePreviewIsReusedAndLateResultsCannotCrossRefresh() = runBlocking {
         var reads = 0
         val release = CompletableDeferred<Unit>()
@@ -23,12 +39,15 @@ class PlaylistEditingTest {
         state.loadPlaylists()
         release.complete(Unit)
         first.join()
-        assertNull(state.homePreview)
+        assertNull(state.homePreview(id))
         repeat(2) { state.loadHomePreview(id) { fail() } }
-        assertEquals(2, reads)
-        assertEquals(id, state.homePreview?.summary?.id)
+        val other = api.personalizedPlaylists()[1].id
+        state.loadHomePreview(other) { fail() }
+        state.loadHomePreview(id) { fail() }
+        assertEquals(3, reads)
+        assertEquals(id, state.homePreview(id)?.summary?.id)
         state.signedIn("听众")
-        assertNull(state.homePreview)
+        assertNull(state.homePreview(id))
     }
 
     @Test

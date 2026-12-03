@@ -2,7 +2,7 @@
 
 package studio.iey.feature
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -55,8 +55,9 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val gap = if (album) 14.dp else 8.dp
+        val gap = if (album || artist) 14.dp else 8.dp
         val columns = if (album) ((maxWidth + gap) / (160.dp * scale + gap)).toInt().coerceIn(1, 5)
+            else if (artist) ((maxWidth + gap) / (146.dp * scale + gap)).toInt().coerceIn(1, 6)
             else if (maxWidth > 575.dp * scale) 2 else 1
         val padding = PaddingValues(top = 6.dp, bottom = dockInset + t.gutter)
         if (!artist && !album) {
@@ -80,7 +81,7 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
         LazyVerticalGrid(GridCells.Fixed(columns), state = if (album) results.albumScroll else results.artistScroll,
             modifier = Modifier.fillMaxSize().testTag("search-results"), contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalArrangement = Arrangement.spacedBy(if (album) 18.dp else 4.dp)) {
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when {
                 album -> items(results.albums.items, key = { it.id.toString() }, contentType = { "album" }) { entry ->
                     AlbumTile(entry, Modifier.fillMaxWidth(), titleLines = 2, showArtists = true) {
@@ -93,7 +94,7 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
                     contentType = { if (it.id == exact?.id) "lead" else "artist" }) { entry ->
                     val lead = entry.id == exact?.id
                     if (lead) LaunchedEffect(results, entry.id) {
-                        if (results.exactArtistSongs == null) request({ s.repository.artistTopSongs(entry.id) },
+                        if (results.exactArtistSongs == null) request({ s.artistDetail(entry.id) },
                             { result -> results.exactArtistSongs = result.tracks.take(2).map { it.name } }, {})
                     }
                     ArtistSearchResult(entry, lead, results.exactArtistSongs.orEmpty()) {
@@ -131,18 +132,36 @@ internal fun <T> SearchPageFooter(page: CatalogPage<T>, name: String) {
 @Composable
 private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: List<String>, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(if (lead) 26.dp else 12.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(if (lead) cs.primaryContainer else cs.surfaceContainer)
-        .artClickable(Sleeve(artist.id, artist.coverUrl), onClick = open).testTag("search-artist-result-${artist.id}")
-        .padding(horizontal = if (lead) 16.dp else 12.dp, vertical = if (lead) 14.dp else 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(if (lead) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        AccountAvatar(artist.coverUrl, Modifier.size(if (lead) 82.dp else 48.dp), if (lead) 38.dp else 24.dp, Sleeve(artist.id, artist.coverUrl))
+    val sleeve = Sleeve(artist.id, artist.coverUrl)
+    val tile = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .testTag("search-artist-result-${artist.id}")
+    if (!lead) {
+        Column(tile.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+            cs.secondaryContainer.copy(alpha = .46f), cs.surfaceContainer)))
+            .artClickable(sleeve, onClick = open).padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val portrait = Modifier.widthIn(max = 144.dp).fillMaxWidth().aspectRatio(1f)
+            if (artist.coverUrl.isNullOrBlank()) {
+                Box(portrait.background(cs.secondaryContainer, androidx.compose.foundation.shape.CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Text(artist.name.take(1), style = MaterialTheme.typography.displaySmall, color = cs.onSecondaryContainer)
+                }
+            } else AccountAvatar(artist.coverUrl, portrait, 36.dp, sleeve)
+            Text(artist.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        return
+    }
+    Row(tile.background(cs.primaryContainer).artClickable(sleeve, onClick = open).padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        AccountAvatar(artist.coverUrl, Modifier.size(82.dp), 38.dp, sleeve)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (lead) Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onTertiary,
+            Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onTertiary,
                 modifier = Modifier.background(cs.tertiary, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
-            Label(artist.name, if (lead) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-                color = if (lead) cs.onPrimaryContainer else cs.onSurface, maxLines = 2)
-            if (lead && songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
+            Label(artist.name, MaterialTheme.typography.headlineSmall,
+                color = cs.onPrimaryContainer, maxLines = 2)
+            if (songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("matched-artist-songs"), color = cs.onPrimaryContainer, maxLines = 2)
         }
     }
@@ -158,7 +177,7 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
             Row(Modifier.weight(1f).clip(shape).artClickable(list.sleeve, onClickLabel = "打开歌单", onClick = open)
                 .testTag("search-playlist-result-${list.id}").padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp, onPalette = listPalette(list.sleeve))
+                Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp, listTint = true)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
@@ -169,25 +188,20 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
                 }
             }
             val turn = animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
-            val previewColor by animateColorAsState(if (expanded) cs.tertiaryContainer else cs.surfaceContainerHigh,
-                MaterialTheme.motionScheme.fastEffectsSpec())
-            TextButton(onClick = { show(!expanded) },
-                colors = ButtonDefaults.textButtonColors(containerColor = previewColor,
-                    contentColor = if (expanded) cs.onTertiaryContainer else cs.onSurface), contentPadding = PaddingValues(horizontal = 6.dp),
-                modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp)
+            val label = if (expanded) "收起曲目" else "展开前三首曲目"
+            ControlHint(label) {
+                IconButton(onClick = { show(!expanded) }, modifier = Modifier.padding(end = 4.dp)
                     .testTag("preview-playlist-${list.id}").semantics {
+                        contentDescription = label
                         stateDescription = if (expanded) "已展开" else "已收起"
                     }) {
-                Text(if (expanded) "收起" else "试听")
-                Spacer(Modifier.width(3.dp))
-                Symbol(Glyph.Down, Modifier.size(14.dp).graphicsLayer { rotationZ = turn.value })
+                    Symbol(Glyph.Down, Modifier.size(22.dp).graphicsLayer { rotationZ = turn.value },
+                        if (expanded) cs.primary else cs.onSurfaceVariant)
+                }
             }
         }
         AnimatedVisibility(expanded) {
-            Column {
-                HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = cs.outlineVariant)
-                PlaylistSamples(s, results, list)
-            }
+            PlaylistSamples(s, results, list)
         }
     }
 }
@@ -214,13 +228,14 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
                 val source = "playlist/${list.id}"
                 val active = s.track?.id == track.id && s.queueSource == source
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .then(if (active) Modifier.background(currentSongColor()) else Modifier)
                     .artClickable(track.sleeve, onClickLabel = if (active && s.playing) "暂停" else "播放") {
                         if (active) s.togglePlayback() else s.play(track, songs, source)
                     }.testTag("playlist-sample-${track.id}").heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SongCover(s, track.sleeve, Modifier.size(36.dp), source)
                     Column {
-                        Label(track.name, MaterialTheme.typography.titleSmall)
+                        TrackTitle(track.name, active, style = MaterialTheme.typography.titleSmall)
                         Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
                     }
                 }

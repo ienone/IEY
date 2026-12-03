@@ -47,16 +47,16 @@ internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
                 items(s.playlists, key = { it.id.toString() }) { list ->
                     val sleeve = list.sleeve
                     var palette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
-                    val colors = remember(palette, s.dark) { palette?.fmPalette(s.dark) }
+                    val colors = collectionColors(palette, s.dark)
                     Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
-                        .background(colors?.paper ?: MaterialTheme.colorScheme.surfaceContainer)
+                        .background(colors.surfaceContainer)
                         .artClickable(list.sleeve) { s.openPlaylist(list) }
                         .testTag("home-playlist-${list.id}").padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it; s.cacheTrackPalette(sleeve, it) })
                         Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val ink = colors?.ink ?: MaterialTheme.colorScheme.onSurface
+                            val ink = colors.onSurface
                             Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3, modifier = if (s.playlistPreview?.id == list.id) sharedArt("title${list.id}") else Modifier)
                             if (list.trackCount > 0) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium,
                                 color = ink.copy(alpha = .82f))
@@ -74,13 +74,22 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
-    val detail = s.homePreview?.takeIf { it.summary.id == selected?.id }
+    val detail = s.homePreview(selected?.id)
     var failed by remember(selected?.id) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(s, selected?.id, s.previewRevision, retry) {
         selected ?: return@LaunchedEffect
         failed = false
         s.loadHomePreview(selected.id) { failed = true }
+    }
+    // Wait until the selected preview is ready and the deck has settled. Changing
+    // cards or leaving Home cancels speculative reads before they compete with it.
+    LaunchedEffect(s, lists, index, detail != null) {
+        if (detail == null || lists.size < 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        for (delta in if (lists.size == 2) listOf(1) else listOf(1, -1)) {
+            s.loadHomePreview(lists[(index + delta).mod(lists.size)].id) {}
+        }
     }
     val source = "playlist/${selected?.id}"
     val songs = detail?.tracks.orEmpty()
@@ -254,7 +263,7 @@ private fun SharedTransitionScope.StackedDeck(
                         list,
                         animationSpec = if (reduced) snap() else motion.fastEffectsSpec(),
                     ) {
-                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp, onPalette = listPalette(it.sleeve))
+                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp, listTint = true)
                     }
                     Spacer(
                         Modifier.matchParentSize()

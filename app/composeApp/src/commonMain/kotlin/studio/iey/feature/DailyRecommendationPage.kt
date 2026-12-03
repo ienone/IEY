@@ -177,8 +177,7 @@ private fun RecommendationCover(s: PlayerState, songs: List<TrackSummary>, day: 
                 }
                 val artCount = when { wide -> 2; readingWidth >= 455.dp -> 1; else -> 0 }
                 coverSongs.take(artCount).forEachIndexed { index, song ->
-                    val shape = if (index == 0) RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomEndPercent = 6, bottomStartPercent = 6)
-                        else RoundedCornerShape(topStartPercent = 6, topEndPercent = 6, bottomEndPercent = 50, bottomStartPercent = 50)
+                    val shape = collectionAccentShape(index)
                     val album = song.albumId
                     val link = if (album != null) Modifier.clickable(role = Role.Button, onClickLabel = "查看专辑《${song.album}》") {
                         s.openAlbum(CatalogEntry(album, song.album, song.coverUrl))

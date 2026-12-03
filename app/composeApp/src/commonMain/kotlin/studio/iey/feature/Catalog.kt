@@ -1,6 +1,7 @@
 package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -31,13 +32,13 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
     }
     val recent = s.recent
     when {
-        s.facet == 0 && recent.isNotEmpty() -> {
+        (s.facet == 0 || s.facet == 4) && recent.isNotEmpty() -> {
             Label("最近播放", MaterialTheme.typography.titleLarge)
             TonalGroup { TrackRows(recent.take(6), s, t, sequence = recent, source = "recent") }
         }
         s.facet == 1 && s.playlists.isNotEmpty() -> {
             Label("推荐歌单", MaterialTheme.typography.titleLarge)
-            TonalGroup { PlaylistResults(s.playlists, s) }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { PlaylistResults(s.playlists, s) }
         }
         s.facet == 2 && recent.any { it.artistRefs.isNotEmpty() } -> {
             Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
@@ -59,14 +60,15 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
             }
             AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s::openAlbum)
         }
-        terms.isEmpty() -> Label("输入关键词搜索" + searchFacets[s.facet], muted = true)
+        terms.isEmpty() -> Label(if (s.facet == 4) "输入关键词搜索音乐" else "输入关键词搜索" + searchFacets[s.facet], muted = true)
     }
 }
 
 @Composable
 private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
-    lists.forEach { list ->
-        SearchResultRow(list.name, "${list.trackCount} 首", list.sleeve) {
+    lists.forEachIndexed { index, list ->
+        val detail = listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString("　")
+        SearchResultRow(list.name, detail, list.sleeve, index, lists.lastIndex) {
             s.rememberSearch()
             s.openPlaylist(list)
         }
@@ -78,21 +80,22 @@ private fun SearchResultRow(
     title: String,
     subtitle: String,
     sleeve: Sleeve,
-    round: Boolean = false,
+    index: Int, last: Int, round: Boolean = false,
     open: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(groupedRowShape(index == 0, index == last))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .artClickable(sleeve, onClick = open)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
             sleeve,
             Modifier.size(40.dp),
-            shape = if (round) CircleShape else RoundedCornerShape(8.dp), onPalette = listPalette(sleeve),
+            shape = if (round) CircleShape else RoundedCornerShape(8.dp), listTint = true,
         )
         Column(Modifier.weight(1f)) {
             Label(title, MaterialTheme.typography.titleMedium)
@@ -168,6 +171,61 @@ internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> U
         if (choose) IeyMenu(expanded = true, onDismissRequest = { choose = false }) {
             refs.forEach { artist ->
                 DropdownMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HotSearchTerms(s: PlayerState) {
+    val api = s.repository as? SearchSuggestions ?: return
+    if (s.query.isNotBlank()) return
+    var terms by remember(api) { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(api) {
+        request({ api.searchTerms("") }, { terms = it.filter(String::isNotBlank).distinct() }, {})
+    }
+    if (terms.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label("热搜", MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
+        terms.forEach { term -> SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Text(term) }) }
+    }
+}
+
+@Composable
+internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
+    val search = s.search
+    val pages = listOf(search.songs, search.playlists, search.artists, search.albums)
+    LaunchedEffect(search) {
+        kotlinx.coroutines.delay(220)
+        pages.filter { it.items.isEmpty() && !it.complete }.forEach { launch { it.loadMore() } }
+    }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = inset + t.gutter),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        pages.forEachIndexed { index, page ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(searchFacets[index], MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { s.facet = index }) { Text("查看全部") }
+            }
+            when {
+                page.failed -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
+                page.items.isEmpty() -> Label(if (page.complete) "没有匹配结果" else "正在搜索", muted = true)
+                else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    when (index) {
+                        0 -> TrackRows(search.songs.items.take(4), s, t, sequence = search.songs.items,
+                            source = "search/${search.query}", segmented = true, onChoose = s::rememberSearch)
+                        1 -> PlaylistResults(search.playlists.items.take(3), s)
+                        else -> {
+                            val entries = (if (index == 2) search.artists else search.albums).items.take(3)
+                            entries.forEachIndexed { position, item ->
+                                SearchResultRow(item.name, item.artists.joinToString(" / "), Sleeve(item.id, item.coverUrl), position, entries.lastIndex, round = index == 2) {
+                                    s.rememberSearch()
+                                    if (index == 2) s.open("artist/${item.id}") else s.openAlbum(item)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
