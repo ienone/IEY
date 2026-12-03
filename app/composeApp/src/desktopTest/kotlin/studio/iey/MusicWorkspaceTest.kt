@@ -68,7 +68,7 @@ class DeviceMusicTest {
         val dir = java.nio.file.Files.createTempDirectory("iey-device-test").toFile()
         try {
             val file = dir.resolve("夜曲.flac")
-            file.resolveSibling("夜曲.lrc").writeText("[00:01.20][00:03.100]第一句\n[00:02]第二句")
+            file.resolveSibling("夜曲.lrc").writeText("[00:01.20][00:03.100]第一句\n[00:02]第二句\n[999999999999999999999:00]坏时间\n[999999999999999:00]溢出")
             val library = FileMusicLibrary(dir)
             assertEquals(1, library.add(listOf(file.path, file.path)) { DeviceTags("夜曲", "歌手", "专辑", 6000) })
             val reopened = FileMusicLibrary(dir)
