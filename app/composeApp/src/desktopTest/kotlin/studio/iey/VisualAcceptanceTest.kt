@@ -129,6 +129,278 @@ class VisualAcceptanceTest {
         sendPointerEvent(PointerEventType.Release, point)
     }
 
+    private fun ImageComposeScene.chooseItem(label: String) {
+        val text = nodes().first { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label } }
+        val item = generateSequence(text) { it.parent }.first { SemanticsActions.OnClick in it.config }
+        assertTrue(item.config[SemanticsActions.OnClick].action!!.invoke())
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+    @Test
+    fun materialSegmentedListSample() {
+        val labels = listOf("歌词对齐", "柔化远处歌词", "歌词字号", "显示译文", "显示音译", "逐字高亮")
+        for (dark in listOf(true, false)) {
+            save("material_segments_$dark", frame(390, 428) {
+                IeyTheme(remember { PlayerState(dark).appPalette.palette }, dark) {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(androidx.compose.material3.ListItemDefaults.SegmentedGap)) {
+                        androidx.compose.material3.Text("歌词", Modifier.padding(start = 16.dp, bottom = 8.dp),
+                            style = MaterialTheme.typography.titleMedium)
+                        labels.forEachIndexed { index, label ->
+                            val value = when (index) { 0 -> "左对齐"; 2 -> "标准"; else -> null }
+                            androidx.compose.material3.SegmentedListItem(onClick = {},
+                                shapes = androidx.compose.material3.ListItemDefaults.segmentedShapes(index, labels.size),
+                                supportingContent = if (index == 4) ({ androidx.compose.material3.Text("有音译时，在原词下方显示读音") }) else null,
+                                trailingContent = {
+                                    if (value == null) androidx.compose.material3.Switch(index != 4, null)
+                                    else Row(verticalAlignment = Alignment.CenterVertically) {
+                                        androidx.compose.material3.Text(value)
+                                        Symbol(Glyph.Down)
+                                    }
+                                }) { androidx.compose.material3.Text(label) }
+                        }
+                    }
+                }
+            })
+        }
+    }
+
+    @Test
+    fun narrowLargeTypeKeepsNavigationAndPlaybackReachable() {
+        for (name in listOf("Home", "Discover", "Library", "Search", "Playlist", "Player")) {
+            val state = PlayerState(expanded = if (name == "Player") 1f else 0f,
+                root = Tab.entries.find { it.name == name && it != Tab.Search } ?: Tab.Home)
+            if (name == "Search") state.openSearch()
+            if (name == "Playlist") state.open("list/9000")
+            save("large_type_$name", frame(320, 740, settleFrames = 20, verify = {
+                if (name == "Player") {
+                    assertTrue(nodes().any { SemanticsActions.SetProgress in it.config && it.boundsInRoot.height >= 48f })
+                } else {
+                    val bar = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "bottom-tabs" }
+                    assertEquals(4, bar.subtree().count { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab })
+                    assertEquals(1, bar.subtree().count { it.config.getOrNull(SemanticsProperties.Selected) == true })
+                    val dock = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "player-surface" }
+                    assertTrue(dock.boundsInRoot.bottom <= bar.boundsInRoot.top)
+                    if (name == "Library") {
+                        val play = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "library-favorite-play" }
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        play.subtree().forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) }
+                        val label = layouts.single()
+                        assertEquals(1, label.lineCount, label.layoutInput.text.text)
+                        assertFalse(label.isLineEllipsized(0))
+                    }
+                }
+            }) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(1f, 1.6f), LocalMobileUi provides true) {
+                    IeyApp(state, runClock = false)
+                }
+            })
+        }
+    }
+
+    @Test
+    fun segmentedSettingsAndResponsiveLayouts() {
+        for ((width, scale) in listOf(390 to 1f, 320 to 1.6f, 840 to 1.5f)) {
+            for (dark in listOf(true, false)) {
+                val state = PlayerState(dark)
+                val image = frame(width, if (scale > 1f) 960 else 480, verify = {
+                    assertTrue(hasText("歌词对齐"))
+                    assertTrue(hasText("逐字高亮"))
+                    for (node in nodes()) {
+                        val getLayout = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: continue
+                        val text = mutableListOf<TextLayoutResult>()
+                        if (getLayout(text)) for (layout in text) {
+                            val last = layout.lineCount - 1
+                            val fits = layout.getLineEnd(last) == layout.layoutInput.text.length &&
+                                layout.getLineBottom(last) <= layout.size.height + 1f &&
+                                (0..last).all { !layout.isLineEllipsized(it) && layout.getLineRight(it) <= layout.size.width + 1f }
+                            assertTrue(fits, "设置文字溢出 $width / $scale: ${layout.layoutInput.text} ${layout.size} ${layout.getLineRight(last)} x ${layout.getLineBottom(last)}")
+                        }
+                    }
+                }) {
+                    CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                        androidx.compose.ui.unit.Density(1f, scale)) {
+                        IeyTheme(state.appPalette.palette, dark) {
+                            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(18.dp)) {
+                                androidx.compose.material3.Text("播放器显示", style = MaterialTheme.typography.headlineSmall)
+                                SegmentedSettings("歌词") { lyricChoices(state) }
+                            }
+                        }
+                    }
+                }
+                save("segmented_settings_${width}_$dark", image)
+            }
+            val state = PlayerState(true, 0f, Tab.Profile)
+            save("responsive_profile_$width", frame(width, 900, settleFrames = 15, verify = {
+                fun card(tag: String) = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
+                val likes = card("listener-likes")
+                val stats = card("listener-stats")
+                if (likes.top == stats.top) assertEquals(likes.height, stats.height, 1f)
+                assertFalse(likes.overlaps(stats))
+            }) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides
+                    androidx.compose.ui.unit.Density(1f, scale), LocalMobileUi provides (width < 600)) {
+                    IeyApp(state, runClock = false)
+                }
+            })
+        }
+    }
+
+    @Test
+    fun playerOverflowInBothThemes() {
+        for (dark in listOf(true, false)) {
+            val state = PlayerState(dark, 1f, initialPositionSeconds = 94)
+            save("player_menu_$dark", frame(390, 844, afterLayout = { tap("更多播放操作") },
+                settleFrames = 40, verify = { assertTrue(hasText("编辑快捷按钮")) }) {
+                IeyApp(state, runClock = false)
+            })
+        }
+    }
+
+    @Test
+    fun desktopPlayerCentersVisibleControlsWhenDetailsChange() {
+        val state = PlayerState(false, expanded = 1f, initialPositionSeconds = 94).apply {
+            reduced = true
+            lyricAlignment = LyricAlignment.Center
+        }
+        var viewport by mutableIntStateOf(850)
+        val view = scene(1280, 1080, Gesture()) {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(viewport.dp)) {
+                    IeyApp(state, runClock = false)
+                    WindowControls(androidx.compose.ui.window.rememberWindowState()) {}
+                }
+            }
+        }
+        var time = 0L
+        fun action(name: String) = view.nodes().single {
+            name in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        }.boundsInRoot
+        try {
+            for (height in listOf(850, 620, 1080)) {
+                viewport = height
+                for ((tools, credits) in listOf(true to true, false to false, true to false)) {
+                    state.showPlayerTools = tools
+                    state.showPlayerCredits = credits
+                    repeat(12) { time += 33_333_333L; view.render(time).close() }
+                    val cover = view.nodes().single {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == "travel-sleeve"
+                    }.boundsInRoot
+                    val bottom = action("下一首").center.y + 40f
+                    assertEquals(cover.top, height - bottom, 2f, "height=$height tools=$tools credits=$credits")
+                    val collapse = action("收起舞台")
+                    assertTrue(collapse.left > 1150 && collapse.bottom <= 60)
+                    assertTrue(action("更多播放操作").right <= collapse.left)
+                    if (height == 850 && tools == credits) view.render(time).use { image ->
+                        image.encodeToData()!!.use { save("desktop_stage_tools_$tools", ImageIO.read(ByteArrayInputStream(it.bytes)).getSubimage(0, 0, 1280, height)) }
+                    }
+                }
+            }
+            view.tap("收起舞台")
+            assertEquals(0f, state.expansionTarget)
+        } finally {
+            view.close()
+        }
+    }
+
+    @Test
+    fun calibrateLyricsFromPlayback() = runBlocking {
+        val state = PlayerState(expanded = 1f).apply { reduced = true }
+        state.loadDaily()
+        state.loadLyrics(state.track!!.id)
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun settle() = repeat(20) { time += 16_666_667L; view.render(time).close() }
+        try {
+            settle()
+            view.tap("更多播放操作")
+            settle()
+            view.chooseItem("校准歌词")
+            settle()
+            view.chooseItem("提前")
+            settle()
+            assertEquals(-200L, state.lyricOffset)
+            view.chooseItem("重置")
+            settle()
+            assertEquals(0L, state.lyricOffset)
+            view.chooseItem("延后")
+            assertEquals(200L, state.lyricOffset)
+        } finally {
+            view.close()
+        }
+    }
+
+    @Test
+    fun editPlayerShortcutsAndKeepRemovedActionsAvailable() {
+        val state = PlayerState(expanded = 1f)
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun settle() = repeat(40) { time += 16_666_667L; view.render(time).close() }
+        fun button(label: String): SemanticsNode = view.nodes().single {
+            label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        }
+        fun click(label: String) {
+            val point = button(label).boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, point, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, point, type = PointerType.Touch)
+            settle()
+        }
+        try {
+            settle()
+            view.tap("更多播放操作")
+            settle()
+            view.chooseItem("编辑快捷按钮")
+            settle()
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("player_shortcut_editor", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            val start = button("将歌词视图移到更多").boundsInRoot.center
+            val end = button("将喜欢移到更多").boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, start, type = PointerType.Touch)
+            for (i in 1..12) {
+                view.sendPointerEvent(PointerEventType.Move, start + (end - start) * (i / 12f), type = PointerType.Touch)
+                time += 16_666_667L
+                view.render(time).close()
+            }
+            view.sendPointerEvent(PointerEventType.Release, end, type = PointerType.Touch)
+            settle()
+            assertEquals(PlayerTool.Lyrics, state.playerTools.first())
+            // A fast drag can cross an entire slot before the first move event.
+            view.sendPointerEvent(PointerEventType.Press, end, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Move, start, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, start, type = PointerType.Touch)
+            settle()
+            assertEquals(PlayerTool.defaults, state.playerTools)
+            click("将歌曲评论移到更多")
+            assertEquals(PlayerTool.defaults, state.playerTools)
+            fun drag(from: String, to: String, right: Boolean = false) {
+                val a = button(from).boundsInRoot.center
+                val bounds = button(to).boundsInRoot
+                val b = if (right) Offset(bounds.right - 4f, bounds.center.y) else bounds.center
+                view.sendPointerEvent(PointerEventType.Press, a, type = PointerType.Touch)
+                view.sendPointerEvent(PointerEventType.Move, b, type = PointerType.Touch)
+                view.sendPointerEvent(PointerEventType.Release, b, type = PointerType.Touch)
+                settle()
+            }
+            drag("将歌曲评论移到更多", "添加音频信息到工具栏")
+            drag("添加音频信息到工具栏", "将待播队列移到更多", right = true)
+            view.chooseItem("完成")
+            settle()
+            assertEquals(listOf(PlayerTool.Favorite, PlayerTool.Lyrics, PlayerTool.Queue, PlayerTool.Info), state.playerTools)
+            assertTrue(button("喜欢这首歌").boundsInRoot.left < button("切换歌词").boundsInRoot.left)
+            button("音频信息")
+            view.tap("更多播放操作")
+            settle()
+            assertTrue(view.hasText("歌曲评论"))
+            assertFalse(view.hasText("音频信息"))
+        } finally { view.close() }
+    }
+
     private fun ImageComposeScene.hasText(value: String) =
         nodes().any { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == value }
@@ -164,7 +436,11 @@ class VisualAcceptanceTest {
                     if (stageAction != null) {
                         assertFalse(hasText("SQ 无损"))
                         assertFalse(hasText("完整曲目"))
-                        tap(stageAction)
+                        if (stageAction == "音频信息") {
+                            tap("更多播放操作")
+                            repeat(25) { render((it + 3) * 16_666_667L).close() }
+                            chooseItem(stageAction)
+                        } else tap(stageAction)
                     }
                 },
                 settleFrames = if (stageAction != null) 32 else 2,
@@ -216,7 +492,7 @@ class VisualAcceptanceTest {
                         } else assertTrue(abs(cover.center.x - artist.center.x) < 2f)
                         if (w >= 780 && !landscape) {
                             val lyrics = tagged.getValue("lyric-stack").boundsInRoot
-                            val column = (minOf(w, 1120) - 64) / 2f
+                            val column = (minOf(w, 1240) - 64) / 2f
                             assertEquals(column, lyrics.width, 1f)
                             assertEquals(w / 2f + 32f + column / 2f, lyrics.center.x, 1f)
                             assertEquals(w - lyrics.center.x, cover.center.x, 1f)
@@ -228,7 +504,7 @@ class VisualAcceptanceTest {
                                 "下一首" to 56,
                                 "暂停" to 80,
                                 "喜欢这首歌" to 48,
-                                "音频信息" to 48,
+                                "更多播放操作" to 48,
                                 (if (!landscape && w >= 780) "全屏歌词" else "切换歌词") to 48,
                                 "待播队列" to 48,
                             )) {
@@ -314,7 +590,7 @@ class VisualAcceptanceTest {
                             assertTrue(search.width in 420f..500f)
                             assertEquals(48f, search.height)
                             assertEquals(62f, tagged.getValue("navigation-rail").boundsInRoot.top)
-                            assertEquals(12f, dock.top - viewport.bottom)
+                            assertEquals(canvas.bottom, viewport.bottom)
                             assertEquals(canvas.center.x, dock.center.x, .5f)
                             assertEquals(12f, canvas.bottom - dock.bottom)
                             assertTrue(
@@ -326,11 +602,11 @@ class VisualAcceptanceTest {
                     }
                     if (detail) {
                         assertTrue(hasText("黄昏公路"))
-                        verifyPlaylistColumns()
+                        verifyPlaylistColumns(w < 600)
                     }
                 },
             ) {
-                IeyApp(state, runClock = false)
+                CompositionLocalProvider(LocalMobileUi provides (w < 600)) { IeyApp(state, runClock = false) }
             }
         slider?.let { bounds ->
             assertEquals(48f, bounds.height, "进度条触区")
@@ -359,7 +635,7 @@ class VisualAcceptanceTest {
         return rendered
     }
 
-    private fun ImageComposeScene.verifyPlaylistColumns(): Int {
+    private fun ImageComposeScene.verifyPlaylistColumns(compact: Boolean = false): Int {
         fun labels(text: String) =
             nodes().filter { node ->
                 node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
@@ -371,8 +647,9 @@ class VisualAcceptanceTest {
         val name = title.boundsInRoot
         val artist =
             labels("游牧合成器").map { it.boundsInRoot }.minBy { abs(it.center.y - name.center.y) }
-        val time = labels("3:49").single().boundsInRoot
+        if (compact) assertTrue(labels("3:49").isEmpty(), "手机曲目行应让出时长列")
         if (width >= 840) {
+            val time = labels("3:49").single().boundsInRoot
             assertEquals(name.center.y, artist.center.y, 1f)
             assertEquals(.49f, name.width / (name.width + artist.width), .002f)
             assertTrue(name.right < artist.left && artist.right < time.left)
@@ -385,20 +662,293 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun detailBackButtonFollowsTheCanvasCornerOnDesktop() {
+    fun searchSuggestionsStayWithInputAndKeepFacetIds() = runBlocking {
+        val repo = object : IeyRepository by LocalIeyRepository, SearchSuggestions {
+            override suspend fun searchTerms(query: String) = if (query.isEmpty()) emptyList() else listOf(query, "青苔与石", "青苔与石", "青山")
+            override suspend fun searchArtists(keywords: String, offset: Int, limit: Int) =
+                LocalIeyRepository.searchArtists("", offset, limit)
+        }
+        val state = PlayerState(root = Tab.Search, repository = repo).apply { reduced = true }
+        val view = scene(1280, 820, Gesture(), context = coroutineContext.minusKey(kotlinx.coroutines.Job)) {
+            IeyApp(state, runClock = false)
+        }
+        suspend fun settle() = repeat(20) { view.render(System.nanoTime()).close(); kotlinx.coroutines.delay(20) }
+        fun snapshot(name: String) = view.render(System.nanoTime()).use { image ->
+            image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+        }
+        fun popup() = view.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "search-suggestions" }
+        try {
+            settle()
+            assertEquals(4, state.facet)
+            val input = view.nodes().single { SemanticsActions.SetText in it.config }
+            assertTrue(input.config[SemanticsActions.RequestFocus].action!!.invoke())
+            assertTrue(input.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("青")))
+            settle()
+            val menu = assertNotNull(popup())
+            assertEquals(input.boundsInRoot.width, menu.boundsInRoot.width, 2f)
+            val history = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "history-controls" }
+            val canvas = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "content-canvas" }
+            assertTrue(history.boundsInWindow.left >= canvas.boundsInWindow.left)
+            assertTrue(history.boundsInWindow.right < input.boundsInWindow.left)
+            assertEquals(input.boundsInWindow.bottom, menu.boundsInWindow.top, 2f)
+            snapshot("search-suggestions")
+            val point = menu.subtree().single {
+                it.config.getOrNull(SemanticsProperties.Text)?.singleOrNull()?.text == "青山"
+            }.boundsInWindow.center
+            view.sendPointerEvent(PointerEventType.Press, point)
+            view.sendPointerEvent(PointerEventType.Release, point)
+            settle()
+            assertEquals("青山", state.query)
+            assertNull(popup())
+            snapshot("search-overview")
+            view.chooseItem("歌手")
+            settle()
+            assertEquals(2, state.facet)
+            snapshot("search-artists")
+            view.chooseItem("单曲")
+            assertEquals(0, state.facet)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun musicalPausesFollowAlignmentAndPlayheadWhileKeepingTheirAccessibleLabel() {
+        for ((alignment, middle) in listOf(LyricAlignment.Left to 18, LyricAlignment.Center to 60, LyricAlignment.Right to 102)) {
+            for ((progress, lit) in listOf(-1f to 0, 0f to 1, .5f to 2, .9f to 3)) {
+                val image = frame(120, 24, verify = {
+                    assertFalse(hasText("间奏"))
+                    assertTrue(nodes().any { "间奏" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+                }) {
+                    MusicalPause("间奏", Modifier.fillMaxWidth(), alignment.alignment, 1f, Color.Gray, Color.Red) { progress }
+                }
+                repeat(3) { index ->
+                    val expected = if (index < lit) Color.Red else Color.Gray
+                    assertEquals(expected.toArgb(), image.getRGB(middle + (index - 1) * 14, 12))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun lyricPreviewKeepsTheSampleDuringPlayback() = runBlocking {
+        val state = PlayerState().apply { reduced = true; lyricRomanization = true }
+        state.loadDaily()
+        state.loadLyrics(state.track!!.id)
+        state.open("settings/lyrics")
+        frame(1280, 920, verify = {
+            assertTrue(hasText("僕の歌を笑わないで"))
+            assertTrue(hasText("bo ku fa bo ku fa bo ku fa"))
+            assertFalse(hasText("使用示例"))
+        }) { IeyApp(state, runClock = false) }
+        Unit
+    }
+
+    @Test
+    fun lyricPreviewTracksAlignmentAndSupportingLinesWithoutPlayback() {
+        val empty = object : IeyRepository by LocalIeyRepository {
+            override suspend fun dailySongs() = emptyList<TrackSummary>()
+        }
+        val state = PlayerState(repository = empty).apply { reduced = true; open("settings/lyrics") }
+        val view = scene(1280, 920, Gesture()) { IeyApp(state, runClock = false) }
+        try {
+            for (alignment in LyricAlignment.entries) {
+                state.lyricAlignment = alignment
+                state.lyricTranslations = alignment != LyricAlignment.Right
+                state.lyricRomanization = alignment == LyricAlignment.Center
+                repeat(16) { view.render(System.nanoTime()).close() }
+                val line = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-preview-line" }
+                val layouts = mutableListOf<TextLayoutResult>()
+                line.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                val layout = layouts.single()
+                val left = layout.getLineLeft(0)
+                val right = layout.getLineRight(0)
+                when (alignment) {
+                    LyricAlignment.Left -> assertEquals(0f, left, 1f)
+                    LyricAlignment.Center -> assertEquals(layout.size.width.toFloat(), left + right, 2f)
+                    LyricAlignment.Right -> assertEquals(layout.size.width.toFloat(), right, 1f)
+                }
+                assertTrue(view.hasText("僕の歌を笑わないで"))
+                assertTrue(view.hasText("僕は　僕は　僕は"))
+                assertEquals(state.lyricTranslations, view.hasText("请不要嘲笑我的歌"))
+                assertEquals(state.lyricTranslations, view.hasText("我啊、我啊、我啊"))
+                assertEquals(state.lyricRomanization, view.hasText("bo ku no u ta wo wa ra wa na i de"))
+                assertEquals(state.lyricRomanization, view.hasText("bo ku fa bo ku fa bo ku fa"))
+                view.render(System.nanoTime()).use { image ->
+                    image.encodeToData()!!.use { save("lyrics-preview-${alignment.name}", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                }
+            }
+        } finally { view.close() }
+    }
+
+    @Test
+    fun palettePickerChangesStyleAndKeepsTheSource() {
+        val state = PlayerState().apply { reduced = true; open("settings") }
+        val view = scene(1280, 920, Gesture()) { IeyApp(state, runClock = false) }
+        try {
+            val source = state.appPalette
+            repeat(12) { view.render(System.nanoTime()).close() }
+            fun styleRows() = PaletteStyle.entries.map { style ->
+                view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "palette-style-${style.name}" }
+            }
+            assertEquals(2, styleRows().map { it.boundsInRoot.top }.distinct().size)
+            for (style in listOf(PaletteStyle.Expressive, PaletteStyle.Cmf)) {
+                repeat(16) { view.render(System.nanoTime()).close() }
+                val item = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "palette-style-${style.name}" }
+                assertTrue(item.config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(style, state.paletteStyle)
+                assertEquals(source, state.appPalette)
+                if (style == PaletteStyle.Expressive) {
+                    repeat(12) { view.render(System.nanoTime()).close() }
+                    view.render(System.nanoTime()).use { image ->
+                        image.encodeToData()!!.use { save("palette-options", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                    }
+                }
+            }
+        } finally { view.close() }
+    }
+
+    @Test
+    fun narrowPaletteChoicesStayVisibleAndReadable() {
+        for ((width, scale) in listOf(390 to 1f, 320 to 1.6f)) {
+            val state = PlayerState(false).apply { open("settings/appearance") }
+            save("palette-$width", frame(width, if (width == 390) 844 else 1100, settleFrames = 16, verify = {
+                val options = nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("palette-style-") == true }
+                val swatches = nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("base-palette-") == true }
+                assertEquals(AppPalette.entries.size, swatches.size)
+                assertTrue(swatches.all { it.boundsInRoot.width >= 48f && it.boundsInRoot.height >= 48f })
+                assertEquals(PaletteStyle.entries.size, options.size)
+                for (option in options) {
+                    assertTrue(option.boundsInRoot.width >= 48f && option.boundsInRoot.height >= 48f)
+                    val layouts = mutableListOf<TextLayoutResult>()
+                    option.subtree().forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) }
+                    val text = layouts.single()
+                    assertTrue(text.lineCount == 1 && !text.isLineEllipsized(0) &&
+                        text.getLineEnd(0) == text.layoutInput.text.length &&
+                        text.getLineRight(0) <= text.size.width + 1f && text.getLineBottom(0) <= text.size.height + 1f,
+                        "$width ${text.layoutInput.text} ${text.size} ${text.getLineRight(0)} x ${text.getLineBottom(0)}")
+                }
+            }) {
+                CompositionLocalProvider(LocalMobileUi provides true,
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, scale)) {
+                    IeyApp(state, runClock = false)
+                }
+            })
+        }
+    }
+
+    @Test
+    fun blackThemeKeepsThePaletteAndOnlyChangesDarkMode() {
+        val state = PlayerState().apply { open("settings"); highContrastDark = true }
+        save("settings-black", frame(1280, 900, settleFrames = 16, verify = {
+            assertTrue(hasText("高对比度深色主题"))
+            assertTrue(hasText("跟随系统"))
+        }) { IeyApp(state, runClock = false) })
+        for (style in PaletteStyle.entries) {
+            val palette = state.appPalette.palette
+            assertSame(ambientScheme(palette, false, style), ambientScheme(palette, false, style, true))
+            val black = ambientScheme(palette, true, style, true)
+            assertEquals(Color.Black, black.surface)
+            assertEquals(Color.Black, black.surfaceContainerLow)
+            assertTrue(contrast(black.onSurface, black.surface) >= 7f)
+            assertTrue(contrast(black.onPrimary, black.primary) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun desktopSettingsKeepsOneNavigationLabelPerCategory() {
+        val state = PlayerState().apply { open("settings") }
+        save("settings-wide", frame(1280, 820, verify = {
+            assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "settings-detail" })
+            assertFalse(hasText("偏好设置"))
+        }) { IeyApp(state, runClock = false) })
+    }
+
+    @Test
+    fun desktopListeningOverviewAndTallLyrics() {
+        val stats = PlayerState().apply { open("stats") }
+        save("desktop_stats_overview", frame(1440, 900, settleFrames = 12) { IeyApp(stats, runClock = false) })
+        val repository = object : IeyRepository by LocalIeyRepository {
+            override suspend fun lyrics(id: ULong) = LyricDocument(List(32) { i ->
+                val phrases = listOf("The last train leaves the coast" to "末班车驶离海岸",
+                    "Windows catch the evening light" to "车窗映着暮色",
+                    "We follow the river home" to "我们沿河回家",
+                    "The moon rises over the bridge" to "月亮升上桥头")
+                val (line, translation) = phrases[i % phrases.size]
+                LyricLine(i * 4000L, 4000L, line, emptyList(), translation)
+            })
+        }
+        val player = PlayerState(expanded = 1f, initialPositionSeconds = 94, repository = repository).apply {
+            lyricAlignment = LyricAlignment.Center
+            lyricTranslations = true
+        }
+        save("desktop_tall_lyrics", frame(1920, 1050, settleFrames = 12, verify = {
+            val lyrics = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-stack" }
+            assertTrue(lyrics.boundsInRoot.height > 800f)
+        }) { IeyApp(player, runClock = false) })
+    }
+
+    @Test
+    fun desktopHistoryStaysInTheToolbar() {
         for (width in listOf(1000, 1680)) {
             for ((route, header) in listOf("list/9000" to "playlist-title", "album/6002" to "album-cover", "artist/1" to "artist-header")) {
                 val player = PlayerState().apply { open(route) }
                 frame(width, 900, verify = {
                     assertTrue(nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == header }, route)
                     val canvas = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "content-canvas" }
-                    val back = canvas.subtree().single { "返回" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
-                    val center = back.boundsInRoot.center
-                    assertEquals(28f, center.x - canvas.boundsInRoot.left, .5f, "$route at $width")
-                    assertEquals(28f, center.y - canvas.boundsInRoot.top, .5f, "$route at $width")
+                    fun navigation(label: String) = nodes().single {
+                        label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    }.boundsInRoot
+                    val back = navigation("返回")
+                    val forward = navigation("前进")
+                    assertTrue(back.bottom <= canvas.boundsInRoot.top)
+                    assertEquals(31f, back.center.y, .5f)
+                    assertEquals(back.center.y, forward.center.y)
+                    assertTrue(forward.left >= back.right)
                 }) { IeyApp(player, runClock = false) }
             }
         }
+    }
+
+    @Test
+    fun toolbarRestoresForwardScrollAboveFloatingDock() {
+        val s = PlayerState().apply { open("list/9000") }
+        val view = scene(1100, 630, Gesture()) { IeyApp(s, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(36) { time += 25_000_000L; view.render(time).close() }
+        fun list() = view.nodes().first { SemanticsProperties.VerticalScrollAxisRange in it.config &&
+            it.boundsInRoot.width > 500f }
+        fun offset() = list().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        try {
+            settle()
+            list().config[SemanticsActions.ScrollBy].action!!.invoke(0f, 5000f)
+            settle()
+            val before = offset()
+            assertTrue(before > 0f)
+            view.tap("返回")
+            settle()
+            assertTrue(s.canGoForward)
+            view.tap("前进")
+            settle()
+            assertEquals(before, offset(), 1f)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun desktopHistoryRestoresVisitsAcrossTabsAndDiscardsBranches() {
+        val s = PlayerState(root = Tab.Home).apply { desktopHistory = true }
+        s.open("album/6002")
+        val album = s.currentVisit
+        s.selectTab(Tab.Search)
+        s.open("artist/1")
+        val artist = s.currentVisit
+        s.goBack()
+        s.goBack()
+        assertTrue(s.currentVisit === album)
+        s.goForward()
+        s.goForward()
+        assertTrue(s.currentVisit === artist)
+        s.goBack()
+        s.open("list/9000")
+        assertFalse(s.canGoForward)
     }
 
     @Test
@@ -509,18 +1059,67 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun artistPhotoSeedProducesTheFidelityPlayButton() {
+    fun playbackColorFollowsTheTrackInsideAnUnrelatedDetailTheme() {
+        val player = PlayerState().apply { appPalette = AppPalette.Apricot }
+        val songs = runBlocking { LocalIeyRepository.dailySongs() }
+        val page = ambientScheme(AppPalette.Iris.palette, true)
+        var row = Color.Transparent
+        var title = Color.Transparent
+        var dock = Color.Transparent
+        var navigation = Color.Transparent
+        val view = scene(80, 80, Gesture()) {
+            IeyTheme(player.appPalette.palette, true, reducedMotion = true) {
+                navigation = MaterialTheme.colorScheme.primary
+                ProvidePlayback(player.playbackPalette, true) {
+                    SurfaceTheme(page) {
+                        row = currentSongColor()
+                        title = playbackScheme.primary
+                        assertEquals(page.primary, MaterialTheme.colorScheme.primary)
+                    }
+                    PlaybackTheme { dock = MaterialTheme.colorScheme.primary }
+                }
+            }
+        }
+        var time = 0L
+        fun verify(expected: AmbientPalette) {
+            repeat(5) { time += 250_000_000L; view.render(time).close() }
+            val song = ambientScheme(expected, true)
+            assertEquals(ambientScheme(AppPalette.Apricot.palette, true).primary, navigation)
+            assertEquals(song.primary, dock)
+            assertEquals(dock, title)
+            assertEquals(selectionSurface(song.surfaceContainer, song.primary), row)
+        }
+        try {
+            for ((index, palette) in listOf(AppPalette.Ocean, AppPalette.Bamboo).withIndex()) {
+                player.play(songs[index], songs)
+                player.acceptPalette(songs[index].sleeve, palette.palette)
+                verify(palette.palette)
+            }
+            player.style = BackgroundStyle.PureTheme
+            verify(AppPalette.Apricot.palette)
+        } finally {
+            view.close()
+        }
+    }
+
+    @Test
+    fun artistAndPlayerShareOfficialArtworkSampling() {
         val blue = Color(0xff467eb7)
-        fun seed(color: Color) = extractArtworkSeed(androidx.compose.ui.graphics.painter.ColorPainter(color))
-        assertEquals(blue, seed(blue))
-        assertNull(seed(Color.Transparent))
-        val night = artistPhotoColors(blue, dark = true)
-        assertEquals(Color(0xfff5bd5b), night.action)
-        assertEquals(Color(0xff422c00), night.onAction)
-        val day = artistPhotoColors(blue, dark = false)
-        for (palette in listOf(day, night)) assertTrue(contrast(palette.onAction, palette.action) >= 4.5f)
-        assertNotEquals(day.panel, night.panel)
-        assertNotEquals(night.action, artistPhotoColors(Color.Red, dark = true).action)
+        fun sample(color: Color) = extractAmbientPalette(androidx.compose.ui.graphics.painter.ColorPainter(color))
+        val palette = assertNotNull(sample(blue))
+        assertEquals(listOf(blue), palette.colors)
+        assertNull(sample(Color.Transparent))
+
+        val orange = Color(0xfff0a339)
+        val split = object : androidx.compose.ui.graphics.painter.Painter() {
+            override val intrinsicSize = androidx.compose.ui.geometry.Size(32f, 32f)
+            override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() {
+                drawRect(blue)
+                drawRect(orange, size = androidx.compose.ui.geometry.Size(size.width * .375f, size.height))
+            }
+        }
+        assertEquals(setOf(blue, orange), assertNotNull(extractAmbientPalette(split)).colors.toSet())
+        assertNotEquals(artistPhotoColors(palette, true).panel, artistPhotoColors(palette, false).panel)
     }
 
     @Test
@@ -711,16 +1310,21 @@ class VisualAcceptanceTest {
             scene.sendPointerEvent(PointerEventType.Press, point)
             scene.sendPointerEvent(PointerEventType.Release, point)
             val targets = listOf(.25f, .5f, .75f, 1f)
+            val titleWidths = mutableSetOf<Int>()
             var sample = 0
             for (frame in 1..160) {
                 advance()
                 scene.verifyPlayerGeometry()
+                // The layer scales during travel, but text should keep its measured width.
+                scene.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "stage-title" }
+                    ?.let { titleWidths.add(it.size.width) }
                 if ((height() - startHeight) / (844f - startHeight) >= targets[sample]) {
                     expand += capture()
                     if (++sample == targets.size) break
                 }
             }
             assertEquals(5, expand.size)
+            assertEquals(1, titleWidths.size, "展开期间标题应保持同一排版宽度")
             assertEquals(1f, state.expansionTarget)
             save("filmstrip_now_playing_expand", strip(expand))
             advance(48)
@@ -768,6 +1372,40 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun wideHomeRestoresScrollAfterTabContentIsRebuilt() {
+        val state = PlayerState()
+        val surface = scene(1100, 660, Gesture()) { IeyApp(state, runClock = false) }
+        var nanos = 0L
+        fun advance() = repeat(60) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            nanos += 8_333_333L
+            surface.render(nanos).close()
+        }
+        fun tagged(name: String) = surface.nodes().firstOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == name
+        }
+        fun offset() = assertNotNull(tagged("home-scroll")).config[SemanticsProperties.VerticalScrollAxisRange].value()
+        try {
+            advance()
+            assertNotNull(tagged("home-scroll")).config[SemanticsActions.ScrollBy].action!!.invoke(0f, 300f)
+            advance()
+            val before = offset()
+            assertTrue(before > 0f)
+            state.selectTab(Tab.Discover)
+            // Let the outgoing Home spring finish so this exercises restoration,
+            // independently of the fast reversal that can reuse the existing page.
+            repeat(3) { advance() }
+            assertNull(tagged("home-scroll"))
+            state.selectTab(Tab.Home)
+            advance()
+            assertNull(tagged("route-Discover"))
+            assertEquals(before, offset(), 1f)
+        } finally {
+            surface.close()
+        }
+    }
+
+    @Test
     fun pageMotionTracksNavigationDirectionAndBothGestureEdges() {
         for (edge in listOf(NavigationEvent.EDGE_LEFT, NavigationEvent.EDGE_RIGHT)) {
             val state = PlayerState()
@@ -796,6 +1434,17 @@ class VisualAcceptanceTest {
                 assertTrue(detail.max() > forward.max() && detail.last() == 0f, "详情进入 $detail")
                 advance(30)
                 back.start()
+                fun sample(progress: Float): Float {
+                    back.progress(progress)
+                    advance(4)
+                    return abs(assertNotNull(x("daily")))
+                }
+                val early = sample(.1f)
+                val middle = sample(.45f)
+                val late = sample(.8f)
+                val reversed = sample(.45f)
+                assertTrue(early < middle && middle < late, "返回途中应持续位移 $early $middle $late")
+                assertEquals(middle, reversed, 3f, "手指回到相同位置时，页面也应回到相同位置")
                 back.progress(.6f)
                 advance(3)
                 val outgoing = assertNotNull(x("daily"))
@@ -909,9 +1558,11 @@ class VisualAcceptanceTest {
             assertEquals(1f, state.expansionTarget)
             assertEquals(844f, dock().height)
             back.start()
-            back.progress(.65f)
-            advance(3)
-            assertTrue(dock().height in (origin.height + 1f)..843f)
+            for (progress in listOf(.1f, .5f, .9f, .65f)) {
+                back.progress(progress)
+                advance(3)
+                assertEquals(844f + (origin.height - 844f) * progress, dock().height, 2f)
+            }
             back.cancel()
             settle()
             assertEquals(844f, dock().height)
@@ -1083,8 +1734,7 @@ class VisualAcceptanceTest {
         val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }
         var time = 0L
         fun draw() = repeat(5) { time += 16_666_667L; view.render(time).close() }
-        fun panel() = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "listener-liked-panel" }
-        fun waiting() = panel().subtree().any {
+        fun waiting() = view.nodes().any {
             it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) == ProgressBarRangeInfo.Indeterminate
         }
         try {
@@ -1093,25 +1743,37 @@ class VisualAcceptanceTest {
             check(toggle.config[SemanticsActions.OnClick].action!!.invoke())
             draw()
             assertTrue(waiting())
-            assertFalse(view.hasText("还没有喜欢的音乐"))
+            assertFalse(view.hasText("点歌曲的爱心，收藏到这里"))
             lists.complete(emptyList())
             draw()
             assertTrue(waiting())
             result.complete(LikedSongs(emptySet(), emptyList()))
             draw()
             assertFalse(waiting())
-            assertTrue(view.hasText("还没有喜欢的音乐"))
+            assertTrue(view.hasText("点歌曲的爱心，收藏到这里"))
         } finally { view.close() }
     }
 
     @Test
-    fun listenerCardsExpandInPlaceAndOpenTheirFullPages() {
-        val player = PlayerState(root = Tab.Profile)
+    fun wideCollectionPlacesArtworkAcrossFromPlayback() {
+        val state = PlayerState().apply { reduced = true; open("liked") }
+        save("liked-wide", frame(1440, 900, settleFrames = 36, verify = {
+            val art = nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == "collection-accent" }
+            assertEquals(2, art.size)
+            val play = nodes().first { "播放全部" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            assertTrue(art.all { it.boundsInRoot.left > play.boundsInRoot.right })
+        }) { IeyApp(state, runClock = false) })
+    }
+
+    @Test
+    fun listenerCardsOpenTheirFullPages() {
+        val player = PlayerState(root = Tab.Profile).apply { reduced = true }
         val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }
         try {
-            fun settle() = repeat(5) { view.render(System.nanoTime()).close() }
+            var time = 0L
+            fun settle() = repeat(36) { time += 16_666_667L; view.render(time).close() }
             fun snapshot(name: String) {
-                view.render(System.nanoTime()).use { image ->
+                view.render(time).use { image ->
                     image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
                 }
             }
@@ -1121,19 +1783,13 @@ class VisualAcceptanceTest {
                 settle()
             }
             settle()
-            press("listener-likes")
-            assertNotNull(tag("listener-liked-panel"))
-            assertNotNull(tag("track-row-${player.favorites.first().id}"))
-            snapshot("listener-expanded-liked")
-            press("listener-stats")
-            assertNull(tag("listener-liked-panel"))
-            assertNotNull(tag("stats-week-range"))
-            snapshot("listener-expanded-stats")
-            press("listener-stats")
-            assertNull(tag("listener-stats-panel"))
-            press("listener-likes")
-            press("listener-all-liked")
-            assertEquals("liked", player.stack.last())
+            for ((tag, route) in listOf("listener-likes" to "liked", "listener-recent" to "recent", "listener-stats" to "stats")) {
+                press(tag)
+                assertEquals(route, player.stack.last())
+                snapshot("listener-$route")
+                player.pop()
+                settle()
+            }
         } finally { view.close() }
     }
 
@@ -1373,6 +2029,7 @@ class VisualAcceptanceTest {
                 content = {
                     CompositionLocalProvider(
                         LocalRemoteArtwork provides false,
+                        LocalMobileUi provides true,
                         LocalNavigationEventDispatcherOwner provides owner,
                     ) {
                         IeyApp(state, runClock = false)
@@ -1399,7 +2056,37 @@ class VisualAcceptanceTest {
             assertFalse(state.queue)
             assertEquals(1f, state.expansionTarget)
             advance(45)
-            scene.tap("音频信息")
+            assertFalse(scene.nodes().any {
+                "收起舞台" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            })
+            scene.tap("更多播放操作")
+            advance(30)
+            assertTrue(scene.hasText("播放器显示选项"))
+            assertTrue(scene.hasText("调节音量"))
+            scene.sendPointerEvent(PointerEventType.Press, Offset(4f, 4f))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(4f, 4f))
+            advance(30)
+            scene.tap("歌曲评论")
+            advance(45)
+            assertNotNull(state.commentsTrack)
+            fun commentTop() = scene.nodes().single {
+                it.config.getOrNull(SemanticsProperties.TestTag) == "comments-panel"
+            }.boundsInRoot.top
+            val top = commentTop()
+            gesture.start()
+            gesture.progress(.5f)
+            advance()
+            assertTrue(commentTop() > top + 100f)
+            gesture.cancel()
+            advance(45)
+            assertEquals(top, commentTop(), 1f)
+            gesture.finish()
+            advance(45)
+            assertNull(state.commentsTrack)
+            assertEquals(1f, state.expansionTarget)
+            scene.tap("更多播放操作")
+            advance(30)
+            scene.chooseItem("音频信息")
             advance(30)
             assertTrue(state.audioInfo)
             gesture.start()
@@ -1643,7 +2330,8 @@ class VisualAcceptanceTest {
             assertTrue(scene.hasText(state.userLists.first().name))
             state.pop()
             settle()
-            press("听歌统计")
+            check(tagged("library-stats").config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
             assertEquals("stats", state.stack.last())
             waitForText("歌曲播放排行")
             press("首页")
@@ -1860,6 +2548,154 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun floatingLyricsUseTheCurrentTrackAndPlayback() {
+        val player = PlayerState().apply { reduced = true }
+        runBlocking {
+            player.loadDaily()
+            player.play(player.daily.first(), player.daily, "daily")
+            player.loadLyrics(player.track!!.id)
+        }
+        player.syncPlayback(26000, true)
+        save("floating-player", frame(520, 178, verify = {
+            assertTrue(hasText("置顶"))
+            tap("暂停")
+            assertFalse(player.playing)
+        }) {
+            studio.iey.theme.IeyTheme(player.ambientPalette, true, true) {
+                androidx.compose.material3.Surface { FloatingPlayerContent(player, true) {} }
+            }
+        })
+    }
+
+    @Test
+    fun pinnedLyricsCenterTheWholeCueAfterSeekingAndChangingTranslations() = runBlocking {
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun lyrics(id: ULong) = LyricDocument(List(30) { index ->
+                LyricLine(index * 3000L, 3000L, "第 $index 行，风从窗边吹过", emptyList(),
+                    "The wind passes by the window and moves the curtain.", "fēng cóng chuāng biān chuī guò")
+            })
+        }
+        val player = PlayerState(repository = repo).apply {
+            reduced = true
+            lyricTranslations = true
+            lyricRomanization = true
+        }
+        player.loadDaily()
+        player.loadLyrics(player.track!!.id)
+        val view = scene(380, 920, Gesture()) {
+            studio.iey.theme.IeyTheme(player.ambientPalette, true, true) { Lyrics(player, compact = true, pinned = true) }
+        }
+        var time = 0L
+        fun centered(index: Int): Float {
+            repeat(24) { time += 16_666_667L; view.render(time).close() }
+            val cue = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-line-$index" }
+            assertEquals(460f, cue.boundsInRoot.center.y, 2f)
+            return cue.boundsInRoot.height
+        }
+        try {
+            centered(0)
+            player.seekMs(45000)
+            val translated = centered(15)
+            player.lyricTranslations = false
+            player.lyricRomanization = false
+            assertTrue(centered(15) < translated)
+            player.seekMs(87000)
+            centered(29)
+            Unit
+        } finally { view.close() }
+    }
+
+    @Test
+    fun railWidthAndHistoryTravelTogether() {
+        val state = PlayerState()
+        val view = scene(1280, 820, Gesture()) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun step(): Float {
+            time += 16_666_667L
+            view.render(time).close()
+            fun bounds(tag: String) = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
+            val width = bounds("navigation-rail").width
+            assertEquals(width, bounds("content-canvas").left, 1f)
+            assertEquals(width + 4f, bounds("history-controls").left, 1f)
+            return width
+        }
+        try {
+            repeat(6) { step() }
+            for (collapsed in listOf(true, false)) {
+                state.compactRail = collapsed
+                val widths = List(48) { step() }
+                assertTrue(widths.any { it in 90f..190f })
+                assertEquals(if (collapsed) 84f else 200f, widths.last(), 1f)
+            }
+        } finally { view.close() }
+    }
+
+    @Test
+    fun railToggleStaysAtTheFootOfBothLayouts() {
+        val state = PlayerState().apply { reduced = true }
+        val view = scene(1280, 820, Gesture()) { IeyApp(state, runClock = false) }
+        try {
+            fun settle() = repeat(12) { view.render(System.nanoTime()).close() }
+            fun button(label: String) = view.nodes().single {
+                label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            }.boundsInRoot
+            settle()
+            val expanded = button("收起导航")
+            view.tap("收起导航")
+            settle()
+            assertTrue(state.compactRail)
+            assertEquals(expanded.center.y, button("展开导航").center.y, 1f)
+            view.tap("展开导航")
+            settle()
+            assertFalse(state.compactRail)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun pinnedWorkspaceKeepsNavigationAndSwitchesToLyrics() = runBlocking {
+        val player = PlayerState().apply { reduced = true }
+        player.loadDaily()
+        player.play(player.daily.first(), player.daily, "daily")
+        player.queue = true
+        val surface = scene(1440, 900, Gesture(), context = coroutineContext.minusKey(kotlinx.coroutines.Job)) { IeyApp(player, runClock = false) }
+        try {
+            suspend fun settle() = repeat(12) { surface.render(System.nanoTime()).close(); kotlinx.coroutines.delay(12) }
+            settle()
+            surface.tap("固定")
+            settle()
+            fun bounds(tag: String) = surface.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
+            fun aligned() {
+                val sidebar = bounds("listening-sidebar")
+                val canvas = bounds("content-canvas")
+                assertEquals(canvas.top, sidebar.top, 1f)
+                assertEquals(canvas.bottom, sidebar.bottom, 1f)
+            }
+            aligned()
+            assertTrue(surface.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "navigation-rail" })
+            surface.render(System.nanoTime()).use { image ->
+                image.encodeToData()!!.use { save("pinned-queue", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            surface.chooseItem("歌词")
+            settle()
+            aligned()
+            surface.render(System.nanoTime()).use { image ->
+                image.encodeToData()!!.use { save("pinned-lyrics", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            assertTrue(surface.nodes().any { "取消固定" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+            val lyrics = surface.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "lyric-stack" }
+            assertTrue(lyrics.boundsInRoot.height > 700f)
+            val active = surface.nodes().single {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("lyric-line-") == true &&
+                    it.config.getOrNull(SemanticsProperties.Selected) == true
+            }
+            assertEquals(lyrics.boundsInRoot.center.y, active.boundsInRoot.center.y, 2f)
+            surface.tap("关闭侧栏")
+            settle()
+            assertFalse(player.queue)
+        } finally { surface.close() }
+    }
+
+    @Test
     fun queueEditingSupportsBothTrackpadDirectionsWithoutChangingThePlayingSong() {
         val player = PlayerState().apply { reduced = true }
         runBlocking { player.loadDaily() }
@@ -1941,7 +2777,7 @@ class VisualAcceptanceTest {
 
     @Test
     fun bannerShadeHasNoAbruptBandOnLightArtwork() {
-        val palette = AmbientPalette(Color.White, Color.Black, Color.White, Color.Black)
+        val palette = AmbientPalette(Color.White, Color.Black)
         val image = frame(120, 200) {
             Canvas(Modifier.fillMaxSize().progressiveBottomBlur(palette)) { drawRect(Color.White) }
         }
@@ -1949,6 +2785,26 @@ class VisualAcceptanceTest {
         assertEquals(255, samples.first())
         assertTrue(samples.last() < 90)
         assertTrue(samples.zipWithNext().all { (a, b) -> a - b in -1..4 })
+    }
+
+    @Test
+    fun artistHeaderPreservesWhiteAndFadesGraduallyAlongBothAxes() {
+        val image = frame(720, 300) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                FeatheredHeaderCover(300.dp, Color.Black, Color.Black) { modifier ->
+                    Canvas(modifier) { drawRect(Color.White) }
+                }
+            }
+        }
+        fun brightness(x: Int, y: Int) = image.getRGB(x, y) and 255
+        assertEquals(255, brightness(600, 50))
+        for (ramp in listOf((500 downTo 300).map { brightness(it, 50) },
+            (100 until 300).map { brightness(600, it) })) {
+            assertTrue(ramp.first() >= 250 && ramp.last() <= 2)
+            assertTrue(ramp.count { it in 5..250 } > 100)
+            assertTrue(ramp.zipWithNext().all { (a, b) -> a - b in -1..5 })
+        }
+        assertTrue(abs(brightness(600, 210) - brightness(710, 210)) <= 1)
     }
 
     @Test
@@ -2123,11 +2979,21 @@ class VisualAcceptanceTest {
     @Test
     fun ambientContrastForEverySleeve() {
         for (song in runBlocking { LocalIeyRepository.dailySongs() }) {
-            var sampled: AmbientPalette? = null
-            frame(32, 32) {
-                Artwork(song.sleeve, Modifier.fillMaxSize(), onPalette = { sampled = it })
+            val sampled = java.util.concurrent.atomic.AtomicReference<AmbientPalette?>()
+            val preview = scene(32, 32, Gesture()) {
+                Artwork(song.sleeve, Modifier.fillMaxSize(), onPalette = sampled::set)
             }
-            verifyAmbientContrast(song.name, checkNotNull(sampled))
+            try {
+                // Palette extraction runs off the render thread. Advance frames until it returns.
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (sampled.get() == null && System.nanoTime() < deadline) {
+                    preview.render(System.nanoTime()).close()
+                    if (sampled.get() == null) Thread.sleep(5)
+                }
+                verifyAmbientContrast(song.name, checkNotNull(sampled.get()) { "封面取色超时 ${song.name}" })
+            } finally {
+                preview.close()
+            }
             verifyAmbientContrast(song.name + "加载中", song.sleeve.palette)
             val night = tones(song.sleeve.palette, true)
             val day = tones(song.sleeve.palette, false)
@@ -2283,9 +3149,10 @@ class VisualAcceptanceTest {
             scene.sendPointerEvent(PointerEventType.Move, Offset(220f, 24f))
             advance(40)
             assertEquals(4, strokeHeight())
-            assertEquals((220f - 7f) / 286f, fraction, .01f)
+            assertEquals(.6f, fraction, "拖动预览期间不反复请求音频跳转")
             scene.sendPointerEvent(PointerEventType.Release, Offset(220f, 24f))
             advance(40)
+            assertEquals((220f - 7f) / 286f, fraction, .01f)
             assertEquals(moving, strokeHeight())
             scene.sendPointerEvent(PointerEventType.Press, Offset(80f, 24f))
             scene.sendPointerEvent(PointerEventType.Release, Offset(80f, 24f))
