@@ -1,0 +1,47 @@
+"""Nearest-rank percentiles per process, then medians across fresh processes."""
+import csv
+import math
+from pathlib import Path
+import re
+from statistics import median
+import sys
+
+
+def metrics(rows):
+    times = sorted(float(row["total_ms"]) for row in rows)
+    ui = sorted(float(row["ui_ms"]) for row in rows)
+    rank = math.ceil(len(times) * .95) - 1
+    budgets = (1000/120, 1000/90, 1000/60)
+    counts = [sum(t > budget for t in times) for budget in (*budgets, 50)]
+    excess = [sum(max(0, t - budget) for t in times) for budget in budgets]
+    return [ui[rank], times[rank], times[-1], *counts, *excess]
+
+
+def medians(runs):
+    return " ".join(f"{median(values):.2f}" for values in zip(*runs))
+
+
+for directory in sys.argv[1:]:
+    files = sorted(Path(directory).glob("gpu*.csv"))
+    if not files:
+        raise ValueError(f"No samples in {directory}")
+    runs = [list(csv.DictReader(f.read_text().splitlines())) for f in files]
+    logs = [f.with_suffix(".log").read_text() for f in files]
+    if any("Exception in thread" in log for log in logs):
+        raise ValueError(f"Uncaught exception in {directory}, discard the affected run")
+    print(directory, len(files), "processes")
+    for field in ("first_ms", "active_cpu_ms", "idle_cpu_ms", "idle_draws", "rss"):
+        values = [float(re.search(field + r"=([\d.]+)", log)[1]) for log in logs]
+        print(field, round(median(values), 2))
+    peak = [int(re.search(r"(\d+)\s+peak memory footprint", log)[1]) for log in logs]
+    print("peak MiB", round(median(peak) / 1048576, 2))
+    print("phase step frames UI_p95 total_p95 max over120 over90 over60 over50ms excess120_ms excess90_ms excess60_ms")
+    for phase in ("startup", "tab", "player", "scroll", "interaction"):
+        phases = ("tab", "player", "scroll") if phase == "interaction" else (phase,)
+        for group in (("all", "first", "rest") if phase in ("tab", "player") else ("all",)):
+            samples = [[r for r in run if r["phase"] in phases
+                        and (phase != "startup" or int(r["frame"]) > 0)
+                        and (group == "all" or (int(r["step"]) == 0) == (group == "first"))]
+                       for run in runs]
+            assert len({len(rows) for rows in samples}) == 1
+            print(phase, group, len(samples[0]), medians(map(metrics, samples)))

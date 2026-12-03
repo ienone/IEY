@@ -17,6 +17,7 @@ Android、macOS 和 Windows 共用 Rust 业务层，各平台使用自己的播�
 
 ## 项目文档
 
+- [无窗口性能回归](../scripts/performance/README.md)说明如何在不占用桌面焦点的情况下复测冷启动、切页和播放转场。
 - [前情提要](前情提要.pdf)记录了项目构想、平台取舍，以及选择 Symphonia 和 miniaudio 作为桌面播放内核的讨论。
 - [Cirrus 网易云 API 调研](Cirrus-网易云-API-调研.md)梳理了接口来源、原生实现和可供 IEY 参考的代码路径。
 - [Rust 网易云 API 复用评估](Rust-网易云-API-复用评估.md)对照两个 Rust 版本、api-enhanced 和 Cirrus，记录适合复用的接口和需要自行处理的客户端逻辑。

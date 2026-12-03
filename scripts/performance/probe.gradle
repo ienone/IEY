@@ -1,0 +1,18 @@
+// Opt-in source set so the same probe can also be run against an older checkout.
+allprojects {
+    afterEvaluate {
+        if (name != 'composeApp') return
+        def probe = new File(System.getProperty('iey.probe'))
+        kotlin.sourceSets.getByName('desktopTest').kotlin.srcDir(new File(probe, 'src'))
+        tasks.register('prepareFrameProbe') {
+            dependsOn 'desktopTestClasses'
+            def output = new File(System.getProperty('iey.output'))
+            def options = compose.desktop.application.jvmArgs
+            doLast {
+                output.mkdirs()
+                new File(output, 'classpath').text = tasks.desktopTest.classpath.asPath
+                new File(output, 'options').text = options.join('\n')
+            }
+        }
+    }
+}
