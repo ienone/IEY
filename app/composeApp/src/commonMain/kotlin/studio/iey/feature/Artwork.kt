@@ -42,7 +42,7 @@ internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 // Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache {
     val previews = ArtworkPreviews()
-    private val samples = LinkedHashMap<Sleeve, AmbientPalette>()
+    private val samples = LinkedHashMap<String, AmbientPalette>()
     private val lock = Mutex()
 
     suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
@@ -50,7 +50,7 @@ internal class ArtworkPaletteCache {
 
     suspend fun sample(source: Sleeve, painter: () -> Painter?): AmbientPalette? =
         withContext(Dispatchers.Default) {
-            val key = if (source.url.isNullOrBlank()) source else Sleeve(0uL, source.url)
+            val key = source.sampleKey
             lock.withLock {
                 samples[key]
                     ?: painter()?.let(::extractAmbientPalette)?.also {
@@ -113,17 +113,14 @@ fun Artwork(
         val accept by rememberUpdatedState(onPalette)
         val source = if (remote) decoded?.value else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
         LaunchedEffect(cache, source) {
-            if (source != null) {
-                val key = source.first.sampleKey
-                cache.sample(key, source.second)?.let { accept(it) }
-            }
+            if (source != null) cache.sample(source.first, source.second)?.let { accept(it) }
         }
     }
     val caption = if (remote && captionPalette != null) {
         val radiusPx = with(LocalDensity.current) { ArtworkFade.Caption.radius.toPx().coerceAtMost(48f) }
         remember(radiusPx, cache, sleeve, onPalette != null) {
             val sample: (suspend (Painter) -> Unit)? = if (onPalette == null) null else { painter ->
-                cache.sample(sleeve.sampleKey, painter)
+                cache.sample(sleeve, painter)
                 Unit
             }
             captionArtworkTransformation(radiusPx, sample)
@@ -142,7 +139,7 @@ fun Artwork(
                 LaunchedEffect(image, sleeve, player) {
                     if (image != null && player != null) {
                         kotlinx.coroutines.delay(100)
-                        cache.sample(sleeve.sampleKey) { if (sampler == null) image.asPainter(context) else sampler(image) }
+                        cache.sample(sleeve) { if (sampler == null) image.asPainter(context) else sampler(image) }
                             ?.let { player.cacheTrackPalette(sleeve, it) }
                     }
                 }

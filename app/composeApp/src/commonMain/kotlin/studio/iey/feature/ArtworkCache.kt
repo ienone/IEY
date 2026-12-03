@@ -47,11 +47,9 @@ internal fun playerCoverUrl(url: String, pixels: Int): String {
 // Share decoded pixels across public CDN mirrors. Keep size, transformations and
 // disk URLs distinct so existing offline entries remain readable.
 internal object NetEaseCoverKeyer : Keyer<Uri> {
-    private val cover = Regex("""(https?://)p[0-9]+\.music\.126\.net(/[^?#]+\.[jJ][pP][gG](?:\?param=[0-9]+y[0-9]+)?)""")
-
     override fun key(data: Uri, options: Options): String? {
-        val match = cover.matchEntire(data.toString()) ?: return null
-        return "iey-cover:" + match.groupValues[1] + match.groupValues[2]
+        val (protocol, path, size) = publicCover.matchEntire(data.toString())?.destructured ?: return null
+        return if (path.endsWith(".jpg", ignoreCase = true)) "iey-cover:$protocol$path$size" else null
     }
 }
 

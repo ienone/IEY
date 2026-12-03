@@ -154,7 +154,7 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, modifier: Modifier) {
             var palette by remember(cover) { mutableStateOf<AmbientPalette?>(null) }
             val source = Sleeve(s.account?.id ?: 0uL, cover)
             LaunchedEffect(cache, source, painter) {
-                painter?.let { palette = cache.sample(source.sampleKey, it) }
+                painter?.let { palette = cache.sample(source, it) }
             }
             val tint = palette?.let { artistPhotoColors(it, s.dark, LocalPaletteStyle.current).seed } ?: panel
             val bridge = lerp(panel, tint, if (s.dark) .35f else .38f)

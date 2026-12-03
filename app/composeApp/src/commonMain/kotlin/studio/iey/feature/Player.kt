@@ -476,7 +476,7 @@ internal fun NowPlayingStage(
                 Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
                 lerp(if (mobile) 9.dp else 5.dp, if (mobile) 22.dp else 10.dp, artTravel),
                 decodePixels = coverPixels,
-                onPalette = { s.acceptPalette(current.sleeve, it) },
+                onPalette = { s.cacheTrackPalette(current.sleeve, it) },
             )
         }
         // Measure the side lyrics between mounting the transport and revealing
