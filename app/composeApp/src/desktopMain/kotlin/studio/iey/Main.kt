@@ -105,11 +105,22 @@ internal class DesktopListeningTime(private val preferences: Preferences = Prefe
 internal class DesktopAppearanceStore(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/appearance"),
 ) : AppearanceStore {
+    private val written = mutableMapOf<String, String>()
+
     override fun read() = readAppearance(
         { preferences.get(it, null) }, preferences::getBoolean, preferences.get("dark", null)?.toBooleanStrictOrNull(),
-    )
+    ).also { written.clear() }
 
-    override fun save(settings: AppearanceSettings) = settings.writeAppearance(preferences::put, preferences::putBoolean)
+    override fun save(settings: AppearanceSettings) {
+        // The first save also migrates legacy defaults. Later edits only cross the
+        // native Preferences boundary for keys that changed since a successful write.
+        fun putChanged(key: String, value: String) {
+            if (written[key] == value) return
+            preferences.put(key, value)
+            written[key] = value
+        }
+        settings.writeAppearance(::putChanged) { key, value -> putChanged(key, value.toString()) }
+    }
 }
 
 internal class DesktopSearchHistory(
