@@ -244,6 +244,8 @@ internal class PlayerDockLayout(private val compact: Boolean, collapseProgress: 
     val sideInset = lerp(8.dp, 16.dp, collapseProgress)
     val corner = if (compact) lerp(16.dp, 28.dp, collapseProgress) else 32.dp
 
+    fun width(viewport: Dp) = if (compact) viewport - sideInset * 2 else minOf(viewport - 24.dp, 1024.dp)
+
     fun contentBottom(hasTrack: Boolean) =
         when {
             hasTrack -> bottom + height + if (compact) 4.dp else 12.dp
@@ -281,7 +283,7 @@ internal fun NowPlayingStage(
     val compact = t.size == SizeClass.Compact
     val w = viewportWidth
     val h = viewportHeight
-    val dockW = if (compact) w - dock.sideInset * 2 else minOf(w - 24.dp, 1024.dp)
+    val dockW = dock.width(w)
     val dockH = dock.height
     val dockY = h - dockH - dock.bottom
     val p = progress.coerceIn(0f, 1f)
@@ -314,8 +316,7 @@ internal fun NowPlayingStage(
             .semantics {
                 if (p == 1f) dismiss { s.expansionTarget = 0f; true }
             }
-            .shadow(if (compact) 0.dp else 12.dp * (1f - p), shape, clip = false)
-            .clip(shape)
+            .shadow(if (compact) 0.dp else 12.dp * (1f - 4f * p).coerceAtLeast(0f), shape, clip = true)
             .background(androidx.compose.ui.graphics.lerp(dockColor, cs.surfaceContainerHighest, p))
             .draggable(drag, Orientation.Vertical, onDragStopped = { settle(-it / travel) })
     ) {
@@ -342,6 +343,9 @@ internal fun NowPlayingStage(
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = focus.coerceIn(0f, 1f)
         val short = expandedHeight < 660.dp
+        // On short screens the secondary row would push playback off screen.
+        // Its actions fit the same top menu used by the minimal player.
+        val toolsBelow = mobile && s.showPlayerTools && expandedHeight >= (if (landscape) 350.dp else 500.dp)
         val fontScale = LocalDensity.current.fontScale
         // Keep the last measurement through resize and cover travel. A new key would
         // discard it even when the controls keep their size and emit no new callback.
@@ -350,8 +354,8 @@ internal fun NowPlayingStage(
         val estimate = (if (short) 263.dp else 298.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
         val measured = with(LocalDensity.current) { measuredControls.toDp() }
         val controlBudget = when {
-            mobile -> maxOf(estimate, measured + 18.dp)
             measuredControls > 0 -> measured + coverGap
+            mobile -> if (toolsBelow) estimate else estimate - 52.dp
             else -> estimate - (if (s.showPlayerTools && s.showPlayerCredits) 60.dp else 92.dp)
         }
         val desktopMargin = if (split && !showFocusedLyrics) 40.dp else 64.dp
@@ -367,11 +371,12 @@ internal fun NowPlayingStage(
             else -> expandedWidth
         }
         val stageLeft = (expandedWidth - stageWidth) / 2
-        val verticalReserve = if (mobile) maxOf(safeTop + 16.dp, 24.dp) else desktopMargin * 2
+        val mobileMargin = 48.dp
+        val verticalReserve = if (mobile) safeTop + mobileMargin + 16.dp else desktopMargin * 2
         val artSize = if (landscape) minOf(lane, (expandedHeight - 84.dp).coerceAtLeast(48.dp), 414.dp) else
-            minOf(lane - 48.dp, expandedHeight * .46f, (expandedHeight - controlBudget - verticalReserve).coerceAtLeast(52.dp), if (split) 472.dp else 414.dp)
+            minOf(lane - 48.dp, expandedHeight * .46f, (expandedHeight - controlBudget - verticalReserve).coerceAtLeast(if (mobile) 72.dp else 52.dp), if (split) 472.dp else 414.dp)
         val artTop = if (landscape) (expandedHeight - artSize) / 2 else
-            ((expandedHeight + safeTop - artSize - controlBudget) / 2).coerceAtLeast(if (mobile) safeTop + 12.dp else desktopMargin)
+            ((expandedHeight + safeTop - artSize - controlBudget) / 2).coerceAtLeast(if (mobile) safeTop + mobileMargin else desktopMargin)
         val artLeft = stageLeft + (lane - artSize) / 2
         val start = if (compact) 40.dp else 52.dp
         // The stage, dock and sleeve share one progress so their screen offsets
@@ -385,7 +390,7 @@ internal fun NowPlayingStage(
         val focusLyrics = showFocusedLyrics && expandedAlpha > 0f
         // Prepare the controls during cover travel, before the lyrics enter. Keep the
         // invisible controls out of hit testing and accessibility until the fade begins.
-        if (p > (if (compact) .46f else .28f)) {
+        if (p > (if (compact) .38f else .28f)) {
             if (expandedAlpha > 0f && !mobile) {
                 val dragArea = LocalWindowDragArea.current
                 dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
@@ -395,23 +400,17 @@ internal fun NowPlayingStage(
                 minOf(lane - 40.dp, maxOf(380.dp, artSize))
             val controlTop = sleeveTop + sleeve + coverGap
             val scrollControls = landscape || p >= .999f && (fontScale > 1.25f || expandedHeight < 500.dp ||
-                !mobile && controlBudget + artSize + verticalReserve > expandedHeight)
+                controlBudget + artSize + verticalReserve > expandedHeight)
             val controlArea = if (landscape) {
                 val controlsLeft = stageLeft + lane + gap + (stageWidth - lane - gap - controlsWidth) / 2
                 Modifier.offset(x = controlsLeft * (width / expandedWidth)).width(controlsWidth * (width / expandedWidth))
                     .fillMaxHeight().padding(top = if (mobile) 48.dp else 64.dp, bottom = if (mobile) 12.dp else 64.dp)
             } else if (scrollControls) {
-                Modifier.offset(x = sleeveLeft + (sleeve - controlsWidth) / 2).width(controlsWidth).fillMaxHeight()
-                    .layout { measurable, constraints ->
-                        val bottom = ((if (mobile) 8.dp else desktopMargin) + bottomInset).roundToPx()
-                        val reservedTop = if (mobile) 54.dp.roundToPx() else controlTop.roundToPx()
-                        val body = measurable.measure(constraints.copy(minHeight = 0,
-                            maxHeight = (constraints.maxHeight - reservedTop - bottom).coerceAtLeast(0)))
-                        layout(body.width, constraints.maxHeight) {
-                            val y = minOf(controlTop.roundToPx(), constraints.maxHeight - bottom - body.height)
-                            body.place(0, y.coerceAtLeast(0))
-                        }
-                    }
+                // Scroll below the cover. Moving a tall control column upwards
+                // would hide its title and seek bar behind the artwork.
+                Modifier.offset(x = sleeveLeft + (sleeve - controlsWidth) / 2)
+                    .width(controlsWidth).fillMaxHeight()
+                    .padding(top = controlTop, bottom = (if (mobile) 8.dp else desktopMargin) + bottomInset)
             } else {
                 // Measure the title, slider and buttons at their final width throughout
                 // the flight. Only the layer moves and scales with the cover.
@@ -427,9 +426,10 @@ internal fun NowPlayingStage(
                         alpha = expandedAlpha
                     }
             }
-            Box(controlArea.revealControls(expandedAlpha, scrollControls), contentAlignment = Alignment.Center) {
-                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls,
-                    onMeasured = if (!landscape && (!mobile || p >= .999f)) { size -> measuredControls = size } else null)
+            Box(controlArea.revealControls(expandedAlpha, scrollControls),
+                contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
+                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls, toolsBelow,
+                    onMeasured = if (!landscape && (!scrollControls || p >= .999f)) { size -> measuredControls = size } else null)
             }
         }
         var swipe by remember { mutableFloatStateOf(0f) }
@@ -487,7 +487,7 @@ internal fun NowPlayingStage(
             Artwork(
                 current.sleeve,
                 Modifier.align(Alignment.CenterStart).size(recordSize).testTag("stage-art"),
-                lerp(5.dp, 10.dp, artTravel),
+                lerp(if (mobile) 9.dp else 5.dp, if (mobile) 22.dp else 10.dp, artTravel),
                 decodePixels = coverPixels,
                 onPalette = { s.acceptPalette(current.sleeve, it) },
             )
@@ -502,7 +502,7 @@ internal fun NowPlayingStage(
             val sideLeft = (expandedWidth + gap) / 2
             val amount = if (split) focusProgress else 1f
             val sideMargin = maxOf(if (mobile) safeTop else 64.dp, (expandedHeight * .075f).coerceAtMost(96.dp))
-            val top = lerp(sideMargin, if (mobile) safeTop + 8.dp else 64.dp, amount)
+            val top = lerp(sideMargin, if (mobile) safeTop + mobileMargin else 64.dp, amount)
             val lyricWidth = lerp(sideLane, fullWidth, amount)
             val lyricHeight = (lerp(expandedHeight - sideMargin, fullBottom, amount) - top).coerceAtLeast(0.dp)
             val scale = minOf(width / expandedWidth, height / expandedHeight)
@@ -520,6 +520,21 @@ internal fun NowPlayingStage(
                 Lyrics(s, compact = !split)
             }
         }
+        if (mobile && expandedAlpha > 0f) {
+            // The whole sheet already accepts vertical drags. Give the handle the
+            // same destination on tap, with a full touch target above the artwork.
+            Box(Modifier.align(Alignment.TopCenter).padding(top = safeTop)
+                .size(72.dp, 48.dp).alpha(expandedAlpha).clip(RoundedCornerShape(24.dp))
+                .clickable(role = Role.Button) { s.expansionTarget = 0f }
+                .semantics { contentDescription = "收起播放器" }, contentAlignment = Alignment.Center) {
+                Spacer(Modifier.size(36.dp, 4.dp).background(cs.onSurfaceVariant.copy(alpha = .55f), RoundedCornerShape(2.dp)))
+            }
+        }
+        if (mobile && !toolsBelow && expandedAlpha > 0f) {
+            Box(Modifier.align(Alignment.TopEnd).padding(top = safeTop, end = 8.dp).width(48.dp).alpha(expandedAlpha)) {
+                PlayerTools(s, current, split, short)
+            }
+        }
         if (!mobile && expandedAlpha > 0f) {
             // Keep secondary actions in the window chrome, outside the centred playback stack.
             val available = if (split) expandedWidth / 2 else expandedWidth - WindowControlsInset - 24.dp
@@ -528,14 +543,14 @@ internal fun NowPlayingStage(
                 PlayerTools(s, current, split, short)
             }
         }
-        val dockAlpha = if (compact) ((.46f - p) / .20f).coerceIn(0f, 1f) else (1f - p / .16f).coerceIn(0f, 1f)
+        val dockAlpha = if (compact) ((.38f - p) / .20f).coerceIn(0f, 1f) else (1f - p / .16f).coerceIn(0f, 1f)
         if (dockAlpha > 0f) {
             Box(Modifier.offset(y = if (compact) sleeveTop + (sleeve - dockH) / 2 else 0.dp)
                 .fillMaxWidth().height(dockH).alpha(dockAlpha)) {
                 val controls =
                     Modifier.fillMaxSize()
                         .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
-                        .padding(start = if (compact) sleeveLeft + sleeve + 7.dp else start + 31.dp, end = if (compact) 7.dp else 12.dp)
+                        .padding(start = if (compact) sleeveLeft + sleeve + 12.dp else start + 31.dp, end = if (compact) 7.dp else 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls, showVolume = dockW >= 432.dp)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
@@ -570,7 +585,7 @@ private fun transportNeighbor(s: PlayerState): Modifier {
 
 @Composable
 private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
-    fraction: () -> Float, short: Boolean, landscape: Boolean, split: Boolean, scrollControls: Boolean,
+    fraction: () -> Float, short: Boolean, landscape: Boolean, split: Boolean, scrollControls: Boolean, toolsBelow: Boolean,
     onMeasured: ((Int) -> Unit)?) {
     val cs = MaterialTheme.colorScheme
     val largeText = LocalDensity.current.fontScale > 1.25f
@@ -665,7 +680,7 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 )
             }
         }
-        if (LocalMobileUi.current && s.showPlayerTools) PlayerTools(s, current, split, short)
+        if (toolsBelow) PlayerTools(s, current, split, short)
     }
 }
 
@@ -696,7 +711,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
         put(PlayerTool.Settings, ToolAction(Glyph.Settings, "播放器显示选项") { options = true })
     }
     Box {
-        BoxWithConstraints(if (mobile) Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 12.dp) else Modifier,
+        BoxWithConstraints(if (mobile && s.showPlayerTools) Modifier.fillMaxWidth().padding(top = if (short) 2.dp else 12.dp) else Modifier,
             contentAlignment = Alignment.Center) {
             val pinned = s.playerTools.filter { it in actions }
             val slots = when {
@@ -814,15 +829,14 @@ private fun MiniPlayer(
                 s.track?.name.orEmpty(),
                 MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
-                modifier = Modifier.padding(start = 8.dp),
             )
             Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+                color = cs.onSurfaceVariant)
             Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),
                 phase,
-                Modifier.fillMaxWidth().testTag("mini-wave"),
+                Modifier.fillMaxWidth().padding(end = 6.dp).testTag("mini-wave"),
                 accent = cs.primary,
                 remaining = cs.onSurfaceVariant.copy(alpha = .38f),
                 amplitudeDp = 1.5.dp,

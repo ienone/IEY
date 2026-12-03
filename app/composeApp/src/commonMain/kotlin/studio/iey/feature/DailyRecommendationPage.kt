@@ -82,7 +82,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
                         else -> "当天没有推荐曲目"
                     }
                     Box(Modifier.fillMaxWidth().padding(18.dp), contentAlignment = Alignment.Center) {
-                        StatusLine(loading, loading = { LoadingTracks(it) }) { if (day == null) s.retry++ else revision++ }
+                        StatusLine(loading, loading = { LoadingTracks(it) }) { if (day == null) s.dailyRetry++ else revision++ }
                     }
                 }
             }

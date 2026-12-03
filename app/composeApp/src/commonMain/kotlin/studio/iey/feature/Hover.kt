@@ -2,6 +2,9 @@
 
 package studio.iey.feature
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -87,16 +89,28 @@ internal fun Modifier.artCombinedClickable(sleeve: Sleeve, onLongClick: () -> Un
         onLongClickLabel = "歌曲操作", onClick = onClick)
 }
 
-internal fun Modifier.artHover(sleeve: Sleeve): Modifier = composed {
-    val host = LocalHover.current ?: return@composed this
-    var hovered by remember(sleeve) { mutableStateOf(false) }
-    // A late cover sample must never change the state layer under a stationary pointer.
+// A list can have hundreds of covers. Only keep animation state for active
+// rows and their exit transitions. Reversals continue from the current value.
+@Composable
+internal fun rowProgress(active: Boolean, spec: AnimationSpec<Float>): State<Float>? {
+    var motion by remember { mutableStateOf(if (active) Animatable(1f) else null) }
+    if (active || motion != null) {
+        LaunchedEffect(active, spec) {
+            val value = motion ?: Animatable(0f).also { motion = it }
+            value.animateTo(if (active) 1f else 0f, spec)
+            if (!active) motion = null
+        }
+    }
+    return motion?.asState()
+}
+
+@Composable
+internal fun Modifier.artHover(sleeve: Sleeve): Modifier {
+    val host = LocalHover.current ?: return this
     val ink = MaterialTheme.colorScheme.onSurface
-    val strength = androidx.compose.animation.core.animateFloatAsState(
-        if (hovered) .08f else 0f,
-        androidx.compose.animation.core.tween(if (host.player.reduced) 0 else if (hovered) 85 else 55),
-    )
-    pointerInput(host, sleeve) {
+    var hovered by remember(sleeve) { mutableStateOf(false) }
+    val strength = rowProgress(hovered, tween(if (host.player.reduced) 0 else if (hovered) 85 else 55))
+    return pointerInput(host, sleeve) {
         awaitPointerEventScope {
             var down: Offset? = null
             while (true) {
@@ -126,7 +140,8 @@ internal fun Modifier.artHover(sleeve: Sleeve): Modifier = composed {
         }
     }.drawWithContent {
         drawContent()
-        if (strength.value > 0f) drawRect(ink.copy(alpha = strength.value))
+        val alpha = strength?.value ?: 0f
+        if (alpha > 0f) drawRect(ink.copy(alpha = alpha * .08f))
     }
 }
 

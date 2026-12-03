@@ -259,6 +259,54 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun compactMinimalPlayerKeepsOptionsAndCanCollapseByTouch() {
+        val state = PlayerState(expanded = 1f).apply { showPlayerTools = false }
+        val view = scene(360, 720, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        try {
+            repeat(30) { view.render(it * 16_666_667L).close() }
+            fun action(label: String) = view.nodes().single {
+                label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            }.boundsInRoot
+            val handle = action("收起播放器")
+            val more = action("更多播放操作")
+            val cover = view.nodes().single {
+                it.config.getOrNull(SemanticsProperties.TestTag) == "travel-sleeve"
+            }.boundsInRoot
+            assertTrue(handle.height >= 48f && handle.bottom <= cover.top && handle.right <= more.left)
+            view.tap("收起播放器")
+            assertEquals(0f, state.expansionTarget)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun shortMobilePlayersKeepTheTitleClearOfTheCoverAndExposeDismissal() {
+        for ((width, height) in listOf(320 to 400, 844 to 390)) {
+            val state = PlayerState(expanded = 1f).apply { reduced = true }
+            val view = scene(width, height, Gesture()) {
+                CompositionLocalProvider(LocalMobileUi provides true,
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, 1.6f)) {
+                    IeyApp(state, runClock = false)
+                }
+            }
+            try {
+                repeat(16) { view.render(it * 16_666_667L).close() }
+                fun bounds(tag: String) = view.nodes().single {
+                    it.config.getOrNull(SemanticsProperties.TestTag) == tag
+                }.boundsInRoot
+                val title = bounds("stage-title")
+                assertTrue(title.height > 0 && !title.overlaps(bounds("travel-sleeve")))
+                view.render(300_000_000L).use { image ->
+                    image.encodeToData()!!.use { save("phone-player-$width", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                }
+                view.tap("收起播放器")
+                assertEquals(0f, state.expansionTarget)
+            } finally { view.close() }
+        }
+    }
+
+    @Test
     fun desktopPlayerCentersVisibleControlsWhenDetailsChange() {
         val state = PlayerState(false, expanded = 1f, initialPositionSeconds = 94).apply {
             reduced = true
@@ -552,6 +600,8 @@ class VisualAcceptanceTest {
                                     .invoke(textLayout)
                             )
                             assertFalse(textLayout.single().isLineEllipsized(0))
+                            assertTrue(title.positionInRoot.x >= next.boundsInRoot.left)
+                            assertTrue(title.positionInRoot.x + title.size.width <= next.boundsInRoot.right + 1f)
                             val fm = tagged.getValue("fm-panel").boundsInRoot
                             val liked = tagged.getValue("liked-tile").boundsInRoot
                             assertEquals(64f, fm.height)
@@ -1681,6 +1731,46 @@ class VisualAcceptanceTest {
             g.dispose()
         }
         return row
+    }
+
+    @Test
+    fun compactRecommendationsRecoverTogetherAndLongListsOnlyComposeVisibleRows() {
+        var offline = true
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun dailySongs(): List<TrackSummary> {
+                if (offline) throw IOException()
+                return LocalIeyRepository.dailySongs()
+            }
+            override suspend fun personalizedPlaylists(limit: Int): List<PlaylistSummary> {
+                if (offline) throw IOException()
+                return LocalIeyRepository.personalizedPlaylists(limit)
+            }
+            override suspend fun newSongs(): List<TrackSummary> {
+                val song = dailySongs().first()
+                return List(300) { song.copy(id = (9000 + it).toULong(), name = "新歌 $it") }
+            }
+        }
+        val player = PlayerState(repository = repo)
+        val view = scene(390, 844, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(32) { time += 16_666_667L; view.render(time).close() }
+        try {
+            settle()
+            assertTrue(view.hasText("打开音乐库"))
+            offline = false
+            view.chooseItem("重试")
+            settle()
+            assertFalse(view.hasText("打开音乐库"))
+            assertTrue(player.daily.isNotEmpty() && player.playlists.isNotEmpty())
+            player.open("new")
+            settle()
+            assertTrue(view.hasText("新歌 0"))
+            assertFalse(view.hasText("新歌 299"))
+            val list = view.nodes().first { SemanticsActions.ScrollToIndex in it.config }
+            assertTrue(list.config[SemanticsActions.ScrollToIndex].action!!.invoke(300))
+            settle()
+            assertTrue(view.hasText("新歌 299"))
+        } finally { view.close() }
     }
 
     @Test

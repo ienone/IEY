@@ -32,15 +32,14 @@ import studio.iey.theme.*
 internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         SectionTitle("推荐歌单") { s.open("playlists") }
-        if (s.playlists.isEmpty()) {
-            StatusLine(s.playlistsStatus) { s.retry++ }
-            return@Column
-        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = (maxWidth - 22.dp).coerceIn(1.dp, 282.dp)
+            val cover = if (LocalDensity.current.fontScale > 1.4f) 76.dp else 92.dp
+            if (s.playlists.isEmpty()) {
+                StatusLine(s.playlistsStatus, loading = { LoadingCarousel(it, width, cover + 12.dp) }) { s.playlistsRetry++ }
+                return@BoxWithConstraints
+            }
             val state = rememberLazyListState()
-            val width = minOf(maxWidth - 22.dp, 282.dp)
-            val scale = LocalDensity.current.fontScale
-            val cover = if (scale > 1.4f) 76.dp else 92.dp
             LazyRow(Modifier.fillMaxWidth().testTag("home-playlists"), state = state,
                 flingBehavior = rememberSnapFlingBehavior(state, snapPosition = SnapPosition.Start),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -100,7 +99,7 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
             SectionPlay(s, songs, source, "推荐歌单")
         }
         if (selected == null) {
-            StatusLine(s.playlistsStatus) { s.retry++ }
+            StatusLine(s.playlistsStatus) { s.playlistsRetry++ }
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {

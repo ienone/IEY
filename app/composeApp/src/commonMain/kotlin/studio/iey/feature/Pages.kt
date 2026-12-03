@@ -8,7 +8,6 @@ package studio.iey.feature
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -32,6 +31,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,104 +56,41 @@ internal fun SharedTransitionScope.Pages(
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
-    if (route == "settings" || route.startsWith("settings/")) {
-        SettingsPage(s, SettingsPane.entries.firstOrNull { it.route == route }, t, dockInset)
-        return
-    }
-    if (route == Tab.Profile.name) {
-        ListenerPage(s, t, dockInset)
-        return
-    }
-    if (route == "daily") {
-        DailyRecommendationPage(s, t, dockInset)
-        return
-    }
-    if (route == "browse-playlists") {
-        PlaylistDiscoveryPage(s, t, dockInset)
-        return
-    }
-    if (saved != null) {
-        SavedMediaPage(s, saved, t, dockInset)
-        return
-    }
-    if (route == "stats") {
-        ListeningStatsPage(s, t, dockInset)
-        return
-    }
-    if (route == "device") {
-        DeviceCollectionPage(s, t, dockInset)
-        return
-    }
-    if (route == "cloud" || route.startsWith("similar/") || route.startsWith("shared-song/") || route.startsWith("heart/")) {
-        RemoteCollectionPage(s, t, route, dockInset)
-        return
-    }
-    if (route == "liked" || route == "recent") {
-        CollectionPage(s, t, liked = route == "liked", inset = dockInset)
-        return
-    }
-    if (route == Tab.Search.name) {
-        SearchPage(s, t, dockInset)
-        return
-    }
-    if (route == "userplaylists") {
-        SavedPlaylistsPage(s, t, dockInset)
-        return
-    }
-    if (visit is PageVisit.Artist) {
-        ArtistDetailPage(s, t, visit.browser, dockInset)
-        return
-    }
-    if (visit is PageVisit.Playlist) {
-        PlaylistDetailPage(s, t, visit, dockInset)
-        return
-    }
-    if (visit is PageVisit.Album) {
-        AlbumPage(s, t, visit, dockInset)
-        return
-    }
-    if (route == Tab.Discover.name) {
-        DiscoverPage(s, t, dockInset)
-        return
-    }
-    val scroll = rememberScrollState()
-    Column(
-        Modifier.widthIn(max = t.maxContent)
-            .fillMaxWidth()
-            .then(when (route) {
-                Tab.Home.name -> Modifier.testTag("home-scroll")
-                Tab.Library.name -> Modifier.testTag("library-scroll")
-                else -> Modifier
-            })
-            .verticalScroll(scroll)
-            .padding(horizontal = t.gutter)
-            .padding(
-                top = if (compact) 12.dp else if (home) 24.dp else 16.dp,
-                bottom = t.gutter + dockInset,
-            ),
-        verticalArrangement =
-            Arrangement.spacedBy(
-                if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
-            ),
-    ) {
-        if (compact && LocalWindowDragArea.current == null && route in listOf(Tab.Home.name, Tab.Library.name))
-            SearchHeader(s, compact, sharedArt("search-surface"))
-        if (route == "new")
-            LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
-        when {
-            route == Tab.Home.name -> HomePage(s, t, scroll)
-            route == "new" -> {
-                PageTitle("推荐新歌", s)
-                if (s.newSongs.isEmpty())
-                    StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌") { s.retry++ }
-                else NewSongGrid(s, t, preview = false)
+    when {
+        route == "settings" || route.startsWith("settings/") ->
+            SettingsPage(s, SettingsPane.entries.firstOrNull { it.route == route }, t, dockInset)
+        route == Tab.Profile.name -> ListenerPage(s, t, dockInset)
+        route == "daily" -> DailyRecommendationPage(s, t, dockInset)
+        route == "browse-playlists" -> PlaylistDiscoveryPage(s, t, dockInset)
+        saved != null -> SavedMediaPage(s, saved, t, dockInset)
+        route == "stats" -> ListeningStatsPage(s, t, dockInset)
+        route == "device" -> DeviceCollectionPage(s, t, dockInset)
+        route == "cloud" || route.startsWith("similar/") || route.startsWith("shared-song/") || route.startsWith("heart/") ->
+            RemoteCollectionPage(s, t, route, dockInset)
+        route == "liked" || route == "recent" -> CollectionPage(s, t, liked = route == "liked", inset = dockInset)
+        route == Tab.Search.name -> SearchPage(s, t, dockInset)
+        route == "userplaylists" -> SavedPlaylistsPage(s, t, dockInset)
+        visit is PageVisit.Artist -> ArtistDetailPage(s, t, visit.browser, dockInset)
+        visit is PageVisit.Playlist -> PlaylistDetailPage(s, t, visit, dockInset)
+        visit is PageVisit.Album -> AlbumPage(s, t, visit, dockInset)
+        route == Tab.Discover.name -> DiscoverPage(s, t, dockInset)
+        route == "new" || route == "playlists" -> RecommendationsPage(s, t, dockInset, songs = route == "new")
+        home || route == Tab.Library.name -> {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.widthIn(max = t.maxContent).fillMaxWidth()
+                    .testTag(if (home) "home-scroll" else "library-scroll")
+                    .verticalScroll(scroll)
+                    .padding(horizontal = t.gutter)
+                    .padding(top = if (compact) 12.dp else if (home) 24.dp else 16.dp, bottom = t.gutter + dockInset),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
+                ),
+            ) {
+                if (compact && LocalWindowDragArea.current == null)
+                    SearchHeader(s, compact, sharedArt("search-surface"))
+                if (home) HomePage(s, t, scroll) else LibraryPage(s, t)
             }
-            route == "playlists" -> {
-                PageTitle("推荐歌单", s)
-                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
-                else SleeveGallery(s.playlists, s)
-            }
-            route == Tab.Library.name -> LibraryPage(s, t)
         }
     }
 }
@@ -200,7 +137,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
 }
 
 @Composable
-private fun PageTitle(title: String, s: PlayerState) {
+internal fun PageTitle(title: String, s: PlayerState) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -221,12 +158,12 @@ internal fun SectionTitle(
         modifier.clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = action)
             .heightIn(min = 48.dp)
-            .padding(horizontal = 10.dp),
+            .padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Label(name, style)
-
+        Label(name, style, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
+        Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -249,17 +186,6 @@ internal fun SharedTransitionScope.sharedArt(key: String): Modifier {
         enter = if (shortTabMotion) pageEnter() else fadeIn(motion.defaultEffectsSpec()),
         exit = if (shortTabMotion) pageExit() else fadeOut(motion.defaultEffectsSpec()),
     )
-}
-
-@Composable
-fun GroupedTracks(
-    songs: List<TrackSummary>,
-    s: PlayerState,
-    t: IeyDensityTokens,
-    source: String? = null,
-    onChoose: (() -> Unit)? = null,
-) {
-    TonalGroup(segmented = t.size != SizeClass.Compact) { TrackRows(songs, s, t, source = source, onChoose = onChoose) }
 }
 
 @Composable
@@ -286,10 +212,9 @@ private val coverMorph by lazy { Morph(MaterialShapes.Square, MaterialShapes.Coo
 
 @Composable
 private fun playbackShape(current: Boolean): Shape {
-    val progress = animateFloatAsState(if (current) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
-    val resting by remember { derivedStateOf { progress.value == 0f } }
-    if (resting) return MaterialShapes.Square.toShape()
-    return remember {
+    val progress = rowProgress(current, MaterialTheme.motionScheme.fastSpatialSpec())
+        ?: return MaterialShapes.Square.toShape()
+    return remember(progress) {
         GenericShape { size, _ ->
             val path = coverMorph.toPath(progress.value.coerceIn(0f, 1f))
             path.transform(Matrix().apply { scale(size.width, size.height) })
@@ -370,8 +295,7 @@ internal fun TrackRow(
     val wrapTitle = t.size == SizeClass.Compact || stackedTime
     val base = if (current) currentSongColor() else colors.surfaceContainer
     SongActions(s, song) { openMenu ->
-        val light = animateFloatAsState(if (openMenu.expanded) 1f else 0f,
-            MaterialTheme.motionScheme.fastEffectsSpec())
+        val light = rowProgress(openMenu.expanded, MaterialTheme.motionScheme.fastEffectsSpec())
         CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = interactionColor(s, sleeve))) {
             SegmentedListItem(
                 onClick = {
@@ -386,7 +310,9 @@ internal fun TrackRow(
                         .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
                         .testTag("track-row-${song.id}")
                         .clip(shape)
-                        .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve),
+                        .drawBehind {
+                            drawRect(if (light == null) base else lerp(base, accent, light.value * if (current) .15f else .26f))
+                        }.artHover(sleeve),
                 interactionSource = itemInteractions,
                 verticalAlignment = Alignment.CenterVertically,
                 colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
