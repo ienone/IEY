@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.CatalogDetail
 import studio.iey.navigation.ArtistBrowse
+import studio.iey.theme.AmbientPalette
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.ArtworkFade
 import studio.iey.theme.DetailBackInset
@@ -41,28 +42,28 @@ internal val LocalPhotoStatusBar = staticCompositionLocalOf<(Boolean) -> Unit> {
 
 @Composable
 internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: CatalogDetail, browser: ArtistBrowse,
-    photoUrl: String?, tokens: IeyDensityTokens, dockInset: Dp, photoColors: ArtistPhotoColors?, onSeed: (Color) -> Unit) {
+    photoUrl: String?, tokens: IeyDensityTokens, dockInset: Dp, photoColors: ArtistPhotoColors?, onPalette: (AmbientPalette) -> Unit) {
     val density = LocalDensity.current
     val status = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val toolbar = status + maxOf(56.dp, with(density) { 26.sp.toDp() } + 16.dp)
         val hasPhoto = !photoUrl.isNullOrBlank()
         val photo = status + if (hasPhoto) {
-            (maxWidth * .72f).coerceAtMost(maxHeight * .46f).coerceIn(118.dp, 328.dp)
+            (maxWidth * .64f).coerceAtMost(maxHeight * .39f).coerceIn(118.dp, 328.dp)
         } else 108.dp
         val expanded = photo + with(density) { 44.sp.toDp() } - 20.dp
         ArtistContent(s, detail, browser, tokens, dockInset, stacked = true, photoColors = photoColors) {
             Spacer(Modifier.height(expanded))
         }
         ArtistToolbar(detail, photoUrl, browser, maxWidth, photo, expanded, toolbar, status, tokens.gutter,
-            photoColors?.panel, onSeed, s::pop)
+            photoColors?.panel, onPalette, s::pop)
     }
 }
 
 @Composable
 private fun ArtistToolbar(
     detail: CatalogDetail, photoUrl: String?, browser: ArtistBrowse, width: Dp, photo: Dp, expanded: Dp,
-    toolbar: Dp, status: Dp, gutter: Dp, panel: Color?, onSeed: (Color) -> Unit, back: () -> Unit,
+    toolbar: Dp, status: Dp, gutter: Dp, panel: Color?, onPalette: (AmbientPalette) -> Unit, back: () -> Unit,
 ) {
     val density = LocalDensity.current
     val scroll = browser.list
@@ -100,8 +101,7 @@ private fun ArtistToolbar(
         onDispose { if (underIcons) statusBar(false) }
     }
     Box(
-        Modifier.fillMaxWidth().height(height).clipToBounds().background(
-            Brush.verticalGradient(0f to photoBackground, .75f to photoBackground, 1f to colors.surface))
+        Modifier.fillMaxWidth().height(height).clipToBounds().background(photoBackground)
             .scrollable(scroll, Orientation.Vertical, reverseDirection = true).testTag("artist-header"),
     ) {
         val picture = Modifier.offset(x = 56.dp * shrink, y = imageTop).size(imageWidth, imageHeight)
@@ -113,7 +113,7 @@ private fun ArtistToolbar(
             val decodePixels = with(density) { ((width.roundToPx() + 127) / 128) * 128 }
             Artwork(Sleeve(entry.id, photoUrl),
                 picture.artworkFade(ArtworkFade.PortraitBottom, photoBackground.copy(alpha = 1f - dock), DpSize(width, photo)),
-                radius = 0.dp, decodePixels = decodePixels, cropArtistMatte = true, onSeed = onSeed)
+                radius = 0.dp, decodePixels = decodePixels, cropArtistMatte = true, previewUrl = entry.coverUrl, onPalette = onPalette)
         } else {
             val backdrop = Brush.verticalGradient(
                 0f to colors.secondaryContainer, .35f to colors.secondaryContainer,
@@ -123,6 +123,11 @@ private fun ArtistToolbar(
                 Symbol(Glyph.Profile, Modifier.size(lerp(52.dp, 24.dp, shrink)), colors.onSecondaryContainer)
             }
         }
+        // Fade the photo and its backing together across the title, including the image boundary.
+        val surface = colors.surface
+        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+            .68f to surface.copy(alpha = 0f), 1f to surface
+        )))
         if (dock > 0f) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Dp.Hairline)
             .background(colors.outlineVariant.copy(alpha = .48f * dock)))
         if (status > 0.dp && !photoUrl.isNullOrBlank()) Spacer(Modifier.fillMaxWidth().height(status + 20.dp).background(
@@ -147,7 +152,7 @@ private fun ArtistToolbar(
                 ArtistSectionMenu(browser, contentIndex = 3, barHeight = toolbar)
             }
         }
-        Box(
+        if (!LocalToolbarNavigation.current) Box(
             Modifier.offset(x = DetailBackInset, y = status + (bar - DetailBackSize) / 2).size(DetailBackSize).clip(CircleShape)
                 .clickable(role = Role.Button, onClick = back).semantics { contentDescription = "返回" },
             contentAlignment = Alignment.Center,
