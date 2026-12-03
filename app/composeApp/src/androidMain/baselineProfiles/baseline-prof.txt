@@ -1280,7 +1280,7 @@ SPLstudio/iey/feature/HoverKt;->artCombinedClickable(Landroidx/compose/ui/Modifi
 SPLstudio/iey/feature/HoverKt;->artHover$lambda$0$1$0(Lstudio/iey/feature/HoverMotion;Lstudio/iey/feature/HoverTarget;Landroidx/compose/runtime/DisposableEffectScope;)Landroidx/compose/runtime/DisposableEffectResult;
 SPLstudio/iey/feature/HoverKt;->artHover$lambda$0$3$0(Lstudio/iey/feature/HoverMotion;Lstudio/iey/feature/HoverTarget;Lstudio/iey/feature/HoverMotion;Landroidx/compose/ui/graphics/drawscope/ContentDrawScope;)Lkotlin/Unit;
 SPLstudio/iey/feature/HoverKt;->artHover$lambda$0(Lstudio/iey/feature/Sleeve;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/Modifier;
-SPLstudio/iey/feature/HoverKt;->artHover(Landroidx/compose/ui/Modifier;Lstudio/iey/feature/Sleeve;)Landroidx/compose/ui/Modifier;
+SPLstudio/iey/feature/HoverKt;->artHover(Landroidx/compose/ui/Modifier;Lstudio/iey/feature/Sleeve;Landroidx/compose/runtime/Composer;I)Landroidx/compose/ui/Modifier;
 SPLstudio/iey/feature/HoverKt;->artRipple(Lstudio/iey/feature/Sleeve;Landroidx/compose/runtime/Composer;I)Landroidx/compose/foundation/IndicationNodeFactory;
 SPLstudio/iey/feature/HoverKt;->currentSongColor(Lstudio/iey/navigation/PlayerState;Lstudio/iey/feature/Sleeve;Landroidx/compose/runtime/Composer;I)J
 SPLstudio/iey/feature/HoverKt;->followColor(Lstudio/iey/feature/HoverMotion;Lstudio/iey/navigation/PlayerState;Landroidx/compose/runtime/Composer;I)V

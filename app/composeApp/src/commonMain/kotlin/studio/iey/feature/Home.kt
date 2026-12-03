@@ -5,6 +5,8 @@ package studio.iey.feature
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.material3.carousel.*
@@ -20,6 +22,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlin.math.*
+import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
@@ -27,21 +30,33 @@ import studio.iey.theme.*
 @Composable
 internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens, scroll: ScrollState) {
     val compact = t.size == SizeClass.Compact
-    // Use the incoming tab's fade delay to spread first composition over frames.
-    // Reserve enough height to keep a restored scroll offset until the shelf is ready.
-    val shortTabMotion = LocalShortTabMotion.current
     val restoredOffset = remember { scroll.value }
-    var sections by remember { mutableIntStateOf(if (!compact && shortTabMotion && !s.reduced) 0 else 2) }
-    if (sections < 2) LaunchedEffect(Unit) {
-        withFrameNanos { sections = 1 }
-        withFrameNanos { sections = 2 }
-    }
-    DailyCarousel(s, compact)
-    val pinned = s.orderedPlaylists.filter { s.pinned(it.id) }
+    val defer = if (compact) restoredOffset == 0 && (LocalMobileUi.current || LocalShortTabMotion.current)
+        else LocalShortTabMotion.current
+    val sections = rememberShelfStage(defer && !s.reduced)
+    val unavailable = compact && s.daily.isEmpty() && s.playlists.isEmpty() &&
+        s.songsStatus.endsWith("失败") && s.playlistsStatus.endsWith("失败")
+    if (unavailable) {
+        val scope = rememberCoroutineScope()
+        TonalGroup(contentPadding = PaddingValues(20.dp)) {
+            Label("暂时无法加载推荐", MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    s.dailyRetry++
+                    s.playlistsRetry++
+                    if (s.fmStatus.endsWith("失败")) scope.launch { s.prepareFm() }
+                }) { Text("重试") }
+                FilledTonalButton(onClick = { s.selectTab(Tab.Library) }) { Text("打开音乐库") }
+                if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
+            }
+        }
+    } else DailyCarousel(s, compact)
+    val pinned = s.pinnedPlaylists
     if (pinned.isNotEmpty()) {
         SectionTitle("已固定") { s.open("userplaylists") }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pinned.forEach { list ->
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(pinned, key = { it.id.toString() }) { list ->
                 Surface(onClick = { s.openPlaylist(list) }, shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(Modifier.width(192.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -54,13 +69,13 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
         }
     }
     LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
-    if (compact) {
+    if (compact && sections > 0) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
                 Column {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FmHeading(Modifier.weight(.58f), compact = true)
-                        Box(Modifier.weight(.42f).heightIn(min = 32.dp).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.weight(.42f).heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) {
                             Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         }
                     }
@@ -76,9 +91,10 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
             }
         }
         val guest = s.nickname == null && s.repository is QrLoginRepository
-        val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] == "加载失败"
+        val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] != null
+        if (sections < 2) return
         if (!guest && showRecent) RecentPanel(s, t)
-        CompactPlaylistShelf(s)
+        if (!unavailable) CompactPlaylistShelf(s)
         if (guest && showRecent) RecentPanel(s, t)
     } else if (sections > 0)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -162,7 +178,7 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
             val leadWidth =
                 if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
             if (songs.isEmpty()) {
-                StatusLine(s.songsStatus, loading = { LoadingCarousel(it, leadWidth, height) }) { s.retry++ }
+                StatusLine(s.songsStatus, loading = { LoadingCarousel(it, leadWidth, height) }) { s.dailyRetry++ }
                 return@Column
             }
             val state = rememberCarouselState { songs.size }
@@ -210,8 +226,13 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                     Symbol(if (s.playing) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), colors.onTertiary)
                                 }
                             }
-                            Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
-                                .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)) {
+                            // Keep the cover centered in its crop, but typeset the caption inside
+                            // the visible slice. Fade it out before the slice becomes a sliver.
+                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = ((info.maskRect.width - 64.dp.toPx()) / 44.dp.toPx()).coerceIn(0f, 1f)
+                                }
+                                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 12.dp)) {
                                 Label(track.name, MaterialTheme.typography.headlineLarge.copy(
                                     fontSize = if (largeText) 22.sp else if (compact) 24.sp else 32.sp,
                                     lineHeight = if (largeText) 26.sp else if (compact) 28.sp else 36.sp,
@@ -271,7 +292,7 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             Spacer(Modifier.weight(1f))
             if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近听过")
         }
-        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放") { s.retry++ }
+        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retry++ }
         else
             TrackRows(
                 songs.take(4),

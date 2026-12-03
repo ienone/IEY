@@ -43,8 +43,8 @@ internal val WindowControlsInset = 88.dp
 @Composable
 fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
     if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
-    LaunchedEffect(s, s.date, s.retry) { s.loadDaily() }
-    LaunchedEffect(s, s.retry) { s.loadPlaylists() }
+    LaunchedEffect(s, s.date, s.retry, s.dailyRetry) { s.loadDaily() }
+    LaunchedEffect(s, s.retry, s.playlistsRetry) { s.loadPlaylists() }
     LaunchedEffect(s, s.retry) { s.loadLibrary() }
     LaunchedEffect(s, runClock) {
         while (runClock) {
@@ -132,9 +132,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val windowDrag = LocalWindowDragArea.current
                         val desktop = !LocalMobileUi.current && (!compact || windowDrag != null)
                         SideEffect { s.desktopHistory = desktop }
-                        val viewportBottom = if (desktop && !compact) 0.dp else reserved * (1f - collapseProgress)
-                        // Navigation retains each entry's content as the window and the mini player change.
-                        val pageDockInset = rememberUpdatedState(reserved - viewportBottom)
+                        // Resize the phone viewport once. Changing both the viewport and each
+                        // destination's content padding on every drag recomposes the whole route.
+                        val floatingDock = desktop && !compact
+                        val viewportBottom = if (floatingDock) 0.dp else reserved
+                        val pageDockInset = rememberUpdatedState(if (floatingDock) reserved else 0.dp)
                         val pageDensity = rememberUpdatedState(t)
                         val edge = if (compact) 0.dp else DesktopContentEdge
                         val animatedRail by animateDpAsState(if (roomy) 200.dp else 84.dp,
@@ -243,7 +245,14 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 }
                             }
 
-                            if (desktop && !compact && song != null && expansionProgress < 1f) {
+                            if (compact && !typing && song != null && expansionProgress < 1f) {
+                                Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                    .padding(bottom = viewportBottom + bottomInset).height(18.dp)
+                                    .background(Brush.verticalGradient(listOf(
+                                        cs.surface.copy(alpha = 0f), cs.surface.copy(alpha = .88f * inset),
+                                    ))))
+                            }
+                            if (floatingDock && song != null && expansionProgress < 1f) {
                                 Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(reserved + 32.dp)
                                     .background(Brush.verticalGradient(
                                         0f to cs.surface.copy(alpha = 0f),
@@ -369,13 +378,15 @@ private fun AppThemes(s: PlayerState, content: @Composable (AmbientPalette) -> U
 private fun navigationBarFraction(visit: PageVisit, scrolled: Float, preview: Float?): Float {
     var override by remember { mutableStateOf<Float?>(null) }
     val motion = MaterialTheme.motionScheme
-    SideEffect { visit.collapsedBar = scrolled }
-    LaunchedEffect(visit, preview, scrolled) {
+    SideEffect {
+        visit.collapsedBar = scrolled
         if (preview != null) override = preview
-        else override?.let { start ->
-            animate(start, scrolled, animationSpec = motion.fastSpatialSpec()) { value, _ -> override = value }
-            override = null
-        }
+    }
+    // Only a released back gesture needs a settling coroutine. Ordinary scroll
+    // samples already follow the finger and the bottom bar's own snap animation.
+    if (preview == null && override != null) LaunchedEffect(visit, scrolled) {
+        animate(override ?: scrolled, scrolled, animationSpec = motion.fastSpatialSpec()) { value, _ -> override = value }
+        override = null
     }
     return (preview ?: override ?: scrolled).coerceIn(0f, 1f)
 }

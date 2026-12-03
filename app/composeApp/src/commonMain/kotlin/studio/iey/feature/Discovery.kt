@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -95,21 +96,62 @@ internal fun StatusLine(text: String, loading: @Composable (String) -> Unit = { 
     }
 }
 
+private const val NewSongPreviewSize = 8
+
 @Composable
-internal fun SharedTransitionScope.SleeveGallery(
-    lists: List<PlaylistSummary>,
-    s: PlayerState,
-) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val gap = 14.dp
-        val gridColumns = ((maxWidth + gap) / (182.dp + gap)).toInt().coerceIn(2, 6)
-        val usedColumns = gridColumns.coerceAtMost(lists.size.coerceAtLeast(1))
-        val available = (maxWidth - gap * (usedColumns - 1)) / usedColumns
-        val tileWidth = if (usedColumns < gridColumns - 1) available.coerceAtMost(256.dp) else available
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            lists.chunked(usedColumns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { PlaylistTile(it, s, Modifier.width(tileWidth)) }
+internal fun SharedTransitionScope.RecommendationsPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp, songs: Boolean) {
+    val compact = t.size == SizeClass.Compact
+    val scope = rememberCoroutineScope()
+    if (songs) LaunchedEffect(s, s.date, s.retry) { s.loadNewSongs() }
+    val scroll = rememberLazyListState()
+    // Mount the shared covers together, then fill the viewport on the next frame.
+    // Restoring a scrolled page needs all its positions immediately.
+    var previewOnly by remember {
+        mutableStateOf(songs && !s.reduced && scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0)
+    }
+    if (previewOnly && s.newSongs.isNotEmpty()) LaunchedEffect(Unit) {
+        withFrameNanos { previewOnly = false }
+    }
+    BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
+        val width = maxWidth - t.gutter * 2
+        val songColumns = songColumns(width)
+        LazyColumn(
+            state = scroll,
+            contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
+                top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
+            verticalArrangement = Arrangement.spacedBy(if (songs) 3.dp else 16.dp),
+        ) {
+            item {
+                Box(Modifier.padding(bottom = if (songs) 10.dp else 0.dp)) {
+                    PageTitle(if (songs) "推荐新歌" else "推荐歌单", s)
+                }
+            }
+            if (songs) {
+                val tracks = s.newSongs
+                val count = tracks.size
+                if (count == 0) item {
+                    StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) {
+                        scope.launch { s.loadNewSongs() }
+                    }
+                }
+                val mounted = if (previewOnly) minOf(count, NewSongPreviewSize) else count
+                items((mounted + songColumns - 1) / songColumns) { row ->
+                    NewSongRow(s, t, tracks, row, songColumns, count)
+                }
+            } else {
+                val lists = s.playlists
+                if (lists.isEmpty()) item { StatusLine(s.playlistsStatus) { s.playlistsRetry++ } }
+                val gap = 14.dp
+                val columns = ((width + gap) / (182.dp + gap)).toInt().coerceIn(2, 6)
+                val used = minOf(columns, lists.size.coerceAtLeast(1))
+                val available = (width - gap * (used - 1)) / used
+                val tileWidth = if (used < columns - 1) available.coerceAtMost(256.dp) else available
+                items((lists.size + used - 1) / used) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (i in row * used until minOf((row + 1) * used, lists.size)) {
+                            PlaylistTile(lists[i], s, Modifier.width(tileWidth))
+                        }
+                    }
                 }
             }
         }
@@ -151,11 +193,20 @@ private fun SharedTransitionScope.PlaylistTile(
 
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
+    val scope = rememberCoroutineScope()
     LaunchedEffect(s, s.date, s.retry) { s.loadCharts() }
+    // Fetch while the listener browses the chart. Only compose the rows on scroll.
+    LaunchedEffect(s, s.date, s.retry) { s.loadNewSongs() }
     val compact = t.size == SizeClass.Compact
     val showSearch = compact && LocalWindowDragArea.current == null
+    val scroll = rememberLazyListState()
+    // Restoring a scrolled list needs its full item set on the first measure.
+    val enteringTab = s.pageMotion == PageMotion.NextTab || s.pageMotion == PageMotion.PreviousTab
+    val atTop = remember(scroll) { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0 }
+    val stage = rememberShelfStage(enteringTab && atTop && !s.reduced, waitForChart = !compact)
     LazyColumn(
         Modifier.widthIn(max = t.maxContent).fillMaxSize(),
+        state = scroll,
         contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
             top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
         verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
@@ -167,11 +218,11 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                 Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
                 if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
                     ChartSkeleton(withTabs = true)
-                }) { s.retry++ }
+                }) { scope.launch { s.loadCharts() } }
                 else ChartCountdown(s, compact)
             }
         }
-        item("playlists") {
+        if (stage >= 1) item("playlists") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically) {
@@ -183,44 +234,60 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                         Text("歌单广场")
                     }
                 }
-                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
+                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus, loading = { label ->
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        if (maxWidth < 540.dp) LoadingCarousel(label, shelfCoverWidth(maxWidth), shelfCoverWidth(maxWidth) + 48.dp)
+                        else LoadingCarousel(label, 290.dp, 180.dp)
+                    }
+                }) { s.playlistsRetry++ }
                 else RecommendedSleeves(s)
             }
         }
-        item("songs") {
-            LaunchedEffect(s, s.retry) { s.loadNewSongs() }
+        if (stage >= 2) item("songs") {
             Column {
                 SectionTitle("推荐新歌") { s.open("new") }
-                if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { s.retry++ }
-                else NewSongGrid(s, t, preview = true)
+                if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { scope.launch { s.loadNewSongs() } }
+                else NewSongPreview(s, t)
             }
         }
     }
 }
 
 @Composable
-internal fun SharedTransitionScope.NewSongGrid(s: PlayerState, t: IeyDensityTokens, preview: Boolean) {
-    val tracks = if (preview) s.newSongs.take(8) else s.newSongs
+private fun songColumns(width: Dp) = if (width >= 640.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+
+@Composable
+private fun SharedTransitionScope.NewSongPreview(s: PlayerState, t: IeyDensityTokens) {
+    val tracks = s.newSongs
+    val count = minOf(NewSongPreviewSize, tracks.size)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 640.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+        val columns = songColumns(maxWidth)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            tracks.chunked(columns).forEachIndexed { row, group ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    group.forEach { track ->
-                        key(track.id) {
-                            Box(Modifier.weight(1f).then(if (row * columns + group.indexOf(track) < 8)
-                                sharedArt("new-song-${track.id}") else Modifier)) {
-                                TrackRow(track, s, t, s.newSongs, "new", row == 0,
-                                    row == (tracks.size - 1) / columns, segmented = true)
-                            }
-                        }
-                    }
-                    if (group.size < columns) Spacer(Modifier.weight(1f))
+            repeat((count + columns - 1) / columns) { NewSongRow(s, t, tracks, it, columns, count) }
+        }
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.NewSongRow(
+    s: PlayerState, t: IeyDensityTokens, tracks: List<TrackSummary>, row: Int, columns: Int, count: Int,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        repeat(columns) { column ->
+            val index = row * columns + column
+            if (index >= count) Spacer(Modifier.weight(1f))
+            else {
+                val track = tracks[index]
+                val transition = if (index < NewSongPreviewSize) sharedArt("new-song-${track.id}") else Modifier
+                Box(Modifier.weight(1f).then(transition)) {
+                    TrackRow(track, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
                 }
             }
         }
     }
 }
+
+private fun shelfCoverWidth(width: Dp) = ((width - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
 
 @Composable
 private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
@@ -229,7 +296,7 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
         val narrow = maxWidth < 540.dp
         if (narrow) {
             val shelf = rememberLazyListState()
-            val side = ((maxWidth - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
+            val side = shelfCoverWidth(maxWidth)
             LazyRow(Modifier.fillMaxWidth().testTag("discover-sleeves"), state = shelf,
                 flingBehavior = rememberSnapFlingBehavior(shelf, snapPosition = SnapPosition.Start),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {

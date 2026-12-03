@@ -32,7 +32,7 @@ import studio.iey.theme.*
 
 @Composable
 internal fun FmHeading(modifier: Modifier = Modifier, compact: Boolean = false) {
-    Box(modifier.heightIn(min = if (compact) 32.dp else 48.dp).padding(start = if (compact) 6.dp else 10.dp),
+    Box(modifier.heightIn(min = if (compact) 32.dp else 48.dp),
         contentAlignment = Alignment.CenterStart) {
         Label("私人 FM", if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             modifier = Modifier.testTag("fm-heading").semantics { heading() })
