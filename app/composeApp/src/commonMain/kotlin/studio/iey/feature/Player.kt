@@ -40,6 +40,9 @@ import studio.iey.navigation.WindowControlsInset
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.*
 
+private val playbackMorph by lazy { Morph(MaterialShapes.Square, MaterialShapes.Cookie12Sided) }
+private val radioMorph by lazy { Morph(MaterialShapes.Cookie12Sided, MaterialShapes.SoftBurst) }
+
 @Composable
 internal fun Transport(
     playing: Boolean,
@@ -55,17 +58,15 @@ internal fun Transport(
     playbackFraction: (() -> Float)? = null,
     toggle: () -> Unit,
 ) {
-    val shape =
-        remember(radio) {
-            if (radio) Morph(MaterialShapes.Cookie12Sided, MaterialShapes.SoftBurst)
-            else Morph(MaterialShapes.Square, MaterialShapes.Cookie12Sided)
-        }
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val scale by
         animateFloatAsState(if (pressed) .95f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
     val progress = rememberUpdatedState(morph)
-    val outline = remember(shape) {
+    val outline = if (morph == 0f && playbackFraction == null) {
+        if (radio) MaterialShapes.Cookie12Sided.toShape() else MaterialShapes.Square.toShape()
+    } else remember(radio) {
+        val shape = if (radio) radioMorph else playbackMorph
         androidx.compose.foundation.shape.GenericShape { bounds, _ ->
             val path = shape.toPath(progress.value)
             path.transform(Matrix().apply { scale(bounds.width, bounds.height) })
@@ -95,7 +96,7 @@ internal fun Transport(
                 .background(fill)
                 .then(if (playbackFraction == null) Modifier else Modifier.drawWithCache {
                     val inset = 3.dp.toPx()
-                    val edge = shape.toPath(progress.value.coerceIn(0f, 1f))
+                    val edge = (if (radio) radioMorph else playbackMorph).toPath(progress.value.coerceIn(0f, 1f))
                     edge.transform(Matrix().apply {
                         translate(inset, inset)
                         scale(this@drawWithCache.size.width - 2 * inset, this@drawWithCache.size.height - 2 * inset)
@@ -271,6 +272,8 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
     onDrag: (Float) -> Unit,
     settle: (Float) -> Unit,
     coverPixels: Int,
+    expandedWidth: Dp = maxWidth,
+    expandedHeight: Dp = maxHeight,
 ) {
     val cs = MaterialTheme.colorScheme
     val compact = t.size == SizeClass.Compact
@@ -325,52 +328,56 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                 )
             }
         }
-        val landscape = w >= 600.dp && h <= 540.dp && w >= h * 1.35f
-        val split = !landscape && w >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
+        val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
+        val split = !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
         val showFocusedLyrics = s.lyrics && (s.showPlayerTools || !split)
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = focus.coerceIn(0f, 1f)
-        val short = h < 660.dp
+        val short = expandedHeight < 660.dp
         val fontScale = LocalDensity.current.fontScale
         val expectedControls = (if (short) 281.dp else 336.dp) + 178.dp * (fontScale - 1f).coerceAtLeast(0f)
-        var measuredControls by remember(current.id, w, h, fontScale, s.lyrics) { mutableIntStateOf(0) }
+        var measuredControls by remember(current.id, expandedWidth, expandedHeight, fontScale, s.lyrics) { mutableIntStateOf(0) }
         val controlBudget = maxOf(expectedControls, with(LocalDensity.current) { measuredControls.toDp() } + 28.dp)
         val stageWidth = when {
-            landscape -> minOf(w - 48.dp, 1000.dp)
-            split -> lerp(minOf(w, 1120.dp), w, focusProgress)
-            else -> w
+            landscape -> minOf(expandedWidth - 48.dp, 1000.dp)
+            split -> lerp(minOf(expandedWidth, 1120.dp), expandedWidth, focusProgress)
+            else -> expandedWidth
         }
         val gap = if (landscape) 28.dp else 64.dp
         val lane = when {
             landscape -> (stageWidth - gap) * .45f
-            split -> lerp((minOf(w, 1120.dp) - gap) / 2, w, focusProgress)
-            else -> w
+            split -> lerp((minOf(expandedWidth, 1120.dp) - gap) / 2, expandedWidth, focusProgress)
+            else -> expandedWidth
         }
-        val stageLeft = (w - stageWidth) / 2
-        val artSize = if (landscape) minOf(lane, (h - 84.dp).coerceAtLeast(48.dp), 414.dp) else
-            minOf(lane - 48.dp, h * .46f, (h - controlBudget - 60.dp).coerceAtLeast(52.dp), 414.dp)
-        val artTop = if (landscape) (h - artSize) / 2 else
-            ((h - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
+        val stageLeft = (expandedWidth - stageWidth) / 2
+        val artSize = if (landscape) minOf(lane, (expandedHeight - 84.dp).coerceAtLeast(48.dp), 414.dp) else
+            minOf(lane - 48.dp, expandedHeight * .46f, (expandedHeight - controlBudget - 60.dp).coerceAtLeast(52.dp), 414.dp)
+        val artTop = if (landscape) (expandedHeight - artSize) / 2 else
+            ((expandedHeight - artSize - controlBudget) / 2).coerceAtLeast(if (short) 42.dp else 54.dp)
         val artLeft = stageLeft + (lane - artSize) / 2
         val start = if (compact) 40.dp else 52.dp
         val artTravel = LinearOutSlowInEasing.transform(((p - .16f) / .84f).coerceIn(0f, 1f))
         val sleeve = lerp(start, artSize * perspective, artTravel)
         val sleeveTop = lerp((dockH - start) / 2, artTop, artTravel)
-        val sleeveLeft = lerp(if (compact) 14.dp else 19.dp, artLeft * perspective, artTravel)
+        val sleeveLeft = lerp(if (compact) 14.dp else 19.dp, artLeft * (width / expandedWidth), artTravel)
         val expandedAlpha = ((p - .54f) / .46f).coerceIn(0f, 1f)
         val focusLyrics = showFocusedLyrics && p >= .54f
-        if (expandedAlpha > 0f) {
-            val dragArea = LocalWindowDragArea.current
-            dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
-            Box(Modifier.padding(start = if (dragArea == null) 8.dp else WindowControlsInset, top = 6.dp).alpha(expandedAlpha)) {
-                Action(
-                    Glyph.Down,
-                    "收起舞台",
-                    { s.expansionTarget = 0f },
-                    tone = ActionTone.Ghost,
-                    size = 48.dp,
-                )
+        // Prepare the controls during cover travel, before the lyrics enter. Keep the
+        // invisible controls out of hit testing and accessibility until the fade begins.
+        if (p > .28f) {
+            if (expandedAlpha > 0f) {
+                val dragArea = LocalWindowDragArea.current
+                dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
+                Box(Modifier.padding(start = if (dragArea == null) 8.dp else WindowControlsInset, top = 6.dp).alpha(expandedAlpha)) {
+                    Action(
+                        Glyph.Down,
+                        "收起舞台",
+                        { s.expansionTarget = 0f },
+                        tone = ActionTone.Ghost,
+                        size = 48.dp,
+                    )
+                }
             }
             val center = sleeveLeft + sleeve / 2
             val controlsWidth = if (landscape) minOf(stageWidth - lane - gap, 452.dp) else
@@ -379,7 +386,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             val scrollControls = landscape || p >= .999f && (fontScale > 1.25f || h < 500.dp)
             val controlArea = if (landscape) {
                 val controlsLeft = stageLeft + lane + gap + (stageWidth - lane - gap - controlsWidth) / 2
-                Modifier.offset(x = controlsLeft * (width / w)).width(controlsWidth * (width / w))
+                Modifier.offset(x = controlsLeft * (width / expandedWidth)).width(controlsWidth * (width / expandedWidth))
                     .fillMaxHeight().padding(top = 48.dp, bottom = 12.dp)
             } else if (scrollControls) {
                 Modifier.offset(x = sleeveLeft + (sleeve - controlsWidth) / 2).width(controlsWidth).fillMaxHeight()
@@ -400,7 +407,7 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
                     scaleY = scale
                 }
             }
-            Box(controlArea.alpha(expandedAlpha), contentAlignment = Alignment.Center) {
+            Box(controlArea.revealControls(expandedAlpha), contentAlignment = Alignment.Center) {
                 StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls,
                     onMeasured = if (scrollControls && !landscape && p >= .999f) { size -> measuredControls = size } else null)
             }
@@ -465,18 +472,30 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
             )
         }
         if (expandedAlpha > 0f && (split || focusProgress > 0f || focusLyrics)) {
-            val scale = width / w
-            val fullWidth = if (landscape) lane * scale else minOf(width - 24.dp, 568.dp)
-            val fullLeft = if (landscape) stageLeft * scale else (width - fullWidth) / 2
-            val fullBottom = if (landscape) height - 12.dp else sleeveTop + sleeve
-            val sideLane = (minOf(w, 1120.dp) - gap) / 2
-            val sideLeft = ((w - minOf(w, 1120.dp)) / 2 + sideLane + gap) * scale
+            // Lay out the lyrics at their destination size. Reflowing each line while the
+            // dock grows also restarts the scroll that keeps the current lyric in focus.
+            val fullWidth = if (landscape) lane else minOf(expandedWidth - 24.dp, 568.dp)
+            val fullLeft = if (landscape) stageLeft else (expandedWidth - fullWidth) / 2
+            val fullBottom = if (landscape) expandedHeight - 12.dp else artTop + artSize
+            val sideLane = (minOf(expandedWidth, 1120.dp) - gap) / 2
+            val sideLeft = (expandedWidth + gap) / 2
             val amount = if (split) focusProgress else 1f
             val top = lerp(0.dp, 56.dp, amount)
-            Box(Modifier.offset(lerp(sideLeft, fullLeft, amount), top)
-                .size(lerp(sideLane * scale, fullWidth, amount),
-                    (lerp(height, fullBottom, amount) - top).coerceAtLeast(0.dp))
-                .alpha(expandedAlpha * if (split) 1f else focusProgress), contentAlignment = Alignment.Center) {
+            val lyricWidth = lerp(sideLane, fullWidth, amount)
+            val lyricHeight = (lerp(expandedHeight, fullBottom, amount) - top).coerceAtLeast(0.dp)
+            val scale = minOf(width / expandedWidth, height / expandedHeight)
+            val center = (lerp(sideLeft, fullLeft, amount) + lyricWidth / 2) * (width / expandedWidth)
+            Box(Modifier.offset(center - lyricWidth * scale / 2, top * scale)
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
+                .size(lyricWidth, lyricHeight)
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = scale
+                    scaleY = scale
+                    // The lyric list already composites its edge mask into a single layer.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = expandedAlpha * if (split) 1f else focusProgress
+                }, contentAlignment = Alignment.Center) {
                 Lyrics(s, compact = !split)
             }
         }
@@ -493,6 +512,13 @@ internal fun BoxWithConstraintsScope.NowPlayingStage(
         }
     }
 }
+
+private fun Modifier.revealControls(opacity: Float): Modifier =
+    if (opacity > 0f) alpha(opacity)
+    else clearAndSetSemantics { hideFromAccessibility() }.layout { child, constraints ->
+        val body = child.measure(constraints)
+        layout(body.width, body.height) {}
+    }
 
 @Composable
 private fun transportNeighbor(s: PlayerState): Modifier {
