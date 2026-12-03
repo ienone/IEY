@@ -41,6 +41,8 @@ import studio.iey.feature.drawFmSpectrum
 import studio.iey.theme.IeyDensityTokens
 import androidx.compose.ui.unit.dp
 import studio.iey.feature.Lyrics
+import studio.iey.feature.LyricCue
+import studio.iey.feature.cueAt
 import studio.iey.feature.lyricCues
 import studio.iey.feature.VolumeControl
 import studio.iey.feature.NowPlayingStage
@@ -54,6 +56,16 @@ import studio.iey.navigation.PlayerState
 
 class PlayerInteractionTest {
     private val sceneDispatcher = java.util.concurrent.Executor(java.awt.EventQueue::invokeLater).asCoroutineDispatcher()
+
+    @Test
+    fun lyricLookupKeepsTheLastSimultaneousLineWhenSeeking() {
+        val cues = listOf(100L, 300L, 300L, 500L).mapIndexed { index, start ->
+            LyricCue(index, LyricLine(start, null, "line", emptyList(), null))
+        }
+        for (time in listOf(999L, 500L, 499L, 300L, 299L, 100L, -1L)) {
+            assertEquals(cues.indexOfLast { it.line.startMs <= time }, cues.cueAt(time) { it.line.startMs })
+        }
+    }
 
     @Test
     fun fmSpectrumAttacksAndReleasesAtFixedFrequencyPositions() {

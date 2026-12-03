@@ -35,10 +35,10 @@ internal fun FloatingPlayerWindow(s: PlayerState) {
 @Composable
 internal fun FloatingPlayerContent(s: PlayerState, pinned: Boolean, togglePin: () -> Unit) {
     val song = s.track
-    val lines = s.verses?.lines.orEmpty()
+    val lines = remember(s.verses) { s.verses?.lines.orEmpty().filter { it.text.isNotBlank() } }
     val line by remember(lines, s) { derivedStateOf {
         val time = s.positionMs - s.lyricOffset
-        lines.lastOrNull { it.startMs <= time && it.text.isNotBlank() }
+        lines.getOrNull(lines.cueAt(time) { it.startMs })
     } }
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         val wide = maxWidth >= 440.dp
@@ -65,7 +65,7 @@ internal fun FloatingPlayerContent(s: PlayerState, pinned: Boolean, togglePin: (
                             Text(cue?.text ?: song?.name.orEmpty(), style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, maxLines = 2)
                             if (s.lyricTranslations && !cue?.translation.isNullOrBlank())
-                                Label(cue?.translation.orEmpty(), muted = true)
+                                Label(cue.translation.orEmpty(), muted = true)
                         }
                     }
                 }
