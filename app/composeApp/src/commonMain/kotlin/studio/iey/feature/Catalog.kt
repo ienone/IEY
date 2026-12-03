@@ -4,6 +4,8 @@ import androidx.compose.animation.SharedTransitionScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -200,27 +202,31 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
         pages.filter { it.items.isEmpty() && !it.complete }.forEach { launch { it.loadMore() } }
     }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = inset + t.gutter),
+    LazyColumn(Modifier.fillMaxSize().testTag("search-overview"), state = search.overviewScroll,
+        contentPadding = PaddingValues(bottom = inset + t.gutter),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        pages.forEachIndexed { index, page ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Label(searchFacets[index], MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = { s.facet = index }) { Text("查看全部") }
-            }
-            when {
-                page.failed -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
-                page.items.isEmpty() -> Label(if (page.complete) "没有匹配结果" else "正在搜索", muted = true)
-                else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    when (index) {
-                        0 -> TrackRows(search.songs.items.take(4), s, t, sequence = search.songs.items,
-                            source = "search/${search.query}", segmented = true, onChoose = s::rememberSearch)
-                        1 -> PlaylistResults(search.playlists.items.take(3), s)
-                        else -> {
-                            val entries = (if (index == 2) search.artists else search.albums).items.take(3)
-                            entries.forEachIndexed { position, item ->
-                                SearchResultRow(item.name, item.artists.joinToString(" / "), Sleeve(item.id, item.coverUrl), position, entries.lastIndex, round = index == 2) {
-                                    s.rememberSearch()
-                                    if (index == 2) s.open("artist/${item.id}") else s.openAlbum(item)
+        itemsIndexed(pages) { index, page ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Label(searchFacets[index], MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { s.facet = index }) { Text("查看全部") }
+                }
+                when {
+                    page.failed -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
+                    page.items.isEmpty() && !page.complete -> LoadingTracks("正在搜索${searchFacets[index]}", if (index == 0) 4 else 3)
+                    page.items.isEmpty() -> Label("没有匹配结果", muted = true)
+                    else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        when (index) {
+                            0 -> TrackRows(search.songs.items.take(4), s, t, sequence = search.songs.items,
+                                source = "search/${search.query}", segmented = true, onChoose = s::rememberSearch)
+                            1 -> PlaylistResults(search.playlists.items.take(3), s)
+                            else -> {
+                                val entries = (if (index == 2) search.artists else search.albums).items.take(3)
+                                entries.forEachIndexed { position, item ->
+                                    SearchResultRow(item.name, item.artists.joinToString(" / "), Sleeve(item.id, item.coverUrl), position, entries.lastIndex, round = index == 2) {
+                                        s.rememberSearch()
+                                        if (index == 2) s.open("artist/${item.id}") else s.openAlbum(item)
+                                    }
                                 }
                             }
                         }

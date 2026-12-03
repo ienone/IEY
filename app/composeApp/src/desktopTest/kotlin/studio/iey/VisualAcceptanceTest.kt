@@ -310,6 +310,57 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun combinedSearchMountsVisibleSectionsAndRestoresTheLastSection() = runBlocking {
+        val state = PlayerState().apply { reduced = true; openSearch(); query = "林" }
+        val search = state.search
+        listOf(search.songs, search.playlists, search.artists, search.albums).forEach { it.loadMore() }
+        val view = scene(390, 500, Gesture()) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(12) { time += 100_000_000L; view.render(time).close() }
+        fun headings() = view.nodes().count { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "查看全部" }
+        }
+        try {
+            settle()
+            assertTrue(headings() in 1..3)
+            search.overviewScroll.requestScrollToItem(3)
+            settle()
+            val position = search.overviewScroll.firstVisibleItemIndex
+            assertTrue(position > 0)
+            state.facet = 0
+            settle()
+            state.facet = 4
+            settle()
+            assertEquals(position, search.overviewScroll.firstVisibleItemIndex)
+            state.query = "海"
+            assertEquals(0, state.search.overviewScroll.firstVisibleItemIndex)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun landscapeSearchKeepsFiltersBesideTheFieldAndResultsBelow() {
+        val state = PlayerState().apply { reduced = true; openSearch() }
+        val view = scene(844, 390, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        try {
+            repeat(16) { view.render(it * 16_666_667L).close() }
+            fun bounds(tag: String) = view.nodes().first {
+                it.config.getOrNull(SemanticsProperties.TestTag) == tag
+            }.boundsInRoot
+            val field = bounds("search-pill")
+            val facet = view.nodes().single { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "综合" }
+            }.boundsInRoot
+            assertTrue(facet.left >= field.right && facet.center.y in field.top..field.bottom)
+            assertTrue(bounds("search-results").top < field.bottom + 32f)
+            view.render(300_000_000L).use { image ->
+                image.encodeToData()!!.use { save("phone-search-landscape", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+        } finally { view.close() }
+    }
+
+    @Test
     fun landscapeHomeShowsTheCaptionAboveTheDock() {
         val state = PlayerState().apply { reduced = true }
         val view = scene(844, 390, Gesture()) {

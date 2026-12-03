@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import studio.iey.data.*
 
 internal class CatalogSearch(val query: String, repository: IeyRepository) {
+    val overviewScroll by lazy { LazyListState() }
     val lyricScroll by lazy { LazyListState() }
     val lyricSongs = catalogList(TrackSummary::id) { offset, limit ->
         (repository as MoreDiscovery).lyricSearch(query, offset, limit)
