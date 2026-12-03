@@ -6,8 +6,13 @@ import studio.iey.data.CatalogDetail
 import studio.iey.data.CatalogEntry
 import studio.iey.data.IeyRepository
 
-internal class ArtistBrowse(val id: ULong, private val repository: IeyRepository) {
-    var detail by mutableStateOf<CatalogDetail?>(null)
+internal class ArtistBrowse(
+    val id: ULong,
+    repository: IeyRepository,
+    initial: CatalogDetail?,
+    private val fetch: suspend (ULong) -> CatalogDetail,
+) {
+    var detail by mutableStateOf(initial)
         private set
     var failed by mutableStateOf(false)
         private set
@@ -18,6 +23,6 @@ internal class ArtistBrowse(val id: ULong, private val repository: IeyRepository
     suspend fun load() {
         if (detail != null) return
         failed = false
-        request({ repository.artistTopSongs(id) }, { detail = it }, { failed = true })
+        request({ fetch(id) }, { detail = it }, { failed = true })
     }
 }

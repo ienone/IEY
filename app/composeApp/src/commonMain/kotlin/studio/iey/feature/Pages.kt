@@ -1,11 +1,13 @@
 @file:OptIn(
     androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
     androidx.compose.animation.ExperimentalSharedTransitionApi::class,
 )
 
 package studio.iey.feature
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -78,6 +80,14 @@ internal fun SharedTransitionScope.Pages(
         ListeningStatsPage(s, t, dockInset)
         return
     }
+    if (route == "device") {
+        DeviceCollectionPage(s, t, dockInset)
+        return
+    }
+    if (route == "cloud" || route.startsWith("similar/") || route.startsWith("shared-song/") || route.startsWith("heart/")) {
+        RemoteCollectionPage(s, t, route, dockInset)
+        return
+    }
     if (route == "liked" || route == "recent") {
         CollectionPage(s, t, liked = route == "liked", inset = dockInset)
         return
@@ -106,6 +116,7 @@ internal fun SharedTransitionScope.Pages(
         DiscoverPage(s, t, dockInset)
         return
     }
+    val scroll = rememberScrollState()
     Column(
         Modifier.widthIn(max = t.maxContent)
             .fillMaxWidth()
@@ -114,7 +125,7 @@ internal fun SharedTransitionScope.Pages(
                 Tab.Library.name -> Modifier.testTag("library-scroll")
                 else -> Modifier
             })
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = t.gutter)
             .padding(
                 top = if (compact) 12.dp else if (home) 24.dp else 16.dp,
@@ -130,7 +141,7 @@ internal fun SharedTransitionScope.Pages(
         if (route == "new")
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
-            route == Tab.Home.name -> HomePage(s, t)
+            route == Tab.Home.name -> HomePage(s, t, scroll)
             route == "new" -> {
                 PageTitle("推荐新歌", s)
                 if (s.newSongs.isEmpty())
@@ -146,15 +157,6 @@ internal fun SharedTransitionScope.Pages(
         }
     }
 }
-
-internal data class LibraryLink(val title: String, val icon: Glyph, val route: String)
-
-internal val libraryLinks =
-    listOf(
-        LibraryLink("我喜欢的音乐", Glyph.Heart, "liked"),
-        LibraryLink("最近播放", Glyph.History, "recent"),
-        LibraryLink("听歌统计", Glyph.Stats, "stats"),
-    )
 
 @Composable
 internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier) {
@@ -176,10 +178,10 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                             .height(48.dp)
                             .testTag("search-pill"),
                     shape = CircleShape,
-                    color = cs.surfaceContainerHigh.copy(alpha = .87f),
+                    color = cs.surfaceContainerHigh,
                 ) {
                     Row(
-                        Modifier.padding(horizontal = 15.dp),
+                        Modifier.padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -209,35 +211,6 @@ private fun PageTitle(title: String, s: PlayerState) {
 }
 
 @Composable
-internal fun Facets(labels: List<String>, selected: Int, onClick: (Int) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selected
-            Column(
-                Modifier.selectable(active, role = Role.Tab) { onClick(index) }
-                    .padding(horizontal = 4.dp)
-                    .heightIn(min = 48.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Label(
-                    label,
-                    if (active) MaterialTheme.typography.labelLarge
-                    else MaterialTheme.typography.bodyMedium,
-                    color = if (active) colors.onSurface else colors.onSurfaceVariant,
-                )
-                Spacer(
-                    Modifier.padding(top = 5.dp)
-                        .size(16.dp, 2.dp)
-                        .background(if (active) colors.primary else Color.Transparent)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SectionTitle(
     name: String,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge,
@@ -260,12 +233,21 @@ internal fun SectionTitle(
 @Composable
 internal fun SharedTransitionScope.sharedArt(key: String): Modifier {
     val motion = MaterialTheme.motionScheme
-    return Modifier.sharedBounds(
-        rememberSharedContentState(key),
-        LocalNavAnimatedContentScope.current,
-        boundsTransform = { _, _ -> motion.defaultSpatialSpec() },
-        enter = androidx.compose.animation.fadeIn(motion.defaultEffectsSpec()),
-        exit = androidx.compose.animation.fadeOut(motion.defaultEffectsSpec()),
+    val shortTabMotion = LocalShortTabMotion.current
+    val interactive = LocalInteractiveRoute.current
+    // A title can wrap differently on each page. Keep both layouts on their own
+    // surfaces while a single copy of the cover travels between them.
+    if (interactive && key.startsWith("title")) return Modifier
+    val shared = rememberSharedContentState(key)
+    val visibility = LocalNavAnimatedContentScope.current
+    if (interactive && key != "search-surface") {
+        return Modifier.sharedElement(shared, visibility,
+            boundsTransform = { _, _ -> tween(RouteTravelMillis, easing = androidx.compose.animation.core.LinearEasing) })
+    }
+    return Modifier.sharedBounds(shared, visibility,
+        boundsTransform = { _, _ -> if (shortTabMotion) tween(TabTravelMillis) else motion.defaultSpatialSpec() },
+        enter = if (shortTabMotion) pageEnter() else fadeIn(motion.defaultEffectsSpec()),
+        exit = if (shortTabMotion) pageExit() else fadeOut(motion.defaultEffectsSpec()),
     )
 }
 
@@ -291,12 +273,10 @@ internal fun TrackRows(
     segmented: Boolean = t.size != SizeClass.Compact,
     onChoose: (() -> Unit)? = null,
 ) {
-    HoverRowGroup {
-        Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
-            songs.forEachIndexed { index, song ->
-                key(song.id) {
-                    TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
-                }
+    Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
+        songs.forEachIndexed { index, song ->
+            key(song.id) {
+                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
             }
         }
     }
@@ -338,11 +318,11 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
     val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
     Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
         interactionSource = if (preview == false) interactions else rememberWithoutHoverIndication(checkNotNull(interactions)),
-        indication = LocalIndication.current,
+        indication = artRipple(sleeve),
         role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}")
         .then(if (onClick == null && interactions != null) Modifier.hoverable(interactions) else Modifier),
         contentAlignment = Alignment.BottomEnd) {
-        Artwork(sleeve, Modifier.matchParentSize(), shape = shape, onPalette = { s.cacheTrackPalette(sleeve, it) })
+        Artwork(sleeve, Modifier.matchParentSize(), shape = shape, listTint = true)
         if (showPreview) {
             Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f))
                 .testTag("track-preview-${sleeve.id}"), contentAlignment = Alignment.Center) {
@@ -350,6 +330,12 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
             }
         } else if (signal && current) TrackSignal(playing, s.reduced)
     }
+}
+
+internal fun groupedRowShape(first: Boolean, last: Boolean): RoundedCornerShape {
+    val top = if (first) 16.dp else 4.dp
+    val bottom = if (last) 16.dp else 4.dp
+    return RoundedCornerShape(top, top, bottom, bottom)
 }
 
 @Composable
@@ -371,10 +357,7 @@ internal fun TrackRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val current = s.track?.id == song.id
-    val playing = current && s.playing
-    val top = if (first) 16.dp else 4.dp
-    val bottom = if (last) 16.dp else 4.dp
-    val shape = RoundedCornerShape(top, top, bottom, bottom)
+    val shape = groupedRowShape(first, last)
     val sleeve = song.sleeve
     val accent = s.artworkPalette(sleeve).c0
     val interactions = remember { MutableInteractionSource() }
@@ -382,80 +365,83 @@ internal fun TrackRow(
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val fontScale = LocalDensity.current.fontScale
-    val stackedTime = !wideColumns && fontScale > 1.25f
+    val compact = t.size == SizeClass.Compact
+    val stackedTime = !compact && !wideColumns && fontScale > 1.25f
     val wrapTitle = t.size == SizeClass.Compact || stackedTime
-    val base = if (current) colors.secondaryContainer else colors.surfaceContainer
+    val base = if (current) currentSongColor() else colors.surfaceContainer
     SongActions(s, song) { openMenu ->
         val light = animateFloatAsState(if (openMenu.expanded) 1f else 0f,
             MaterialTheme.motionScheme.fastEffectsSpec())
-        SegmentedListItem(
-            onClick = {
-                onChoose?.invoke()
-                s.selectSong(song, sequence, source)
-            },
-            onLongClick = openMenu,
-            onLongClickLabel = "歌曲操作",
-            shapes = ListItemDefaults.shapes(shape = shape, hoveredShape = shape),
-            modifier =
-                Modifier.fillMaxWidth()
-                    .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
-                    .testTag("track-row-${song.id}")
-                    .clip(shape)
-                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve, hovered),
-            interactionSource = itemInteractions,
-            verticalAlignment = Alignment.CenterVertically,
-            colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-            contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp,
-                vertical = if (fontScale > 1.05f) 6.dp else 0.dp),
-            leadingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = if (current) colors.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
-                    SongCover(s, sleeve, Modifier.size(40.dp), source,
-                        preview = (hovered || focused) && !openMenu.expanded, signal = true)
-                }
-            },
-            supportingContent =
-                if (wideColumns && recommendationReason == null) null
-                else {
-                    {
-                        Column {
-                            if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
-                                TimeLabel(song.seconds)
-                            } else if (!wideColumns) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-                            if (recommendationReason != null) Label(recommendationReason, MaterialTheme.typography.labelMedium,
-                                color = colors.tertiary, maxLines = 2)
-                        }
+        CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = interactionColor(s, sleeve))) {
+            SegmentedListItem(
+                onClick = {
+                    onChoose?.invoke()
+                    s.selectSong(song, sequence, source)
+                },
+                onLongClick = openMenu,
+                onLongClickLabel = "歌曲操作",
+                shapes = ListItemDefaults.shapes(shape = shape, hoveredShape = shape),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
+                        .testTag("track-row-${song.id}")
+                        .clip(shape)
+                        .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve),
+                interactionSource = itemInteractions,
+                verticalAlignment = Alignment.CenterVertically,
+                colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
+                contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp,
+                    vertical = if (fontScale > 1.05f) 6.dp else 0.dp),
+                leadingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!compact && ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = if (current) playbackScheme.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
+                        SongCover(s, sleeve, Modifier.size(40.dp), source,
+                            preview = (hovered || focused) && !openMenu.expanded, signal = true)
                     }
                 },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!stackedTime) TimeLabel(song.seconds, Modifier.widthIn(min = if (wideColumns) 56.dp else 38.dp))
-                    SongActionButton(song, openMenu)
-                }
-            },
-        ) {
-            if (headline != null) headline()
-            else if (wideColumns) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TrackTitle(song.name, playing, Modifier.weight(titleColumnWeight))
-                    Label(
-                        song.artist,
-                        MaterialTheme.typography.bodySmall,
-                        muted = true,
-                        modifier = Modifier.weight(1f - titleColumnWeight),
-                    )
-                }
-            } else TrackTitle(song.name, playing, maxLines = when {
-                wrapTitle && fontScale >= 1.65f -> 4
-                wrapTitle -> 2
-                else -> 1
-            })
+                supportingContent =
+                    if (wideColumns && recommendationReason == null) null
+                    else {
+                        {
+                            Column {
+                                if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+                                    TimeLabel(song.seconds)
+                                } else if (!wideColumns) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                if (recommendationReason != null) Label(recommendationReason, MaterialTheme.typography.labelMedium,
+                                    color = colors.tertiary, maxLines = 2)
+                            }
+                        }
+                    },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!compact && !stackedTime) TimeLabel(song.seconds, Modifier.widthIn(min = if (wideColumns) 56.dp else 38.dp))
+                        SongActionButton(song, openMenu)
+                    }
+                },
+            ) {
+                if (headline != null) headline()
+                else if (wideColumns) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TrackTitle(song.name, current, Modifier.weight(titleColumnWeight))
+                        Label(
+                            song.artist,
+                            MaterialTheme.typography.bodySmall,
+                            muted = true,
+                            modifier = Modifier.weight(1f - titleColumnWeight),
+                        )
+                    }
+                } else TrackTitle(song.name, current, maxLines = when {
+                    wrapTitle && fontScale >= 1.65f -> 4
+                    wrapTitle -> 2
+                    else -> 1
+                })
+            }
         }
     }
 }
@@ -463,10 +449,11 @@ internal fun TrackRow(
 @Composable
 internal fun TrackSignal(playing: Boolean, reduced: Boolean) {
     val phase by rememberMotionPhase(playing && !reduced)
-    val color = MaterialTheme.colorScheme.onPrimary
+    val playback = playbackScheme
+    val color = playback.onPrimary
     Canvas(
         Modifier.size(18.dp)
-            .background(MaterialTheme.colorScheme.primary, CircleShape)
+            .background(playback.primary, CircleShape)
             .padding(3.dp)
             .semantics { contentDescription = if (playing) "正在播放" else "已暂停" }
     ) {
@@ -484,9 +471,4 @@ internal fun TrackSignal(playing: Boolean, reduced: Boolean) {
             )
         }
     }
-}
-
-@Composable
-internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, select: (Int) -> Unit) {
-    SlidingTabs(labels, selected, Modifier.fillMaxWidth(), select = select)
 }

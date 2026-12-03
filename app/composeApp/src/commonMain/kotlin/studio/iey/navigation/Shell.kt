@@ -52,9 +52,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             delay(60_000)
         }
     }
+    val owner = s.account?.id
+    LaunchedEffect(s, owner, s.retry) { if (owner != null) s.loadListenerDetails(owner) }
     val song = s.track
     LaunchedEffect(s, song?.id) { song?.let { s.loadLyrics(it.id) } }
-    IeyTheme(s.appPalette.palette, s.dark, s.reduced) { palette ->
+    AppThemes(s) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
         CompositionLocalProvider(
@@ -70,7 +72,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             if (s.loginVisible) LoginDialog(s)
             HoverTransitionLayout(s) {
                 val shared = this
-                WorkspaceWithComments(s) {
+                ListeningWorkspace(s) { docked, togglePin ->
                     AmbientFlowBackground(
                         palette,
                         s.dark,
@@ -80,92 +82,90 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         playing = s.style == BackgroundStyle.FullAmbientFlow && s.expansionTarget < 1f,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    val portraitUnderStatusBar = maxWidth < 600.dp && s.stack.last().startsWith("artist/") &&
-                        s.expansionTarget == 0f
-                    val pageInsets = if (portraitUnderStatusBar) {
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    // Each destination owns its top inset, including both pages during interactive back.
+                    val pageInsets = if (maxWidth < 600.dp) {
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
                     } else WindowInsets.safeDrawing
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().windowInsetsPadding(pageInsets)
+                        Modifier.fillMaxSize().imePadding().windowInsetsPadding(pageInsets)
                     ) {
                         val t = IeyDensityTokens.at(maxWidth)
                         val compact = t.size == SizeClass.Compact
-                        val roomy = maxWidth >= 960.dp
+                        val bottomInset = if (compact) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() else 0.dp
+                        val roomy = maxWidth >= 960.dp && !s.compactRail
                         val scope = rememberCoroutineScope()
                         val host = remember { SnackbarHostState() }
-                        val slide = remember { Animatable(s.expansionTarget) }
                         var finger by remember { mutableStateOf<Float?>(null) }
                         val stageEvent = rememberNavigationEventState(NavigationEventInfo.None)
                         val queueEvent = rememberNavigationEventState(NavigationEventInfo.None)
-                        val active =
-                            (stageEvent.transitionState
-                                    as? NavigationEventTransitionState.InProgress)
-                                ?.latestEvent
-                                ?.progress
-                        val queueGesture =
-                            (queueEvent.transitionState
-                                    as? NavigationEventTransitionState.InProgress)
-                                ?.latestEvent
-                                ?.progress
-                        val back = remember { Animatable(0f) }
-                        LaunchedEffect(active, scheme) {
-                            if (active != null) back.snapTo(active)
-                            else back.animateTo(0f, scheme.defaultSpatialSpec())
-                        }
-                        val gesture = (active ?: back.value).coerceIn(0f, 1f)
-                        LaunchedEffect(s.expansionTarget, finger == null, scheme) {
-                            if (finger == null)
-                                slide.animateTo(s.expansionTarget, scheme.slowSpatialSpec())
-                        }
-                        val expansionProgress =
-                            ((finger ?: slide.value) * (1f - .19f * gesture)).coerceIn(0f, 1f)
-                        val travel = with(LocalDensity.current) { CompactTabsHeight.toPx() }
-                        val barScroll = key(s, compact, s.stack.last(), travel) {
+                        val active = stageEvent.transitionState.backEvent?.progress
+                        val expansionProgress = interactiveFraction(
+                            s.expansionTarget, finger ?: active?.let { 1f - it }, scheme.slowSpatialSpec()
+                        )
+                        val tabsHeight = compactTabsHeight(LocalDensity.current.fontScale)
+                        val travel = with(LocalDensity.current) { tabsHeight.toPx() }
+                        val visit = s.currentVisit
+                        val barScroll = key(visit, compact, travel) {
                             BottomAppBarDefaults.exitAlwaysScrollBehavior(
-                                state = rememberBottomAppBarState(initialHeightOffsetLimit = -travel),
+                                state = rememberBottomAppBarState(initialHeightOffsetLimit = -travel,
+                                    initialHeightOffset = -travel * visit.collapsedBar),
                                 snapAnimationSpec = scheme.defaultSpatialSpec(),
                                 flingAnimationSpec = null,
                             )
                         }
-                        val collapseProgress = if (compact) barScroll.state.collapsedFraction.coerceIn(0f, 1f) else 0f
+                        val collapseProgress = if (compact) {
+                            val owner = LocalNavigationEventDispatcherOwner.current
+                            val transition = owner?.navigationEventDispatcher?.transitionState?.collectAsState()?.value
+                            val progress = transition.backEvent?.progress
+                            val stack = s.tabStacks.getValue(s.tab)
+                            val previous = stack.getOrNull(stack.lastIndex - 1)
+                            val preview = if (previous != null && progress != null && s.expansionTarget == 0f &&
+                                !s.queue && !s.audioInfo && s.commentsTrack == null) {
+                                androidx.compose.ui.util.lerp(visit.collapsedBar, previous.collapsedBar, progress)
+                            } else null
+                            navigationBarFraction(visit, barScroll.state.collapsedFraction.coerceIn(0f, 1f), preview)
+                        } else 0f
                         val dock = PlayerDockLayout(compact, collapseProgress, LocalDensity.current.fontScale)
                         val typing = compact && s.stack.last() == Tab.Search.name &&
                             WindowInsets.ime.getBottom(LocalDensity.current) > 0 && expansionProgress == 0f
                         val reserved = if (typing) 0.dp else dock.contentBottom(song != null)
-                        val viewportBottom = reserved * (1f - collapseProgress)
+                        val windowDrag = LocalWindowDragArea.current
+                        val desktop = !LocalMobileUi.current && (!compact || windowDrag != null)
+                        SideEffect { s.desktopHistory = desktop }
+                        val viewportBottom = if (desktop && !compact) 0.dp else reserved * (1f - collapseProgress)
                         // Navigation retains each entry's content as the window and the mini player change.
                         val pageDockInset = rememberUpdatedState(reserved - viewportBottom)
                         val pageDensity = rememberUpdatedState(t)
-                        val edge = if (compact) 0.dp else 14.dp
-                        val railWidth =
-                            when {
-                                compact -> 0.dp
-                                roomy -> 200.dp
-                                else -> 84.dp
-                            }
-                        val windowDrag = LocalWindowDragArea.current
-                        val header = if (!compact) 62.dp else if (windowDrag != null) 56.dp else 0.dp
+                        val edge = if (compact) 0.dp else DesktopContentEdge
+                        val animatedRail by animateDpAsState(if (roomy) 200.dp else 84.dp,
+                            if (s.reduced) snap() else scheme.defaultEffectsSpec(), label = "导航宽度")
+                        val railWidth = if (compact) 0.dp else animatedRail
+                        val header = if (!compact) DesktopContentTop else if (windowDrag != null) 56.dp else 0.dp
                         val stageCoversPage = expansionProgress >= 1f && song != null
-                        val panelOpen = s.queue || s.audioInfo
+                        val panelOpen = s.audioInfo || (!docked && (s.queue || s.commentsTrack != null))
                         if (!compact) {
-                            Rail(
-                                s,
-                                roomy,
-                                scrollEntireRail = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-                                modifier = Modifier.behindPanel(panelOpen || stageCoversPage)
-                                    .placeUnlessCovered(stageCoversPage).width(railWidth)
-                                    .padding(top = header)
-                                    .testTag("navigation-rail"),
-                            )
+                            val resize = maxWidth >= 960.dp
+                            val scroll = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                            Crossfade(roomy, modifier = Modifier.behindPanel(panelOpen || stageCoversPage)
+                                .placeUnlessCovered(stageCoversPage).width(railWidth).fillMaxHeight().padding(top = header)
+                                .clipToBounds().testTag("navigation-rail"),
+                                animationSpec = if (s.reduced) snap() else scheme.fastEffectsSpec(), label = "导航布局") { wide ->
+                                // Keep labels at their final width while the viewport slides over them.
+                                Rail(s, wide, resize, scroll, Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
+                                    .width(if (wide) 200.dp else 84.dp))
+                            }
                         }
                         if (!compact || windowDrag != null) {
                             if (!stageCoversPage) windowDrag?.invoke(Modifier.fillMaxWidth().height(header))
-                            val contentInset = if (roomy) {
-                                ((maxWidth - railWidth - edge - t.maxContent) / 2).coerceAtLeast(0.dp) + t.gutter
-                            } else 0.dp
+                            val navStart = maxOf(railWidth + 4.dp, if (windowDrag != null) WindowControlsInset else 0.dp)
+                            if (desktop) Box(Modifier.behindPanel(panelOpen || stageCoversPage)
+                                .placeUnlessCovered(stageCoversPage).padding(start = navStart).height(header),
+                                contentAlignment = Alignment.CenterStart) {
+                                HistoryControls(s)
+                            }
                             Box(
                                 Modifier.behindPanel(panelOpen || stageCoversPage).placeUnlessCovered(stageCoversPage)
-                                    .padding(start = maxOf(railWidth + contentInset, if (windowDrag != null) WindowControlsInset else 0.dp), end = if (compact) 12.dp else edge)
+                                    .padding(start = if (desktop) navStart + 112.dp else railWidth, end = if (compact) 12.dp else edge)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
@@ -177,12 +177,17 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         }
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
                         val pageWidth = (maxWidth - railWidth - edge).coerceAtLeast(0.dp)
-                        val pageHeight = (maxHeight - header - edge).coerceAtLeast(0.dp)
+                        val pageHeight = (maxHeight - bottomInset - header - edge).coerceAtLeast(0.dp)
                         val expandedWidth = maxWidth
-                        val expandedHeight = maxHeight
-                        val coverPixels = playerCoverPixels(maxWidth, maxHeight, LocalDensity.current)
+                        val expandedHeight = maxHeight - bottomInset
+                        val coverPixels = playerCoverPixels(maxWidth, expandedHeight, LocalDensity.current)
+                        PreloadArtwork(s, coverPixels)
                         val inset = 1f - expansionProgress
-                        BoxWithConstraints(
+                        // The insets already determine the stage bounds. Avoid a second
+                        // subcomposition on every frame as the canvas expands.
+                        val stageWidth = expandedWidth - railWidth - edge
+                        val stageHeight = expandedHeight - header - edge
+                        Box(
                             Modifier.behindPanel(panelOpen).fillMaxSize()
                                 .padding(
                                     start = railWidth * inset,
@@ -226,34 +231,39 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 val pageDispatcher =
                                     rememberNavigationEventDispatcherOwner(
                                         enabled =
-                                            !s.queue &&
-                                                !s.audioInfo &&
+                                            !panelOpen &&
                                                 s.expansionTarget == 0f
                                     )
                                 CompositionLocalProvider(
                                     LocalNavigationEventDispatcherOwner provides pageDispatcher,
-                                    LocalVisualActivity provides (LocalVisualActivity.current && !stageCoversPage),
+                                    LocalToolbarNavigation provides desktop,
+                                    LocalVisualActivity provides (LocalVisualActivity.current && s.expansionTarget == 0f),
                                 ) {
                                     shared.PageNavigation(s, pageDensity, pageDockInset)
                                 }
                             }
 
-                            if (compact && !typing && collapseProgress < 1f && expansionProgress < .16f) {
+                            if (desktop && !compact && song != null && expansionProgress < 1f) {
+                                Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(reserved + 32.dp)
+                                    .background(Brush.verticalGradient(
+                                        0f to cs.surface.copy(alpha = 0f),
+                                        .48f to cs.surface.copy(alpha = .55f * inset),
+                                        1f to cs.surface.copy(alpha = .96f * inset),
+                                    )))
+                            }
+
+                            if (compact && !typing && collapseProgress < 1f && expansionProgress < .38f) {
                                 Box(
                                     Modifier.align(Alignment.BottomCenter)
-                                        .offset(y = CompactTabsHeight * collapseProgress)
-                                        .alpha(1f - expansionProgress / .16f)
-                                        .background(cs.surfaceContainer)
+                                        .offset(y = tabsHeight * collapseProgress)
+                                        .alpha(1f - expansionProgress / .38f)
+                                        .background(cs.surfaceContainer).padding(bottom = bottomInset)
                                 ) {
                                     BottomTabs(s)
                                 }
                             }
 
-                            if (song != null && !typing) IeyTheme(
-                                if (s.style == BackgroundStyle.PureTheme) s.appPalette.palette else s.ambientPalette,
-                                s.dark,
-                                s.reduced,
-                            ) { playerPalette ->
+                            if (song != null && !typing) PlaybackTheme { playerPalette ->
                                 NowPlayingStage(
                                     s,
                                     t,
@@ -261,20 +271,21 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     dock,
                                     transport,
                                     expansionProgress,
-                                    gesture,
                                     coverPixels = coverPixels,
+                                    viewportWidth = stageWidth,
+                                    viewportHeight = stageHeight,
+                                    bottomInset = bottomInset,
                                     expandedWidth = expandedWidth,
                                     expandedHeight = expandedHeight,
                                     onDrag = { delta ->
-                                        finger = ((finger ?: slide.value) + delta).coerceIn(0f, 1f)
+                                        finger = ((finger ?: expansionProgress) + delta).coerceIn(0f, 1f)
                                     },
                                     settle = { velocity ->
-                                        val from = finger ?: slide.value
+                                        val from = finger ?: expansionProgress
                                         val target =
                                             if (velocity > .5f || velocity >= -.5f && from > .5f) 1f
                                             else 0f
                                         scope.launch {
-                                            slide.snapTo(from)
                                             s.expansionTarget = target
                                             finger = null
                                         }
@@ -285,38 +296,32 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         NavigationBackHandler(
                             stageEvent,
                             isBackEnabled =
-                                !s.audioInfo &&
-                                    !s.queue &&
+                                !panelOpen &&
                                     s.expansionTarget > .5f,
                             onBackCompleted = { s.expansionTarget = 0f },
                         )
-                        val queueOpen by
-                            animateFloatAsState(
-                                if (s.queue) 1f else 0f,
-                                scheme.defaultSpatialSpec(),
-                            )
-                        val queueBack by
-                            animateFloatAsState(queueGesture ?: 0f, scheme.fastSpatialSpec())
-                        val reveal =
-                            (queueOpen * (1f - (queueGesture ?: queueBack) * .9f)).coerceIn(0f, 1f)
-                        if (reveal > 0f) {
+                        val reveal = panelVisibility(s.queue, queueEvent.transitionState.backEvent)
+                        if (!docked && (s.queue || reveal > 0f)) {
                             Box(
                                 Modifier.fillMaxSize()
                                     .background(Color.Black.copy(alpha = .42f * reveal))
                                     .clickable(interactionSource = null, indication = null, onClickLabel = "关闭队列") { s.queue = false }
                             )
                             val panelW = if (compact) maxWidth else minOf(maxWidth, 420.dp)
-                            val panelH = if (compact) minOf(maxHeight * .84f, 660.dp) else maxHeight
-                            QueuePanel(s, compact,
-                                Modifier.align(
+                            val panelH = if (compact) minOf(maxHeight * .84f, 660.dp,
+                                maxHeight - WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - bottomInset) else maxHeight
+                            PlaybackTheme {
+                                QueuePanel(s, compact,
+                                    Modifier.align(
                                         if (compact) Alignment.BottomCenter else Alignment.CenterEnd
                                     )
                                     .offset(
                                         if (compact) 0.dp else panelW * (1 - reveal),
                                         if (compact) panelH * (1 - reveal) else 0.dp,
                                     )
-                                    .size(panelW, panelH),
-                            )
+                                    .padding(bottom = bottomInset).size(panelW, panelH), togglePin,
+                                )
+                            }
                         }
                         NavigationBackHandler(
                             queueEvent,
@@ -327,10 +332,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         LaunchedEffect(s.notice) {
                             s.notice?.let { notice ->
                                 val result = host.showSnackbar(notice.message,
-                                    actionLabel = if (notice.openQueue) "查看队列" else null,
+                                    actionLabel = if (notice.openQueue) "查看队列" else if (notice.undo != null) "撤销" else null,
                                     duration = if (notice.openQueue) SnackbarDuration.Long else SnackbarDuration.Short)
                                 if (notice.openQueue && result == SnackbarResult.ActionPerformed) s.queue = true
-                                s.notice = null
+                                if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
+                                if (s.notice === notice) s.notice = null
                             }
                         }
                         LaunchedEffect(s.playbackError) {
@@ -340,7 +346,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             host,
                             Modifier.align(Alignment.BottomCenter)
                                 .padding(
-                                    bottom = if (expansionProgress < .1f) reserved + 4.dp else 12.dp
+                                    bottom = bottomInset + if (expansionProgress < .1f) reserved + 4.dp else 12.dp
                                 ),
                         )
                     }
@@ -348,6 +354,49 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             }
         }
     }
+}
+
+@Composable
+private fun AppThemes(s: PlayerState, content: @Composable (AmbientPalette) -> Unit) {
+    IeyTheme(s.appPalette.palette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark) { palette ->
+        ProvidePlayback(s.playbackPalette, s.dark) { content(palette) }
+    }
+}
+
+// Keep scrolling direct. Only override the bar while previewing a different page or
+// settling back to the scroll position of the page that won the gesture.
+@Composable
+private fun navigationBarFraction(visit: PageVisit, scrolled: Float, preview: Float?): Float {
+    var override by remember { mutableStateOf<Float?>(null) }
+    val motion = MaterialTheme.motionScheme
+    SideEffect { visit.collapsedBar = scrolled }
+    LaunchedEffect(visit, preview, scrolled) {
+        if (preview != null) override = preview
+        else override?.let { start ->
+            animate(start, scrolled, animationSpec = motion.fastSpatialSpec()) { value, _ -> override = value }
+            override = null
+        }
+    }
+    return (preview ?: override ?: scrolled).coerceIn(0f, 1f)
+}
+
+internal val NavigationEventTransitionState?.backEvent: NavigationEvent?
+    get() = (this as? NavigationEventTransitionState.InProgress)?.latestEvent
+
+@Composable
+internal fun panelVisibility(open: Boolean, gesture: NavigationEvent?): Float =
+    interactiveFraction(if (open) 1f else 0f, gesture?.let { 1f - it.progress },
+        MaterialTheme.motionScheme.defaultSpatialSpec())
+
+// Drag frames follow the pointer directly. On release both cancellation and completion
+// settle the same value from the last sampled position, without a second rebound clock.
+@Composable
+internal fun interactiveFraction(target: Float, dragged: Float?, settle: AnimationSpec<Float>): Float {
+    val position = remember { Animatable(target) }
+    LaunchedEffect(dragged, target, settle) {
+        if (dragged != null) position.snapTo(dragged) else position.animateTo(target, settle)
+    }
+    return (dragged ?: position.value).coerceIn(0f, 1f)
 }
 
 @Composable
@@ -387,53 +436,69 @@ private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifie
 }
 
 @Composable
-private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modifier: Modifier) {
+private fun HistoryControls(s: PlayerState) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.testTag("history-controls"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (back in listOf(true, false)) {
+            val label = if (back) "返回" else "前进"
+            val shape = if (back) RoundedCornerShape(24.dp, 8.dp, 8.dp, 24.dp)
+                else RoundedCornerShape(8.dp, 24.dp, 24.dp, 8.dp)
+            ControlHint(label) {
+                FilledTonalIconButton(onClick = { if (back) s.goBack() else s.goForward() },
+                    enabled = if (back) s.canGoBack else s.canGoForward,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+                    shape = shape, colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = cs.secondaryContainer, contentColor = cs.onSecondaryContainer,
+                        disabledContainerColor = cs.surfaceContainerHigh, disabledContentColor = cs.onSurface.copy(alpha = .38f))) {
+                    Symbol(Glyph.Back, Modifier.size(22.dp).scale(if (back) 1f else -1f, 1f), LocalContentColor.current)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntireRail: Boolean, modifier: Modifier) {
     val tabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
-    val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.libraryPlaylists
+    val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.orderedPlaylists
     val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
     val destinations = remember(lists, playlistRoute, roomy) {
         buildSet {
             Tab.entries.forEach { add(it.name) }
             add("settings")
-            libraryLinks.forEach { add(it.route) }
             if (roomy) lists.forEach { add("list/${it.id}") } else add(playlistRoute)
         }
     }
     val selectedRoute = s.stack.lastOrNull { it in destinations }
     if (!roomy) {
         Column(
-            modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
+            modifier.fillMaxHeight().padding(bottom = DesktopContentEdge),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            tabs.forEach { tab ->
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                tabs.forEach { tab ->
+                    WideNavigationRailItem(
+                        selected = selectedRoute == tab.name,
+                        onClick = { s.selectTab(tab) },
+                        icon = { Symbol(tab.icon) },
+                        label = { Text(if (tab == Tab.Library) "音乐库" else tab.label) },
+                        railExpanded = false,
+                    )
+                }
+                WideNavigationRailItem(selected = selectedRoute == Tab.Profile.name, onClick = { s.selectTab(Tab.Profile) },
+                    icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false)
                 WideNavigationRailItem(
-                    selected = selectedRoute == tab.name,
-                    onClick = { s.selectTab(tab) },
-                    icon = { Symbol(tab.icon) },
-                    label = { Text(if (tab == Tab.Library) "音乐库" else tab.label) },
+                    selected = selectedRoute == playlistRoute,
+                    onClick = { s.open(playlistRoute) },
+                    icon = { Symbol(Glyph.Queue) },
+                    label = { Text("歌单") },
                     railExpanded = false,
                 )
             }
-            WideNavigationRailItem(selected = selectedRoute == Tab.Profile.name, onClick = { s.selectTab(Tab.Profile) },
-                icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false)
-            libraryLinks.forEach { item ->
-                WideNavigationRailItem(
-                    selected = selectedRoute == item.route,
-                    onClick = { s.open(item.route) },
-                    icon = { Symbol(item.icon) },
-                    label = { Text(if (item.route == "liked") "喜欢" else item.title) },
-                    railExpanded = false,
-                )
-            }
-            WideNavigationRailItem(
-                selected = selectedRoute == playlistRoute,
-                onClick = { s.open(playlistRoute) },
-                icon = { Symbol(Glyph.Queue) },
-                label = { Text("歌单") },
-                railExpanded = false,
-            )
             Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
+            if (canResize) RailToggle(false, Modifier.padding(vertical = 1.dp)) { s.compactRail = false }
         }
         return
     }
@@ -447,14 +512,10 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 s.selectTab(tab)
             }
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         RailLink("我的", Glyph.Profile, selectedRoute == Tab.Profile.name) { s.selectTab(Tab.Profile) }
-        libraryLinks.forEach { item ->
-            RailLink(item.title, item.icon, selectedRoute == item.route) { s.open(item.route) }
-        }
         RailHeading(if (s.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单")
     }
-    Column(modifier.fillMaxHeight().padding(bottom = 12.dp)) {
+    Column(modifier.fillMaxHeight().padding(bottom = DesktopContentEdge)) {
         if (!scrollEntireRail) navigation()
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             if (scrollEntireRail) item(key = "destinations") { Column { navigation() } }
@@ -463,8 +524,11 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                        .selectable(selected, interactionSource = null, indication = artRipple(list.sleeve), role = Role.Tab) { s.openPlaylist(list) }
+                        .background(if (selected) selectionSurface(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.primary) else Color.Transparent)
+                        .artHover(list.sleeve)
+                        .selectable(selected, interactionSource = rememberWithoutHoverIndication(
+                            remember { androidx.compose.foundation.interaction.MutableInteractionSource() }),
+                            indication = artRipple(list.sleeve), role = Role.Tab) { s.openPlaylist(list) }
                         .heightIn(min = 48.dp)
                         .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -473,7 +537,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                     Artwork(
                         list.sleeve,
                         Modifier.size(32.dp).testTag("rail-art-${list.id}"),
-                        radius = 6.dp, onPalette = listPalette(list.sleeve),
+                        radius = 6.dp, listTint = true,
                     )
                     Label(
                         list.name,
@@ -484,32 +548,39 @@ private fun Rail(s: PlayerState, roomy: Boolean, scrollEntireRail: Boolean, modi
                 }
             }
         }
-        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-        RailLink("设置", Glyph.Settings, s.stack.last().startsWith("settings")) { s.open("settings") }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { RailLink("设置", Glyph.Settings, s.stack.last().startsWith("settings")) { s.open("settings") } }
+            RailToggle(true, Modifier.padding(end = 10.dp)) { s.compactRail = true }
+        }
     }
 }
 
 @Composable
-private fun RailHeading(title: String, compact: Boolean = false, action: (() -> Unit)? = null) {
-    val cs = MaterialTheme.colorScheme
-    HorizontalDivider(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 17.dp),
-        color = cs.outlineVariant,
-    )
-    if (action == null) {
-        Label(title, MaterialTheme.typography.labelMedium, muted = true,
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 7.dp, bottom = 7.dp))
-        return
+private fun RailToggle(expanded: Boolean, modifier: Modifier = Modifier, toggle: () -> Unit) {
+    val label = if (expanded) "收起导航" else "展开导航"
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    ControlHint(label) {
+        IconButton(toggle, modifier.size(48.dp).semantics { contentDescription = label }) {
+            Canvas(Modifier.size(20.dp)) {
+                val unit = size.width / 20f
+                val stroke = 1.6f * unit
+                drawRoundRect(ink, Offset(unit, 2.5f * unit), androidx.compose.ui.geometry.Size(18 * unit, 15 * unit),
+                    androidx.compose.ui.geometry.CornerRadius(3 * unit), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                drawLine(ink, Offset(7 * unit, 3 * unit), Offset(7 * unit, 17 * unit), stroke)
+                val tip = Offset((if (expanded) 11.5f else 14.5f) * unit, 10 * unit)
+                val end = (if (expanded) 14.5f else 11.5f) * unit
+                drawLine(ink, tip, Offset(end, 7 * unit), stroke, StrokeCap.Round)
+                drawLine(ink, tip, Offset(end, 13 * unit), stroke, StrokeCap.Round)
+            }
+        }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = action).heightIn(min = 44.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (compact) Arrangement.Center else Arrangement.SpaceBetween,
-    ) {
-        Label(title, MaterialTheme.typography.labelMedium, muted = true)
-    }
+}
+
+@Composable
+private fun RailHeading(title: String) {
+    Label(title, MaterialTheme.typography.labelMedium, muted = true,
+        modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 24.dp, bottom = 8.dp))
 }
 
 @Composable
@@ -520,7 +591,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, action: () -
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(CircleShape)
-            .background(if (selected) cs.primaryContainer else Color.Transparent)
+            .background(if (selected) selectionSurface(cs.surfaceContainerLow, cs.primary) else Color.Transparent)
             .selectable(selected, role = Role.Tab, onClick = action)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -534,55 +605,24 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, action: () -
         )
         Label(
             title,
-            MaterialTheme.typography.labelLarge,
-            color = if (selected) cs.onPrimaryContainer else cs.onSurface,
+            MaterialTheme.typography.labelLarge.let { if (selected) it.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) else it },
+            color = if (selected) cs.primary else cs.onSurface,
         )
     }
 }
 
 @Composable
 private fun BottomTabs(s: PlayerState) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier.fillMaxWidth()
-            .height(CompactTabsHeight)
-            .testTag("bottom-tabs")
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+    ShortNavigationBar(
+        modifier = Modifier.height(compactTabsHeight(LocalDensity.current.fontScale)).testTag("bottom-tabs"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = WindowInsets(0),
     ) {
-        listOf(Tab.Home, Tab.Discover, Tab.Library, Tab.Profile).forEach { t ->
-            val selected = s.tab == t
-            val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            Column(
-                Modifier.weight(1f).fillMaxHeight().clickable(
-                    interactionSource = interactions, indication = null, role = Role.Tab,
-                ) { s.selectTab(t) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-            ) {
-                Box(
-                    Modifier.size(52.dp, 30.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) cs.primaryContainer else Color.Transparent)
-                        .indication(interactions, LocalIndication.current),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Symbol(
-                        t.icon,
-                        Modifier.size(20.dp),
-                        color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        filled = selected,
-                    )
-                }
-                Label(
-                    t.label,
-                    MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-                    ),
-                    color = if (selected) cs.primary else cs.onSurfaceVariant,
-                )
-            }
+        listOf(Tab.Home, Tab.Discover, Tab.Library, Tab.Profile).forEach { tab ->
+            val selected = s.tab == tab
+            ShortNavigationBarItem(selected = selected, onClick = { s.selectTab(tab) },
+                icon = { Symbol(tab.icon, Modifier.size(24.dp), filled = selected) },
+                label = { Text(tab.label) })
         }
     }
 }

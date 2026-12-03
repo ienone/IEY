@@ -2,6 +2,7 @@ package studio.iey
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,24 +38,27 @@ internal fun WindowScope.WindowDragArea(modifier: Modifier, state: WindowState) 
     }
 }
 
+internal val WindowRadius = 24.dp
+
 @Composable
 internal fun WindowControls(state: WindowState, close: () -> Unit) {
-    Row(Modifier.height(56.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        WindowButton("关闭窗口", Color(0xfffa6059), close)
-        WindowButton("最小化窗口", Color(0xfff8bc3e)) { state.isMinimized = true }
-        WindowButton("切换全屏", Color(0xff31c950)) {
+    val group = remember { MutableInteractionSource() }
+    val hover by group.collectIsHoveredAsState()
+    Row(Modifier.height(40.dp).padding(start = 9.dp).hoverable(group), verticalAlignment = Alignment.CenterVertically) {
+        WindowButton(hover, "关闭窗口", Color(0xfffa6059), close)
+        WindowButton(hover, "最小化窗口", Color(0xfff8bc3e)) { state.isMinimized = true }
+        WindowButton(hover, "切换全屏", Color(0xff31c950)) {
             state.placement = if (state.placement == WindowPlacement.Fullscreen) WindowPlacement.Floating else WindowPlacement.Fullscreen
         }
     }
 }
 
 @Composable
-private fun WindowButton(label: String, color: Color, click: () -> Unit) {
+private fun WindowButton(hover: Boolean, label: String, color: Color, click: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val hover by interaction.collectIsHoveredAsState()
     Box(Modifier.size(24.dp).clip(CircleShape).clickable(interaction, null, role = Role.Button, onClick = click)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(13.dp)) {
+        Canvas(Modifier.size(12.dp)) {
             drawCircle(color)
             if (hover) {
                 val r = size.width * .21f
