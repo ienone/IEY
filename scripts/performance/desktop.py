@@ -17,9 +17,12 @@ scenario.add_argument("--artwork", action="store_true", help="Measure JPEG decod
 scenario.add_argument("--search", action="store_true", help="Measure first layout of populated search results")
 scenario.add_argument("--lyrics", action="store_true", help="Follow timed lyrics for two lines per cycle")
 scenario.add_argument("--library", type=int, metavar="TRACKS", help="Measure lookup, queue operations, persistence and sorting")
+scenario.add_argument("--queue", type=int, default=0, metavar="TRACKS", help="Reorder a visible queue with at least four songs")
 scenario.add_argument("--new-songs", type=int, default=0, help="Open a recommendation list of this size instead of the interaction loop")
 parser.add_argument("--sample-memory", action="store_true", help="Record macOS footprint between cycles")
 args = parser.parse_args()
+if args.queue and args.queue < 4:
+    parser.error("--queue requires at least four songs")
 if sys.platform != "darwin" or args.new_songs < 0 or min(args.runs, args.cycles, *args.pixels) < 1:
     parser.error("Requires macOS Metal and positive dimensions and counts")
 out = args.output.resolve()
@@ -55,7 +58,7 @@ for _ in range(args.runs):
             f"-Diey.width={args.pixels[0]}", f"-Diey.height={args.pixels[1]}",
             f"-Diey.fullFlow={str(args.full_flow).lower()}",
             f"-Diey.followLyrics={str(args.lyrics).lower()}",
-            f"-Diey.cycles={args.cycles}", f"-Diey.newSongs={args.new_songs}", f"-Diey.sampleMemory={str(args.sample_memory).lower()}",
+            f"-Diey.queueSize={args.queue}", f"-Diey.cycles={args.cycles}", f"-Diey.newSongs={args.new_songs}", f"-Diey.sampleMemory={str(args.sample_memory).lower()}",
             f"-Xlog:gc:file={csv.with_suffix('.gc')}",
             *classpath, "studio.iey.LiveFrameProbeKt", str(csv),
         ], stdout=log, stderr=subprocess.STDOUT, check=True)

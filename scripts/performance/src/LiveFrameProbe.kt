@@ -22,6 +22,7 @@ import com.sun.jna.Pointer
 
 private fun SemanticsNode.tree(): Sequence<SemanticsNode> = sequence { yield(this@tree); children.forEach { yieldAll(it.tree()) } }
 
+private val queueSize = Integer.getInteger("iey.queueSize", 0)
 private val catalogSize = Integer.getInteger("iey.newSongs", 0)
 
 private val followLyrics = java.lang.Boolean.getBoolean("iey.followLyrics")
@@ -124,9 +125,10 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
     val clock = field("frameRecomposer") as androidx.compose.ui.platform.FrameRecomposer
     val lines = mutableListOf("phase,step,frame,ui_ms,total_ms")
     var ns = 0L
-    fun frame(phase: String, step: Int, i: Int) {
+    fun frame(phase: String, step: Int, i: Int, edit: () -> Unit = {}) {
         ns += 8_333_333L
         val begin = System.nanoTime()
+        edit()
         clock.performFrame(ns)
         scene.measureAndLayout()
         val canvas = recorder.beginRecording(Rect.makeWH(w.toFloat(), h.toFloat()))
@@ -169,6 +171,30 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         check(titles > 0)
         println("mounted_titles=$titles")
     }
+    if (queueSize > 0) {
+        val seed = checkNotNull(state.track)
+        val songs = List(queueSize) { if (it == 0) seed else seed.copy(id = 100_000uL + it.toULong(), name = "Queue $it") }
+        val allocations = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val before = allocations.currentThreadAllocatedBytes
+        state.play(songs.first(), songs, "device")
+        println("install_bytes=" + (allocations.currentThreadAllocatedBytes - before))
+        state.syncPlayback(0, false)
+        state.queue = true
+        sample("open_queue", 0, 90)
+        check(node("queue-list").boundsInRoot.height > 0)
+        val startBytes = allocations.currentThreadAllocatedBytes
+        repeat(cycles) { cycle ->
+            repeat(80) { i ->
+                frame("queue", cycle, i) {
+                    if (i % 2 == 0) state.moveQueuedSong(0, 2) else state.moveQueuedSong(2, 0)
+                }
+                delay(6)
+            }
+        }
+        println("queue_ui_bytes=" + (allocations.currentThreadAllocatedBytes - startBytes))
+        check(state.upcoming == songs)
+        check(node("queued-${songs[1].id}").boundsInRoot.height > 0)
+    }
     if (followLyrics) {
         state.expansionTarget = 1f
         sample("expand", 0, 96)
@@ -181,7 +207,7 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
             check(node("lyric-line-$line").config[SemanticsProperties.Selected])
         }
     }
-    repeat(if (catalogSize > 0 || followLyrics) 0 else cycles) { cycle ->
+    repeat(if (catalogSize > 0 || queueSize > 0 || followLyrics) 0 else cycles) { cycle ->
         for (step in 0..1) {
             state.selectTab(if (step == 0) Tab.Discover else Tab.Home)
             sample("tab", cycle * 2 + step, 60)
