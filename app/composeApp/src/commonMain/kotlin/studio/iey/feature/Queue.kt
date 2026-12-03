@@ -54,11 +54,6 @@ import studio.iey.data.seconds
 import studio.iey.navigation.editingPlaybackText
 import studio.iey.navigation.PlayerState
 
-private fun List<TrackSummary>.hasUniqueIds(): Boolean {
-    val ids = HashSet<ULong>()
-    return all { ids.add(it.id) }
-}
-
 @Composable
 internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false, wide: Boolean = false) {
     val cs = MaterialTheme.colorScheme
@@ -67,14 +62,14 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     LaunchedEffect(pinned) { if (!pinned && input.inputMode == InputMode.Keyboard) close.requestFocus() }
     val song = s.track
     val queue = s.upcoming
-    val upcoming = s.nextInQueue
+    val upcoming = s.pendingRows
     val editable = !s.fmActive && upcoming.isNotEmpty()
     var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
     var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
     var query by rememberSaveable(searching) { mutableStateOf("") }
     val needle = query.trim()
-    val matches = remember(upcoming, needle) {
-        if (needle.isEmpty()) null else upcoming.indices.filter { upcoming[it].matchesQuery(needle) }
+    val matches = if (needle.isEmpty()) null else remember(upcoming, needle) {
+        upcoming.indices.filter { upcoming[it].song.matchesQuery(needle) }
     }
     val visibleCount = matches?.size ?: upcoming.size
     fun queueSlot(index: Int) = matches?.get(index) ?: index
@@ -85,8 +80,6 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
         title = { Text("清空待播歌曲？") }, text = { Text("当前歌曲会继续播放。") },
         confirmButton = { TextButton(onClick = { s.clearUpcoming(); clearing = false; searching = false }) { Text("清空") } },
         dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } })
-    // Skipping rotates the visible suffix but does not change queue membership.
-    val unique = remember(queue) { queue.hasUniqueIds() } || remember(upcoming) { upcoming.hasUniqueIds() }
     val unfiltered = rememberLazyListState()
     val list = if (searching) rememberLazyListState() else unfiltered
     var showQueueStart by remember { mutableStateOf(false) }
@@ -98,7 +91,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
             showQueueStart = false
         }
     }
-    val sorting = remember(editing, s.queueSource, unique, list) { QueueDrag(list, s) }
+    val sorting = remember(editing, s.queueSource, list) { QueueDrag(list, s) }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
     val speed = with(LocalDensity.current) { 680.dp.toPx() }
     val atEdge by remember(sorting, edge) { derivedStateOf { sorting.edgeSpeed(edge) != 0f } }
@@ -157,7 +150,9 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     else -> "没有待播歌曲"
                 }
                 if (!wide || !searching) BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val stacked = maxWidth < 256.dp * LocalDensity.current.fontScale
+                    val canSave = editing && s.repository is studio.iey.data.PlaylistManagement &&
+                        s.account != null && queue.none { it.id.isDeviceSong }
+                    val stacked = maxWidth < (if (canSave) 360.dp else 256.dp) * LocalDensity.current.fontScale
                     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
                         if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
                             modifier = Modifier.padding(top = 8.dp))
@@ -165,30 +160,28 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                             if (!stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
                             if (pinned && upcoming.isNotEmpty() && !editing && !searching)
                                 Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
-                            if (song != null && !s.fmActive) QueueMode(s)
+                            if (editing) {
+                                if (canSave) TextButton(onClick = { saving = queue.map { it.id }.distinct() }) { Text("保存到歌单") }
+                                TextButton(onClick = { clearing = true }) { Text("清空待播") }
+                            } else if (song != null && !s.fmActive) QueueMode(s)
                             if (stacked) Spacer(Modifier.weight(1f))
-                            if (editable && !searching) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
+                            if (editing) FilledTonalButton(onClick = { editing = false }) { Text("完成") }
+                            else if (editable && !searching) TextButton(onClick = { editing = true }) { Text("编辑") }
                         }
-                        if (editing) Row {
-                            if (s.repository is studio.iey.data.PlaylistManagement && s.account != null && queue.none { it.id.isDeviceSong })
-                                TextButton(onClick = { saving = queue.map { it.id }.distinct() }) { Text("保存到歌单") }
-                            TextButton(onClick = { clearing = true }) { Text("清空待播") }
-                        }
-                        if (editing && unique) Label("拖动手柄排序", MaterialTheme.typography.labelMedium, muted = true,
-                            modifier = Modifier.padding(bottom = 8.dp))
                     }
                 }
                 LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("queue-list")
-                    .then(if (editing && unique) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
+                    .then(if (editing) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items(visibleCount, key = if (unique) { index -> upcoming[queueSlot(index)].id.toString() } else null) { index ->
+                    items(visibleCount, key = { index -> upcoming[queueSlot(index)].key }) { index ->
                         val slot = queueSlot(index)
-                        val track = upcoming[slot]
+                        val row = upcoming[slot]
+                        val track = row.song
                         val top = if (index == 0) 18.dp else 4.dp
                         val bottom = if (index == visibleCount - 1) 18.dp else 4.dp
-                        var actions by remember(track.id, editing) { mutableStateOf(false) }
-                        val lifted = sorting.active == track.id
+                        var actions by remember(editing) { mutableStateOf(false) }
+                        val lifted = sorting.active == row.key
                         val itemShape = if (lifted) RoundedCornerShape(14.dp) else RoundedCornerShape(top, top, bottom, bottom)
                         Box(Modifier.zIndex(if (lifted) 1f else 0f)
                             .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
@@ -199,60 +192,58 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                                 drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
                             } else Modifier)) {
                             fun queuePosition(): Int {
-                                val next = s.nextInQueue
-                                return if (next.getOrNull(slot)?.id == track.id) slot else next.indexOfFirst { it.id == track.id }
+                                val next = s.pendingRows
+                                return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
                             }
                             val remove = { s.removeQueuedSong(queuePosition()) }
                             val playNext = {
                                 s.moveQueuedSong(queuePosition(), 0)
                                 showQueueStart = true
                             }
-                            key(track.id) {
-                                QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
-                                    Row(Modifier.fillMaxWidth().graphicsLayer {
-                                            translationY = sorting.translation(track.id)
-                                            if (lifted) {
-                                                this.shape = itemShape
-                                                shadowElevation = 5.dp.toPx()
-                                                scaleX = .97f
+                            QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
+                                Row(Modifier.fillMaxWidth().graphicsLayer {
+                                        translationY = sorting.translation(row.key)
+                                        if (lifted) {
+                                            this.shape = itemShape
+                                            shadowElevation = 5.dp.toPx()
+                                            scaleX = .97f
+                                        }
+                                    }
+                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                                    .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
+                                        if (editing) actions = true
+                                        else queuePosition().takeIf { it >= 0 }?.let {
+                                            s.skip(it + 1)
+                                            if (searching) {
+                                                searching = false
+                                                showQueueStart = true
                                             }
                                         }
-                                        .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
-                                        .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
-                                            if (editing) actions = true
-                                            else queuePosition().takeIf { it >= 0 }?.let {
-                                                s.skip(it + 1)
-                                                if (searching) {
-                                                    searching = false
-                                                    showQueueStart = true
-                                                }
-                                            }
+                                    }
+                                    .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
+                                    Column(Modifier.weight(1f)) {
+                                        Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                    }
+                                    if (!editing) {
+                                        if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
+                                    } else Box {
+                                        IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
+                                            .testTag("queue-handle-${track.id}")
+                                            .semantics { contentDescription = "${track.name}的队列操作" }) {
+                                            Symbol(Glyph.DragHandle, Modifier.size(24.dp), cs.onSurfaceVariant)
                                         }
-                                        .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
-                                        Column(Modifier.weight(1f)) {
-                                            Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
-                                            Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                                        }
-                                        if (!editing) {
-                                            if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
-                                        } else Box {
-                                            IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
-                                                .testTag("queue-handle-${track.id}")
-                                                .semantics { contentDescription = "${track.name}的队列操作" }) {
-                                                Symbol(if (unique) Glyph.DragHandle else Glyph.More, Modifier.size(24.dp), cs.onSurfaceVariant)
+                                        IeyMenu(actions, onDismissRequest = { actions = false }) {
+                                            fun move(to: Int) {
+                                                actions = false
+                                                s.moveQueuedSong(queuePosition(), to)
                                             }
-                                            IeyMenu(actions, onDismissRequest = { actions = false }) {
-                                                fun move(to: Int) {
-                                                    actions = false
-                                                    s.moveQueuedSong(index, to)
-                                                }
-                                                if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
-                                                if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
-                                                if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
-                                                if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
-                                            }
+                                            if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
+                                            if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
+                                            if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
+                                            if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
                                         }
                                     }
                                 }
