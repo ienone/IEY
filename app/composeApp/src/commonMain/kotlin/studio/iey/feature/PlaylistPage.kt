@@ -5,6 +5,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
@@ -23,6 +24,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -50,6 +53,19 @@ internal fun playlistView(tracks: List<TrackSummary>, query: String, order: Trac
         TrackOrder.Album -> byText { it.album }
         TrackOrder.Duration -> songs.sortedBy { it.durationMs }
     }
+}
+
+@Composable
+private fun filteredTracks(tracks: List<TrackSummary>, query: String, order: TrackOrder): List<TrackSummary>? {
+    if (tracks.size <= PageVisit.Playlist.PageSize) return remember(tracks, query, order) {
+        playlistView(tracks, query, order)
+    }
+    // A different query gets its own result slot, even if the previous sort is still running.
+    val result = remember(tracks, query, order) { mutableStateOf<List<TrackSummary>?>(null) }
+    LaunchedEffect(result) {
+        result.value = withContext(Dispatchers.Default) { playlistView(tracks, query, order) }
+    }
+    return result.value
 }
 
 @Composable
@@ -115,17 +131,29 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val list = visit.detail
         val entry = list?.summary ?: s.playlistPreview?.takeIf { it.id == id }
         val tracks = list?.tracks.orEmpty()
-        val visible = remember(tracks, wanted, query, order) {
-            if (filtered) playlistView(tracks, query, order) else tracks.subList(0, minOf(wanted, tracks.size))
+        // Publishing a partial sort makes a tapped row start a truncated queue.
+        // On failure the downloaded subset remains usable alongside the retry action.
+        val incomplete = list != null && tracks.size < list.totalTracks
+        val partialFailure = filtered && incomplete && status.endsWith("失败")
+        val result = when {
+            !filtered -> remember(tracks, wanted) { tracks.subList(0, minOf(wanted, tracks.size)) }
+            incomplete && !partialFailure -> null
+            else -> filteredTracks(tracks, query, order)
         }
+        val visible = result.orEmpty()
         val rowSource = if (filtered) "playlist-view/$id/${order.name}/${query.trim()}" else source
         val contains = if (filtered) s.queueSource == rowSource && visible.any { it.id == current } else remember(list, current) {
             current != null && (list?.trackIds?.contains(current) ?: tracks.any { it.id == current })
         }
-        val scroll = rememberLazyListState()
+        val savedScroll = rememberLazyListState()
+        // A single loading row must not clamp the saved position of a long filtered list.
+        val scroll = if (result != null) savedScroll else remember {
+            LazyListState(minOf(savedScroll.firstVisibleItemIndex, 1))
+        }
         var previousView by remember { mutableStateOf(rowSource) }
         LaunchedEffect(rowSource) {
-            if (previousView != rowSource && visit.locate == null && scroll.firstVisibleItemIndex > 0) scroll.scrollToItem(1)
+            if (previousView != rowSource && visit.locate == null && savedScroll.firstVisibleItemIndex > 0)
+                savedScroll.requestScrollToItem(1)
             previousView = rowSource
         }
         val locateInset = with(LocalDensity.current) { 64.dp.roundToPx() }
@@ -141,7 +169,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 visit.wanted = minOf(list.totalTracks, maxOf(visit.wanted, targetPage))
             } else if (list != null) visit.locate = null
         }
-        val pinned by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
+        val pinned by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
         val hasNext = !filtered && list != null && visible.size < list.totalTracks
         LaunchedEffect(visible.size, hasNext, status) {
             if (hasNext && status.isEmpty()) {
@@ -183,7 +211,12 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                                 if (pinned) DetailBack(s)
                                 Label(if (pinned) list.summary.name else "曲目", MaterialTheme.typography.titleLarge,
                                     modifier = Modifier.weight(1f))
-                                Label(if (filtered) "${visible.size} / ${list.totalTracks} 首" else "${list.totalTracks} 首",
+                                val count = when {
+                                    filtered && incomplete -> "已加载 ${tracks.size} / ${list.totalTracks} 首"
+                                    filtered && result != null -> "${visible.size} / ${list.totalTracks} 首"
+                                    else -> "${list.totalTracks} 首"
+                                }
+                                Label(count,
                                     MaterialTheme.typography.labelLarge, muted = true)
                                 if (s.repository is PlaylistManagement && s.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
                                     TextButton(onClick = { editor = list }) { Text("管理") }
@@ -211,6 +244,9 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                             }
                         }
                     }
+                    if (partialFailure) item("retry-filter") {
+                        StatusLine(status) { retry++ }
+                    }
                     itemsIndexed(visible, key = { index, song -> "$index/${song.id}" }, contentType = { _, _ -> "song" }) { index, song ->
                         Box(line.padding(horizontal = gutter, vertical = 1.dp)) {
                             TrackRow(song, s, t, if (filtered) visible else tracks, rowSource, index == 0,
@@ -222,7 +258,9 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                         Box(Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp), contentAlignment = Alignment.Center) {
                             when {
                                 list == null && status == "正在加载歌单" -> LoadingTracks(status)
+                                partialFailure -> Unit
                                 status.isNotEmpty() -> StatusLine(status) { retry++ }
+                                result == null -> LoadingTracks("正在整理曲目")
                                 hasNext -> TextButton(onClick = { visit.wanted += pageSize }) { Text("加载更多曲目") }
                                 filtered && visible.isEmpty() -> Label("没有匹配的曲目", muted = true)
                                 tracks.isEmpty() -> Label("这张歌单还没有曲目", muted = true)

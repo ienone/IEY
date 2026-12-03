@@ -2542,6 +2542,46 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun filteringWaitsForTheWholePlaylistBeforeStartingAQueue() {
+        val release = CompletableDeferred<Unit>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+                val songs = dailySongs().take(4).map { it.copy(name = "匹配${it.id}") }
+                if (offset > 0) release.await()
+                return PlaylistDetail(PlaylistSummary(id, "分页", 4), null, 4, offset,
+                    songs.drop(offset).take(2), trackIds = songs.map { it.id })
+            }
+        }
+        val player = PlayerState(repository = repo).apply {
+            reduced = true
+            open("list/71")
+        }
+        val view = scene(1100, 900, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(12) {
+            time += 20_000_000L
+            view.render(time).close()
+        }
+        fun tag(name: String) = view.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == name }
+        try {
+            settle()
+            val first = (player.currentVisit as PageVisit.Playlist).detail!!.tracks.first()
+            val row = "track-row-${first.id}"
+            assertNotNull(tag(row))
+            view.tap("歌单内查找和排序")
+            settle()
+            assertNotNull(tag("playlist-filter")).config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("匹配"))
+            settle()
+            assertNull(tag(row))
+            release.complete(Unit)
+            settle()
+            assertNotNull(tag(row)).config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(4, player.upcoming.size)
+            assertEquals(first.id, player.track?.id)
+        } finally { view.close() }
+    }
+
+    @Test
     fun homeCardsPlayAndPlaylistSelectionOwnsItsPreview() {
         val releaseSecond = CompletableDeferred<Unit>()
         val repo =
