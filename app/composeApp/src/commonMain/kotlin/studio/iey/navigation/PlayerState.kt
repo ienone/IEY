@@ -1,6 +1,8 @@
 package studio.iey.navigation
 
 import androidx.compose.runtime.*
+import kotlin.properties.ReadWriteProperty
+import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -20,13 +22,9 @@ import studio.iey.feature.Glyph
 import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
-import studio.iey.theme.AppPalette
-import studio.iey.theme.PaletteStyle
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
-import studio.iey.theme.LyricAlignment
-import studio.iey.theme.LyricSize
 import studio.iey.theme.ThemeMode
 
 private class RecentDetails<T : Any>(private val limit: Int) {
@@ -844,13 +842,9 @@ class PlayerState(
         saveVolume()
     }
 
-    var startupTab: Tab
-        get() = appearance.startupTab
-        set(value) = updateAppearance(appearance.copy(startupTab = value))
+    var startupTab by preference(AppearanceSettings::startupTab) { copy(startupTab = it) }
 
-    var compactRail: Boolean
-        get() = appearance.compactRail
-        set(value) = updateAppearance(appearance.copy(compactRail = value))
+    var compactRail by preference(AppearanceSettings::compactRail) { copy(compactRail = it) }
 
     private val pins = appearance.pinnedLists.split(',').filter { '/' in it }.toMutableStateList()
     private val pinOrder by derivedStateOf {
@@ -896,71 +890,46 @@ class PlayerState(
             updateAppearance(appearance.copy(lyricOffsets = offsets.entries.joinToString(",") { "${it.key}:${it.value}" }))
         }
 
-    var lyricSize: LyricSize
-        get() = appearance.lyricSize
-        set(value) = updateAppearance(appearance.copy(lyricSize = value))
-    var lyricTranslations: Boolean
-        get() = appearance.lyricTranslations
-        set(value) = updateAppearance(appearance.copy(lyricTranslations = value))
-    var lyricRomanization: Boolean
-        get() = appearance.lyricRomanization
-        set(value) = updateAppearance(appearance.copy(lyricRomanization = value))
-    var systemMedia: Boolean
-        get() = appearance.systemMedia
-        set(value) = updateAppearance(appearance.copy(systemMedia = value))
-    var openWithLyrics: Boolean
-        get() = appearance.openWithLyrics
-        set(value) = updateAppearance(appearance.copy(openWithLyrics = value))
-    var autoResume: Boolean
-        get() = appearance.autoResume
-        set(value) = updateAppearance(appearance.copy(autoResume = value))
-    var lyricAlignment: LyricAlignment
-        get() = appearance.lyricAlignment
-        set(value) = updateAppearance(appearance.copy(lyricAlignment = value))
-    var lyricBlur: Boolean
-        get() = appearance.lyricBlur
-        set(value) = updateAppearance(appearance.copy(lyricBlur = value))
-    var showPlayerCredits: Boolean
-        get() = appearance.showPlayerCredits
-        set(value) = updateAppearance(appearance.copy(showPlayerCredits = value))
-    var playerTools: List<studio.iey.theme.PlayerTool>
-        get() = appearance.playerTools
-        set(value) = updateAppearance(appearance.copy(playerTools = value))
-    var showPlayerTools: Boolean
-        get() = appearance.showPlayerTools
-        set(value) = updateAppearance(appearance.copy(showPlayerTools = value))
-    var showSideLyrics: Boolean
-        get() = appearance.showSideLyrics
-        set(value) = updateAppearance(appearance.copy(showSideLyrics = value))
-    var lyricWordTiming: Boolean
-        get() = appearance.lyricWordTiming
-        set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
-    var squareArtistPhoto: Boolean
-        get() = appearance.squareArtistPhoto
-        set(value) = updateAppearance(appearance.copy(squareArtistPhoto = value))
+    var lyricSize by preference(AppearanceSettings::lyricSize) { copy(lyricSize = it) }
+    var lyricTranslations by preference(AppearanceSettings::lyricTranslations) { copy(lyricTranslations = it) }
+    var lyricRomanization by preference(AppearanceSettings::lyricRomanization) { copy(lyricRomanization = it) }
+    var systemMedia by preference(AppearanceSettings::systemMedia) { copy(systemMedia = it) }
+    var openWithLyrics by preference(AppearanceSettings::openWithLyrics) { copy(openWithLyrics = it) }
+    var autoResume by preference(AppearanceSettings::autoResume) { copy(autoResume = it) }
+    var lyricAlignment by preference(AppearanceSettings::lyricAlignment) { copy(lyricAlignment = it) }
+    var lyricBlur by preference(AppearanceSettings::lyricBlur) { copy(lyricBlur = it) }
+    var showPlayerCredits by preference(AppearanceSettings::showPlayerCredits) { copy(showPlayerCredits = it) }
+    var playerTools by preference(AppearanceSettings::playerTools) { copy(playerTools = it) }
+    var showPlayerTools by preference(AppearanceSettings::showPlayerTools) { copy(showPlayerTools = it) }
+    var showSideLyrics by preference(AppearanceSettings::showSideLyrics) { copy(showSideLyrics = it) }
+    var lyricWordTiming by preference(AppearanceSettings::lyricWordTiming) { copy(lyricWordTiming = it) }
+    var squareArtistPhoto by preference(AppearanceSettings::squareArtistPhoto) { copy(squareArtistPhoto = it) }
 
-    var highContrastDark: Boolean
-        get() = appearance.highContrastDark
-        set(value) = updateAppearance(appearance.copy(highContrastDark = value))
-    var themeMode: ThemeMode
-        get() = appearance.themeMode
-        set(value) = updateAppearance(appearance.copy(themeMode = value))
+    var highContrastDark by preference(AppearanceSettings::highContrastDark) { copy(highContrastDark = it) }
+    var themeMode by preference(AppearanceSettings::themeMode) { copy(themeMode = it) }
     var dark: Boolean
         get() = themeMode.isDark(systemDark)
         set(value) { themeMode = if (value) ThemeMode.Dark else ThemeMode.Light }
-    var reduced: Boolean
-        get() = appearance.reducedMotion
-        set(value) = updateAppearance(appearance.copy(reducedMotion = value))
-    var style: BackgroundStyle
-        get() = appearance.style
-        set(value) = updateAppearance(appearance.copy(style = value))
-    var paletteStyle: PaletteStyle
-        get() = appearance.paletteStyle
-        set(value) = updateAppearance(appearance.copy(paletteStyle = value))
+    var reduced by preference(AppearanceSettings::reducedMotion) { copy(reducedMotion = it) }
+    var style by preference(AppearanceSettings::style) { copy(style = it) }
+    var paletteStyle by preference(AppearanceSettings::paletteStyle) { copy(paletteStyle = it) }
 
-    var appPalette: AppPalette
-        get() = appearance.appPalette
-        set(value) = updateAppearance(appearance.copy(appPalette = value))
+    var appPalette by preference(AppearanceSettings::appPalette) { copy(appPalette = it) }
+
+    // Subscribe each reader to one setting. For example, adjusting lyric timing
+    // should not invalidate every row that reads the motion preference.
+    private fun <T> preference(
+        read: (AppearanceSettings) -> T,
+        write: AppearanceSettings.(T) -> AppearanceSettings,
+    ) = object : ReadWriteProperty<PlayerState, T> {
+        private val selected by derivedStateOf(structuralEqualityPolicy()) { read(appearance) }
+
+        override fun getValue(thisRef: PlayerState, property: KProperty<*>) = selected
+
+        override fun setValue(thisRef: PlayerState, property: KProperty<*>, value: T) {
+            updateAppearance(appearance.write(value))
+        }
+    }
 
     private fun updateAppearance(settings: AppearanceSettings) {
         if (settings == appearance) return
