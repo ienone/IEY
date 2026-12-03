@@ -45,6 +45,10 @@ AVD=你的测试设备名 scripts/performance/android-headless.sh base.apk curre
 
 系统首帧取 am start -W 的 TotalTime。首页可见时间取截图中搜索文字区域首次匹配稳定画面的时间，包含 ADB 和截图采样延迟。两秒后读取 TOTAL PSS。模拟器用于启动对照。骁龙 8 Gen 2 的高刷验收应在真机上按相同操作采集 FrameTimeline，分别检查 60、90、120 Hz 下的实际呈现间隔、连续丢帧和热稳定性。
 
+默认在预热时定位搜索文字，计时期间只通过 ADB 传输对应像素行。与旧记录对照时给 `android.py` 加 `--full-capture`，恢复整屏传输。两种方式使用相同像素和阈值，但采样延迟不同，只在同一种方式内比较版本。
+
+Android 启动探针另记 `reported_draw_ms`，取当前 Activity 的系统 Fully drawn 事件，缺失时显示 `-`。应用在首个 Compose 界面就绪时报告。恢复账号时这个界面可能是可操作的恢复页。截图指标还包含系统启动动画、取样间隔和 ADB 传输，两者不能直接相减推算渲染耗时。
+
 ## Android 真机与业务 Baseline Profile
 
 使用已授权的专用测试机，保持解锁。以下操作会覆盖同包名、同签名的安装，反复停止并启动 IEY。测试期间停在首页，确认底部有迷你播放器。将 Android SDK 的 platform-tools 加入 PATH，设置 SERIAL 为 adb devices 中的设备编号。
