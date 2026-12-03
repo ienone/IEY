@@ -3,6 +3,8 @@ package studio.iey.feature
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,17 +15,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -35,6 +39,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +61,7 @@ internal fun lyricCues(lines: List<LyricLine>, durationMs: Long, translations: B
         val start = blank ?: return
         blank = null
         if (end - start.line.startMs >= 4_000 && (cues.lastOrNull()?.line?.startMs ?: -1L) < start.line.startMs)
-            cues += start.copy(gap = label)
+            cues += start.copy(line = start.line.copy(durationMs = end - start.line.startMs), gap = label)
     }
     lines.forEachIndexed { index, line ->
         val original = line.text.hasLyricText()
@@ -72,7 +77,7 @@ internal fun lyricCues(lines: List<LyricLine>, durationMs: Long, translations: B
 }
 
 @Composable
-internal fun Lyrics(s: PlayerState, compact: Boolean) {
+internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
     val raw = s.verses?.lines
     val duration = s.track?.durationMs ?: 0L
     val lines = remember(raw, duration, s.lyricTranslations, s.lyricRomanization) {
@@ -91,16 +96,21 @@ internal fun Lyrics(s: PlayerState, compact: Boolean) {
         }
         return
     }
-    key(s.track?.id) { SyncedLyrics(s, lines, compact) }
+    key(s.track?.id) { SyncedLyrics(s, lines, compact, pinned) }
 }
 
 @Composable
-private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean) {
+private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean, pinned: Boolean) {
     val position = rememberDisplayPosition(s)
     val current by remember(position, lines) { derivedStateOf {
-        val now = position()
+        val now = position() - s.lyricOffset
         lines.indexOfLast { it.line.startMs <= now }
     } }
+    val share = LocalMusicLinks.current
+    var excerpt by remember(lines) { mutableStateOf<Int?>(null) }
+    excerpt?.let { start ->
+        if (share != null) LyricExcerpt(s, share, lines, start) { excerpt = null }
+    }
     val target = current.coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = target)
     var following by remember { mutableStateOf(true) }
@@ -114,21 +124,30 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
         }
     }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().heightIn(max = 540.dp).fillMaxHeight().clipToBounds().testTag("lyric-stack")
+        Modifier.fillMaxWidth().heightIn(max = if (compact && !pinned) 540.dp else androidx.compose.ui.unit.Dp.Infinity).fillMaxHeight().clipToBounds().testTag("lyric-stack")
     ) {
-        val focusHeight = maxHeight * .38f
-        val alignment = when (s.lyricAlignment) {
-            studio.iey.theme.LyricAlignment.Left -> androidx.compose.ui.text.style.TextAlign.Left
-            studio.iey.theme.LyricAlignment.Center -> androidx.compose.ui.text.style.TextAlign.Center
-            studio.iey.theme.LyricAlignment.Right -> androidx.compose.ui.text.style.TextAlign.Right
-        }
+        val centered = pinned || !compact
+        val focusHeight = maxHeight * (if (centered) .5f else .38f)
+        val alignment = s.lyricAlignment.alignment
         val scrollSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
         LaunchedEffect(lines, target, following, s.reduced, focusHeight) {
             if (!following) return@LaunchedEffect
-            val distance = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }?.offset?.toFloat()
-            if (s.reduced || distance == null) {
-                list.scrollToItem(target)
-            } else if (abs(distance) > 1f) {
+            fun activeRow() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+            val jump = activeRow() == null
+            if (jump) list.scrollToItem(target)
+            // Lazy item offsets exclude the leading padding. Center the whole measured
+            // cue, including translations, and recalculate when wrapping changes.
+            snapshotFlow { activeRow()?.size }.filterNotNull().collectLatest { height ->
+                // A translation toggle can change the row height during layout. Avoid
+                // re-entering measurement from that same snapshot notification.
+                withFrameNanos { }
+                val offset = if (centered) height / 2 else 0
+                val distance = (activeRow()?.offset ?: return@collectLatest) + offset.toFloat()
+                if (abs(distance) <= 1f) return@collectLatest
+                if (s.reduced || jump) {
+                    list.scrollToItem(target, offset)
+                    return@collectLatest
+                }
                 try {
                     list.scroll {
                         var consumed = 0f
@@ -141,53 +160,64 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                 } finally { rowLag = 0f }
             }
         }
+        // Mask the composed glyphs so wrapped lines and translations fade continuously.
         LazyColumn(
             modifier = Modifier.fillMaxSize().nestedScroll(browse)
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithCache {
-                    val edge = (22.dp.toPx() / size.height.coerceAtLeast(1f)).coerceAtMost(.14f)
-                    val mask = Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black,
-                        (1f - edge) to Color.Black, 1f to Color.Transparent)
+                    val edge = minOf(.18f, 144.dp.toPx() / size.height.coerceAtLeast(1f))
+                    val mask = Brush.verticalGradient(
+                        0f to Color.Transparent, edge * .4f to Color.Black.copy(alpha = .30f),
+                        edge to Color.Black, 1f - edge to Color.Black,
+                        1f - edge * .4f to Color.Black.copy(alpha = .30f), 1f to Color.Transparent,
+                    )
                     onDrawWithContent {
                         drawContent()
                         drawRect(mask, blendMode = BlendMode.DstIn)
                     }
                 },
             state = list,
-            contentPadding = PaddingValues(top = focusHeight, bottom = maxHeight * .66f),
+            contentPadding = PaddingValues(top = focusHeight, bottom = if (centered) focusHeight else maxHeight * .66f),
         ) {
             itemsIndexed(lines, key = { _, cue -> cue.sourceIndex }) { index, cue ->
                 val line = cue.line
                 val active = index == current
                 val range = s.stream?.trialRange
-                val playable = range == null || line.startMs in range.startMs..range.endMs
+                val seekTime = (line.startMs + s.lyricOffset).coerceAtLeast(0)
+                val playable = range == null || seekTime in range.startMs..range.endMs
                 Column(
                     Modifier.fillMaxWidth().graphicsLayer {
                         translationY = rowLag * ((index - target).coerceIn(-2, 3) * .18f)
                     }.testTag("lyric-line-${cue.sourceIndex}")
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = playable, role = Role.Button, onClickLabel = "定位到这句") {
-                            s.seekMs(line.startMs)
+                        .combinedClickable(enabled = playable, role = Role.Button, onClickLabel = "定位到这句",
+                            onLongClickLabel = if (share != null && cue.gap == null) "选取歌词" else null,
+                            onLongClick = if (share != null && cue.gap == null) ({ excerpt = index }) else null) {
+                            s.seekMs(seekTime)
                             following = true
                         }
                         .semantics { selected = active }
-                        .padding(horizontal = 8.dp, vertical = if (compact) 6.dp else 10.dp)
+                        .padding(horizontal = if (pinned) 24.dp else 8.dp, vertical = if (pinned) 21.dp else if (compact) 6.dp else 10.dp)
                 ) {
+                    // Fade the text itself so nested text layers need no offscreen blur or alpha buffers.
+                    val strength = if (pinned && following && current >= 0)
+                        (1f - (abs(index - current) - 1).coerceAtLeast(0) * .09f).coerceAtLeast(.78f)
+                    else 1f
+                    // Small translations need more ink on light paper. The edge mask handles clipping.
+                    val supportAlpha = if (!s.dark) .74f else .66f
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
                     // Measure the words at their reading size so inactive lines use the full column.
                     val readingScale = s.lyricSize.scale
-                    val size = readingScale * if (compact) 26 else 34
                     val emphasis = animateFloatAsState(if (active) 1f else 0f,
                         if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
-                    val style = MaterialTheme.typography.headlineMedium.copy(textAlign = alignment, fontSize = size.sp,
-                        lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
+                    val style = lyricHeadlineStyle(s, compact, pinned)
                     val softness by androidx.compose.animation.core.animateDpAsState(
-                        if (following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
+                        if (!pinned && following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
                             0 -> 0.dp
-                            1 -> 1.dp
-                            2 -> 2.dp
-                            else -> 3.dp
+                            1 -> .75.dp
+                            2 -> 1.25.dp
+                            else -> 1.75.dp
                         } else 0.dp, if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
                     Column(Modifier.fillMaxWidth().blur(softness).graphicsLayer {
                         scaleX = .975f + .025f * emphasis.value
@@ -196,24 +226,27 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                     }) textBlock@{
                         val paragraph = Modifier.fillMaxWidth().testTag("lyric-text-${cue.sourceIndex}")
                         if (cue.gap != null) {
-                            Text(cue.gap, paragraph, textAlign = alignment, style = MaterialTheme.typography.labelLarge,
-                                color = lerp(ink.copy(alpha = OuterLyricAlpha), accent, emphasis.value))
+                            MusicalPause(cue.gap, paragraph, alignment, readingScale,
+                                ink.copy(alpha = OuterLyricAlpha * strength), accent) {
+                                if (!active) -1f else
+                                    (position() - s.lyricOffset - line.startMs).toFloat() / requireNotNull(line.durationMs)
+                            }
                             return@textBlock
                         }
                         val timed = remember(line) { line.words.isNotEmpty() && line.words.joinToString("") { it.text } == line.text }
                         if (active && s.lyricWordTiming && timed) {
                             TimedLyricText(s, line, style, ink, accent, paragraph)
                         } else if (line.text.hasLyricText()) Text(line.text, paragraph, style = style,
-                            color = lerp(ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha), accent, emphasis.value))
+                            color = lerp(ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha * strength), accent, emphasis.value))
                         if (s.lyricRomanization && line.romanization != null && line.romanization.hasLyricText()) {
                             Text(line.romanization, Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = alignment, style = MaterialTheme.typography.bodyMedium,
-                                fontSize = (readingScale * if (compact) 14 else 16).sp, color = lerp(ink.copy(alpha = .76f), accent, emphasis.value))
+                                fontSize = (readingScale * if (pinned) 13 else if (compact) 14 else 16).sp, color = lerp(ink.copy(alpha = (supportAlpha - .03f) * strength), accent, emphasis.value))
                         }
                         val translation = line.translation
                         if (s.lyricTranslations && translation != null && translation.hasLyricText() && translation.trim() != line.text.trim()) {
-                            Text(translation, Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = alignment, fontSize = (readingScale * if (compact) 15 else 18).sp,
+                            Text(translation, Modifier.fillMaxWidth().padding(top = 3.dp), textAlign = alignment, fontSize = (readingScale * if (pinned) 14 else if (compact) 15 else 18).sp,
                                 lineHeight = (readingScale * if (compact) 20 else 24).sp,
-                                color = lerp(ink.copy(alpha = .72f), accent, emphasis.value))
+                                color = lerp(ink.copy(alpha = supportAlpha * strength), accent, emphasis.value))
                         }
                     }
                 }
@@ -226,4 +259,31 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
             }
         }
     }
+}
+
+@Composable
+internal fun MusicalPause(label: String, modifier: Modifier, alignment: TextAlign, scale: Float,
+    muted: Color, accent: Color, progress: () -> Float) {
+    // Read the playhead during drawing so pauses and seeks need no independent clock.
+    Canvas(modifier.height((24 * scale).dp), contentDescription = label) {
+        val radius = (4 * scale).dp.toPx()
+        val step = radius * 3.5f
+        val middle = when (alignment) {
+            TextAlign.Left -> step + radius
+            TextAlign.Right -> size.width - step - radius
+            else -> center.x
+        }
+        val elapsed = progress()
+        repeat(3) { i ->
+            val light = if (elapsed < 0f) 0f else (1f + (elapsed * 3f - i) * 3f).coerceIn(0f, 1f)
+            drawCircle(lerp(muted, accent, light), radius, Offset(middle + (i - 1) * step, center.y))
+        }
+    }
+}
+
+@Composable
+internal fun lyricHeadlineStyle(s: PlayerState, compact: Boolean, pinned: Boolean): androidx.compose.ui.text.TextStyle {
+    val size = s.lyricSize.scale * if (pinned) 21 else if (compact) 26 else 34
+    return MaterialTheme.typography.headlineMedium.copy(textAlign = s.lyricAlignment.alignment, fontSize = size.sp,
+        lineHeight = (size * if (pinned) 1.38f else 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
 }
