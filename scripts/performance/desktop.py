@@ -12,6 +12,7 @@ parser.add_argument("--runs", type=int, default=3)
 parser.add_argument("--pixels", nargs=2, type=int, default=(2200, 1480), metavar=("WIDTH", "HEIGHT"))
 parser.add_argument("--cycles", type=int, default=3)
 scenario = parser.add_mutually_exclusive_group()
+scenario.add_argument("--search", action="store_true", help="Measure first layout of populated search results")
 scenario.add_argument("--lyrics", action="store_true", help="Follow timed lyrics for two lines per cycle")
 scenario.add_argument("--library", type=int, metavar="TRACKS", help="Measure lookup, queue operations, persistence and sorting")
 scenario.add_argument("--new-songs", type=int, default=0, help="Open a recommendation list of this size instead of the interaction loop")
@@ -29,6 +30,10 @@ subprocess.run([
 jvm = ["java", *(out / "options").read_text().splitlines(),
        "-Djava.awt.headless=true", "-Dapple.awt.UIElement=true", f"-Duser.home={home}"]
 classpath = ["-cp", (out / "classpath").read_text()]
+if args.search:
+    for _ in range(args.runs):
+        subprocess.run([*jvm, *classpath, "studio.iey.SearchProbeKt"], check=True)
+    sys.exit(0)
 if args.library is not None:
     if args.library < 2:
         parser.error("--library requires at least two tracks")
