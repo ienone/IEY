@@ -8,6 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
@@ -27,9 +30,11 @@ class HoverInteractionTest {
         val player = PlayerState()
         val scene = ImageComposeScene(160, 180, coroutineContext = Dispatchers.Unconfined) {
             HoverHost(player) {
-                Column(Modifier.background(Color.White)) {
-                    for (id in 1..3) {
-                        Spacer(Modifier.size(120.dp, 50.dp).artHover(Sleeve(id.toULong(), null)))
+                HoverRowGroup {
+                    Column(Modifier.background(Color.White)) {
+                        for (id in 1..3) {
+                            Spacer(Modifier.size(120.dp, 50.dp).artHover(Sleeve(id.toULong(), null)))
+                        }
                     }
                 }
             }
@@ -63,6 +68,45 @@ class HoverInteractionTest {
             assertTrue(reversed in 30.0..120.0, "折返由 $reversed 开始")
             advance(200)
             assertTrue(highlightCenter() in 23.0..26.0)
+        } finally { scene.close() }
+    }
+
+    @Test
+    fun maskedCardOnlyRespondsInsideItsRoundedVisibleSlice() {
+        val player = PlayerState()
+        var clicks = 0
+        val scene = ImageComposeScene(140, 64, coroutineContext = Dispatchers.Unconfined) {
+            HoverHost(player) {
+                Box(Modifier.fillMaxSize().background(Color.White)) {
+                    Spacer(Modifier.size(120.dp, 52.dp).visibleCarouselItem { Rect(70f, 0f, 120f, 52f) }
+                        .clip(RoundedCornerShape(14.dp)).artClickable(Sleeve(1u, null)) { clicks++ })
+                }
+            }
+        }
+        var time = 0L
+        fun draw() { time += 90_000_000L; scene.render(time).close() }
+        fun press(x: Float) {
+            val point = Offset(x, 26f)
+            scene.sendPointerEvent(PointerEventType.Press, point)
+            scene.sendPointerEvent(PointerEventType.Release, point)
+            draw()
+        }
+        try {
+            draw()
+            scene.sendPointerEvent(PointerEventType.Move, Offset(95f, 26f), type = PointerType.Mouse)
+            repeat(5) { draw() }
+            scene.render(time).use { frame ->
+                frame.encodeToData()!!.use { data ->
+                    val image = ImageIO.read(ByteArrayInputStream(data.bytes))
+                    assertNotEquals(Color.White.toArgb(), image.getRGB(95, 26))
+                    assertEquals(Color.White.toArgb(), image.getRGB(69, 26))
+                    assertEquals(Color.White.toArgb(), image.getRGB(71, 1))
+                }
+            }
+            press(30f)
+            assertEquals(0, clicks)
+            press(95f)
+            assertEquals(1, clicks)
         } finally { scene.close() }
     }
 

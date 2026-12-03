@@ -284,10 +284,12 @@ internal fun TrackRows(
     segmented: Boolean = t.size != SizeClass.Compact,
     onChoose: (() -> Unit)? = null,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
-        songs.forEachIndexed { index, song ->
-            key(song.id) {
-                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
+    HoverRowGroup {
+        Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
+            songs.forEachIndexed { index, song ->
+                key(song.id) {
+                    TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
+                }
             }
         }
     }
@@ -311,13 +313,15 @@ private fun playbackShape(current: Boolean): Shape {
 
 @Composable
 internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
-    preview: Boolean? = null, signal: Boolean = false) {
+    preview: Boolean? = null, signal: Boolean = false, onClick: (() -> Unit)? = null,
+    clickLabel: String? = null) {
     val current = s.track?.id == sleeve.id
     val playing = current && s.playing
     val shape = playbackShape(current)
     val interactions = if (preview == null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
     val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
-    Box(modifier.testTag("song-cover-${sleeve.id}").then(if (interactions != null) Modifier.hoverable(interactions) else Modifier),
+    Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
+        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}").then(if (interactions != null) Modifier.hoverable(interactions) else Modifier),
         contentAlignment = Alignment.BottomEnd) {
         Artwork(sleeve, Modifier.matchParentSize(), shape = shape, onPalette = { s.cacheTrackPalette(sleeve, it) })
         if (showPreview) {
@@ -371,13 +375,13 @@ internal fun TrackRow(
             },
             onLongClick = openMenu,
             onLongClickLabel = "歌曲操作",
-            shapes = ListItemDefaults.shapes(shape = shape),
+            shapes = ListItemDefaults.shapes(shape = shape, hoveredShape = shape),
             modifier =
                 Modifier.fillMaxWidth()
                     .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
                     .testTag("track-row-${song.id}")
                     .clip(shape)
-                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve),
+                    .drawBehind { drawRect(lerp(base, accent, light.value * if (current) .15f else .26f)) }.artHover(sleeve, hovered),
             interactionSource = interactions,
             verticalAlignment = Alignment.CenterVertically,
             colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),

@@ -103,7 +103,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
             val active = selected == pane
             val cs = MaterialTheme.colorScheme
             Row(Modifier.fillMaxWidth()
-                .background(if (active) cs.secondaryContainer else cs.surfaceContainer).artHover()
+                .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
                 .clickable(role = Role.Button) {
                     if (pane != selected) choose(pane)
                 }.semantics { this.selected = active }
@@ -205,7 +205,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                     change = s::setSearchHistoryEnabled)
                 if (s.searchHistory.terms.isNotEmpty()) {
                     RowDivider()
-                    Row(Modifier.fillMaxWidth().artHover().clickable(role = Role.Button, onClick = s::clearSearchHistory)
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = s::clearSearchHistory)
                         .heightIn(min = 58.dp).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Label("清空搜索记录", MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -247,7 +247,7 @@ private fun LocalHistorySettings(s: PlayerState) {
             SwitchRow("记录本机播放", history.value.enabled, "按账号保存最近听过的 100 首歌", change = history::enable)
             if (count > 0) {
                 RowDivider()
-                Row(Modifier.fillMaxWidth().artHover().clickable(role = Role.Button) { confirm = true }
+                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { confirm = true }
                     .heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label("清空本机播放记录", MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Label("$count 首", MaterialTheme.typography.bodyMedium, muted = true)
@@ -391,7 +391,7 @@ internal val LocalSystemMediaSettings = staticCompositionLocalOf<SystemMediaSett
 
 @Composable
 private fun SettingsAction(title: String, summary: String, open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().artHover().clickable(role = Role.Button, onClick = open).heightIn(min = 64.dp)
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open).heightIn(min = 64.dp)
         .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(title, MaterialTheme.typography.bodyLarge, maxLines = 2)
@@ -402,7 +402,7 @@ private fun SettingsAction(title: String, summary: String, open: () -> Unit) {
 
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, description: String? = null, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().artHover().toggleable(checked, role = Role.Switch, onValueChange = change)
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = change)
         .heightIn(min = 58.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 0.dp)) {
             Label(label, MaterialTheme.typography.bodyLarge, maxLines = 2)
@@ -467,7 +467,7 @@ private fun PaletteRow(s: PlayerState) {
 private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLabel: (T) -> String,
     description: String? = null, choose: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().artHover().clickable(role = Role.DropdownList) { expanded = true }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { expanded = true }
         .heightIn(min = if (description == null) 58.dp else 66.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {

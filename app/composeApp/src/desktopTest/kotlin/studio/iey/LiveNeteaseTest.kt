@@ -2511,6 +2511,8 @@ class LiveNeteaseTest {
                     s.pop()
                     scene.awaitUiFrame { tag("listener-likes") != null }
                     assertTrue(tag("listener-likes")!!.config[SemanticsActions.OnClick].action!!.invoke())
+                    scene.awaitUiFrame { tag("listener-liked-panel") != null }
+                    assertTrue(tag("listener-all-liked")!!.config[SemanticsActions.OnClick].action!!.invoke())
                     scene.awaitUiFrame { s.stack.last() == "liked" }
                 } finally { scene.close() }
             }

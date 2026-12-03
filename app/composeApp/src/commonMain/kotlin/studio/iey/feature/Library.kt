@@ -82,8 +82,8 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
         val pressed by interactions.collectIsPressedAsState()
         val hovered by interactions.collectIsHoveredAsState()
         val tilt = animateFloatAsState(if (pressed) -5f else if (hovered) 4f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
-        Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary).artHover(covers.firstOrNull()?.sleeve)
-            .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { if (needsLogin) s.requestLogin() else s.open("liked") }
+        Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary)
+            .clickable(interactionSource = interactions, indication = artRipple(covers.firstOrNull()?.sleeve), role = Role.Button) { if (needsLogin) s.requestLogin() else s.open("liked") }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -144,7 +144,7 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         row.forEach { list ->
                             Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
+                                .artClickable(list.sleeve) { s.openPlaylist(list) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp, onPalette = listPalette(list.sleeve))
@@ -172,8 +172,8 @@ private fun LibraryHistory(s: PlayerState, limit: Int) {
         recent.take(limit).forEach { track ->
             val current = track.id == s.track?.id
             SongActions(s, track) { openMenu ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(track.sleeve)
-                    .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作") { s.selectSong(track, recent, "recent") }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .combinedClickable(interactionSource = null, indication = artRipple(track.sleeve), role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作") { s.selectSong(track, recent, "recent") }
                     .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SongCover(s, track.sleeve, Modifier.size(42.dp), "recent")

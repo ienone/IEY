@@ -70,8 +70,8 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     items(visible, key = { it.id }) { list ->
                         val pending = target.pending == list.id
                         val failed = target.failed == list.id
-                        Row(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest).artHover(list.sleeve)
-                            .clickable(enabled = target.pending == null, onClickLabel = if (failed) "重新收藏" else "收藏到${list.name}") {
+                        Row(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest)
+                            .artClickable(list.sleeve, enabled = target.pending == null, onClickLabel = if (failed) "重新收藏" else "收藏到${list.name}") {
                                 scope.launch { s.addToPlaylist(target, list) }
                             }.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

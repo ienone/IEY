@@ -150,8 +150,8 @@ private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int
     val bottom = if (index == last) 20.dp else 4.dp
     SongActions(s, song, modifier) { openMenu ->
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
-            .background(if (active) cs.secondaryContainer else cs.surfaceContainer).artHover(sleeve)
-            .combinedClickable(role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play).testTag("album-track-${song.id}")
+            .background(if (active) cs.secondaryContainer else cs.surfaceContainer)
+            .combinedClickable(interactionSource = null, indication = artRipple(sleeve), role = Role.Button, onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play).testTag("album-track-${song.id}")
             .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) {

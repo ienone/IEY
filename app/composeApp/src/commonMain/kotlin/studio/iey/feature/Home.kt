@@ -168,14 +168,9 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                     SongActions(s, track, Modifier.fillMaxSize()) { menu ->
                         Box(
                             Modifier.fillMaxSize()
-                                .layout { measurable, constraints ->
-                                    val rect = info.maskRect
-                                    val visible = rect.width.roundToInt().coerceIn(1, constraints.maxWidth)
-                                    val body = measurable.measure(constraints.copy(minWidth = visible, maxWidth = visible))
-                                    layout(constraints.maxWidth, body.height) { body.placeRelative(rect.left.roundToInt(), 0) }
-                                }.clip(RoundedCornerShape(19.dp))
+                                .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .artHover(sleeve).testTag("daily-card-$index")
+                                .testTag("daily-card-$index")
                                 .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(track, songs, "daily") }
                         ) {
                             Artwork(
@@ -225,7 +220,7 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
         modifier
             .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
-            .background(cs.secondaryContainer).artHover()
+            .background(cs.secondaryContainer)
             .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
     ) {
         Box(
@@ -273,3 +268,12 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             )
     }
 }
+
+// Match pointer, semantics and indication bounds to the slice drawn by the carousel.
+internal fun Modifier.visibleCarouselItem(mask: () -> androidx.compose.ui.geometry.Rect): Modifier =
+    layout { measurable, constraints ->
+        val rect = mask()
+        val width = rect.width.roundToInt().coerceIn(1, constraints.maxWidth)
+        val body = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, body.height) { body.place(rect.left.roundToInt(), 0) }
+    }
