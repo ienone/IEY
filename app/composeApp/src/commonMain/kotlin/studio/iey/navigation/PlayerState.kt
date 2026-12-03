@@ -132,6 +132,7 @@ class PlayerState(
         upcoming = tracks
         originalOrder = null
         manualPlaylistTracks.clear()
+        playlistOrder = null
         playlistTracksFetched = tracks.size
         queueSource = "together"
         fmActive = false
@@ -183,12 +184,16 @@ class PlayerState(
         }
 
     private val savedQueue by derivedStateOf {
-        SavedQueue(upcoming, originalOrder?.map { it.id }, queueSource, playlistTracksFetched, manualPlaylistTracks.toSet())
+        SavedQueue(upcoming, originalOrder?.map { it.id }, queueSource, playlistTracksFetched, manualPlaylistTracks.toSet(), playlistOrder)
     }
 
+    // A song can occur more than once. Keep the exact slot when advancing, but
+    // verify it against the song after queue replacement or loading an older save.
+    private var selectedSlot by mutableIntStateOf(-1)
     private val queueIndex by derivedStateOf {
-        val id = track?.id
-        upcoming.indexOfFirst { it.id == id }
+        val id = track?.id ?: return@derivedStateOf -1
+        if (upcoming.getOrNull(selectedSlot)?.id == id) selectedSlot
+        else upcoming.indexOfFirst { it.id == id }
     }
 
     // A queue is replaced on edit. Keep a read-only view of that snapshot so preloading
@@ -705,6 +710,7 @@ class PlayerState(
         private set
     private var playlistTracksFetched by mutableIntStateOf(0)
     private val manualPlaylistTracks = mutableSetOf<ULong>()
+    private var playlistOrder by mutableStateOf<List<ULong>?>(null)
 
     val recommendationTitle
         get() = if (repository is QrLoginRepository && nickname == null) "推荐新歌" else "每日推荐"
@@ -752,7 +758,7 @@ class PlayerState(
         val song = track ?: return null
         if (upcoming.isEmpty()) return null
         val position = if (periodic && playing) positionMs / 15_000L * 15_000L else positionMs
-        return PlaybackSession(savedQueue, Playhead(song.id, position))
+        return PlaybackSession(savedQueue, Playhead(song.id, position, queueIndex))
     }
 
     internal suspend fun savePlaybackOnExit() {
@@ -796,24 +802,28 @@ class PlayerState(
 
     private fun restorePlayback(saved: PlaybackSession) {
         val data = saved.queue
-        val song = data.tracks.firstOrNull { it.id == saved.head.songId } ?: return
+        val slot = saved.head.queueIndex
+        val song = data.tracks.getOrNull(slot)?.takeIf { it.id == saved.head.songId }
+            ?: data.tracks.firstOrNull { it.id == saved.head.songId } ?: return
         val radio = data.source == "fm"
         val originals = data.originalIds?.let { ids ->
             val byId = data.tracks.associateBy { it.id }
             ids.mapNotNull(byId::get).takeIf { it.size == data.tracks.size }
         }
+        selectedSlot = slot
         if (!radio && playbackMode == PlaybackMode.Shuffle && originals != null) {
             upcoming = data.tracks
             originalOrder = originals
         } else installQueue(originals ?: data.tracks, song, radio)
         queueSource = data.source
         playlistTracksFetched = data.fetched
+        playlistOrder = data.playlistOrder
         manualPlaylistTracks.clear()
         manualPlaylistTracks.addAll(data.manualIds)
         fmActive = radio
         if (radio) {
             fmSongs = data.tracks
-            fmIndex = data.tracks.indexOf(song)
+            fmIndex = if (data.tracks.getOrNull(slot) == song) slot else data.tracks.indexOf(song)
         }
         if (track?.id != song.id) {
             stream = null
@@ -1264,7 +1274,13 @@ class PlayerState(
         val shuffle = !radio && playbackMode == PlaybackMode.Shuffle
         originalOrder = if (shuffle) songs else null
         upcoming = if (shuffle && first != null) {
-            listOf(first) + songs.filterNot { it.id == first.id }.shuffled()
+            selectedSlot = 0
+            songs.toMutableList().apply {
+                val index = indexOfFirst { it.id == first.id }
+                if (index >= 0) removeAt(index)
+                shuffle()
+                add(0, first)
+            }
         } else songs
     }
 
@@ -1290,7 +1306,9 @@ class PlayerState(
     fun play(song: TrackSummary, sequence: List<TrackSummary>, source: String? = null) =
         playSelection(song, sequence, source, replaceQueue = false)
 
-    private fun playSelection(song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean) {
+    private fun playSelection(
+        song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean, slot: Int = -1,
+    ) {
         pendingFmNext = null
         stoppedAtQueueEnd = false
         stoppedAfterSong = false
@@ -1300,15 +1318,21 @@ class PlayerState(
         val sameQueue = !replaceQueue && source == queueSource && (sequence === upcoming ||
             source?.startsWith("playlist/") == true && playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id } ||
             playbackMode == PlaybackMode.Shuffle && originalOrder == sequence)
+        if (slot >= 0 || !sameQueue || track?.id != song.id) selectedSlot = slot
         if (!sameQueue) {
             playlistTracksFetched = sequence.size
             manualPlaylistTracks.clear()
-            if (source?.startsWith("playlist/") == true) playlistQueueVersion++
+            val playlist = source?.takeIf { it.startsWith("playlist/") }?.substringAfter('/')?.toULongOrNull()
+            playlistOrder = playlist?.let { id ->
+                playlistQueueVersion++
+                val page = matchingPage(id, sequence) ?: return@let null
+                page.pendingOrder(sequence.size)
+            }
             installQueue(sequence, song, radio = source == "fm")
         }
         queueSource = source
         fmActive = source == "fm"
-        if (fmActive) fmIndex = sequence.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        if (fmActive) fmIndex = if (slot >= 0) slot else sequence.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         if (track?.id != song.id) {
             verses = null
             lyricsFailed = false
@@ -1327,40 +1351,58 @@ class PlayerState(
         }
     }
 
-    internal suspend fun completePreviewQueue(id: ULong) {
-        val source = "playlist/$id"
-        val version = playlistQueueVersion
+    private fun matchingPage(id: ULong, order: List<TrackSummary>): PlaylistDetail? {
         val open = (currentVisit as? PageVisit.Playlist)?.detail
-        var snapshot = (open?.takeIf { it.summary.id == id } ?: firstPages[id])?.takeIf { page ->
-            // A restored or manually edited queue can belong to an older playlist revision.
-            val order = originalOrder ?: upcoming
-            playlistTracksFetched == order.size && order.indices.all { index ->
+        return (open?.takeIf { it.summary.id == id } ?: firstPages[id])?.takeIf { page ->
+            page.tracks === order || order.indices.all { index ->
                 order[index].id == (page.trackIds?.getOrNull(index) ?: page.tracks.getOrNull(index)?.id)
             }
         }
+    }
+
+    private fun PlaylistDetail.pendingOrder(fetched: Int): List<ULong>? =
+        if (fetched >= totalTracks) emptyList() else trackIds?.takeIf { it.size == totalTracks }
+
+    private data class QueuePage(val tracks: List<TrackSummary>, val order: List<ULong>?)
+
+    internal suspend fun completePreviewQueue(id: ULong) {
+        val source = "playlist/$id"
+        val version = playlistQueueVersion
+        if (queueSource != source || playlistOrder?.isEmpty() == true) return
+        val order = originalOrder ?: upcoming
+        val cached = if (playlistTracksFetched == order.size) matchingPage(id, order) else null
         while (queueSource == source && playlistQueueVersion == version) {
             val offset = playlistTracksFetched
-            val known = snapshot
-            if (known != null && offset >= known.totalTracks) return
-            var page: PlaylistDetail? = null
+            val known = playlistOrder
+            var loaded: QueuePage? = null
             sessionRequest(
                 {
-                    if (known != null && known.offset == 0 && offset < known.tracks.size) {
-                        known.copy(offset = offset, tracks = known.tracks.drop(offset))
-                    } else repository.playlistPage(id, known, offset, 500)
+                    when {
+                        cached != null && offset < cached.tracks.size && cached.trackIds == known ->
+                            QueuePage(cached.tracks.drop(offset), cached.pendingOrder(cached.tracks.size))
+                        known != null && offset in known.indices && repository is PlaylistSongReader -> {
+                            val songs = repository.playlistSongs(known.subList(offset, minOf(offset + 500, known.size)))
+                            QueuePage(songs, if (offset + songs.size >= known.size) emptyList() else known)
+                        }
+                        else -> {
+                            val page = repository.playlistDetail(id, offset, 500)
+                            QueuePage(page.tracks, page.pendingOrder(offset + page.tracks.size))
+                        }
+                    }
                 },
-                { page = it },
+                { loaded = it },
                 { if (queueSource == source && playlistQueueVersion == version) playbackError = "歌单后续曲目加载失败" },
             )
-            val next = page ?: return
-            if (queueSource != source || playlistQueueVersion != version || offset != playlistTracksFetched || next.tracks.isEmpty()) return
-            if (next.trackIds != null) snapshot = next
-            val added = next.tracks.filterNot { it.id in manualPlaylistTracks }
+            val page = loaded ?: return
+            if (queueSource != source || playlistQueueVersion != version || offset != playlistTracksFetched) return
+            playlistOrder = page.order
+            if (page.tracks.isEmpty()) return
+            val added = page.tracks.filterNot { it.id in manualPlaylistTracks }
             val original = originalOrder
             if (original != null) originalOrder = original + added
             upcoming += if (original != null) added.shuffled() else added
-            playlistTracksFetched += next.tracks.size
-            if (playlistTracksFetched >= next.totalTracks) return
+            playlistTracksFetched += page.tracks.size
+            if (page.order?.isEmpty() == true) return
         }
     }
 
@@ -1378,13 +1420,18 @@ class PlayerState(
             queueSource = null
             order.add(0, song)
         } else {
-            if (order.none { it.id == current.id }) order.add(0, current)
-            val anchor = order.indexOfFirst { it.id == current.id }
-            order.add(when {
+            var anchor = queueIndex
+            if (anchor < 0) {
+                order.add(0, current)
+                anchor = 0
+            } else if (existing in 0 until anchor) anchor--
+            val insertion = when {
                 playNext -> anchor + 1
                 playbackMode == PlaybackMode.InOrder -> order.size
                 else -> anchor
-            }, song)
+            }
+            order.add(insertion, song)
+            selectedSlot = if (insertion <= anchor) anchor + 1 else anchor
         }
         if (fmActive) {
             fmActive = false
@@ -1392,7 +1439,9 @@ class PlayerState(
         }
         if (existing < 0 && queueSource?.startsWith("playlist/") == true) manualPlaylistTracks += song.id
         originalOrder = originalOrder?.let { original ->
-            val adjusted = original.filterNot { it.id == song.id }.toMutableList()
+            val adjusted = original.toMutableList()
+            val previous = adjusted.indexOfFirst { it.id == song.id }
+            if (previous >= 0) adjusted.removeAt(previous)
             val anchor = adjusted.indexOfFirst { it.id == current?.id }
             val index = if (anchor < 0) adjusted.size else if (playNext) anchor + 1 else anchor
             adjusted.apply { add(index, song) }
@@ -1446,8 +1495,9 @@ class PlayerState(
         queueSource = null
         playlistQueueVersion++
         playlistTracksFetched = 0
+        playlistOrder = null
         manualPlaylistTracks.clear()
-        originalOrder = originalOrder?.filter { it.id == track?.id }
+        originalOrder = originalOrder?.let { keep }
         upcoming = keep
         notice = PlayerNotice("已清空待播歌曲")
     }
@@ -1465,6 +1515,7 @@ class PlayerState(
             if (index >= 0) originalOrder = original.toMutableList().apply { removeAt(index) }
             index
         }
+        selectedSlot = if (position < current) current - 1 else current
         upcoming = order
         notice = PlayerNotice("已从队列移除《${removed.name}》", undo = {
             // Pagination may have appended songs while the snackbar was visible.
@@ -1474,6 +1525,8 @@ class PlayerState(
                 (original != null) == (originalIndex != null)
             val unchangedPrefix = upcoming.size >= order.size && upcoming.subList(0, order.size) == order
             if (sameQueue && unchangedPrefix && upcoming.subList(order.size, upcoming.size).none { it.id == removed.id }) {
+                val anchor = queueIndex
+                selectedSlot = if (position <= anchor) anchor + 1 else anchor
                 upcoming = upcoming.toMutableList().apply { add(position, removed) }
                 if (original != null && originalIndex != null && originalIndex in 0..original.size) {
                     originalOrder = original.toMutableList().apply { add(originalIndex, removed) }
@@ -1534,14 +1587,14 @@ class PlayerState(
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
         }
-        val position = queueIndex
-        if (fmActive && position + delta > upcoming.lastIndex) {
+        val position = queueIndex.toLong() + delta
+        if (fmActive && position > upcoming.lastIndex) {
             pendingFmNext = selectionVersion
             return
         }
-        if (!fmActive && playbackMode == PlaybackMode.InOrder && position + delta !in upcoming.indices) return
-        val target = if (fmActive) (position + delta).coerceAtLeast(0) else (position + delta).mod(upcoming.size)
-        play(upcoming[target], upcoming, queueSource)
+        if (!fmActive && playbackMode == PlaybackMode.InOrder && position !in upcoming.indices) return
+        val target = if (fmActive) position.coerceAtLeast(0).toInt() else position.mod(upcoming.size)
+        playSelection(upcoming[target], upcoming, queueSource, replaceQueue = false, slot = target)
     }
 
     internal val reports = kotlinx.coroutines.channels.Channel<ListenReport>(16)
@@ -1594,7 +1647,8 @@ class PlayerState(
         originalOrder = originalOrder?.let { original ->
             val moved = next[fromIndex]
             val relativeTo = next[toIndex]
-            val adjusted = original.filterNot { it.id == moved.id }.toMutableList()
+            val adjusted = original.toMutableList()
+            if (!adjusted.remove(moved)) return@let original
             val target = adjusted.indexOfFirst { it.id == relativeTo.id }
             if (target < 0) original else adjusted.apply { add(if (fromIndex < toIndex) target + 1 else target, moved) }
         }
@@ -1723,6 +1777,7 @@ class PlayerState(
             queueSource = null
             manualPlaylistTracks.clear()
             playlistTracksFetched = 0
+            playlistOrder = null
             track = null
             stream = null
             verses = null

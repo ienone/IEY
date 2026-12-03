@@ -9,10 +9,12 @@ data class SavedQueue(
     val source: String? = null,
     val fetched: Int = 0,
     val manualIds: Set<ULong> = emptySet(),
+    // null needs a page from the provider, empty marks a finished queue.
+    val playlistOrder: List<ULong>? = null,
 )
 
 @Serializable
-data class Playhead(val songId: ULong, val positionMs: Long)
+data class Playhead(val songId: ULong, val positionMs: Long, val queueIndex: Int = -1)
 
 data class PlaybackSession(val queue: SavedQueue, val head: Playhead)
 
