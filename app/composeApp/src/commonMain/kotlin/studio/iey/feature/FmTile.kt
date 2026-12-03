@@ -14,6 +14,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -199,12 +200,12 @@ private fun FmSpectrum(
     compact: Boolean,
     modifier: Modifier,
 ) {
-    val count = if (compact) 16 else 32
+    val bandCount = if (compact) 8 else 16
     var visible by remember { mutableStateOf(false) }
-    var bars by remember(audio, trackId, fmActive, count) { mutableStateOf(SpectrumBars(count)) }
-    LaunchedEffect(audio, trackId, fmActive, count, animate, visible) {
+    var bars by remember(audio, trackId, fmActive, bandCount) { mutableStateOf(SpectrumBars(bandCount)) }
+    LaunchedEffect(audio, trackId, fmActive, bandCount, animate, visible) {
         if (audio == null || trackId == null || !fmActive || !animate || !visible) return@LaunchedEffect
-        var spare = SpectrumBars(count)
+        var spare = SpectrumBars(bandCount)
         var last = TimeSource.Monotonic.markNow()
         while (true) {
             val bands = audio.waveform(trackId)
@@ -220,21 +221,30 @@ private fun FmSpectrum(
         }
     }
     Canvas(modifier.testTag("fm-waveform").onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
-        val frame = bars
-        val step = size.width / count
-        val stroke = minOf(step * .70f, if (compact) 2.5.dp.toPx() else 5.dp.toPx(), size.height)
-        val floor = size.height - stroke / 2
-        val travel = size.height - stroke
-        for (i in 0 until count) {
-            val x = step * (i + .5f)
-            val level = frame.heights[i]
-            val top = floor - travel * level
-            drawLine(ink.copy(alpha = .45f + .55f * level), Offset(x, floor), Offset(x, top - .01f), stroke, StrokeCap.Round)
-            if (!compact && (frame.peaks[i] - level) * travel > stroke) {
-                val y = floor - travel * frame.peaks[i]
-                drawLine(ink.copy(alpha = .62f), Offset(x - stroke * .27f, y), Offset(x + stroke * .27f, y),
-                    stroke * .38f, StrokeCap.Round)
-            }
+        drawFmSpectrum(bars, ink, compact)
+    }
+}
+
+internal fun DrawScope.drawFmSpectrum(frame: SpectrumBars, ink: Color, compact: Boolean) {
+    val step = center.x / frame.heights.size
+    val stroke = minOf(step * .70f, if (compact) 2.5.dp.toPx() else 5.dp.toPx(), size.height)
+    val floor = size.height - stroke / 2
+    val travel = size.height - stroke
+    for (band in frame.heights.indices) {
+        val offset = step * (band + .5f)
+        val left = center.x - offset
+        val right = center.x + offset
+        val level = frame.heights[band]
+        val top = floor - travel * level - .01f
+        val color = ink.copy(alpha = .45f + .55f * level)
+        drawLine(color, Offset(left, floor), Offset(left, top), stroke, StrokeCap.Round)
+        drawLine(color, Offset(right, floor), Offset(right, top), stroke, StrokeCap.Round)
+        if (!compact && (frame.peaks[band] - level) * travel > stroke) {
+            val y = floor - travel * frame.peaks[band]
+            val halfWidth = stroke * .27f
+            val peak = ink.copy(alpha = .62f)
+            drawLine(peak, Offset(left - halfWidth, y), Offset(left + halfWidth, y), stroke * .38f, StrokeCap.Round)
+            drawLine(peak, Offset(right - halfWidth, y), Offset(right + halfWidth, y), stroke * .38f, StrokeCap.Round)
         }
     }
 }

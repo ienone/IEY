@@ -16,7 +16,7 @@ interface AudioController {
     fun seek(id: ULong, positionMs: Long)
 
     /** Simultaneous frequency bands, ordered bass to treble (unsigned levels 0–255). */
-    fun waveform(id: ULong): ByteArray? = null
+    suspend fun waveform(id: ULong): ByteArray? = null
 
     fun setVolume(volume: Float)
 
