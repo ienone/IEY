@@ -36,8 +36,9 @@ internal class ArtworkPreviews {
 internal fun ImageRequest.Builder.coverSize(pixels: Int) {
     extras[NetEaseCoverThumbnail.pixels] = pixels
     size(pixels, pixels)
-    precision(Precision.EXACT)
-    memoryCacheKeyExtra("player-cover-pixels", pixels.toString())
+    // Coil upgrades undersized samples, but can reuse an original at any display size.
+    // Let the renderer scale it instead of caching an enlarged copy per window size.
+    precision(Precision.INEXACT)
 }
 
 internal fun profileImage(context: PlatformContext, url: String, background: Boolean): ImageRequest =
