@@ -108,6 +108,9 @@ internal class DesktopAppearanceStore(
         themeMode = ThemeMode.restore(preferences.get("themeMode", null), preferences.get("dark", null)?.toBooleanStrictOrNull()),
         style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
+        squareArtistPhoto = preferences.getBoolean("squareArtistPhoto", true),
+        highContrastDark = preferences.getBoolean("highContrastDark", false),
+        paletteStyle = studio.iey.theme.PaletteStyle.restore(preferences.get("colorVariant", null)),
         appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
         startupTab = AppearanceSettings.restoredStartup(preferences.get("startupTab", null)),
         lyricSize = AppearanceSettings.restoredLyricSize(preferences.get("lyricSize", null)),
@@ -115,6 +118,11 @@ internal class DesktopAppearanceStore(
         lyricRomanization = preferences.getBoolean("lyricRomanization", false),
         systemMedia = preferences.getBoolean("systemMedia", true),
         openWithLyrics = preferences.getBoolean("openWithLyrics", false),
+        equalizer = preferences.get("equalizer", ""),
+        compactRail = preferences.getBoolean("compactRail", false),
+        pinnedLists = preferences.get("pinnedLists", ""),
+        syncListens = preferences.getBoolean("syncListens", false),
+        lyricOffsets = preferences.get("lyricOffsets", ""),
         autoResume = preferences.getBoolean("autoResume", false),
         lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.get("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
         lyricBlur = preferences.getBoolean("lyricBlur", true),
@@ -136,11 +144,19 @@ internal class DesktopAppearanceStore(
         preferences.putBoolean("lyricRomanization", settings.lyricRomanization)
         preferences.putBoolean("systemMedia", settings.systemMedia)
         preferences.putBoolean("openWithLyrics", settings.openWithLyrics)
+        preferences.put("equalizer", settings.equalizer)
+        preferences.putBoolean("squareArtistPhoto", settings.squareArtistPhoto)
+        preferences.putBoolean("highContrastDark", settings.highContrastDark)
+        preferences.put("colorVariant", settings.paletteStyle.name)
+        preferences.putBoolean("compactRail", settings.compactRail)
+        preferences.put("pinnedLists", settings.pinnedLists)
+        preferences.putBoolean("syncListens", settings.syncListens)
+        preferences.put("lyricOffsets", settings.lyricOffsets)
         preferences.putBoolean("autoResume", settings.autoResume)
         preferences.put("lyricAlignment", settings.lyricAlignment.name)
         preferences.putBoolean("lyricBlur", settings.lyricBlur)
         preferences.putBoolean("showPlayerCredits", settings.showPlayerCredits)
-        preferences.put("playerTools", "v2:" + settings.playerTools.joinToString(",") { it.name })
+        preferences.put("playerTools", "v3:" + settings.playerTools.joinToString(",") { it.name })
         preferences.putBoolean("showPlayerTools", settings.showPlayerTools)
         preferences.putBoolean("showSideLyrics", settings.showSideLyrics)
         preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)
@@ -179,6 +195,12 @@ internal class DesktopPlaybackPreferences(
         set(value) = preferences.putBoolean("muted", value)
 }
 
+// Select exactly one backend. Never silently import credentials or revive a signed-out account.
+internal val desktopLoginStore: DesktopLoginStore by lazy {
+    if (java.lang.Boolean.getBoolean("iey.useKeychain")) MacSessionKeychain
+    else FileLoginStore(desktopDataDirectory().resolve("account").toPath())
+}
+
 internal suspend fun restoreDesktopSession(repository: RustIeyRepository, interactive: Boolean = true): String? {
     val stored = withContext(Dispatchers.IO) {
         try {
@@ -195,12 +217,6 @@ internal suspend fun restoreDesktopSession(repository: RustIeyRepository, intera
 private fun desktopDataDirectory(): File {
     val user = File(System.getProperty("user.home"))
     val root = when {
-// Select exactly one backend. Never silently import credentials or revive a signed-out account.
-internal val desktopLoginStore: DesktopLoginStore by lazy {
-    if (java.lang.Boolean.getBoolean("iey.useKeychain")) MacSessionKeychain
-    else FileLoginStore(desktopDataDirectory().resolve("account").toPath())
-}
-
         com.sun.jna.Platform.isMac() -> user.resolve("Library/Application Support")
         com.sun.jna.Platform.isWindows() -> System.getenv("LOCALAPPDATA")?.let(::File) ?: user.resolve("AppData/Local")
         else -> System.getenv("XDG_STATE_HOME")?.let(::File)?.takeIf(File::isAbsolute) ?: user.resolve(".local/state")
@@ -237,6 +253,7 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
             PlayerState(
                 repository = repository,
                 audio = audio,
+                deviceMusic = studio.iey.data.FileMusicLibrary(dataDir.resolve("music")),
                 listeningTime = DesktopListeningTime(),
                 appearanceStore = appearance,
                 playbackPreferences = DesktopPlaybackPreferences(),
@@ -266,6 +283,7 @@ fun main(args: Array<String>) = runBlocking {
         awaitApplication {
             val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
             val player by produceState<DesktopPlayer?>(null, loading) { value = loading.await() }
+            player?.state?.let { if (it.floatingPlayer) FloatingPlayerWindow(it) }
             Window(
                 onCloseRequest = ::exitApplication,
                 title = "IEY 音乐",
@@ -280,7 +298,7 @@ fun main(args: Array<String>) = runBlocking {
                     val dark = isSystemInDarkTheme()
                     androidx.compose.material3.Surface(Modifier.fillMaxSize(),
                         color = if (dark) androidx.compose.ui.graphics.Color(0xff202023) else androidx.compose.ui.graphics.Color(0xfffaf8fa),
-                        shape = RoundedCornerShape(if (customChrome) 14.dp else 0.dp)) {
+                        shape = RoundedCornerShape(if (customChrome) WindowRadius else 0.dp)) {
                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
                             androidx.compose.material3.CircularProgressIndicator()
                         }
@@ -303,13 +321,14 @@ fun main(args: Array<String>) = runBlocking {
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
                 val dragArea: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? =
                     if (customChrome) { modifier -> WindowDragArea(modifier, windowState) } else null
-                CompositionLocalProvider(LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                val importMusic = desktopMusicPicker(state)
+                CompositionLocalProvider(studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
                     studio.iey.theme.LocalVisualActivity provides !windowState.isMinimized,
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {
                     val floating = customChrome && windowState.placement == WindowPlacement.Floating
-                    Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize()) {
+                    Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(WindowRadius)) else Modifier.fillMaxSize()) {
                         val restoration = loaded.restoration
                         if (restoration == null) IeyApp(state) else restoration.Content { IeyApp(state) }
                         if (customChrome) {

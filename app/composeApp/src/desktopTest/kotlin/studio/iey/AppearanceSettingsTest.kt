@@ -14,15 +14,24 @@ import studio.iey.data.LocalIeyRepository
 import kotlinx.coroutines.runBlocking
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.Tab
+import studio.iey.theme.PlayerTool
 import studio.iey.theme.LyricSize
 import studio.iey.theme.ThemeMode
 import studio.iey.theme.AppPalette
+import studio.iey.theme.PaletteStyle
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.ambientScheme
 import studio.iey.theme.AmbientPalette
-import studio.iey.theme.fmPalette
 
 class AppearanceSettingsTest {
+    @Test
+    fun shortcutsMigrateDefaultsAndPreserveExplicitOrderAndEmptyChoices() {
+        assertEquals(PlayerTool.defaults, PlayerTool.restore("v2:Together,Timer,Info,Comments,Favorite,Lyrics,Queue,Volume"))
+        assertEquals(listOf(PlayerTool.Queue, PlayerTool.Timer), PlayerTool.restore("v2:Timer,Queue"))
+        assertEquals(listOf(PlayerTool.Timer, PlayerTool.Queue), PlayerTool.restore("v3:Timer,Unknown,Queue,Timer"))
+        assertEquals(emptyList(), PlayerTool.restore("v3:"))
+    }
+
     @Test
     fun manualThemeMigratesAndSystemChangesOnlyAffectFollowSystem() = withTestPreferences { node ->
         fun reopen(systemDark: Boolean) = PlayerState(darkMode = systemDark, appearanceStore = DesktopAppearanceStore(node))
@@ -45,16 +54,15 @@ class AppearanceSettingsTest {
     @Test
     fun fmCoverRolesRemainReadableOnLightDarkAndMonochromeSleeves() {
         val palettes = AppPalette.entries.map { it.palette } + listOf(
-            AmbientPalette(Color.White, Color.Black, Color.Gray, Color.LightGray),
-            AmbientPalette(Color.Yellow, Color.White, Color.Red, Color.DarkGray),
+            AmbientPalette(Color.Gray),
+            AmbientPalette(Color.Yellow, Color.Red),
         )
         for (palette in palettes) for (dark in listOf(false, true)) {
-            val fm = palette.fmPalette(dark)
-            assertTrue(contrast(fm.ink, fm.paper) >= 4.5f)
-            assertTrue(contrast(fm.wave, fm.paper) >= 3f)
-            assertTrue(contrast(fm.onButton, fm.play) >= 4.5f)
-            assertTrue(contrast(fm.onButton, fm.pause) >= 4.5f)
-            assertTrue(fm.pause != fm.play)
+            val fm = ambientScheme(palette, dark)
+            assertTrue(contrast(fm.onSurface, fm.surfaceContainer) >= 4.5f)
+            assertTrue(contrast(fm.tertiary, fm.surfaceContainer) >= 3f)
+            assertTrue(contrast(fm.onPrimary, fm.primary) >= 4.5f)
+            assertTrue(contrast(fm.onTertiary, fm.tertiary) >= 4.5f)
         }
     }
 
@@ -115,6 +123,12 @@ class AppearanceSettingsTest {
             initial.dark = false
             initial.reduced = true
             initial.style = BackgroundStyle.FullAmbientFlow
+            assertEquals(PaletteStyle.Cmf, initial.paletteStyle)
+            assertFalse(initial.highContrastDark)
+            assertTrue(initial.squareArtistPhoto)
+            initial.squareArtistPhoto = false
+            initial.highContrastDark = true
+            initial.paletteStyle = PaletteStyle.Expressive
             initial.appPalette = AppPalette.Iris
             initial.startupTab = Tab.Library
             initial.lyricSize = LyricSize.Large
@@ -123,7 +137,7 @@ class AppearanceSettingsTest {
             initial.showPlayerCredits = false
             initial.showSideLyrics = false
             initial.showPlayerTools = false
-            initial.playerTools = setOf(studio.iey.theme.PlayerTool.Timer)
+            initial.playerTools = listOf(PlayerTool.Timer, PlayerTool.Favorite)
             initial.lyricWordTiming = false
             initial.lyricTranslations = false
             initial.lyricRomanization = true
@@ -137,6 +151,9 @@ class AppearanceSettingsTest {
             assertFalse(reopened.dark)
             assertTrue(reopened.reduced)
             assertEquals(BackgroundStyle.FullAmbientFlow, reopened.style)
+            assertFalse(reopened.squareArtistPhoto)
+            assertTrue(reopened.highContrastDark)
+            assertEquals(PaletteStyle.Expressive, reopened.paletteStyle)
             assertEquals(AppPalette.Iris, reopened.appPalette)
             assertEquals(Tab.Library, reopened.tab)
             assertEquals(listOf(Tab.Library.name), reopened.stack.toList())
@@ -146,7 +163,7 @@ class AppearanceSettingsTest {
             assertFalse(reopened.showPlayerCredits)
             assertFalse(reopened.showSideLyrics)
             assertFalse(reopened.showPlayerTools)
-            assertEquals(setOf(studio.iey.theme.PlayerTool.Timer), reopened.playerTools)
+            assertEquals(listOf(PlayerTool.Timer, PlayerTool.Favorite), reopened.playerTools)
             assertFalse(reopened.lyricWordTiming)
             assertFalse(reopened.lyricTranslations)
             assertTrue(reopened.lyricRomanization)

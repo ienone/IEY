@@ -38,6 +38,9 @@ import studio.iey.data.RustIeyRepository
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.feature.LocalPhotoStatusBar
+import studio.iey.feature.LocalMobileUi
+import studio.iey.feature.LocalListSampler
+import studio.iey.feature.listSamplePainter
 import studio.iey.feature.LocalMusicLinks
 import studio.iey.feature.MusicLinkAction
 import studio.iey.navigation.IeyApp
@@ -53,6 +56,9 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
             if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null),
         style = AppearanceSettings.restoredStyle(preferences.getString("style", null)),
         reducedMotion = preferences.getBoolean("reducedMotion", false),
+        squareArtistPhoto = preferences.getBoolean("squareArtistPhoto", true),
+        highContrastDark = preferences.getBoolean("highContrastDark", false),
+        paletteStyle = studio.iey.theme.PaletteStyle.restore(preferences.getString("colorVariant", null)),
         appPalette = AppearanceSettings.restoredPalette(preferences.getString("palette", null)),
         startupTab = AppearanceSettings.restoredStartup(preferences.getString("startupTab", null)),
         lyricSize = AppearanceSettings.restoredLyricSize(preferences.getString("lyricSize", null)),
@@ -60,6 +66,10 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
         lyricRomanization = preferences.getBoolean("lyricRomanization", false),
         systemMedia = preferences.getBoolean("systemMedia", true),
         openWithLyrics = preferences.getBoolean("openWithLyrics", false),
+        compactRail = preferences.getBoolean("compactRail", false),
+        pinnedLists = preferences.getString("pinnedLists", "").orEmpty(),
+        syncListens = preferences.getBoolean("syncListens", false),
+        lyricOffsets = preferences.getString("lyricOffsets", "").orEmpty(),
         autoResume = preferences.getBoolean("autoResume", false),
         lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.getString("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
         lyricBlur = preferences.getBoolean("lyricBlur", true),
@@ -82,11 +92,18 @@ private class AndroidAppearanceStore(private val preferences: SharedPreferences)
             .putBoolean("lyricRomanization", settings.lyricRomanization)
             .putBoolean("systemMedia", settings.systemMedia)
             .putBoolean("openWithLyrics", settings.openWithLyrics)
+            .putBoolean("squareArtistPhoto", settings.squareArtistPhoto)
+            .putBoolean("highContrastDark", settings.highContrastDark)
+            .putString("colorVariant", settings.paletteStyle.name)
+            .putBoolean("compactRail", settings.compactRail)
+            .putString("pinnedLists", settings.pinnedLists)
+            .putBoolean("syncListens", settings.syncListens)
+            .putString("lyricOffsets", settings.lyricOffsets)
             .putBoolean("autoResume", settings.autoResume)
             .putString("lyricAlignment", settings.lyricAlignment.name)
             .putBoolean("lyricBlur", settings.lyricBlur)
             .putBoolean("showPlayerCredits", settings.showPlayerCredits)
-            .putString("playerTools", "v2:" + settings.playerTools.joinToString(",") { it.name })
+            .putString("playerTools", "v3:" + settings.playerTools.joinToString(",") { it.name })
             .putBoolean("showPlayerTools", settings.showPlayerTools)
             .putBoolean("showSideLyrics", settings.showSideLyrics)
             .putBoolean("lyricWordTiming", settings.lyricWordTiming)
@@ -137,10 +154,11 @@ class IeyApplication : Application() {
             val time = listening
             val guest = !sessions.hasStoredSession()
             val repo = RustIeyRepository(IeyCore(), sessions::save, sessions::clear)
+            val music = studio.iey.data.FileMusicLibrary(noBackupFilesDir.resolve("music"))
             val state = withContext(Dispatchers.Main.immediate) {
                 PlayerState(
                     darkMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES,
-                    repository = repo, audio = audio, listeningTime = time,
+                    repository = repo, audio = audio, listeningTime = time, deviceMusic = music,
                     appearanceStore = AndroidAppearanceStore(appearancePrefs),
                     playbackPreferences = AndroidPlaybackPreferences(playbackPrefs),
                     searchHistoryStore = AndroidSearchHistory(searchPrefs),
@@ -214,7 +232,7 @@ class MainActivity : ComponentActivity() {
             val dark = player.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
             val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
-            val darkStatusIcons = !dark && !photoUnderIcons.value
+            val darkStatusIcons = !dark && (!photoUnderIcons.value || player.expansionTarget > .5f)
             SideEffect {
                 player.systemDark = systemDark
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
@@ -229,7 +247,10 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent.createChooser(share, null))
                 }
             }
-            CompositionLocalProvider(LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
+            val importMusic = androidMusicPicker(player)
+            CompositionLocalProvider(
+                studio.iey.data.LocalImportMusic provides importMusic, LocalListSampler provides ::listSamplePainter,
+                LocalMobileUi provides true, LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
                 studio.iey.theme.LocalVisualActivity provides windowVisible.value,
                 studio.iey.feature.LocalSystemMediaSettings provides remember {
                     studio.iey.feature.SystemMediaSettings {
@@ -243,7 +264,9 @@ class MainActivity : ComponentActivity() {
                         try { app.sessions.read() } catch (error: Exception) { throw SessionStorageFailure(error) }
                     }
                     stored?.let { active.repository.restoreSession(it) }
-                }, discardInMemory = active.repository::abandonRestoration) { IeyApp(player, playbackHosted = true) }
+                }, discardInMemory = active.repository::abandonRestoration) {
+                    InteractiveBack { IeyApp(player, playbackHosted = true) }
+                }
             }
         }
     }

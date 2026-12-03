@@ -21,12 +21,33 @@ import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
 import studio.iey.theme.AppPalette
+import studio.iey.theme.PaletteStyle
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.LyricAlignment
 import studio.iey.theme.LyricSize
 import studio.iey.theme.ThemeMode
+
+private class RecentDetails<T : Any>(private val limit: Int) {
+    private val entries = linkedMapOf<ULong, Pair<kotlin.time.TimeMark, T>>()
+
+    operator fun get(id: ULong): T? {
+        val entry = entries.remove(id) ?: return null
+        if (entry.first.elapsedNow().inWholeMinutes >= 5) return null
+        entries[id] = entry
+        return entry.second
+    }
+
+    fun put(id: ULong, value: T) {
+        entries.remove(id)
+        entries[id] = kotlin.time.TimeSource.Monotonic.markNow() to value
+        if (entries.size > limit) entries.remove(entries.keys.first())
+    }
+
+    fun remove(id: ULong) { entries.remove(id) }
+    fun clear() = entries.clear()
+}
 
 enum class Tab(val label: String, val icon: Glyph) {
     Home("首页", Glyph.Home),
@@ -61,7 +82,7 @@ internal class OfficialChart(val playlist: PlaylistSummary) {
     }
 }
 
-internal data class PlayerNotice(val message: String, val openQueue: Boolean = false)
+internal data class PlayerNotice(val message: String, val openQueue: Boolean = false, val undo: (() -> Unit)? = null)
 
 internal class PlaylistDestination(val song: TrackSummary) {
     var pending by mutableStateOf<ULong?>(null)
@@ -75,6 +96,7 @@ class PlayerState(
     val repository: IeyRepository = LocalIeyRepository,
     initialPositionSeconds: Int = 0,
     val audio: AudioController? = null,
+    val deviceMusic: DeviceMusic? = null,
     private val listeningTime: ListeningTimeStore? = null,
     private val appearanceStore: AppearanceStore? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
@@ -91,9 +113,9 @@ class PlayerState(
         val serial = ++visitSequence
         val media = route.substringAfter('/', "").toULongOrNull() ?: return PageVisit(route, serial)
         return when (route.substringBefore('/')) {
-            "list" -> PageVisit.Playlist(serial, media)
-            "album" -> PageVisit.Album(serial, media)
-            "artist" -> PageVisit.Artist(serial, ArtistBrowse(media, repository))
+            "list" -> PageVisit.Playlist(serial, media).also { it.detail = firstPages[media] }
+            "album" -> PageVisit.Album(serial, media).also { it.detail = albums[media] }
+            "artist" -> PageVisit.Artist(serial, ArtistBrowse(media, repository, artists[media], ::artistDetail))
             else -> PageVisit(route, serial)
         }
     }
@@ -201,6 +223,9 @@ class PlayerState(
 
     internal val sampledPalette
         get() = sampledCover?.takeIf { it.first == track?.sleeve }?.second
+
+    internal val playbackPalette
+        get() = if (style == BackgroundStyle.PureTheme) appPalette.palette else ambientPalette
 
     internal val ambientPalette
         get() = track?.sleeve?.let(::artworkPalette) ?: appPalette.palette
@@ -483,6 +508,49 @@ class PlayerState(
     internal var fmStatus by mutableStateOf("")
         private set
 
+    internal var radioMode by mutableStateOf(RadioMode.DEFAULT)
+        private set
+
+    private suspend fun nextRadioBatch(): List<TrackSummary> =
+        if (radioMode == RadioMode.DEFAULT) repository.personalFm()
+        else (repository as MoreDiscovery).radioMode(checkNotNull(account).id, radioMode)
+
+    internal suspend fun chooseRadio(mode: RadioMode) {
+        val api = repository as? MoreDiscovery ?: return
+        val owner = account?.id ?: return
+        val version = selectionVersion
+        fmLock.withLock {
+            if (owner != account?.id || mode == radioMode) return
+            fmLoading = true
+            try {
+                sessionRequest({
+                    if (mode == RadioMode.DEFAULT) repository.personalFm() else api.radioMode(owner, mode)
+                }, { batch ->
+                    val fresh = batch.distinctBy { it.id }.filterNot { it.id in discardedFm }
+                    if (fresh.isEmpty()) notice = PlayerNotice("这个模式暂时没有推荐")
+                    else if (version == selectionVersion) {
+                        radioMode = mode
+                        fmSongs = fresh
+                        fmIndex = 0
+                        fmStatus = ""
+                        if (fmActive) play(fresh.first(), fresh, "fm")
+                        notice = PlayerNotice("私人 FM · ${mode.label}")
+                    }
+                }, { notice = PlayerNotice("暂时无法切换 FM 模式") })
+            } finally { fmLoading = false }
+        }
+    }
+
+    internal suspend fun dislikeDaily(song: TrackSummary) {
+        val api = repository as? MoreDiscovery ?: return
+        val owner = account?.id ?: return
+        if (daily.none { it.id == song.id }) return
+        sessionRequest({ api.dislikeDaily(owner, song.id) }, {
+            daily = daily.filterNot { it.id == song.id }
+            notice = PlayerNotice("已向每日推荐反馈")
+        }, { notice = PlayerNotice("每日推荐反馈失败") })
+    }
+
     internal suspend fun prepareFm() {
         val generation = accountGeneration
         fmLock.withLock {
@@ -490,7 +558,7 @@ class PlayerState(
             fmLoading = true
             try {
                 sessionRequest(
-                    repository::personalFm,
+                    ::nextRadioBatch,
                     { batch ->
                         fmSongs = batch.distinctBy { it.id }.filterNot { it.id in discardedFm }
                         fmIndex = 0
@@ -558,7 +626,7 @@ class PlayerState(
                 if (pending.isEmpty()) {
                     var fresh = emptyList<TrackSummary>()
                     var failed = false
-                    sessionRequest(repository::personalFm, { fresh = it.distinctBy(TrackSummary::id) }, { failed = true })
+                    sessionRequest(::nextRadioBatch, { fresh = it.distinctBy(TrackSummary::id) }, { failed = true })
                     if (version != selectionVersion || generation != accountGeneration) return
                     val eligible = fresh.filterNot { it.id == current.id || it.id in discardedFm }
                     val heard = played.mapTo(mutableSetOf()) { it.id }
@@ -584,7 +652,7 @@ class PlayerState(
         fmLock.withLock {
             fun atTail() = owner == accountGeneration && fmActive && track?.id == id && upcoming.lastOrNull()?.id == id
             if (!atTail()) return
-            sessionRequest(repository::personalFm, { batch ->
+            sessionRequest(::nextRadioBatch, { batch ->
                 if (atTail()) {
                     val past = fmSongs.mapTo(mutableSetOf()) { it.id }
                     val eligible = batch.distinctBy { it.id }.filterNot { it.id == id || it.id in discardedFm }
@@ -633,7 +701,17 @@ class PlayerState(
     var volume by mutableFloatStateOf(if (playbackPreferences?.muted == true) 0f else lastAudibleVolume)
         private set
 
+    internal var equalizer by mutableStateOf(EqualizerSettings.decode(appearance.equalizer))
+        private set
+
+    internal fun equalize(value: EqualizerSettings, save: Boolean = true) {
+        equalizer = value
+        (audio as? EqualizerOutput)?.equalize(value.bands, value.balance)
+        if (save) updateAppearance(appearance.copy(equalizer = value.encode()))
+    }
+
     init {
+        equalize(equalizer, save = false)
         if (volume != 1f) audio?.setVolume(volume)
     }
 
@@ -744,6 +822,45 @@ class PlayerState(
     var startupTab: Tab
         get() = appearance.startupTab
         set(value) = updateAppearance(appearance.copy(startupTab = value))
+
+    var compactRail: Boolean
+        get() = appearance.compactRail
+        set(value) = updateAppearance(appearance.copy(compactRail = value))
+
+    private val pins = appearance.pinnedLists.split(',').filter { '/' in it }.toMutableStateList()
+    internal fun pinned(id: ULong) = "${account?.id ?: 0uL}/$id" in pins
+    internal fun togglePin(id: ULong) {
+        val key = "${account?.id ?: 0uL}/$id"
+        if (!pins.remove(key)) pins.add(0, key)
+        updateAppearance(appearance.copy(pinnedLists = pins.joinToString(",")))
+    }
+    internal val orderedPlaylists by derivedStateOf {
+        libraryPlaylists.sortedBy { pins.indexOf("${account?.id ?: 0uL}/${it.id}").takeIf { n -> n >= 0 } ?: Int.MAX_VALUE }
+    }
+
+    var syncListens: Boolean
+        get() = appearance.syncListens
+        set(value) {
+            heard.reset()
+            updateAppearance(appearance.copy(syncListens = value))
+        }
+
+    private val offsets = appearance.lyricOffsets.split(',').mapNotNull { pair ->
+        val id = pair.substringBefore(':').toULongOrNull() ?: return@mapNotNull null
+        val offset = pair.substringAfter(':').toLongOrNull() ?: return@mapNotNull null
+        id to offset.coerceIn(-15000L, 15000L)
+    }.toMutableStateMap()
+
+    var lyricOffset: Long
+        get() = track?.id?.let { offsets[it] } ?: 0L
+        set(value) {
+            val id = track?.id ?: return
+            offsets.remove(id)
+            if (value != 0L) offsets[id] = value.coerceIn(-15000L, 15000L)
+            while (offsets.size > 200) offsets.remove(offsets.keys.first())
+            updateAppearance(appearance.copy(lyricOffsets = offsets.entries.joinToString(",") { "${it.key}:${it.value}" }))
+        }
+
     var lyricSize: LyricSize
         get() = appearance.lyricSize
         set(value) = updateAppearance(appearance.copy(lyricSize = value))
@@ -771,7 +888,7 @@ class PlayerState(
     var showPlayerCredits: Boolean
         get() = appearance.showPlayerCredits
         set(value) = updateAppearance(appearance.copy(showPlayerCredits = value))
-    var playerTools: Set<studio.iey.theme.PlayerTool>
+    var playerTools: List<studio.iey.theme.PlayerTool>
         get() = appearance.playerTools
         set(value) = updateAppearance(appearance.copy(playerTools = value))
     var showPlayerTools: Boolean
@@ -783,6 +900,13 @@ class PlayerState(
     var lyricWordTiming: Boolean
         get() = appearance.lyricWordTiming
         set(value) = updateAppearance(appearance.copy(lyricWordTiming = value))
+    var squareArtistPhoto: Boolean
+        get() = appearance.squareArtistPhoto
+        set(value) = updateAppearance(appearance.copy(squareArtistPhoto = value))
+
+    var highContrastDark: Boolean
+        get() = appearance.highContrastDark
+        set(value) = updateAppearance(appearance.copy(highContrastDark = value))
     var themeMode: ThemeMode
         get() = appearance.themeMode
         set(value) = updateAppearance(appearance.copy(themeMode = value))
@@ -799,6 +923,10 @@ class PlayerState(
     var style: BackgroundStyle
         get() = appearance.style
         set(value) = updateAppearance(appearance.copy(style = value))
+    var paletteStyle: PaletteStyle
+        get() = appearance.paletteStyle
+        set(value) = updateAppearance(appearance.copy(paletteStyle = value))
+
     var appPalette: AppPalette
         get() = appearance.appPalette
         set(value) = updateAppearance(appearance.copy(appPalette = value))
@@ -809,6 +937,7 @@ class PlayerState(
         appearanceStore?.save(settings)
     }
     var expansionTarget by mutableFloatStateOf(expanded)
+    internal var floatingPlayer by mutableStateOf(false)
     var queue by mutableStateOf(false)
     var lyrics by mutableStateOf(appearance.openWithLyrics)
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
@@ -852,7 +981,7 @@ class PlayerState(
         searchHistory = value
     }
 
-    var facet by mutableIntStateOf(0)
+    var facet by mutableIntStateOf(4)
     val favorites = mutableStateListOf<TrackSummary>()
 
     suspend fun loadDaily() {
@@ -875,33 +1004,61 @@ class PlayerState(
         )
     }
 
-    // Keep only the last five-song preview when navigating away from Home.
-    internal var homePreview by mutableStateOf<PlaylistDetail?>(null)
-        private set
+    // Keep metadata only. A revisit starts with the first page, never a retained
+    // composition, decoded cover, or the entire paginated track list.
+    private val previews = mutableStateMapOf<ULong, PlaylistDetail>()
+    private val previewOrder = mutableListOf<ULong>()
+    private val firstPages = RecentDetails<PlaylistDetail>(8)
+    private val albums = RecentDetails<CatalogDetail>(6)
+
+    internal fun homePreview(id: ULong?) = id?.let { previews[it] }
+
+    internal fun cacheAlbum(id: ULong, detail: CatalogDetail, revision: Int) {
+        if (revision == previewRevision && detail.tracks.size <= 100) albums.put(id, detail)
+    }
+
+    internal fun cachePlaylist(page: PlaylistDetail, revision: Int) {
+        if (revision != previewRevision || page.offset != 0 || page.tracks.size > PageVisit.Playlist.PageSize ||
+            (page.trackIds?.size ?: 0) > 10_000) return
+        firstPages.put(page.summary.id, page)
+    }
+
     internal var previewRevision by mutableIntStateOf(0)
         private set
 
-    private fun invalidateHomePreview() {
-        homePreview = null
+    private fun invalidatePlaylistCache() {
+        previews.clear()
+        previewOrder.clear()
+        firstPages.clear()
+        albums.clear()
         previewRevision++
     }
 
     internal suspend fun loadHomePreview(id: ULong, failure: () -> Unit) {
-        if (homePreview?.summary?.id == id) return
+        previewOrder.remove(id)
+        if (id in previews) {
+            previewOrder.add(id)
+            return
+        }
         val revision = previewRevision
         val context = currentCoroutineContext()
         request(
             { repository.playlistDetail(id, 0, 5) },
             {
                 context.ensureActive()
-                if (revision == previewRevision) homePreview = it
+                if (revision == previewRevision) {
+                    previewOrder.remove(id)
+                    previewOrder.add(id)
+                    previews[id] = it.copy(trackIds = null)
+                    if (previewOrder.size > 12) previews.remove(previewOrder.removeAt(0))
+                }
             },
             { if (revision == previewRevision) failure() },
         )
     }
 
     suspend fun loadPlaylists() {
-        invalidateHomePreview()
+        invalidatePlaylistCache()
         playlistsStatus = "正在加载歌单"
         sessionRequest(
             { repository.personalizedPlaylists() },
@@ -916,11 +1073,49 @@ class PlayerState(
     suspend fun loadLyrics(id: ULong) {
         if (track?.id != id) return
         lyricsFailed = false
+        if (id.isDeviceSong) {
+            sessionRequest({ deviceMusic?.lyrics(id) ?: LyricDocument(emptyList()) },
+                { if (track?.id == id) verses = it }, { if (track?.id == id) lyricsFailed = true })
+            return
+        }
         sessionRequest(
-            { repository.lyrics(id) },
+            {
+                val owner = account?.id
+                val api = repository as? ListeningServices
+                if (queueSource?.substringBefore('/') == "cloud" && owner != null && api != null) {
+                    val cloud = try { api.cloudLyrics(owner, id) }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { null }
+                    cloud?.takeIf { it.lines.isNotEmpty() } ?: repository.lyrics(id)
+                } else repository.lyrics(id)
+            },
             { if (track?.id == id) verses = it },
             { if (track?.id == id) lyricsFailed = true },
         )
+    }
+
+    private data class PreparedStream(val generation: Long, val quality: Quality, val stream: StreamResolution)
+    private var prepared: PreparedStream? = null
+
+    internal suspend fun prepareNext(id: ULong) {
+        if (id.isDeviceSong) return
+        val generation = accountGeneration
+        val quality = preferredQuality
+        val stream = try { repository.streamInfo(id, quality) }
+            catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { return }
+        if (generation == accountGeneration && stream.availability == Availability.Playable &&
+            stream.expiresAtEpochMs != null && stream.url != null) prepared = PreparedStream(generation, quality, stream)
+    }
+
+    internal suspend fun resolvePlayback(id: ULong): StreamResolution {
+        val cached = prepared
+        if (cached?.stream?.songId == id) {
+            prepared = null
+            if (cached.generation == accountGeneration && cached.quality == preferredQuality &&
+                (cached.stream.expiresAtEpochMs ?: 0L) > Clock.System.now().toEpochMilliseconds() + 30_000) return cached.stream
+        }
+        return repository.streamInfo(id, preferredQuality)
     }
 
     suspend fun loadStream(id: ULong) =
@@ -940,7 +1135,63 @@ class PlayerState(
             { if (track?.id == id) playing = false },
         )
 
+    // Keep the visits themselves so a history traversal restores the same list positions.
+    private data class Location(val owner: Tab, val visits: List<PageVisit>)
+    private val past = mutableStateListOf<Location>()
+    private val future = mutableStateListOf<Location>()
+    internal var desktopHistory = false
+    internal val canGoBack get() = past.isNotEmpty() || stack.size > 1
+    internal val canGoForward get() = future.isNotEmpty()
+    private fun location() = Location(tab, tabStacks.getValue(tab).toList())
+
+    // Keep saveable scroll and filter state alive while a visit is reachable through history.
+    internal fun retainedVisits(owner: Tab): List<PageVisit> =
+        (past.asSequence() + future.asSequence()).filter { it.owner == owner }
+            .flatMap { it.visits }.distinct().toList()
+
+    private fun clearHistory() {
+        past.clear()
+        future.clear()
+    }
+
+    private fun MutableList<Location>.record() {
+        if (size >= 24) removeAt(0)
+        add(location())
+    }
+
+    private fun leavingPage() {
+        if (desktopHistory) past.record() else past.clear()
+        future.clear()
+    }
+
+    private fun restore(location: Location, motion: PageMotion) {
+        pageMotion = motion
+        val visits = tabStacks.getValue(location.owner)
+        if (visits != location.visits) {
+            visits.clear()
+            visits.addAll(location.visits)
+        }
+        tab = location.owner
+    }
+
+    internal fun goBack() {
+        if (!canGoBack) return
+        future.record()
+        if (past.isNotEmpty()) restore(past.removeAt(past.lastIndex), PageMotion.Back)
+        else {
+            pageMotion = PageMotion.Back
+            tabStacks.getValue(tab).removeAt(stack.lastIndex)
+        }
+    }
+
+    internal fun goForward() {
+        if (!canGoForward) return
+        past.record()
+        restore(future.removeAt(future.lastIndex), PageMotion.Open)
+    }
+
     fun selectTab(next: Tab) {
+        if (next != tab || stack.size > 1) leavingPage()
         pageMotion = when {
             next == tab -> PageMotion.Back
             next.ordinal > tab.ordinal -> PageMotion.NextTab
@@ -953,21 +1204,27 @@ class PlayerState(
         tab = next
     }
 
-    private val portraits = mutableMapOf<ULong, String>()
-    internal suspend fun artistPortrait(id: ULong): String? {
-        portraits[id]?.let { return it }
-        val url = try { repository.artistTopSongs(id).let { it.portraitUrl ?: it.entry.coverUrl } }
-            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (_: Exception) { null }
-        if (url != null) {
-            if (portraits.size >= 48) portraits.remove(portraits.keys.first())
-            portraits[id] = url
-        }
-        return url
+    // Search previews and player credits already fetch the full artist response.
+    private val artists = linkedMapOf<ULong, CatalogDetail>()
+    internal suspend fun artistDetail(id: ULong): CatalogDetail {
+        artists[id]?.let { return it }
+        val detail = repository.artistTopSongs(id)
+        if (artists.size >= 6) artists.remove(artists.keys.first())
+        artists[id] = detail
+        return detail
+    }
+
+    internal suspend fun artistPortrait(id: ULong): String? = try {
+        artistDetail(id).let { it.portraitUrl ?: it.entry.coverUrl }
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
     }
 
     fun open(route: String) {
         if (stack.last() == route) return
+        leavingPage()
         pageMotion = PageMotion.Open
         tabStacks.getValue(tab).add(visit(route))
     }
@@ -991,6 +1248,7 @@ class PlayerState(
     fun pop() {
         val visits = tabStacks.getValue(tab)
         if (visits.size <= 1) return
+        leavingPage()
         pageMotion = PageMotion.Back
         visits.removeAt(visits.lastIndex)
     }
@@ -1123,15 +1381,71 @@ class PlayerState(
             openQueue = true)
     }
 
+    internal fun playbackOrigin(): Pair<String, String>? {
+        val source = queueSource ?: return null
+        val id = source.substringAfter('/', "").substringBefore('/').toULongOrNull()
+        return when (source.substringBefore('/')) {
+            "playlist", "playlist-view" -> id?.let { key ->
+                val title = userLists.firstOrNull { it.id == key }?.name ?: playlists.firstOrNull { it.id == key }?.name
+                    ?: playlistPreview?.takeIf { it.id == key }?.name ?: "歌单"
+                title to "list/$key"
+            }
+            "album" -> id?.let { (track?.album?.takeIf(String::isNotBlank) ?: "专辑") to "album/$it" }
+            "artist" -> id?.let { "歌手" to "artist/$it" }
+            "similar" -> id?.let { "相似歌曲" to "similar/$it" }
+            "search", "lyric-search" -> "搜索 · ${source.substringAfter('/')}" to Tab.Search.name
+            "heart" -> "心动模式" to source.split('/').take(3).joinToString("/")
+            "shared-song" -> id?.let { "分享的歌曲" to "shared-song/$it" }
+            "device" -> "本地音乐" to "device"
+            "cloud" -> "音乐云盘" to "cloud"
+            "daily" -> "每日推荐" to "daily"
+            "liked" -> "我喜欢的音乐" to "liked"
+            "recent" -> "最近播放" to "recent"
+            else -> null
+        }
+    }
+
+    internal fun returnToOrigin(route: String, song: ULong) {
+        if (route == Tab.Search.name) {
+            val source = queueSource ?: return
+            facet = if (source.startsWith("lyric-search/") && repository is MoreDiscovery) 5 else 0
+            query = source.substringAfter('/')
+        }
+        open(route)
+        (currentVisit as? PageVisit.Playlist)?.locate = song
+    }
+
+    internal fun clearUpcoming() {
+        if (fmActive || nextInQueue.isEmpty()) return
+        val current = upcoming.indexOfFirst { it.id == track?.id }
+        val keep = if (playbackMode == PlaybackMode.InOrder) upcoming.take(current + 1)
+            else listOfNotNull(track)
+        // Detach from playlist pagination so a late page cannot refill the cleared queue.
+        queueSource = null
+        playlistQueueVersion++
+        playlistTracksFetched = 0
+        manualPlaylistTracks.clear()
+        originalOrder = originalOrder?.filter { it.id == track?.id }
+        upcoming = keep
+        notice = PlayerNotice("已清空待播歌曲")
+    }
+
     internal fun removeQueuedSong(index: Int) {
         if (fmActive || index !in nextInQueue.indices) return
         val current = upcoming.indexOfFirst { it.id == track?.id }
         val position = (current + 1 + index).mod(upcoming.size)
         val order = upcoming.toMutableList()
         val removed = order.removeAt(position)
+        val prior = upcoming
+        val priorOriginal = originalOrder
         originalOrder = originalOrder?.filterNot { it.id == removed.id }
         upcoming = order
-        notice = PlayerNotice("已从队列移除《${removed.name}》")
+        notice = PlayerNotice("已从队列移除《${removed.name}》", undo = {
+            if (upcoming == order) {
+                upcoming = prior
+                originalOrder = priorOriginal
+            }
+        })
     }
 
     private fun canPlay() =
@@ -1196,8 +1510,18 @@ class PlayerState(
         play(upcoming[target], upcoming, queueSource)
     }
 
+    internal val reports = kotlinx.coroutines.channels.Channel<ListenReport>(16)
+    private val heard = HeardTime()
+
     internal fun finishTrack() {
         val song = track ?: return
+        val owner = account?.id
+        val seconds = heard.finish(selectionVersion, owner)
+        if (!song.id.isDeviceSong && syncListens && owner != null && seconds > 0u && stream?.trialRange == null) {
+            val source = queueSource?.takeIf { it.substringBefore('/') in setOf("playlist", "playlist-view", "album") }
+                ?.substringAfter('/')?.substringBefore('/')?.toULongOrNull()
+            reports.trySend(ListenReport(owner, song.id, source, seconds))
+        }
         val timer = sleepTimer
         if (timer is SleepTimer.AfterSong && timer.id == song.id ||
             timer is SleepTimer.Deadline && timer.remaining() <= kotlin.time.Duration.ZERO) {
@@ -1247,6 +1571,7 @@ class PlayerState(
         stoppedAfterSong = false
         resumeSeek = null
         together?.record("PROGRESS", song.id, playing, target)
+        heard.discontinuity()
         if (audio == null) positionMs = target else audio.seek(song.id, target)
     }
 
@@ -1255,6 +1580,7 @@ class PlayerState(
     }
 
     internal fun syncPlayback(position: Long, isPlaying: Boolean) {
+        if (syncListens) heard.sample(selectionVersion, account?.id, position, isPlaying)
         positionMs = position
         playing = isPlaying
     }
@@ -1281,7 +1607,7 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
-        invalidateHomePreview()
+        invalidatePlaylistCache()
         userLists = emptyList()
         playlistDestination = null
         playlistDraft = null
@@ -1302,6 +1628,7 @@ class PlayerState(
             fmSongs = emptyList()
             fmIndex = 0
         }
+        radioMode = RadioMode.DEFAULT
         discardedFm.clear()
         nickname = name
         retry++
@@ -1341,7 +1668,8 @@ class PlayerState(
             daily = emptyList()
             dailyReasons = emptyMap()
             playlists = emptyList()
-            invalidateHomePreview()
+            invalidatePlaylistCache()
+            radioMode = RadioMode.DEFAULT
             discardedFm.clear()
             fmSongs = emptyList()
             fmIndex = 0
@@ -1364,6 +1692,7 @@ class PlayerState(
             trackPalettes.clear()
             playlistPreview = null
             albumPreview = null
+            clearHistory()
             tabStacks = newTabStacks()
             playing = false
             positionMs = 0
@@ -1443,6 +1772,39 @@ class PlayerState(
         }
     }
 
+    internal suspend fun managePlaylist(id: ULong, deleting: Boolean = false,
+        edit: suspend PlaylistManagement.(ULong) -> Unit): Boolean {
+        val api = repository as? PlaylistManagement ?: return false
+        val owner = account?.id ?: return false
+        val generation = accountGeneration
+        return withContext(NonCancellable) {
+            playlistLock.withLock {
+                if (generation != accountGeneration) return@withLock false
+                var success = false
+                sessionRequest({ api.edit(owner) }, { success = true }, {})
+                if (generation != accountGeneration) return@withLock false
+                val removed = deleting && success
+                val visits = tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>().filter { it.playlistId == id }
+                if (removed) {
+                    clearHistory()
+                    playlistEdits[id] = null
+                    userLists = userLists.filterNot { it.id == id }
+                    tabStacks.values.forEach { stack -> stack.removeAll { it in visits } }
+                } else {
+                    visits.forEach { it.detail = null; it.revision++ }
+                    sessionRequest({ repository.playlistDetail(id, 0, 0).summary }, { updated ->
+                        playlistEdits[id] = updated
+                        userLists = userLists.map { if (it.id == id) updated else it }
+                    }, {})
+                }
+                if (generation != accountGeneration) return@withLock false
+                invalidatePlaylistCache()
+                notice = PlayerNotice(if (removed) "已删除歌单" else if (success) "歌单已更新" else "未能确认全部更改，请查看歌单")
+                success
+            }
+        }
+    }
+
     internal suspend fun addToPlaylist(target: PlaylistDestination, list: PlaylistSummary) {
         val api = repository as? PlaylistEditor ?: return
         val owner = account?.id ?: return
@@ -1458,7 +1820,7 @@ class PlayerState(
                         val updated = list.copy(trackCount = result.trackCount)
                         userLists = userLists.map { if (it.id == list.id) updated else it }
                         playlistEdits[list.id] = updated
-                        if (playlists.any { it.id == list.id }) invalidateHomePreview()
+                        invalidatePlaylistCache()
                         tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>()
                             .filter { it.playlistId == list.id }.forEach { visit ->
                                 visit.detail = null
@@ -1500,6 +1862,7 @@ class PlayerState(
 
     suspend fun favorite(song: TrackSummary? = track) {
         song ?: return
+        if (song.id.isDeviceSong) { notice = PlayerNotice("本地歌曲无法加入网易云喜欢列表"); return }
         if (repository is QrLoginRepository && nickname == null) {
             requestLogin()
             return
@@ -1511,6 +1874,7 @@ class PlayerState(
             sessionRequest(
                 { repository.setLiked(song.id, added) },
                 {
+                    userLists.firstOrNull { it.isLikedPlaylist }?.let { firstPages.remove(it.id) }
                     likedIds = if (added) likedIds + song.id else likedIds - song.id
                     favorites.removeAll { it.id == song.id }
                     if (added) favorites.add(0, song)
