@@ -76,6 +76,18 @@ internal fun lyricCues(lines: List<LyricLine>, durationMs: Long, translations: B
     return cues
 }
 
+// Both lyric readers sort by start time. Find the upper bound so simultaneous
+// translations and repeated timestamps select the last visible cue, even after a seek.
+internal inline fun <T> List<T>.cueAt(timeMs: Long, start: (T) -> Long): Int {
+    var low = 0
+    var high = size
+    while (low < high) {
+        val middle = (low + high) ushr 1
+        if (start(this[middle]) <= timeMs) low = middle + 1 else high = middle
+    }
+    return low - 1
+}
+
 @Composable
 internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
     val raw = s.verses?.lines
@@ -104,7 +116,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
     val position = rememberDisplayPosition(s)
     val current by remember(position, lines) { derivedStateOf {
         val now = position() - s.lyricOffset
-        lines.indexOfLast { it.line.startMs <= now }
+        lines.cueAt(now) { it.line.startMs }
     } }
     val share = LocalMusicLinks.current
     var excerpt by remember(lines) { mutableStateOf<Int?>(null) }
