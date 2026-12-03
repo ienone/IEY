@@ -12,6 +12,7 @@ class PlaylistEditingTest {
         val template = LocalIeyRepository.playlistDetail(id, 0, 1)
         val songs = List(12) { template.tracks.first().copy(id = (it + 1).toULong()) }
         val ids = songs.map { it.id }
+        var batches = 0
         var reads = 0
         val api = object : IeyRepository by LocalIeyRepository, PlaylistSongReader {
             override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
@@ -22,6 +23,7 @@ class PlaylistEditingTest {
             }
 
             override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> {
+                batches++
                 assertEquals(songs.drop(5).map { it.id }, ids)
                 return songs.drop(5)
             }
@@ -34,8 +36,20 @@ class PlaylistEditingTest {
         state.completePreviewQueue(id)
         assertEquals(songs, state.upcoming)
         state.open("list/$id")
-        assertEquals(ids, (state.currentVisit as PageVisit.Playlist).detail?.trackIds)
+        val detail = assertNotNull((state.currentVisit as PageVisit.Playlist).detail)
+        assertEquals(ids, detail.trackIds)
+        state.changePlaybackMode(PlaybackMode.Shuffle)
+        assertEquals(songs.subList(5, 9), state.playlistPage(id, detail, 5, 4).tracks)
+        assertEquals(songs.drop(9), state.playlistPage(id, detail, 9, Int.MAX_VALUE).tracks)
         assertEquals(1, reads)
+        assertEquals(1, batches)
+        // A new catalog snapshot can contain updated metadata for the same IDs.
+        state.playlistPage(id, detail.copy(summary = detail.summary.copy()), 5, 7)
+        assertEquals(2, batches)
+        state.changePlaybackMode(PlaybackMode.InOrder)
+        state.removeQueuedSong(4)
+        assertEquals(songs.drop(5), state.playlistPage(id, detail, 5, 7).tracks)
+        assertEquals(3, batches)
     }
 
     @Test

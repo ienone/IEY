@@ -36,7 +36,7 @@ internal fun PlaylistManager(s: PlayerState, initial: PlaylistDetail, close: () 
         request({
             val all = initial.tracks.toMutableList()
             while (all.size < initial.totalTracks) {
-                val page = s.repository.playlistPage(id, initial, all.size, 500)
+                val page = s.playlistPage(id, initial, all.size, 500)
                 check(page.totalTracks == initial.totalTracks && page.tracks.isNotEmpty())
                 all.addAll(page.tracks)
             }
