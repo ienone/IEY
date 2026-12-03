@@ -2,6 +2,7 @@
 
 package studio.iey.theme
 
+import androidx.collection.LruCache
 import androidx.compose.animation.core.animate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.*
@@ -36,21 +37,16 @@ internal val LocalPaletteStyle = compositionLocalOf { PaletteStyle.Cmf }
 data class AmbientPalette(val c0: Color, val second: Color? = null, val third: Color? = null) {
     val colors get() = listOfNotNull(c0, second, third)
 
-    // The artwork cache owns the seeds. Resolve only the styles and modes actually displayed.
-    private fun variants(dark: Boolean, contrast: Boolean = false) = PaletteStyle.entries.map { style ->
-        lazy { PaletteColors(this, dark, style, contrast) }
-    }
-    private val light by lazy { variants(false) }
-    private val night by lazy { variants(true) }
-    private val black by lazy { variants(true, true) }
-    internal fun resolve(dark: Boolean, style: PaletteStyle, highContrastDark: Boolean = false): PaletteColors {
-        val variants = when {
-            !dark -> light
-            highContrastDark -> black
-            else -> night
-        }
-        return variants[style.ordinal].value
-    }
+    internal fun resolve(dark: Boolean, style: PaletteStyle, highContrastDark: Boolean = false): PaletteColors =
+        checkNotNull(resolved[SchemeKey(this, dark, style, dark && highContrastDark)])
+}
+
+// Hundreds of covers can stay in the artwork history. Keep their seeds cheap and
+// bound the much larger HCT schemes independently, including settings previews.
+private data class SchemeKey(val palette: AmbientPalette, val dark: Boolean, val style: PaletteStyle, val contrast: Boolean)
+
+private val resolved = object : LruCache<SchemeKey, PaletteColors>(48) {
+    override fun create(key: SchemeKey) = PaletteColors(key.palette, key.dark, key.style, key.contrast)
 }
 
 internal class PaletteColors(palette: AmbientPalette, dark: Boolean, style: PaletteStyle, highContrast: Boolean) {
