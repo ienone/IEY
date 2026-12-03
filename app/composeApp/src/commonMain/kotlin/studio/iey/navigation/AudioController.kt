@@ -22,3 +22,19 @@ interface AudioController {
 
     suspend fun synchronize(player: PlayerState)
 }
+
+internal data class EqualizerSettings(val bands: List<Int> = List(5) { 0 }, val balance: Int = 0) {
+    fun encode() = (bands + balance).joinToString(",")
+    companion object {
+        fun decode(text: String): EqualizerSettings {
+            val values = text.split(',').map { it.toIntOrNull() ?: return EqualizerSettings() }
+            if (values.size != 6 || values.take(5).any { it !in -12..12 } || values.last() !in -100..100)
+                return EqualizerSettings()
+            return EqualizerSettings(values.take(5), values.last())
+        }
+    }
+}
+
+internal interface EqualizerOutput {
+    fun equalize(bands: List<Int>, balance: Int)
+}

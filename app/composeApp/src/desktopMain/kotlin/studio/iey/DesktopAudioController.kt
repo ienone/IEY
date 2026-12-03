@@ -17,12 +17,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.PlaybackState
 import studio.iey.data.Availability
+import studio.iey.data.isDeviceSong
 import studio.iey.data.StreamResolution
 import studio.iey.navigation.AudioController
 import studio.iey.navigation.PlayerState
 
 class DesktopAudioController internal constructor(private val openDevice: () -> DesktopAudioEngine) :
-    AudioController, AutoCloseable {
+    AudioController, studio.iey.navigation.EqualizerOutput, AutoCloseable {
     constructor() : this({ DesktopAudioEngine() })
     constructor(engine: DesktopAudioEngine) : this({ engine }) {
         device = lazyOf(engine)
@@ -47,6 +48,19 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
     @Volatile private var loadedSelection: Selection? = null
     private var generation = 0L
     private var outputVolume = 1f
+    private var bands = List(5) { 0.toByte() }
+    private var balance: Byte = 0
+
+    override fun equalize(bands: List<Int>, balance: Int) {
+        lifetime.read {
+            if (closed) return
+            synchronized(this) {
+                this.bands = bands.map(Int::toByte)
+                this.balance = balance.toByte()
+                if (device.isInitialized()) device.value.setEqualizer(this.bands, this.balance)
+            }
+        }
+    }
 
     override fun setVolume(volume: Float) {
         lifetime.read {
@@ -60,6 +74,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
 
     @Synchronized
     private fun applyVolumeAfterOpen(engine: DesktopAudioEngine) {
+        engine.setEqualizer(bands, balance)
         if (outputVolume != 1f) engine.setVolume(outputVolume)
     }
 
@@ -164,7 +179,17 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
     }
 
     private suspend fun openAndFollow(player: PlayerState, selection: Selection, attempt: Int) {
-        val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
+        if (selection.id.isDeviceSong) {
+            val path = player.deviceMusic?.location(selection.id) ?: error("找不到本地音乐文件")
+            val stream = StreamResolution(selection.id, null, null, null, null, Availability.Playable)
+            player.resolved(stream)
+            val duration = prepare(path, local = true)
+            if (requests.value?.selection != selection) return
+            loadedSelection = selection
+            follow(player, selection, stream, duration)
+            return
+        }
+        val stream = player.resolvePlayback(selection.id)
         if (requests.value?.selection != selection) return
         player.resolved(stream)
         val url =
@@ -186,14 +211,14 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
         follow(player, selection, stream, duration)
     }
 
-    private fun prepareEngine(engine: DesktopAudioEngine, url: String): Long? {
+    private fun prepareEngine(engine: DesktopAudioEngine, url: String, local: Boolean): Long? {
         applyVolumeAfterOpen(engine)
-        engine.loadUrl(url)
+        if (local) engine.loadFile(url) else engine.loadUrl(url)
         return engine.snapshot().durationMs?.toLong()
     }
 
-    private suspend fun prepare(url: String): Long? {
-        if (!replaceable) return withOpenDevice { prepareEngine(device.value, url) }
+    private suspend fun prepare(url: String, local: Boolean = false): Long? {
+        if (!replaceable) return withOpenDevice { prepareEngine(device.value, url, local) }
         // Native HTTP reads block. A new selection must be able to open its own
         // decoder while the old CDN connection is still waiting for headers.
         return suspendCancellableCoroutine { continuation ->
@@ -218,7 +243,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
                             if (closed || device !== owner) throw CancellationException("播放请求已切换")
                             owner.value
                         }
-                        prepareEngine(engine, url)
+                        prepareEngine(engine, url, local)
                     })
                 } finally {
                     workerDone.complete(Unit)

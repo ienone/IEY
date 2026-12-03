@@ -98,9 +98,10 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     fun record(action: String, song: ULong, playing: Boolean, position: Long, former: ULong = song) {
+        if (song.isDeviceSong) return
         if (!applying && room != null && s.account?.id == owner) {
             latestInput++
-            if (changes.trySend(RoomCommand(former, song, action, playing, position)).isSuccess) pendingCommands++
+            if (changes.trySend(RoomCommand(if (former.isDeviceSong) song else former, song, action, playing, position)).isSuccess) pendingCommands++
         }
     }
 
@@ -114,7 +115,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 if (!active()) break
                 try {
                     lastSent = maxOf(lastSent + 1u, Clock.System.now().toEpochMilliseconds().toULong())
-                    val order = (s.upcoming.take(1000).map { it.id }).let { ids ->
+                    val order = (s.upcoming.filterNot { it.id.isDeviceSong }.take(1000).map { it.id }).let { ids ->
                         if (command.song in ids) ids else (ids.take(999) + command.song)
                     }
                     if (order != sharedOrder) {
@@ -130,6 +131,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         }
         var cycle = 0
         while (active()) {
+            if (s.track?.id?.isDeviceSong == true) { delay(1000); continue }
             try {
                 if (cycle % 5 == 4) {
                     val refreshed = api.room(me)
