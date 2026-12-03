@@ -10,6 +10,84 @@ import kotlin.test.*
 
 class PlaybackSessionTest {
     @Test
+    fun repeatedSongsAdvancePastTheSecondOccurrenceAfterEditsAndRestart() = runBlocking {
+        val (a, b, c, extra) = LocalIeyRepository.dailySongs()
+        val songs = listOf(a, b, a, c)
+        val dir = Files.createTempDirectory("iey-repeat-").toFile()
+        try {
+            val files = FilePlaybackSessions(dir.toOkioPath())
+            files.save("local", PlaybackSession(SavedQueue(songs), Playhead(a.id, 0)))
+            val player = PlayerState(sessionStore = files)
+            val session = launch { player.observePlaybackSession() }
+            try {
+                withTimeout(5000) { while (player.track == null) delay(5) }
+                player.skip(1)
+                player.finishTrack()
+                assertEquals(c, player.nextInQueue.first())
+                player.removeQueuedSong(1)
+                assertEquals(c, player.nextInQueue.first())
+                assertNotNull(player.notice?.undo).invoke()
+                player.queueSong(extra, playNext = false)
+                assertEquals(c, player.nextInQueue.first())
+                player.savePlaybackOnExit()
+            } finally { session.cancelAndJoin() }
+
+            val restored = PlayerState(sessionStore = FilePlaybackSessions(dir.toOkioPath()))
+            val resume = launch { restored.observePlaybackSession() }
+            try {
+                withTimeout(5000) { while (restored.track == null) delay(5) }
+                restored.finishTrack()
+                assertEquals(c, restored.track)
+                restored.skip(-1)
+                assertEquals(c, restored.nextInQueue.first())
+                restored.changePlaybackMode(PlaybackMode.Shuffle)
+                assertEquals(2, restored.upcoming.count { it.id == a.id })
+            } finally { resume.cancelAndJoin() }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
+    fun unfinishedPlaylistRestoresItsOrderAndCompletedQueueStopsFetching() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(8)
+        val ids = songs.map { it.id }
+        val dir = Files.createTempDirectory("iey-playlist-resume-").toFile()
+        var reads = 0
+        val repo = object : IeyRepository by LocalIeyRepository, PlaylistSongReader {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail =
+                fail("The upstream playlist may have changed")
+            override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> {
+                reads++
+                assertEquals(songs.drop(3).map { it.id }, ids)
+                return songs.drop(3)
+            }
+        }
+        try {
+            val store = FilePlaybackSessions(dir.toOkioPath())
+            val player = PlayerState(repository = repo, sessionStore = store)
+            val session = launch(start = CoroutineStart.UNDISPATCHED) { player.observePlaybackSession() }
+            try {
+                val page = PlaylistDetail(PlaylistSummary(71u, "分页", 8), null, 8, 0, songs.take(3), trackIds = ids)
+                player.cachePlaylist(page, player.previewRevision)
+                player.play(songs.first(), page.tracks, "playlist/71")
+                player.removeQueuedSong(0)
+                withTimeout(5000) { while (store.read("local") == null) delay(5) }
+                player.savePlaybackOnExit()
+            } finally { session.cancelAndJoin() }
+            val restored = PlayerState(repository = repo, sessionStore = store)
+            val resume = launch { restored.observePlaybackSession() }
+            try {
+                withTimeout(5000) { while (restored.track == null) delay(5) }
+                restored.completePreviewQueue(71u)
+                restored.completePreviewQueue(71u)
+                assertEquals(songs - songs[1], restored.upcoming)
+                assertEquals(1, reads)
+                restored.savePlaybackOnExit()
+                assertEquals(emptyList(), store.read("local")?.queue?.playlistOrder)
+            } finally { resume.cancelAndJoin() }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun fileKeepsQueueAndPlayheadConsistentAcrossOwnersAndInterruptedUpdates() = runBlocking {
         val dir = Files.createTempDirectory("iey-playback-").toFile()
         try {

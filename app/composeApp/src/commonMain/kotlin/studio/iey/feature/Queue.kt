@@ -12,7 +12,6 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -71,9 +70,11 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     var searching by remember(s.queueSource) { mutableStateOf(false) }
     var query by remember(searching) { mutableStateOf("") }
     val needle = query.trim()
-    val visible = remember(upcoming, needle) {
-        if (needle.isEmpty()) upcoming else upcoming.filter { it.matchesQuery(needle) }
+    val matches = remember(upcoming, needle) {
+        if (needle.isEmpty()) null else upcoming.indices.filter { upcoming[it].matchesQuery(needle) }
     }
+    val visibleCount = matches?.size ?: upcoming.size
+    fun queueSlot(index: Int) = matches?.get(index) ?: index
     var saving by remember { mutableStateOf<List<ULong>?>(null) }
     saving?.let { CopyTracksDialog(s, it) { saving = null } }
     var clearing by remember { mutableStateOf(false) }
@@ -141,7 +142,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     trailingIcon = { Action(Glyph.Close, "退出查找", { searching = false }, ActionTone.Ghost, size = 48.dp) })
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 LaunchedEffect(query) { list.scrollToItem(0) }
-                if (visible.isEmpty()) Text("没有匹配的曲目", Modifier.padding(12.dp))
+                if (visibleCount == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
             }
             if (song != null && !searching) {
                 s.playbackOrigin()?.let { (title, route) ->
@@ -202,9 +203,11 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                 .then(if (editing && unique) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
                 contentPadding = PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                itemsIndexed(visible, key = if (unique) { _, item -> item.id.toString() } else null) { index, track ->
+                items(visibleCount, key = if (unique) { index -> upcoming[queueSlot(index)].id.toString() } else null) { index ->
+                    val slot = queueSlot(index)
+                    val track = upcoming[slot]
                     val top = if (index == 0) 18.dp else 4.dp
-                    val bottom = if (index == visible.lastIndex) 18.dp else 4.dp
+                    val bottom = if (index == visibleCount - 1) 18.dp else 4.dp
                     var actions by remember(track.id, editing) { mutableStateOf(false) }
                     val lifted = sorting.active == track.id
                     val itemShape = if (lifted) RoundedCornerShape(14.dp) else RoundedCornerShape(top, top, bottom, bottom)
@@ -218,7 +221,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                         } else Modifier)) {
                         fun queuePosition(): Int {
                             val next = s.nextInQueue
-                            return if (next.getOrNull(index)?.id == track.id) index else next.indexOfFirst { it.id == track.id }
+                            return if (next.getOrNull(slot)?.id == track.id) slot else next.indexOfFirst { it.id == track.id }
                         }
                         val remove = { s.removeQueuedSong(queuePosition()) }
                         val playNext = {
@@ -237,7 +240,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                                     }
                                     .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
                                     .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
-                                        if (editing) actions = true else s.play(track, queue, s.queueSource)
+                                        if (editing) actions = true
+                                        else queuePosition().takeIf { it >= 0 }?.let { s.skip(it + 1) }
                                     }
                                     .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
