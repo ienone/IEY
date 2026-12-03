@@ -2,6 +2,8 @@ package studio.iey
 
 import androidx.compose.ui.graphics.Color
 import kotlin.test.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import studio.iey.data.*
 import studio.iey.feature.*
@@ -64,6 +66,31 @@ class MusicWorkspaceTest {
 }
 
 class DeviceMusicTest {
+    @Test fun firstAccessRetriesAndSharesOneIndexAcrossPlaybackAndImports() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("iey-lazy-index").toFile()
+        try {
+            val index = dir.resolve("library.json")
+            check(index.mkdir())
+            val source = deviceMusicSource(dir)
+            val player = PlayerState(deviceMusic = source)
+            assertNull(source.library)
+            assertFailsWith<java.io.IOException> { source.open() }
+            assertNull(source.library)
+            check(index.delete())
+            val song = dir.resolve("track.flac")
+            song.resolveSibling("track.lrc").writeText("[00:01]Hello")
+            val opened = List(8) { async { source.open() } }.awaitAll()
+            opened.forEach { assertSame(source.library, it) }
+            player.importMusic({ listOf(song.path) }) { DeviceTags("Track", "", "", 6000) }
+            val track = opened.first().songs.single()
+            val restored = PlayerState(deviceMusic = deviceMusicSource(dir))
+            restored.play(track, listOf(track), "device")
+            restored.loadLyrics(track.id)
+            assertEquals("Hello", restored.verses?.lines?.single()?.text)
+            assertEquals(song.path, restored.deviceMusic?.library?.location(track.id))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun indexSurvivesRestartAndReadsAdjacentTimedLyrics() = runBlocking {
         val dir = java.nio.file.Files.createTempDirectory("iey-device-test").toFile()
         try {

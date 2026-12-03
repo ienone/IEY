@@ -108,7 +108,7 @@ class IeyApplication : Application() {
             val time = listening
             val guest = !sessions.hasStoredSession()
             val repo = RustIeyRepository(IeyCore(), sessions::save, sessions::clear)
-            val music = studio.iey.data.FileMusicLibrary(noBackupFilesDir.resolve("music"))
+            val music = studio.iey.data.deviceMusicSource(noBackupFilesDir.resolve("music"))
             val state = withContext(Dispatchers.Main.immediate) {
                 PlayerState(
                     darkMode = systemDark,

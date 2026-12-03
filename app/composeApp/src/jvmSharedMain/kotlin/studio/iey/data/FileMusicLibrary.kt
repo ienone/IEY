@@ -15,8 +15,9 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.json.Json
 
-internal data class DeviceTags(val title: String, val artist: String, val album: String, val duration: Long,
-    val artwork: ByteArray? = null)
+internal fun deviceMusicSource(directory: File) = DeviceMusicSource {
+    withContext(Dispatchers.IO) { FileMusicLibrary(directory) }
+}
 
 @Serializable
 private data class Entry(val location: String, val song: TrackSummary)
@@ -26,13 +27,11 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
     private val index = dir.resolve("library.json")
     private val lock = Mutex()
     private fun readIndex(): List<Entry> {
-        if (!index.isFile) return emptyList()
+        if (Files.notExists(index.toPath())) return emptyList()
         return try {
-            index.inputStream().use { Json.decodeFromStream<List<Entry>>(it) }
+            index.inputStream().buffered().use { Json.decodeFromStream<List<Entry>>(it) }
         } catch (_: kotlinx.serialization.SerializationException) {
-            runCatching { Files.move(index.toPath(), dir.resolve("library-${System.currentTimeMillis()}.broken").toPath()) }
-            emptyList()
-        } catch (_: java.io.IOException) {
+            Files.move(index.toPath(), dir.resolve("library-${System.currentTimeMillis()}.broken").toPath())
             emptyList()
         }
     }
@@ -40,7 +39,7 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
     override val songs by derivedStateOf { entries.values.map { it.song } }
     override fun location(id: ULong) = entries[id]?.location
 
-    suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int = lock.withLock {
+    override suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int = lock.withLock {
         withContext(Dispatchers.IO) {
             check(dir.isDirectory || dir.mkdirs())
             val next = entries.toMutableMap()
@@ -74,9 +73,7 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
     // Publish before returning to the caller's dispatcher. Cancellation after the
     // atomic move must not leave the next edit working from an obsolete index.
     private fun persist(updated: Map<ULong, Entry>) {
-        if (entries.isEmpty() && index.isFile) {
-            check(index.inputStream().use { Json.decodeFromStream<List<Entry>>(it).isEmpty() })
-        }
+        if (entries.isEmpty() && index.isFile) check(readIndex().isEmpty())
         val temp = dir.resolve("library.tmp")
         try {
             temp.outputStream().buffered().use { Json.encodeToStream(updated.values.toList(), it) }

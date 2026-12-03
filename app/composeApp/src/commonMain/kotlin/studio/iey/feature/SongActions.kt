@@ -58,7 +58,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
     content: @Composable (open: SongMenuTrigger) -> Unit) {
     val scope = rememberCoroutineScope()
     var removing by remember(song.id) { mutableStateOf(false) }
-    val library = s.deviceMusic
+    val library = if (song.id.isDeviceSong) s.deviceMusic?.library else null
     if (removing && library != null) AlertDialog(
         onDismissRequest = { removing = false },
         title = { Text("从本地音乐移除？") },
@@ -93,6 +93,10 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
     }) {
         content(open)
         if (open.expanded) {
+            val source = s.deviceMusic
+            if (song.id.isDeviceSong && source != null && library == null) LaunchedEffect(source) {
+                studio.iey.navigation.request(source::open, {}, { s.notice = studio.iey.navigation.PlayerNotice("读取本地音乐失败") })
+            }
             val close = open::close
             var artists by remember { mutableStateOf(false) }
             val entries: @Composable () -> Unit = {

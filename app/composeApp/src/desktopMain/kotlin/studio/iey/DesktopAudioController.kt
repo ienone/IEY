@@ -180,7 +180,8 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
 
     private suspend fun openAndFollow(player: PlayerState, selection: Selection, attempt: Int) {
         if (selection.id.isDeviceSong) {
-            val path = player.deviceMusic?.location(selection.id) ?: error("找不到本地音乐文件")
+            val path = player.deviceMusic?.open()?.location(selection.id) ?: error("找不到本地音乐文件")
+            if (requests.value?.selection != selection) return
             val stream = StreamResolution(selection.id, null, null, null, null, Availability.Playable)
             player.resolved(stream)
             val duration = prepare(path, local = true)

@@ -56,8 +56,16 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
 
 @Composable
 internal fun DeviceCollectionPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    TrackCollection(s, t, inset, "device", "本地音乐", s.deviceMusic?.songs.orEmpty(), null,
-        "选择设备上的音乐文件", true) {}
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember(s, retry) { mutableStateOf(false) }
+    val source = s.deviceMusic ?: return
+    val library = source.library
+    if (library == null) LaunchedEffect(source, retry) {
+        request(source::open, {}, { failed = true })
+    }
+    val status = if (library != null) null else if (failed) "读取本地音乐失败" else "正在读取本地音乐"
+    TrackCollection(s, t, inset, "device", "本地音乐", library?.songs.orEmpty(), status,
+        "选择设备上的音乐文件", true) { retry++ }
 }
 
 @Composable
