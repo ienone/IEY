@@ -158,6 +158,8 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
                 }
             } else Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                 when {
+                    tracks.isEmpty() && status != null && (!liked || authenticated) ->
+                        StatusLine(status, loading = { LoadingTracks(it) }) { s.retry++ }
                     needle.isNotEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Label("没有匹配的曲目", MaterialTheme.typography.titleMedium)
                         TextButton(onClick = { query = "" }) { Text("清除筛选") }

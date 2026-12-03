@@ -201,6 +201,14 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
 @Composable
 internal fun ListeningWeek(s: PlayerState) {
     val cs = MaterialTheme.colorScheme
+    if (s.awaitingWeekStats) {
+        Surface(shape = RoundedCornerShape(28.dp), color = cs.secondaryContainer) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 180.dp), contentAlignment = Alignment.Center) {
+                LoadingLine("正在读取听歌统计")
+            }
+        }
+        return
+    }
     val date = s.date
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)
     val first = remember(s, date) { s.firstListeningDay() }?.let { it.minus(it.dayOfWeek.ordinal, DateTimeUnit.DAY) }

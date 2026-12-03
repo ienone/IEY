@@ -281,6 +281,9 @@ class PlayerState(
     }
 
     private var deviceSeconds by mutableStateOf(storedWeek())
+    internal val awaitingWeekStats: Boolean
+        get() = weekly == null && feedStatus[Feed.Stats] == "正在加载" && deviceSeconds.all { it == 0L }
+
     val stats: PlayStats
         get() =
             PlayStats(
@@ -303,7 +306,9 @@ class PlayerState(
         }
     }
 
-    internal val feedStatus = mutableStateMapOf<Feed, String>()
+    // A missing status means the request succeeded, including a genuinely empty result.
+    private val initialFeedStatus = Feed.entries.associateWith { "正在加载" }
+    internal val feedStatus = mutableStateMapOf<Feed, String>().apply { putAll(initialFeedStatus) }
     private val favoriteEdits = mutableMapOf<ULong, Boolean>()
     private val likesLock = Mutex()
     private var likedIds by mutableStateOf(emptySet<ULong>())
@@ -1327,7 +1332,7 @@ class PlayerState(
             audioInfo = false
             expansionTarget = 0f
             smsSentAt = null
-            feedStatus.clear()
+            feedStatus.putAll(initialFeedStatus)
             notice = PlayerNotice("已退出登录")
             selectTab(Tab.Profile)
             retry++

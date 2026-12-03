@@ -143,14 +143,14 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
             if (largeText && !guest) dateOrLogin()
-            if (songs.isEmpty()) {
-                StatusLine(s.songsStatus) { s.retry++ }
-                return@Column
-            }
-            val state = rememberCarouselState { songs.size }
             val height = if (largeText) 228.dp else if (compact) 168.dp else 216.dp
             val leadWidth =
                 if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
+            if (songs.isEmpty()) {
+                StatusLine(s.songsStatus, loading = { LoadingCarousel(it, leadWidth, height) }) { s.retry++ }
+                return@Column
+            }
+            val state = rememberCarouselState { songs.size }
             val peek = if (largeText) 40.dp else minOf(leadWidth * .66f, width - leadWidth - 8.dp)
             HorizontalMultiBrowseCarousel(
                 state = state,

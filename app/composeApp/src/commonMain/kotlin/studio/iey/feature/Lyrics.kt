@@ -81,11 +81,8 @@ internal fun Lyrics(s: PlayerState, compact: Boolean) {
     if (lines.isNullOrEmpty()) {
         val scope = rememberCoroutineScope()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Label(when {
-                lines != null -> "暂无歌词"
-                s.lyricsFailed -> "歌词加载失败"
-                else -> "正在加载歌词"
-            }, muted = true)
+            if (lines == null && !s.lyricsFailed) LoadingLine("正在加载歌词")
+            else Label(if (lines != null) "暂无歌词" else "歌词加载失败", muted = true)
             if (s.lyricsFailed && lines == null) {
                 TextButton(onClick = { s.track?.id?.let { scope.launch { s.loadLyrics(it) } } }) {
                     Text("重新加载歌词")
