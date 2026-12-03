@@ -42,6 +42,10 @@ for directory in sys.argv[1:]:
     scenarios = ("startup", "catalog") if catalog else ("startup", "tab", "player", "scroll", "interaction")
     if any(row["phase"] == "lyrics" for row in runs[0]):
         scenarios = ("startup", "expand", "lyrics")
+    if "queue_ui_bytes=" in logs[0]:
+        scenarios = ("startup", "open_queue", "queue")
+        for key in ("install_bytes", "queue_ui_bytes"):
+            print(key, median(int(re.search(key + r"=(\d+)", log)[1]) for log in logs))
     for phase in scenarios:
         phases = ("tab", "player", "scroll") if phase == "interaction" else (phase,)
         groups = {"all": lambda step: True}
