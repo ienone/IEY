@@ -4,6 +4,9 @@ import coil3.Extras
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.Uri
+import coil3.key.Keyer
+import coil3.request.Options
 import coil3.disk.DiskCache
 import coil3.intercept.Interceptor
 import coil3.request.ErrorResult
@@ -24,22 +27,47 @@ internal fun buildArtworkDiskCache(directory: Path): DiskCache = DiskCache.Build
 internal fun configureArtworkCache() {
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
-            .components { add(NetEaseCoverThumbnail) }
+            .components {
+                add(NetEaseCoverThumbnail)
+                add(NetEaseCoverKeyer)
+            }
             .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(24L * 1024 * 1024).weakReferencesEnabled(false).build() }
             .diskCache { openArtworkDiskCache(artworkCacheDirectory(context)) }.build()
     }
 }
 
+private val thumbnailSize = Regex("([?&])param=\\d+y\\d+(?=&|#|$)")
+
+internal fun playerCoverUrl(url: String, pixels: Int): String {
+    val host = url.substringAfter("://").substringBefore('/').lowercase()
+    if (!host.endsWith(".music.126.net")) return url
+    return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
+}
+
+// Share decoded pixels across public CDN mirrors. Keep size, transformations and
+// disk URLs distinct so existing offline entries remain readable.
+internal object NetEaseCoverKeyer : Keyer<Uri> {
+    private val cover = Regex("""(https?://)p[0-9]+\.music\.126\.net(/[^?#]+\.[jJ][pP][gG](?:\?param=[0-9]+y[0-9]+)?)""")
+
+    override fun key(data: Uri, options: Options): String? {
+        val match = cover.matchEntire(data.toString()) ?: return null
+        return "iey-cover:" + match.groupValues[1] + match.groupValues[2]
+    }
+}
+
 internal object NetEaseCoverThumbnail : Interceptor {
+    val pixels = Extras.Key(0)
     val enabled = Extras.Key(false)
     private val sizes = intArrayOf(64, 96, 128, 192, 256, 384, 512, 640, 768, 896, 1024, 1280, 1536, 2048)
     private val thumbnailQuery = Regex("param=\\d+y\\d+")
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val request = chain.request
-        val url = request.data as? String
-        if (request.extras[enabled] != true || url == null) return chain.proceed()
-        val thumbnail = thumbnailUrl(url, chain.size) ?: return chain.proceed()
+        val url = request.data as? String ?: return chain.proceed()
+        val thumbnail = (if (request.extras[enabled] == true) thumbnailUrl(url, chain.size) else null)
+            ?: request.extras[pixels]?.takeIf { it > 0 }?.let { playerCoverUrl(url, it) }
+            ?: url
+        if (thumbnail == url) return chain.proceed()
         val result = chain.withRequest(request.newBuilder().data(thumbnail).build()).proceed()
         // Some covers are only available as originals, including older offline cache entries.
         return if (result is ErrorResult) chain.proceed() else result
@@ -55,7 +83,7 @@ internal object NetEaseCoverThumbnail : Interceptor {
         val query = uri.query
         if (query != null && !thumbnailQuery.matches(query)) return null
         val target = "param=${pixels}y${pixels}"
-        return if (query == target) null else "${data.substringBefore('?')}?$target"
+        return if (query == target) data else "${data.substringBefore('?')}?$target"
     }
 }
 

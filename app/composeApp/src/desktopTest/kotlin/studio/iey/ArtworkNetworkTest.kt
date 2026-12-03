@@ -30,13 +30,25 @@ import studio.iey.feature.playerCoverUrl
 
 class ArtworkNetworkTest {
     @Test
-    fun detailKeepsThumbnailWhileLargerCoverIsStillDownloading() {
+    fun detailKeepsThumbnailWhileLargerCoverIsStillDownloading() = checkDetail(false)
+
+    @Test
+    fun detailKeepsThumbnailWhenLargerCoverFails() = checkDetail(true)
+
+    private fun checkDetail(rejectLarge: Boolean) {
+        val rejected = AtomicBoolean()
         val requests = java.util.concurrent.atomic.AtomicInteger()
         val release = java.util.concurrent.CountDownLatch(1)
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/art") { exchange ->
             val large = requests.incrementAndGet() > 1
             if (large) release.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            if (large && rejectLarge) {
+                exchange.sendResponseHeaders(404, -1)
+                exchange.close()
+                rejected.set(true)
+                return@createContext
+            }
             val bitmap = BufferedImage(128, 128, BufferedImage.TYPE_INT_RGB)
             val graphics = bitmap.createGraphics()
             graphics.color = if (large) java.awt.Color.BLUE else java.awt.Color.RED
@@ -73,8 +85,20 @@ class ArtworkNetworkTest {
                 Thread.sleep(10)
             }
             assertEquals(2, requests.get())
+            if (rejectLarge) {
+                // Simulate eviction while the smaller image is still painted on screen.
+                val cache = requireNotNull(coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache)
+                val key = cache.keys.single { it.key == sleeve.url }
+                assertTrue(cache.remove(key))
+            }
             release.countDown()
-            awaitColor(java.awt.Color.BLUE.rgb)
+            if (rejectLarge) {
+                repeat(60) {
+                    assertEquals(java.awt.Color.RED.rgb, center(), "Failed upgrade discarded the thumbnail")
+                    Thread.sleep(10)
+                }
+                assertTrue(rejected.get())
+            } else awaitColor(java.awt.Color.BLUE.rgb)
         } finally {
             release.countDown()
             scene.close()
