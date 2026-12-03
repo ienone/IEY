@@ -270,6 +270,8 @@ pub use iey_core::{SongComment, SongComments};
 
 #[uniffi::remote(Record)]
 struct SongComment {
+    author_id: Option<u64>,
+    liked: bool,
     id: u64,
     author: String,
     content: String,
