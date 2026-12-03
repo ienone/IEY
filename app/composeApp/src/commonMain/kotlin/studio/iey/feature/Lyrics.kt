@@ -231,8 +231,6 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                     val strength = if (pinned && following && current >= 0)
                         (1f - (abs(index - current) - 1).coerceAtLeast(0) * .09f).coerceAtLeast(.78f)
                     else 1f
-                    // Small translations need more ink on light paper. The edge mask handles clipping.
-                    val supportAlpha = if (!s.dark) .74f else .66f
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
                     // Measure the words at their reading size so inactive lines use the full column.
@@ -267,16 +265,9 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                             TimedLyricText(s, line, style, ink, accent, paragraph)
                         } else if (line.text.hasLyricText()) Text(line.text, paragraph, style = style,
                             color = lerp(ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha * strength), accent, emphasis.value))
-                        if (s.lyricRomanization && line.romanization != null && line.romanization.hasLyricText()) {
-                            Text(line.romanization, Modifier.padding(top = 3.dp), textAlign = alignment, style = MaterialTheme.typography.bodyMedium,
-                                fontSize = (readingScale * if (pinned) 13 else if (compact) 14 else 16).sp, color = lerp(ink.copy(alpha = (supportAlpha - .03f) * strength), accent, emphasis.value))
-                        }
-                        val translation = line.translation
-                        if (s.lyricTranslations && translation != null && translation.hasLyricText() && translation.trim() != line.text.trim()) {
-                            Text(translation, Modifier.padding(top = 3.dp), textAlign = alignment, fontSize = (readingScale * if (pinned) 14 else if (compact) 15 else 18).sp,
-                                lineHeight = (readingScale * if (compact) 20 else 24).sp,
-                                color = lerp(ink.copy(alpha = supportAlpha * strength), accent, emphasis.value))
-                        }
+                        LyricDetails(s, compact, line.romanization,
+                            line.translation?.takeIf { s.lyricTranslations && it.trim() != line.text.trim() },
+                            ink, accent, emphasis.value, pinned, strength)
                     }
                 }
             }
@@ -315,4 +306,22 @@ internal fun lyricHeadlineStyle(s: PlayerState, compact: Boolean, pinned: Boolea
     val size = s.lyricSize.scale * if (pinned) 21 else if (compact) 26 else 34
     return MaterialTheme.typography.headlineMedium.copy(textAlign = s.lyricAlignment.alignment, fontSize = size.sp,
         lineHeight = (size * if (pinned) 1.38f else 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
+}
+
+@Composable
+internal fun LyricDetails(s: PlayerState, compact: Boolean, reading: String?, translation: String?,
+    ink: Color, accent: Color, emphasis: Float, pinned: Boolean = false, strength: Float = 1f,
+    modifier: Modifier = Modifier) {
+    val scale = s.lyricSize.scale
+    val alignment = s.lyricAlignment.alignment
+    val detail = modifier.padding(top = 3.dp)
+    val opacity = if (s.dark) .66f else .74f
+    fun color(alpha: Float) = lerp(ink.copy(alpha = alpha * strength), accent, emphasis)
+    if (s.lyricRomanization && reading != null && reading.hasLyricText())
+        Text(reading, detail, textAlign = alignment, color = color(opacity - .03f), style = MaterialTheme.typography.bodyMedium,
+            fontSize = (scale * if (pinned) 13 else if (compact) 14 else 16).sp, lineHeight = (scale * 20).sp)
+    if (s.lyricTranslations && translation != null && translation.hasLyricText())
+        Text(translation, detail, textAlign = alignment, color = color(opacity),
+            fontSize = (scale * if (pinned) 14 else if (compact) 15 else 18).sp,
+            lineHeight = (scale * if (compact) 20 else 24).sp)
 }
