@@ -103,7 +103,7 @@ private data class ThemeColors(val palette: AmbientPalette, val scheme: ColorSch
 @Composable
 private fun rememberThemeColors(raw: AmbientPalette, dark: Boolean, motion: MotionScheme, style: PaletteStyle = LocalPaletteStyle.current,
     highContrastDark: Boolean = LocalHighContrastDark.current): ThemeColors {
-    val target = ambientScheme(raw, dark, style, highContrastDark)
+    val target = remember(raw, dark, style, highContrastDark) { ambientScheme(raw, dark, style, highContrastDark) }
     return ThemeColors(raw, key(dark) { animatedRoles(target, motion) })
 }
 
