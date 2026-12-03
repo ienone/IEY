@@ -98,13 +98,16 @@ internal fun SharedTransitionScope.Pages(
 @Composable
 internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val searching = !compact && s.stack.lastOrNull() == Tab.Search.name
+    val inlineTabs = searching && LocalMobileUi.current
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.widthIn(max = if (inlineTabs) 1040.dp else Dp.Unspecified).fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        if (inlineTabs && s.stack.size > 1) DetailBack(s)
         Box(Modifier.weight(1f)) {
-            if (!compact && s.stack.lastOrNull() == Tab.Search.name) {
+            if (searching) {
                 SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().height(48.dp).testTag("search-pill"))
             } else {
                 Surface(
@@ -132,7 +135,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 }
             }
         }
-
+        if (inlineTabs) Box(Modifier.weight(1.35f)) { SearchFacetTabs(s) }
     }
 }
 

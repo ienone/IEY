@@ -139,7 +139,9 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
     val compact = t.size == SizeClass.Compact
     val link = remember(s.query) { sharedMusic(s.query) }
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
-        Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
+        // Wide phones keep the facets alongside the global field, leaving the
+        // space below it for matches even while the landscape keyboard is open.
+        if (compact || !LocalMobileUi.current) Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.stack.size > 1) DetailBack(s)
             if (compact && LocalWindowDragArea.current == null) SearchInput(s, sharedArt("search-surface").weight(1f).height(50.dp).testTag("search-input"))
@@ -176,7 +178,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
 
 // Facet IDs are also used by saved playback origins.
 @Composable
-private fun SearchFacetTabs(s: PlayerState) {
+internal fun SearchFacetTabs(s: PlayerState) {
     val order = if (s.repository is studio.iey.data.MoreDiscovery) listOf(4, 0, 1, 2, 3, 5) else listOf(4, 0, 1, 2, 3)
     ConnectedButtonGroup(order.map { searchFacets[it] }, order.indexOf(s.facet).coerceAtLeast(0)) { s.facet = order[it] }
 }
