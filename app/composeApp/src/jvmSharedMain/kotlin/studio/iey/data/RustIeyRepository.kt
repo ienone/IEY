@@ -22,7 +22,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, AutoCloseable {
+) : IeyRepository, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -89,6 +89,13 @@ class RustIeyRepository(
             }
         }
     }
+
+    override suspend fun lyricSearch(query: String, offset: Int, limit: Int) =
+        withContext(Dispatchers.IO) { core.lyricSearch(query, offset.toUInt(), limit.toUInt()).map { it.toTrack() } }
+    override suspend fun radioMode(owner: ULong, mode: RadioMode) =
+        withContext(Dispatchers.IO) { core.radioMode(owner, mode.name).map { it.toTrack() } }
+    override suspend fun dislikeDaily(owner: ULong, song: ULong) =
+        withContext(Dispatchers.IO) { core.dislikeDaily(owner, song) }
 
     override suspend fun personalFm() =
         withContext(Dispatchers.IO) { core.personalFm().map { it.toTrack() } }
@@ -172,6 +179,29 @@ class RustIeyRepository(
     private suspend fun ranking(owner: ULong, week: Boolean) =
         core.userPlayRecord(owner, week).map { ListeningRank(it.track.toTrack(), it.playCount.toLong()) }
 
+    override suspend fun editInfo(owner: ULong, id: ULong, name: String, description: String) =
+        withContext(Dispatchers.IO) { core.editPlaylistInfo(owner, id, name, description) }
+
+    override suspend fun deleteList(owner: ULong, id: ULong) =
+        withContext(Dispatchers.IO) { core.deletePlaylist(owner, id) }
+
+    override suspend fun editTracks(owner: ULong, id: ULong, edit: TrackEdit, songs: List<ULong>) =
+        withContext(Dispatchers.IO) { core.changePlaylistTracks(owner, id, edit.wire, songs) }
+
+    override suspend fun trackDetail(song: ULong) = withContext(Dispatchers.IO) { core.trackDetail(song).toTrack() }
+
+    override suspend fun cloudTracks(owner: ULong) = withContext(Dispatchers.IO) {
+        core.cloudTracks(owner).let { lib -> CloudContents(lib.tracks.map { it.toTrack() }, lib.used, lib.capacity) }
+    }
+    override suspend fun deleteCloudSong(owner: ULong, song: ULong) =
+        withContext(Dispatchers.IO) { core.deleteCloudSong(owner, song) }
+    override suspend fun matchCloudSong(owner: ULong, song: ULong, target: ULong) =
+        withContext(Dispatchers.IO) { core.matchCloudSong(owner, song, target) }
+
+    override suspend fun similarTracks(song: ULong) = withContext(Dispatchers.IO) {
+        core.similarTracks(song).map { it.toTrack() }
+    }
+
     override suspend fun searchTracks(keywords: String, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) {
             core.searchTracks(keywords, offset.pageValue(), limit.pageValue()).map { it.toTrack() }
@@ -243,6 +273,11 @@ class RustIeyRepository(
             )
         }
 
+    override suspend fun searchTerms(query: String) = withContext(Dispatchers.IO) { core.searchTerms(query) }
+
+    override suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String) =
+        withContext(Dispatchers.IO) { core.changeSongComment(owner, song, comment, action, content) }
+
     override suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String) =
         withContext(Dispatchers.IO) {
             core.songComments(id, latest, page.toUInt(), cursor).toPage()
@@ -252,10 +287,20 @@ class RustIeyRepository(
         core.commentReplies(id, parent, afterMs).toPage()
     }
 
-    override suspend fun lyrics(id: ULong) =
-        withContext(Dispatchers.IO) {
+    override suspend fun reportListen(owner: ULong, song: ULong, source: ULong?, seconds: UInt) =
+        withContext(Dispatchers.IO) { core.reportListen(owner, song, source, seconds) }
+
+    override suspend fun heartTracks(owner: ULong, playlist: ULong, song: ULong) =
+        withContext(Dispatchers.IO) { core.heartTracks(owner, playlist, song).map { it.toTrack() } }
+
+    override suspend fun cloudLyrics(owner: ULong, song: ULong) =
+        withContext(Dispatchers.IO) { core.cloudLyrics(owner, song).toDocument() }
+
+    override suspend fun lyrics(id: ULong) = withContext(Dispatchers.IO) { core.lyrics(id).toDocument() }
+
+    private fun studio.iey.bindings.LyricDocument.toDocument() =
             LyricDocument(
-                core.lyrics(id).lines.map { line ->
+                lines.map { line ->
                     LyricLine(
                         line.startMs.toLong(),
                         line.durationMs?.toLong(),
@@ -268,7 +313,6 @@ class RustIeyRepository(
                     )
                 }
             )
-        }
 
     override suspend fun streamInfo(id: ULong, quality: Quality) =
         withContext(Dispatchers.IO) {
@@ -414,7 +458,7 @@ private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artist
 
 private fun studio.iey.bindings.SongComments.toPage() = CommentPage(
     comments.map { SongComment(it.id, it.author, it.content, it.likes.toLong(), it.timeMs.toLong(),
-        it.quote, cover(it.avatarUrl), it.replyCount.toLong()) },
+        it.quote, cover(it.avatarUrl), it.replyCount.toLong(), it.authorId, it.liked) },
     totalCount.toLong(), hasMore, cursor,
 )
 

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.data.Availability
+import studio.iey.data.isDeviceSong
 import studio.iey.data.StreamResolution
 import studio.iey.data.artist
 import studio.iey.navigation.AudioController
@@ -127,7 +128,10 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
             try {
                 if (device.value == null) app.startService(Intent(app, PlaybackService::class.java))
                 val engine = withTimeout(12_000) { device.filterNotNull().first() }
-                val stream = player.repository.streamInfo(selection.id, player.preferredQuality)
+                val stream = if (selection.id.isDeviceSong) {
+                    val uri = player.deviceMusic?.location(selection.id) ?: error("找不到本地音乐文件")
+                    studio.iey.data.StreamResolution(selection.id, uri, null, null, null, Availability.Playable)
+                } else player.resolvePlayback(selection.id)
                 if (requests.value?.selection != selection) return@collectLatest
                 player.resolved(stream)
                 check(stream.availability != Availability.Expired) { "播放链接已过期" }

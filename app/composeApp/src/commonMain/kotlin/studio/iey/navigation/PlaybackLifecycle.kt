@@ -13,6 +13,16 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
             if (owner != null) local.observe(owner) { notice = PlayerNotice(it) }
         }
     }
+    (repository as? studio.iey.data.ListeningServices)?.let { api ->
+        launch {
+            for (report in reports) {
+                if (syncListens && account?.id == report.owner) {
+                    request({ api.reportListen(report.owner, report.song, report.source, report.seconds) }, {},
+                        { if (account?.id == report.owner) notice = PlayerNotice("听歌记录同步失败") })
+                }
+            }
+        }
+    }
     launch { snapshotFlow { resumeOwner to rememberPosition }.collectLatest { observePlaybackSession() } }
     launch {
         snapshotFlow { queueSource to playlistQueueVersion }.collectLatest { (source, _) ->
@@ -44,7 +54,16 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
             .collectLatest { id -> if (id != null) bufferFmTail(id) }
     }
     launch { snapshotFlow { pendingFmNext }.collectLatest { finishFmStep() } }
-    if (audio != null) launch { audio.synchronize(this@followPlayback) }
+    if (audio != null) launch {
+        launch {
+            snapshotFlow {
+                val remaining = (track?.durationMs ?: 0L) - positionMs
+                if (playing && remaining in 1..30_000 && playbackMode != studio.iey.data.PlaybackMode.RepeatTrack &&
+                    sleepTimer !is SleepTimer.AfterSong) nextInQueue.firstOrNull()?.id else null
+            }.collectLatest { id -> if (id != null) prepareNext(id) }
+        }
+        audio.synchronize(this@followPlayback)
+    }
     else {
         launch { snapshotFlow { track?.id }.collectLatest { it?.let { id -> loadStream(id) } } }
         launch {

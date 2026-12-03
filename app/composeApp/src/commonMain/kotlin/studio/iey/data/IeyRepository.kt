@@ -34,6 +34,14 @@ enum class PlaylistKind { Created, Saved }
 
 data class PlaylistAddition(val alreadyPresent: Boolean, val trackCount: Long)
 
+enum class TrackEdit(val wire: String) { Add("add"), Remove("del"), Reorder("order") }
+
+interface PlaylistManagement {
+    suspend fun editInfo(owner: ULong, id: ULong, name: String, description: String)
+    suspend fun deleteList(owner: ULong, id: ULong)
+    suspend fun editTracks(owner: ULong, id: ULong, edit: TrackEdit, songs: List<ULong>)
+}
+
 interface PlaylistEditor {
     suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
     suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean): PlaylistSummary
@@ -195,6 +203,32 @@ data class ListenerDetails(
 
 data class PlaylistTag(val group: String, val name: String, val hot: Boolean, val featured: Boolean)
 data class PlaylistBatch(val items: List<PlaylistSummary>, val more: Boolean, val before: ULong?)
+
+enum class RadioMode(val label: String) {
+    DEFAULT("默认"), FAMILIAR("熟悉"), EXPLORE("探索"), EXERCISE("运动"), FOCUS("专注"), NIGHT_EMO("深夜")
+}
+
+interface MoreDiscovery {
+    suspend fun lyricSearch(query: String, offset: Int, limit: Int): List<TrackSummary>
+    suspend fun radioMode(owner: ULong, mode: RadioMode): List<TrackSummary>
+    suspend fun dislikeDaily(owner: ULong, song: ULong)
+}
+
+interface ListeningServices {
+    suspend fun reportListen(owner: ULong, song: ULong, source: ULong?, seconds: UInt)
+    suspend fun heartTracks(owner: ULong, playlist: ULong, song: ULong): List<TrackSummary>
+    suspend fun cloudLyrics(owner: ULong, song: ULong): LyricDocument
+}
+
+data class CloudContents(val tracks: List<TrackSummary>, val used: ULong?, val capacity: ULong?)
+
+interface TrackCollections {
+    suspend fun trackDetail(song: ULong): TrackSummary
+    suspend fun cloudTracks(owner: ULong): CloudContents
+    suspend fun deleteCloudSong(owner: ULong, song: ULong)
+    suspend fun matchCloudSong(owner: ULong, song: ULong, target: ULong)
+    suspend fun similarTracks(song: ULong): List<TrackSummary>
+}
 
 interface IeyRepository {
     val defaultQuality: Quality
