@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kmp)
@@ -69,20 +70,19 @@ val androidApiFloor = 26
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
-    compileSdk = 37
     testBuildType = "profile"
+    compileSdk = 37
     ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
-        minSdk = androidApiFloor
         testInstrumentationRunner = "studio.iey.HardwarePaletteTest"
+        minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 18
+        versionName = "1.0.17"
     }
     buildTypes {
-        create("preview") {
         getByName("release") {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -94,6 +94,7 @@ android {
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
         }
+        create("preview") {
             initWith(getByName("release"))
             matchingFallbacks += "release"
             signingConfig = signingConfigs.getByName("debug")
@@ -103,9 +104,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
-    sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
     sourceSets["main"].baselineProfiles.srcDir("src/androidMain/baselineProfiles")
     sourceSets["main"].resources.srcDir("src/commonMain/resources")
+    sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
 }
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
@@ -170,7 +171,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "IEY"
-            packageVersion = "1.0.9"
+            packageVersion = "1.0.19"
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
             appResourcesRootDir.set(appResources)
             macOS {
@@ -187,6 +188,40 @@ compose.desktop {
     }
 }
 
+// Local certificates are not Apple Developer ID identities. Sign the final launcher
+// after jpackage has embedded its JVM entitlements and before it builds the DMG.
+val localSigningFile = rootProject.layout.projectDirectory.file("local.properties")
+val localSigningFingerprint = providers.fileContents(localSigningFile).asText.orNull?.let { text ->
+    Properties().apply { load(text.reader()) }.getProperty("ieyLocalSigningFingerprint")?.trim()
+}
+if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningIdentity").isPresent) {
+    val signer = rootProject.file("../scripts/sign-local-mac.sh")
+    val bundle = layout.buildDirectory.dir("compose/binaries/main/app/IEY.app")
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        inputs.property("localSigningFingerprint", localSigningFingerprint)
+        inputs.file(signer)
+        doLast {
+            val result = ProcessBuilder("/bin/sh", signer.absolutePath, localSigningFingerprint,
+                bundle.get().asFile.absolutePath).inheritIO().start().waitFor()
+            check(result == 0) { "IEY local signing failed. Check the configured certificate in Keychain Access." }
+        }
+    }
+    // jpackage signs its staging copy ad hoc even when the input app is signed.
+    // Keep its Finder layout, but put the verified app back into the disk image.
+    val repack = rootProject.file("../scripts/package-local-mac.sh")
+    val dmgDirectory = layout.buildDirectory.dir("compose/binaries/main/dmg")
+    tasks.matching { it.name == "packageDmg" }.configureEach {
+        inputs.property("localSigningFingerprint", localSigningFingerprint)
+        inputs.file(repack)
+        doLast {
+            val result = ProcessBuilder("/bin/sh", repack.absolutePath,
+                bundle.get().asFile.absolutePath, dmgDirectory.get().asFile.absolutePath)
+                .inheritIO().start().waitFor()
+            check(result == 0) { "Failed to preserve IEY local signing in the DMG." }
+        }
+    }
+}
+
 tasks.register("resolveFrontend") {
     doLast {
         listOf("desktopRuntimeClasspath", "debugCompileClasspath").forEach {
@@ -197,6 +232,9 @@ tasks.register("resolveFrontend") {
 
 val qaDirectory = rootProject.file("../qa_artifacts/frontend").canonicalFile
 val desktopTests = tasks.named<Test>("desktopTest") {
+    dependsOn(buildDesktopRust)
+    systemProperty("jna.library.path", rustRelease)
+    inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
     exclude("**/LiveNeteaseTest.class")
     outputs.files(fileTree(qaDirectory) {
         include("*.png")
@@ -231,6 +269,3 @@ tasks.register<Test>("accountPreview") {
     systemProperty("java.awt.headless", "true")
     outputs.upToDateWhen { false }
 }
-    dependsOn(buildDesktopRust)
-    systemProperty("jna.library.path", rustRelease)
-    inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
