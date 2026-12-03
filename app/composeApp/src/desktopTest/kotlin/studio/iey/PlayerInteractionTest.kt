@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.ImageComposeScene
@@ -291,6 +292,31 @@ class PlayerInteractionTest {
             repeat(6) { scene.render((it + 2) * 16_666_667L).close() }
             assertTrue("track-row-2400" in rows())
             assertTrue(rows().size < 30)
+
+            val search = nodes().first { "在列表中查找" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+            val button = generateSequence(search) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            check(button.config[SemanticsActions.OnClick].action!!.invoke())
+            var frame = 8L
+            fun draw() = scene.render(frame++ * 16_666_667L).close()
+            draw()
+            fun filter(text: String) {
+                val field = nodes().first { SemanticsActions.SetText in it.config }
+                check(field.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text)))
+                draw()
+            }
+            // Replace an in-flight search, then clear it. Neither the old result nor the
+            // old scroll position should displace the beginning of the new list.
+            filter("曲目 1")
+            filter("曲目 2345")
+            kotlinx.coroutines.withTimeout(5_000) {
+                while (rows() != listOf("track-row-2346")) {
+                    kotlinx.coroutines.delay(10)
+                    draw()
+                }
+            }
+            filter("")
+            repeat(3) { draw() }
+            assertTrue("track-row-1" in rows())
         }
     }
 
