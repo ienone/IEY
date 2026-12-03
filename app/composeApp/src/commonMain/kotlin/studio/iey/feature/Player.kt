@@ -492,7 +492,10 @@ internal fun NowPlayingStage(
                 onPalette = { s.acceptPalette(current.sleeve, it) },
             )
         }
-        if (expandedAlpha > 0f && (split || focusProgress > 0f || focusLyrics)) {
+        // Measure the side lyrics between mounting the transport and revealing
+        // the toolbar. Their first text layout otherwise lands on the same frame.
+        val prepareLyrics = split && p > .40f
+        if (prepareLyrics || (expandedAlpha > 0f && (focusProgress > 0f || focusLyrics))) {
             // Lay out the lyrics at their destination size. Reflowing each line while the
             // dock grows also restarts the scroll that keeps the current lyric in focus.
             val fullWidth = if (landscape) lane else minOf(expandedWidth - 24.dp, 568.dp)
@@ -510,6 +513,7 @@ internal fun NowPlayingStage(
             Box(Modifier.offset(center - lyricWidth * scale / 2, top * scale)
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .size(lyricWidth, lyricHeight)
+                .revealControls(expandedAlpha, needsFadeLayer = false)
                 .graphicsLayer {
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale

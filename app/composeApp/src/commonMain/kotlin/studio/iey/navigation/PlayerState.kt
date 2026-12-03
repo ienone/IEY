@@ -946,11 +946,7 @@ class PlayerState(
         get() = appearance.themeMode
         set(value) = updateAppearance(appearance.copy(themeMode = value))
     var dark: Boolean
-        get() = when (themeMode) {
-            ThemeMode.System -> systemDark
-            ThemeMode.Light -> false
-            ThemeMode.Dark -> true
-        }
+        get() = themeMode.isDark(systemDark)
         set(value) { themeMode = if (value) ThemeMode.Dark else ThemeMode.Light }
     var reduced: Boolean
         get() = appearance.reducedMotion

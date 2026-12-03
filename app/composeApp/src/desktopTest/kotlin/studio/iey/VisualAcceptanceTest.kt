@@ -36,6 +36,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import studio.iey.data.*
@@ -277,6 +278,53 @@ class VisualAcceptanceTest {
             assertTrue(handle.height >= 48f && handle.bottom <= cover.top && handle.right <= more.left)
             view.tap("收起播放器")
             assertEquals(0f, state.expansionTarget)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun hostedPlayerKeepsFeedsAndLyricsAcrossRotation() = runBlocking {
+        var daily = 0
+        var playlists = 0
+        var lyrics = 0
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun dailySongs() = LocalIeyRepository.dailySongs().also { daily++ }
+            override suspend fun personalizedPlaylists(limit: Int) =
+                LocalIeyRepository.personalizedPlaylists(limit).also { playlists++ }
+            override suspend fun lyrics(id: ULong) = LocalIeyRepository.lyrics(id).also { lyrics++ }
+        }
+        val state = PlayerState(repository = repo)
+        val player = launch(Dispatchers.Unconfined) { state.followPlayback(runClock = false) }
+        try {
+            for ((width, height) in listOf(390 to 844, 844 to 390)) {
+                val view = scene(width, height, Gesture()) {
+                    CompositionLocalProvider(LocalMobileUi provides true) {
+                        IeyApp(state, runClock = false, playbackHosted = true)
+                    }
+                }
+                try {
+                    repeat(16) { view.render(it * 16_666_667L).close() }
+                    assertEquals(listOf(1, 1, 1), listOf(daily, playlists, lyrics))
+                } finally { view.close() }
+            }
+        } finally { player.cancel() }
+    }
+
+    @Test
+    fun landscapeHomeShowsTheCaptionAboveTheDock() {
+        val state = PlayerState().apply { reduced = true }
+        val view = scene(844, 390, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        try {
+            repeat(16) { view.render(it * 16_666_667L).close() }
+            fun bounds(tag: String) = view.nodes().first {
+                it.config.getOrNull(SemanticsProperties.TestTag) == tag
+            }.boundsInRoot
+            val card = bounds("daily-card-0")
+            assertTrue(card.height >= 110f && card.bottom < bounds("player-surface").top)
+            view.render(300_000_000L).use { image ->
+                image.encodeToData()!!.use { save("phone-home-landscape", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
         } finally { view.close() }
     }
 
