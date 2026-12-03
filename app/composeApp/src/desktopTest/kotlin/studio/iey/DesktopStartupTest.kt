@@ -10,6 +10,29 @@ import kotlinx.coroutines.*
 import studio.iey.navigation.PlayerState
 
 class DesktopStartupTest {
+    @Test
+    fun restorationCanFinishBeforeComposition() = runBlocking {
+        val state = PlayerState()
+        val session = AccountRestoration(state, false, { "听众" }, {}, { error("unexpected unlock") })
+        withTimeout(5000) { session.run() }
+        assertTrue(state.sessionChecked)
+        assertEquals("听众", state.nickname)
+    }
+
+    @Test
+    fun closingDuringStartupCancelsTheLookup() = runBlocking {
+        val state = PlayerState()
+        val started = CompletableDeferred<Unit>()
+        val session = AccountRestoration(state, false, {
+            started.complete(Unit)
+            awaitCancellation()
+        }, {}, { null })
+        val job = launch { session.run() }
+        withTimeout(5000) { started.await() }
+        job.cancelAndJoin()
+        assertFalse(state.sessionChecked)
+    }
+
     private class Window(restore: suspend () -> String?, discard: suspend () -> Unit = {},
         unlock: suspend () -> String? = restore) : AutoCloseable {
         val state = PlayerState()

@@ -26,7 +26,7 @@ private data class SystemTrack(val song: TrackSummary?, val playing: Boolean, va
 internal fun MacMediaSession(s: PlayerState) {
     if (!Platform.isMac() || !s.systemMedia) return
     LaunchedEffect(s) {
-        val api = Native.load("iey_ffi", MacMediaApi::class.java)
+        val api by lazy { Native.load("iey_ffi", MacMediaApi::class.java) }
         var listening = false
         var previous: SystemTrack? = null
         var publishedAt = 0L

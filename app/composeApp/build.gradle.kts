@@ -145,7 +145,10 @@ compose.desktop {
         mainClass = "studio.iey.MainKt"
         jvmArgs += listOf(
             "-Dskiko.gpu.resourceCacheLimit=48M", "-Dskiko.buffering=DOUBLE",
-            "-Xms16m", "-Xmx384m", "-XX:+UseSerialGC",
+            // Leave room for the first screens before a full collection. The code cache
+            // reservation is virtual, and the Java heap retains its existing upper bound.
+            "-Xms32m", "-Xmx384m", "-XX:+UseSerialGC",
+            "-XX:ReservedCodeCacheSize=128m", "-XX:MetaspaceSize=48m",
             "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps",
             "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=2",
         )
