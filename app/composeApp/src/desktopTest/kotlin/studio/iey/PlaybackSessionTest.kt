@@ -110,6 +110,10 @@ class PlaybackSessionTest {
             assertEquals(changed, files.read("1"))
             dir.resolve("1.queue").writeText("{")
             assertNull(files.read("1"))
+            // A failed restore must invalidate the last successful write. The same
+            // queue and cursor can be selected again without either value changing.
+            files.save("1", changed)
+            assertEquals(changed, FilePlaybackSessions(dir.toOkioPath()).read("1"))
             files.clear("1")
             assertEquals(first, files.read("guest"))
         } finally { dir.deleteRecursively() }
