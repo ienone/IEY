@@ -102,6 +102,10 @@ internal fun SharedTransitionScope.Pages(
         AlbumPage(s, t, visit, dockInset)
         return
     }
+    if (route == Tab.Discover.name) {
+        DiscoverPage(s, t, dockInset)
+        return
+    }
     Column(
         Modifier.widthIn(max = t.maxContent)
             .fillMaxWidth()
@@ -121,13 +125,12 @@ internal fun SharedTransitionScope.Pages(
                 if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
             ),
     ) {
-        if (compact && LocalWindowDragArea.current == null && route in listOf(Tab.Home.name, Tab.Discover.name, Tab.Library.name))
+        if (compact && LocalWindowDragArea.current == null && route in listOf(Tab.Home.name, Tab.Library.name))
             SearchHeader(s, compact, sharedArt("search-surface"))
-        if (route in listOf(Tab.Discover.name, "new"))
+        if (route == "new")
             LaunchedEffect(s.repository, s.retry) { s.loadNewSongs() }
         when {
             route == Tab.Home.name -> HomePage(s, t)
-            route == Tab.Discover.name -> DiscoverPage(s, t)
             route == "new" -> {
                 PageTitle("推荐新歌", s)
                 if (s.newSongs.isEmpty())
