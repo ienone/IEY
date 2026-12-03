@@ -6,24 +6,21 @@ import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.bindings.DesktopAudioEngine
 import studio.iey.bindings.PlaybackState
-import studio.iey.data.Availability
 import studio.iey.data.isDeviceSong
 import studio.iey.data.StreamResolution
-import studio.iey.navigation.AudioController
+import studio.iey.navigation.RequestedAudioController
+import studio.iey.navigation.isExcerpt
 import studio.iey.navigation.PlayerState
 
 class DesktopAudioController internal constructor(private val openDevice: () -> DesktopAudioEngine) :
-    AudioController, studio.iey.navigation.EqualizerOutput, AutoCloseable {
+    RequestedAudioController(), studio.iey.navigation.EqualizerOutput, AutoCloseable {
     constructor() : this({ DesktopAudioEngine() })
     constructor(engine: DesktopAudioEngine) : this({ engine }) {
         device = lazyOf(engine)
@@ -33,20 +30,9 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
     private var device = lazy(openDevice)
     private var replaceable = true
 
-    private data class Selection(val id: ULong, val generation: Long)
-
-    private data class Request(
-        val selection: Selection,
-        val play: Boolean,
-        val seekMs: Long? = null,
-        val seekVersion: Long = 0,
-    )
-
-    private val requests = MutableStateFlow<Request?>(null)
     private val lifetime = ReentrantReadWriteLock()
     private var closed = false
-    @Volatile private var loadedSelection: Selection? = null
-    private var generation = 0L
+    @Volatile private var synced: Request? = null
     private var outputVolume = 1f
     private var bands = List(5) { 0.toByte() }
     private var balance: Byte = 0
@@ -78,29 +64,13 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
         if (outputVolume != 1f) engine.setVolume(outputVolume)
     }
 
-    override fun play(id: ULong) {
-        requests.value = Request(Selection(id, ++generation), play = true)
-    }
-
-    override fun playFrom(id: ULong, positionMs: Long) {
-        requests.value = Request(Selection(id, ++generation), play = true, seekMs = positionMs)
-    }
-
-    override fun pause() {
-        requests.value?.let { requests.value = it.copy(play = false) }
-    }
-
-    override fun stop() {
-        requests.value = null
-    }
-
     override suspend fun waveform(id: ULong): ByteArray? =
         withContext(Dispatchers.Default) { readSpectrum(id) }
 
     private fun readSpectrum(id: ULong): ByteArray? = lifetime.read {
         if (closed) return null
         val selection = requests.value?.selection ?: return null
-        if (selection.id != id || selection != loadedSelection) return null
+        if (selection.id != id || selection != synced?.selection) return null
         device.value.waveform().takeIf { requests.value?.selection == selection }
     }
 
@@ -113,23 +83,8 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
             }
         }
 
-    override fun toggle(id: ULong) {
-        val current = requests.value
-        if (current == null || current.selection.id != id) play(id)
-        else requests.value = current.copy(play = !current.play)
-    }
-
-    override fun seek(id: ULong, positionMs: Long) {
-        val current =
-            requests.value?.takeIf { it.selection.id == id }
-                ?: Request(Selection(id, ++generation), play = false)
-        requests.value = current.copy(seekMs = positionMs, seekVersion = current.seekVersion + 1)
-    }
-
     override suspend fun synchronize(player: PlayerState) {
-        requests
-            .map { it?.selection }
-            .distinctUntilChanged()
+        selections
             .collectLatest { selection ->
                 try {
                     pausePrevious()
@@ -142,8 +97,11 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
                         } catch (error: Exception) {
                             if (error is CancellationException || attempt >= 2 || !error.isTransientStreamFailure()) throw error
                             val current = requests.value?.takeIf { it.selection == selection } ?: break
-                            val target = if (loadedSelection == selection) player.positionMs else current.seekMs
-                            requests.compareAndSet(current, current.copy(seekMs = target, seekVersion = current.seekVersion + 1))
+                            // A seek that failed before the next snapshot is still pending.
+                            // Only resume from the displayed clock when it reflects this seek.
+                            val last = synced
+                            if (last?.selection == selection && last.seekVersion == current.seekVersion)
+                                requests.compareAndSet(current, current.copy(seekMs = player.positionMs))
                             releaseFailedDevice()
                             kotlinx.coroutines.delay(350L * ++attempt)
                         }
@@ -167,7 +125,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
                         )
                     }
                 } finally {
-                    loadedSelection = null
+                    synced = null
                 }
             }
     }
@@ -179,37 +137,21 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
     }
 
     private suspend fun openAndFollow(player: PlayerState, selection: Selection, attempt: Int) {
-        if (selection.id.isDeviceSong) {
-            val path = player.deviceMusic?.open()?.location(selection.id) ?: error("找不到本地音乐文件")
-            if (requests.value?.selection != selection) return
-            val stream = StreamResolution(selection.id, null, null, null, null, Availability.Playable)
-            player.resolved(stream)
-            val duration = prepare(path, local = true)
-            if (requests.value?.selection != selection) return
-            loadedSelection = selection
-            follow(player, selection, stream, duration)
-            return
-        }
-        val stream = player.resolvePlayback(selection.id)
+        val (stream, url) = resolve(player, selection) ?: return
+        val duration = if (selection.id.isDeviceSong) prepare(url, local = true) else prepare(mediaUrl(url, attempt))
         if (requests.value?.selection != selection) return
-        player.resolved(stream)
-        val url =
-            when (stream.availability) {
-                Availability.Expired -> error("播放链接已过期")
-                Availability.Unavailable -> error("该曲目暂不可播")
-                else -> checkNotNull(stream.url) { "音源缺少播放地址" }
-            }
+        follow(player, selection, stream, duration)
+    }
+
+    private fun mediaUrl(url: String, attempt: Int): String {
         // NetEase can return a plain HTTP CDN URL. Try TLS on the first load and
         // keep the originally signed URL available on retry.
         val uri = java.net.URI(url)
         val host = uri.host.orEmpty()
-        val mediaUrl = if (attempt != 1 && uri.scheme == "http" &&
+        return if (attempt != 1 && uri.scheme == "http" &&
             (host.endsWith(".music.126.net") || host.endsWith(".music.163.com"))) {
             "https:" + url.substringAfter(':')
         } else url
-        val duration = prepare(mediaUrl)
-        loadedSelection = selection
-        follow(player, selection, stream, duration)
     }
 
     private fun prepareEngine(engine: DesktopAudioEngine, url: String, local: Boolean): Long? {
@@ -255,7 +197,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
 
     private suspend fun releaseFailedDevice() = withContext(Dispatchers.IO) {
         lifetime.write {
-            loadedSelection = null
+            synced = null
             if (!replaceable || closed) return@write
             val previous = device
             device = lazy(openDevice)
@@ -276,16 +218,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
         durationMs: Long?,
     ) {
         val trial = stream.trialRange
-        // Some preview URLs contain just the excerpt. Their decoder clock starts at zero.
-        val origin =
-            if (
-                trial != null &&
-                    durationMs != null &&
-                    durationMs < trial.endMs &&
-                    durationMs <= trial.endMs - trial.startMs + 1000
-            )
-                trial.startMs
-            else 0L
+        val origin = if (trial != null && trial.isExcerpt(durationMs)) trial.startMs else 0L
         var seekVersion = -1L
         while (true) {
             val request = requests.value?.takeIf { it.selection == selection } ?: return
@@ -317,6 +250,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
             if (status is PlaybackState.Failed) error(status.message)
             val position = origin + snapshot.positionMs.toLong()
             player.syncPlayback(position, status == PlaybackState.Playing)
+            synced = request
             if (
                 request.play &&
                     (status == PlaybackState.Ended || trial != null && position >= trial.endMs)
@@ -335,7 +269,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
             if (closed) return
             closed = true
             requests.value = null
-            loadedSelection = null
+            synced = null
             if (device.isInitialized()) device.value.close()
         }
     }
