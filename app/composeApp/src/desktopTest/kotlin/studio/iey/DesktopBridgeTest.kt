@@ -25,6 +25,7 @@ import studio.iey.bindings.UserProfile
 import studio.iey.data.*
 import studio.iey.feature.LoginDialog
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.isExcerpt
 
 class DesktopBridgeTest {
     @Test
@@ -431,6 +432,74 @@ class DesktopBridgeTest {
                 release.countDown()
                 sync.cancelAndJoin()
             }
+        }
+    }
+
+    @Test
+    fun retryPreservesASeekThatTheDecoderNeverAcknowledged() = runBlocking {
+        val song = LocalIeyRepository.dailySongs().first()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun streamInfo(id: ULong, quality: Quality) =
+                LocalIeyRepository.streamInfo(id, quality).copy(url = "https://example.test/$id")
+        }
+        val retried = CompletableDeferred<ULong>()
+        val engine = object : DesktopAudioEngine(NoHandle) {
+            var failed = false
+            var state: PlaybackState = PlaybackState.Idle
+            override fun setEqualizer(bands: List<Byte>, balance: Byte) = Unit
+            override fun loadUrl(url: String) { state = PlaybackState.Ready }
+            override fun play() { state = PlaybackState.Playing }
+            override fun pause() { state = PlaybackState.Paused }
+            override fun snapshot() = PlaybackSnapshot(state, 500u, 8000u)
+            override fun seekMs(ms: ULong) {
+                if (!failed) {
+                    failed = true
+                    error("connection timeout")
+                }
+                retried.complete(ms)
+            }
+        }
+        DesktopAudioController(engine).use { audio ->
+            val player = PlayerState(repository = repo, audio = audio)
+            val sync = launch { audio.synchronize(player) }
+            try {
+                player.play(song, listOf(song))
+                withTimeout(5000) { while (!player.playing || player.positionMs != 500L) delay(10) }
+                player.seekMs(4200)
+                assertEquals(4200uL, withTimeout(5000) { retried.await() })
+            } finally {
+                sync.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun trialClockDistinguishesAnExcerptFromAFullOrUnknownDuration() {
+        val trial = TrialRange(30_000, 50_000)
+        assertTrue(trial.isExcerpt(20_000))
+        assertTrue(trial.isExcerpt(21_000))
+        assertFalse(trial.isExcerpt(21_001))
+        assertFalse(trial.isExcerpt(50_000))
+        assertFalse(trial.isExcerpt(null))
+        assertFalse(trial.isExcerpt(-1))
+    }
+
+    @Test
+    fun replayInvalidatesOldLoadsWhileRepeatedSeeksKeepTheDecoder() {
+        DesktopAudioController { error("No decoder needed") }.use { audio ->
+            audio.playFrom(7u, 100)
+            val first = checkNotNull(audio.requests.value)
+            audio.pause()
+            audio.seek(7u, 100)
+            audio.seek(7u, 100)
+            val paused = checkNotNull(audio.requests.value)
+            assertSame(first.selection, paused.selection)
+            assertFalse(paused.play)
+            assertEquals(2L, paused.seekVersion)
+            audio.play(7u)
+            assertNotSame(first.selection, audio.requests.value?.selection)
+            audio.stop()
+            assertNull(audio.requests.value)
         }
     }
 

@@ -2,7 +2,6 @@ package studio.iey
 
 import android.content.Intent
 import android.net.Uri
-import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -13,28 +12,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import studio.iey.data.Availability
-import studio.iey.data.isDeviceSong
 import studio.iey.data.StreamResolution
 import studio.iey.data.artist
-import studio.iey.navigation.AudioController
+import studio.iey.navigation.RequestedAudioController
+import studio.iey.navigation.isExcerpt
 import studio.iey.navigation.PlayerState
 
 /** The service owns the decoder. Requests, MediaSession commands and player callbacks share the main looper. */
-internal class AndroidAudioController(private val app: IeyApplication) : AudioController {
-    private data class Selection(val id: ULong, val sequence: Long)
-    private data class Request(val selection: Selection, val play: Boolean, val seekMs: Long?, val seekVersion: Long = 0)
-
+internal class AndroidAudioController(private val app: IeyApplication) : RequestedAudioController() {
     private val device = MutableStateFlow<ExoPlayer?>(null)
-    private val requests = MutableStateFlow<Request?>(null)
     private val changes = Channel<Unit>(Channel.CONFLATED)
-    private var sequence = 0L
     private var volume = 1f
     private var model: PlayerState? = null
     private var loaded: Selection? = null
@@ -54,7 +45,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
         override fun onEvents(player: Player, events: Player.Events) { changes.trySend(Unit) }
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
-                requests.value?.let { update(it.copy(play = false)) }
+                pause()
             }
         }
     }
@@ -73,25 +64,13 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
         device.value = null
     }
 
-    private fun update(request: Request?) {
-        requests.value = request
+    internal override fun update(request: Request?) {
+        super.update(request)
         changes.trySend(Unit)
     }
 
     override fun play(id: ULong) = playFrom(id, 0L)
-    override fun playFrom(id: ULong, positionMs: Long) = update(Request(Selection(id, ++sequence), true, positionMs))
-    override fun pause() {
-        requests.value?.let { update(it.copy(play = false)) }
-    }
-    override fun stop() = update(null)
-    override fun toggle(id: ULong) {
-        val old = requests.value
-        if (old?.selection?.id == id) update(old.copy(play = !old.play)) else play(id)
-    }
-    override fun seek(id: ULong, positionMs: Long) {
-        val old = requests.value?.takeIf { it.selection.id == id } ?: Request(Selection(id, ++sequence), false, null)
-        update(old.copy(seekMs = positionMs, seekVersion = old.seekVersion + 1))
-    }
+
     override fun setVolume(volume: Float) {
         this.volume = volume
         device.value?.volume = volume
@@ -116,7 +95,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
 
     override suspend fun synchronize(player: PlayerState) {
         model = player
-        requests.map { it?.selection }.distinctUntilChanged().collectLatest { selection ->
+        selections.collectLatest { selection ->
             loaded = null
             envelope.reset()
             device.value?.let { engine ->
@@ -128,15 +107,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
             try {
                 if (device.value == null) app.startService(Intent(app, PlaybackService::class.java))
                 val engine = withTimeout(12_000) { device.filterNotNull().first() }
-                val stream = if (selection.id.isDeviceSong) {
-                    val uri = player.deviceMusic?.open()?.location(selection.id) ?: error("找不到本地音乐文件")
-                    studio.iey.data.StreamResolution(selection.id, uri, null, null, null, Availability.Playable)
-                } else player.resolvePlayback(selection.id)
-                if (requests.value?.selection != selection) return@collectLatest
-                player.resolved(stream)
-                check(stream.availability != Availability.Expired) { "播放链接已过期" }
-                check(stream.availability != Availability.Unavailable) { "该曲目暂不可播" }
-                val url = checkNotNull(stream.url) { "音源缺少播放地址" }
+                val (stream, url) = resolve(player, selection) ?: return@collectLatest
                 val song = player.track?.takeIf { it.id == selection.id } ?: return@collectLatest
                 val media = MediaItem.Builder().setMediaId(song.id.toString()).setUri(url.replaceFirst("http://", "https://"))
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(song.name).setArtist(song.artist).setAlbumTitle(song.album)
@@ -164,7 +135,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
             engine.playerError?.let { throw it }
             if (engine.playbackState == Player.STATE_READY && !clipped && trial != null) {
                 val duration = engine.duration
-                val excerpt = duration != C.TIME_UNSET && duration < trial.endMs && duration <= trial.endMs - trial.startMs + 1000
+                val excerpt = trial.isExcerpt(duration)
                 val start = if (excerpt) 0L else trial.startMs
                 val end = start + trial.endMs - trial.startMs
                 val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(start).setEndPositionMs(end).build()
