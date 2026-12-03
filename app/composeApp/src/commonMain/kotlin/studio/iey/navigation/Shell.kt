@@ -147,23 +147,25 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val header = if (!compact) 62.dp else if (windowDrag != null) 56.dp else 0.dp
                         val stageCoversPage = expansionProgress >= 1f && song != null
                         val panelOpen = s.queue || s.audioInfo
-                        if (!compact && !stageCoversPage) {
+                        if (!compact) {
                             Rail(
                                 s,
                                 roomy,
                                 scrollEntireRail = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f),
-                                modifier = Modifier.behindPanel(panelOpen).width(railWidth)
+                                modifier = Modifier.behindPanel(panelOpen || stageCoversPage)
+                                    .placeUnlessCovered(stageCoversPage).width(railWidth)
                                     .padding(top = header)
                                     .testTag("navigation-rail"),
                             )
                         }
-                        if ((!compact || windowDrag != null) && !stageCoversPage) {
-                            windowDrag?.invoke(Modifier.fillMaxWidth().height(header))
+                        if (!compact || windowDrag != null) {
+                            if (!stageCoversPage) windowDrag?.invoke(Modifier.fillMaxWidth().height(header))
                             val contentInset = if (roomy) {
                                 ((maxWidth - railWidth - edge - t.maxContent) / 2).coerceAtLeast(0.dp) + t.gutter
                             } else 0.dp
                             Box(
-                                Modifier.behindPanel(panelOpen).padding(start = maxOf(railWidth + contentInset, if (windowDrag != null) WindowControlsInset else 0.dp), end = if (compact) 12.dp else edge)
+                                Modifier.behindPanel(panelOpen || stageCoversPage).placeUnlessCovered(stageCoversPage)
+                                    .padding(start = maxOf(railWidth + contentInset, if (windowDrag != null) WindowControlsInset else 0.dp), end = if (compact) 12.dp else edge)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
@@ -176,6 +178,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
                         val pageWidth = (maxWidth - railWidth - edge).coerceAtLeast(0.dp)
                         val pageHeight = (maxHeight - header - edge).coerceAtLeast(0.dp)
+                        val expandedWidth = maxWidth
+                        val expandedHeight = maxHeight
                         val coverPixels = playerCoverPixels(maxWidth, maxHeight, LocalDensity.current)
                         val inset = 1f - expansionProgress
                         BoxWithConstraints(
@@ -259,6 +263,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     expansionProgress,
                                     gesture,
                                     coverPixels = coverPixels,
+                                    expandedWidth = expandedWidth,
+                                    expandedHeight = expandedHeight,
                                     onDrag = { delta ->
                                         finger = ((finger ?: slide.value) + delta).coerceIn(0f, 1f)
                                     },
@@ -347,6 +353,15 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
 @Composable
 private fun HoverTransitionLayout(s: PlayerState, content: @Composable SharedTransitionScope.() -> Unit) {
     HoverHost(s) { SharedTransitionLayout(content = content) }
+}
+
+// Preserve the rail and search controls across a player gesture without painting or
+// hit-testing them while the stage covers the window.
+private fun Modifier.placeUnlessCovered(covered: Boolean): Modifier = layout { child, constraints ->
+    val body = child.measure(constraints)
+    layout(body.width, body.height) {
+        if (!covered) body.placeRelative(0, 0)
+    }
 }
 
 internal fun Modifier.behindPanel(covered: Boolean): Modifier =
