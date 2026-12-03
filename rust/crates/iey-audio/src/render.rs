@@ -18,6 +18,7 @@ pub(crate) struct Packet {
 
 pub(crate) struct Signals {
     pub gate: AtomicU64,
+    pub equalizer: AtomicU64,
     pub volume: AtomicU32,
     pub ended: AtomicU64,
     sequence: AtomicU64,
@@ -31,6 +32,7 @@ impl Default for Signals {
     fn default() -> Self {
         Self {
             gate: 0.into(),
+            equalizer: 0.into(),
             volume: 1f32.to_bits().into(),
             ended: 0.into(),
             sequence: 0.into(),
@@ -90,6 +92,7 @@ pub(crate) struct Renderer {
     consumer: Consumer<Packet>,
     current: Option<Packet>,
     offset: usize,
+    eq: super::equalizer::Equalizer,
     gain: f32,
     spectrum: SpectrumTap,
 }
@@ -100,6 +103,7 @@ impl Renderer {
             consumer,
             current: None,
             offset: 0,
+            eq: Default::default(),
             gain: 1.0,
             spectrum: SpectrumTap::default(),
         }
@@ -116,6 +120,7 @@ impl Renderer {
         if self.current.as_ref().is_some_and(|p| p.epoch < epoch) {
             self.current = None;
         }
+        self.eq.update(self.signals.equalizer.load(Relaxed), epoch);
         let target = f32::from_bits(self.signals.volume.load(Relaxed));
         let mut slots = self.consumer.slots();
         let mut written = 0;
@@ -159,6 +164,7 @@ impl Renderer {
             }
             for (out, source) in output[written..written + count].iter_mut().zip(input) {
                 self.gain += (target - self.gain).clamp(-1.0 / 240.0, 1.0 / 240.0);
+                let source = self.eq.apply(*source);
                 *out = [source[0] * self.gain, source[1] * self.gain];
             }
             written += count;

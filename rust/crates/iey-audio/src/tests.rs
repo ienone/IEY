@@ -276,3 +276,17 @@ fn interrupted_response_resumes_from_cached_byte() {
     assert_eq!(bytes, b"hello world!");
     serving.join().unwrap();
 }
+
+#[test]
+fn local_file_metadata_decode_and_seek_are_independent_of_http() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&wav(RATE * 2)).unwrap();
+    let path = file.path().to_str().unwrap();
+    assert_eq!(local_tags(path).unwrap().duration_ms, 2000);
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    assert!(engine.load_url(path).is_err());
+    engine.load_file(path).unwrap();
+    assert_eq!(engine.snapshot().duration_ms, Some(2000));
+    engine.seek_ms(500).unwrap();
+    engine.play().unwrap();
+}
