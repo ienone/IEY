@@ -12,7 +12,9 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
     // session and retain their in-flight work and playlist previews on rotation.
     launch { snapshotFlow { Triple(date, retry, dailyRetry) }.collectLatest { loadDaily() } }
     launch { snapshotFlow { retry to playlistsRetry }.collectLatest { loadPlaylists() } }
-    launch { snapshotFlow { retry }.collectLatest { loadLibrary() } }
+    for ((feed, load) in libraryRequests) {
+        launch { snapshotFlow { feedVersion(feed) }.collectLatest { load() } }
+    }
     launch {
         snapshotFlow { Triple(history, listenerOwner, history.retry) }.collectLatest { (local, owner, _) ->
             if (owner != null) local.observe(owner) { notice = PlayerNotice(it) }

@@ -155,7 +155,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                     PlaylistKind.Created -> "还没有自建歌单"
                     PlaylistKind.Saved -> "还没有收藏歌单"
                     null -> "还没有歌单"
-                }) { s.retry++ }
+                }) { s.retryFeed(Feed.Lists) }
             }
         }
     }

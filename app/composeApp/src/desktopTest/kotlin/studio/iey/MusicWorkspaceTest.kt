@@ -4,10 +4,16 @@ import androidx.compose.ui.graphics.Color
 import kotlin.test.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import studio.iey.data.*
 import studio.iey.feature.*
 import studio.iey.navigation.PlayerState
+
+internal suspend fun PlayerState.loadLibrary() = coroutineScope {
+    libraryRequests.values.forEach { load -> launch { load() } }
+}
 
 class MusicWorkspaceTest {
     @Test fun listeningExcludesPausesSeeksAndOtherAccounts() {

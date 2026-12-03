@@ -54,11 +54,11 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     singleLine = true, label = { Text("搜索我的歌单") }, leadingIcon = { Symbol(Glyph.Search) },
                     shape = RoundedCornerShape(16.dp))
             }
-            val failedToLoad = s.feedStatus[Feed.Lists] == "加载失败" || s.feedStatus[Feed.Account] == "加载失败"
-            if (failedToLoad || !s.libraryListsReady || s.account == null || visible.isEmpty()) {
+            val failed = listOf(Feed.Lists, Feed.Account).filter { s.feedStatus[it] == "加载失败" }
+            if (failed.isNotEmpty() || !s.libraryListsReady || s.account == null || visible.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     when {
-                        failedToLoad -> TextButton(onClick = { scope.launch { s.loadLibrary() } }) { Text("歌单加载失败，重试") }
+                        failed.isNotEmpty() -> TextButton(onClick = { failed.forEach(s::retryFeed) }) { Text("歌单加载失败，重试") }
                         !s.libraryListsReady || s.account == null -> CircularProgressIndicator(Modifier.size(28.dp))
                         destinations.isEmpty() -> Label("还没有自建歌单", muted = true)
                         else -> Label("没有匹配的歌单", muted = true)

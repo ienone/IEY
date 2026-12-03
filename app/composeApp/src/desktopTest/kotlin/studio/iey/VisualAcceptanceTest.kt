@@ -328,6 +328,41 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun retryingLikesOnlyReloadsTheFailedCollection() {
+        val calls = mutableListOf<String>()
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun dailySongs() = LocalIeyRepository.dailySongs().also { calls += "daily" }
+            override suspend fun personalizedPlaylists(limit: Int) =
+                LocalIeyRepository.personalizedPlaylists(limit).also { calls += "recommendations" }
+            override suspend fun listener() = LocalIeyRepository.listener().also { calls += "account" }
+            override suspend fun recentHistory() = LocalIeyRepository.recentHistory().also { calls += "recent" }
+            override suspend fun userPlaylists() = LocalIeyRepository.userPlaylists().also { calls += "lists" }
+            override suspend fun likedSongs() = LocalIeyRepository.likedSongs().also {
+                calls += "likes"
+                if (calls.count { it == "likes" } == 1) error("offline")
+            }
+        }
+        val state = PlayerState(repository = repo).apply { reduced = true; open("liked") }
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun settle() = repeat(18) { time += 16_666_667L; view.render(time).close() }
+        try {
+            settle()
+            val initial = calls.toList()
+            assertEquals(6, initial.size)
+            view.chooseItem("重试")
+            settle()
+            assertFalse(view.hasText("加载失败"))
+            assertEquals(listOf("likes"), calls.drop(initial.size))
+            state.retry++
+            settle()
+            assertEquals(initial.sorted(), calls.drop(initial.size + 1).sorted())
+        } finally { view.close() }
+    }
+
+    @Test
     fun hostedPlayerKeepsFeedsAndLyricsAcrossRotation() = runBlocking {
         var daily = 0
         var playlists = 0

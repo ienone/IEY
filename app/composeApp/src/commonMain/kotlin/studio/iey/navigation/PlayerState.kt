@@ -9,8 +9,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
@@ -404,9 +402,12 @@ class PlayerState(
         )
     }
 
-    internal suspend fun loadLibrary() = coroutineScope {
-        val generation = accountGeneration
-        launch {
+    private val retries = mutableStateMapOf<Feed, Int>()
+    internal fun retryFeed(feed: Feed) { retries[feed] = (retries[feed] ?: 0) + 1 }
+    internal fun feedVersion(feed: Feed) = retry to retries[feed]
+
+    internal val libraryRequests = mapOf<Feed, suspend () -> Unit>(
+        Feed.Account to {
             load(
                 Feed.Account,
                 repository::listener,
@@ -423,19 +424,21 @@ class PlayerState(
                     nickname = it?.nickname ?: nickname
                 },
             )
-        }
-        launch { load(Feed.Recent, repository::recentHistory) { recorded = it } }
-        launch {
+        },
+        Feed.Recent to { load(Feed.Recent, repository::recentHistory) { recorded = it } },
+        Feed.Lists to {
+            val generation = accountGeneration
             playlistLock.withLock {
-                if (generation != accountGeneration) return@launch
+                if (generation != accountGeneration) return@withLock
                 load(Feed.Lists, repository::userPlaylists) { fetched ->
                     if (repository is QrLoginRepository) playlistEdits.clear()
                     userLists = fetched.filterNot { it.id in playlistEdits } + playlistEdits.values.filterNotNull()
                     libraryListsReady = true
                 }
             }
-        }
-        launch {
+        },
+        Feed.Likes to {
+            val generation = accountGeneration
             likesLock.withLock {
                 if (generation != accountGeneration) return@withLock
                 load(Feed.Likes, repository::likedSongs) { collection ->
@@ -452,8 +455,8 @@ class PlayerState(
                         if (offline) merged.mapTo(mutableSetOf()) { it.id } else collection.ids
                 }
             }
-        }
-    }
+        },
+    )
 
     internal var listenerDetails by mutableStateOf<ListenerDetails?>(null)
         private set

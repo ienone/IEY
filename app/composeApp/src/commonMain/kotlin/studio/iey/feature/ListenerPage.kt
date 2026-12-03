@@ -204,7 +204,7 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
     Column(Modifier.fillMaxWidth()) {
         SectionTitle("我的歌单") { s.open("userplaylists") }
         if (lists.isEmpty()) {
-            StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
+            StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
         } else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
             val columns = when {
@@ -247,7 +247,7 @@ private fun ListeningShelf(s: PlayerState, compact: Boolean, limit: Int = 4) {
     val songs = s.recent
     Column(Modifier.fillMaxWidth()) {
         SectionTitle("最近听过") { s.open("recent") }
-        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无播放记录", loading = { LoadingTracks(it) }) { s.retry++ }
+        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无播放记录", loading = { LoadingTracks(it) }) { s.retryFeed(Feed.Recent) }
         else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             songs.take(limit).forEach { song ->
                 Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artClickable(song.sleeve) {
