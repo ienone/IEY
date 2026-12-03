@@ -559,11 +559,34 @@ class PlayerInteractionTest {
         assertEquals(current, s.track)
         assertFalse(s.playing)
         assertEquals(29_500L, s.positionMs)
+        assertNotNull(s.notice?.undo).invoke()
+        assertEquals(songs[0], s.upcoming.first())
+        assertTrue(songs.all { it in s.upcoming })
         s.queueSong(songs[5], playNext = true)
         assertEquals(songs[5], s.nextInQueue.first())
         assertEquals(s.upcoming.size, s.upcoming.distinctBy { it.id }.size)
         s.skip(1)
         assertEquals(songs[5], s.track)
+    }
+
+    @Test
+    fun undoRestoresShuffleOrderButCannotEditAnotherSource() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(6)
+        val state = PlayerState()
+        state.startShuffled(songs, "daily")
+        val shuffled = state.upcoming
+        state.removeQueuedSong(0)
+        assertNotNull(state.notice?.undo).invoke()
+        assertEquals(shuffled, state.upcoming)
+        state.changePlaybackMode(PlaybackMode.ListLoop)
+        assertEquals(songs, state.upcoming)
+
+        state.removeQueuedSong(0)
+        val undo = assertNotNull(state.notice?.undo)
+        val remaining = state.upcoming
+        state.play(remaining.first(), remaining, "recent")
+        undo()
+        assertEquals(remaining, state.upcoming)
     }
 
     @Test
