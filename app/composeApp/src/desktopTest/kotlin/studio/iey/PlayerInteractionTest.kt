@@ -674,7 +674,11 @@ class PlayerInteractionTest {
             MaterialTheme { Lyrics(s, compact = false) }
         }
         var nanos = 0L
-        fun settle() = repeat(40) { scene.render(nanos).close(); nanos += 16_666_667 }
+        fun settle() = repeat(40) {
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            scene.render(nanos).close()
+            nanos += 16_666_667
+        }
         fun nodes() = scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }
         fun tagged(tag: String) = nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
         fun hasText(text: String) = nodes().any { node ->
