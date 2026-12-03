@@ -32,7 +32,7 @@ import studio.iey.theme.*
 
 @Composable
 internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityTokens) {
-    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
+    LaunchedEffect(s, s.date, s.accountGeneration) { s.loadStats() }
     val colors = MaterialTheme.colorScheme
     val needsLogin = s.nickname == null && s.repository is QrLoginRepository
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

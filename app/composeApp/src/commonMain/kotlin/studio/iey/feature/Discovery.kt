@@ -102,7 +102,7 @@ private const val NewSongPreviewSize = 8
 internal fun SharedTransitionScope.RecommendationsPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp, songs: Boolean) {
     val compact = t.size == SizeClass.Compact
     val scope = rememberCoroutineScope()
-    if (songs) LaunchedEffect(s, s.date, s.retry) { s.loadNewSongs() }
+    if (songs) LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
     val scroll = rememberLazyListState()
     // Mount the shared covers together, then fill the viewport on the next frame.
     // Restoring a scrolled page needs all its positions immediately.
@@ -186,9 +186,9 @@ private fun SharedTransitionScope.PlaylistTile(
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(s, s.date, s.retry) { s.loadCharts() }
+    LaunchedEffect(s, s.date, s.accountGeneration) { s.loadCharts() }
     // Fetch while the listener browses the chart. Only compose the rows on scroll.
-    LaunchedEffect(s, s.date, s.retry) { s.loadNewSongs() }
+    LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
     val compact = t.size == SizeClass.Compact
     val showSearch = compact && LocalWindowDragArea.current == null
     val scroll = rememberLazyListState()

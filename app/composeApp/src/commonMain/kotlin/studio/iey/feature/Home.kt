@@ -67,7 +67,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
         }
     }
     // The retry panel leaves composition as soon as loading starts. Keep FM alive with the page.
-    LaunchedEffect(s, s.nickname, s.retry, s.dailyRetry) { s.prepareFm() }
+    LaunchedEffect(s, s.nickname, s.accountGeneration, s.dailyRetry) { s.prepareFm() }
     if (compact && sections > 0) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {

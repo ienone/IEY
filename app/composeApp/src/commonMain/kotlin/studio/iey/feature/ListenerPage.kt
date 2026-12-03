@@ -44,7 +44,7 @@ import studio.iey.theme.SizeClass
 
 @Composable
 internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
-    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
+    LaunchedEffect(s, s.date, s.accountGeneration) { s.loadStats() }
     val compact = t.size == SizeClass.Compact
     val guest = s.nickname == null && s.repository is QrLoginRepository
     LazyColumn(Modifier.widthIn(max = t.maxContent).fillMaxSize().testTag("listener-page"),

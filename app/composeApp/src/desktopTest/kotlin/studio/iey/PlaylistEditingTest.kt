@@ -53,6 +53,37 @@ class PlaylistEditingTest {
     }
 
     @Test
+    fun changingListenerDropsOldResultsButKeepsPlaybackAndIgnoresLateLikes() = runBlocking {
+        val song = LocalIeyRepository.dailySongs().first()
+        val release = CompletableDeferred<Unit>()
+        var reads = 0
+        val api = object : IeyRepository by LocalIeyRepository {
+            override suspend fun likedSongs(): LikedSongs {
+                if (++reads > 1) release.await()
+                return LikedSongs(setOf(song.id), listOf(song))
+            }
+        }
+        val state = PlayerState(repository = api)
+        state.signedIn("甲")
+        state.loadDaily()
+        state.loadPlaylists()
+        state.loadLibrary()
+        state.play(song, state.daily, "daily")
+        assertTrue(state.isLiked(song.id) && state.playlists.isNotEmpty())
+        val queue = state.upcoming
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) { state.libraryRequests.getValue(Feed.Likes)() }
+        state.signedIn("乙")
+        release.complete(Unit)
+        pending.join()
+        assertFalse(state.isLiked(song.id))
+        assertTrue(state.favorites.isEmpty() && state.daily.isEmpty() && state.playlists.isEmpty())
+        assertEquals("正在加载", state.feedStatus[Feed.Likes])
+        assertEquals(song.id, state.track?.id)
+        assertEquals(queue, state.upcoming)
+        assertTrue(state.playing)
+    }
+
+    @Test
     fun firstPageSurvivesReopeningButNotAnAccountChange() = runBlocking {
         val state = PlayerState()
         val id = LocalIeyRepository.personalizedPlaylists().first().id
