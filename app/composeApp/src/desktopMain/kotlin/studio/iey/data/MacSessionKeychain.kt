@@ -8,7 +8,7 @@ import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 
 /** One generic password in the current user's login Keychain. */
-internal object MacSessionKeychain {
+internal object MacSessionKeychain : DesktopLoginStore {
     private interface Security : Library {
         fun SecKeychainGetUserInteractionAllowed(allowed: ByteByReference): Int
         fun SecKeychainSetUserInteractionAllowed(allowed: Byte): Int
@@ -64,7 +64,7 @@ internal object MacSessionKeychain {
     // The login keychain's interaction switch is process-wide. Keep it scoped
     // to this synchronous lookup, and serialize our other keychain operations.
     @Synchronized
-    fun readSilently(): String? {
+    private fun readSilently(): String? {
         val original = ByteByReference()
         checkStatus(security.SecKeychainGetUserInteractionAllowed(original))
         checkStatus(security.SecKeychainSetUserInteractionAllowed(0))
@@ -78,7 +78,7 @@ internal object MacSessionKeychain {
     class InteractionRequired : Exception()
 
     @Synchronized
-    fun read(): String? = readPassword(interactive = true)
+    override fun read(interactive: Boolean): String? = if (interactive) readPassword(interactive = true) else readSilently()
 
     private fun readPassword(interactive: Boolean): String? {
         val size = IntByReference()
@@ -112,7 +112,7 @@ internal object MacSessionKeychain {
     }
 
     @Synchronized
-    fun save(value: String) {
+    override fun save(value: String) {
         val bytes = value.encodeToByteArray()
         try {
             val status =
@@ -161,7 +161,7 @@ internal object MacSessionKeychain {
     }
 
     @Synchronized
-    fun remove() {
+    override fun remove() {
         val item = PointerByReference()
         val status = security.SecKeychainFindGenericPassword(
             null, service.size, service, account.size, account, null, null, item,

@@ -34,6 +34,8 @@ import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
 import studio.iey.feature.LocalMusicLinks
 import studio.iey.feature.MusicLinkAction
+import studio.iey.data.DesktopLoginStore
+import studio.iey.data.FileLoginStore
 import studio.iey.data.MacSessionKeychain
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
@@ -180,7 +182,7 @@ internal class DesktopPlaybackPreferences(
 internal suspend fun restoreDesktopSession(repository: RustIeyRepository, interactive: Boolean = true): String? {
     val stored = withContext(Dispatchers.IO) {
         try {
-            if (interactive) MacSessionKeychain.read() else MacSessionKeychain.readSilently()
+            desktopLoginStore.read(interactive)
         } catch (error: MacSessionKeychain.InteractionRequired) {
             throw SessionUnlockRequired(error)
         } catch (error: Exception) {
@@ -190,14 +192,20 @@ internal suspend fun restoreDesktopSession(repository: RustIeyRepository, intera
     return stored?.let { repository.restoreSession(it) }
 }
 
-private fun desktopPlaybackSessions(): FilePlaybackSessions {
+private fun desktopDataDirectory(): File {
     val user = File(System.getProperty("user.home"))
     val root = when {
+// Select exactly one backend. Never silently import credentials or revive a signed-out account.
+internal val desktopLoginStore: DesktopLoginStore by lazy {
+    if (java.lang.Boolean.getBoolean("iey.useKeychain")) MacSessionKeychain
+    else FileLoginStore(desktopDataDirectory().resolve("account").toPath())
+}
+
         com.sun.jna.Platform.isMac() -> user.resolve("Library/Application Support")
         com.sun.jna.Platform.isWindows() -> System.getenv("LOCALAPPDATA")?.let(::File) ?: user.resolve("AppData/Local")
         else -> System.getenv("XDG_STATE_HOME")?.let(::File)?.takeIf(File::isAbsolute) ?: user.resolve(".local/state")
     }
-    return FilePlaybackSessions(root.resolve("studio.iey/playback").toOkioPath())
+    return root.resolve("studio.iey")
 }
 
 private data class DesktopPlayer(
@@ -210,14 +218,15 @@ private data class DesktopPlayer(
 private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
     studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
-    val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
+    val loginStore = if (com.sun.jna.Platform.isMac()) desktopLoginStore else null
     val repository = library?.let {
-        RustIeyRepository(IeyCore(), keychain?.let { it::save }, keychain?.let { it::remove })
+        RustIeyRepository(IeyCore(), loginStore?.let { it::save }, loginStore?.let { it::remove })
     }
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
     val searches = DesktopSearchHistory()
-    val sessions = desktopPlaybackSessions()
+    val dataDir = desktopDataDirectory()
+    val sessions = FilePlaybackSessions(dataDir.resolve("playback").toOkioPath())
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
@@ -235,7 +244,7 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
                 sessionStore = sessions,
             )
         }
-    val restoration = if (keychain != null && repository != null) AccountRestoration(
+    val restoration = if (loginStore != null && repository != null) AccountRestoration(
         state, loginRequested,
         restore = { restoreDesktopSession(repository, interactive = false) },
         discardInMemory = repository::abandonRestoration,
