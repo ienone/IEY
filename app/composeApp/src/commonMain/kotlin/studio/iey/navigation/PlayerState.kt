@@ -94,7 +94,7 @@ class PlayerState(
     val repository: IeyRepository = LocalIeyRepository,
     initialPositionSeconds: Int = 0,
     val audio: AudioController? = null,
-    val deviceMusic: DeviceMusic? = null,
+    val deviceMusic: DeviceMusicSource? = null,
     private val listeningTime: ListeningTimeStore? = null,
     private val appearanceStore: AppearanceStore? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
@@ -1087,11 +1087,19 @@ class PlayerState(
         )
     }
 
+    internal suspend fun importMusic(locations: suspend () -> List<String>, read: (String) -> DeviceTags) {
+        val source = deviceMusic ?: return
+        notice = PlayerNotice("正在读取本地音乐")
+        request({ source.open().add(locations(), read) },
+            { notice = PlayerNotice("已读取 $it 首本地音乐") },
+            { notice = PlayerNotice("本地音乐读取失败") })
+    }
+
     suspend fun loadLyrics(id: ULong) {
         if (track?.id != id) return
         lyricsFailed = false
         if (id.isDeviceSong) {
-            sessionRequest({ deviceMusic?.lyrics(id) ?: LyricDocument(emptyList()) },
+            sessionRequest({ deviceMusic?.open()?.lyrics(id) ?: LyricDocument(emptyList()) },
                 { if (track?.id == id) verses = it }, { if (track?.id == id) lyricsFailed = true })
             return
         }

@@ -129,7 +129,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
                 if (device.value == null) app.startService(Intent(app, PlaybackService::class.java))
                 val engine = withTimeout(12_000) { device.filterNotNull().first() }
                 val stream = if (selection.id.isDeviceSong) {
-                    val uri = player.deviceMusic?.location(selection.id) ?: error("找不到本地音乐文件")
+                    val uri = player.deviceMusic?.open()?.location(selection.id) ?: error("找不到本地音乐文件")
                     studio.iey.data.StreamResolution(selection.id, uri, null, null, null, Availability.Playable)
                 } else player.resolvePlayback(selection.id)
                 if (requests.value?.selection != selection) return@collectLatest

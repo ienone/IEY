@@ -202,7 +202,7 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
             PlayerState(
                 repository = repository,
                 audio = audio,
-                deviceMusic = studio.iey.data.FileMusicLibrary(dataDir.resolve("music")),
+                deviceMusic = studio.iey.data.deviceMusicSource(dataDir.resolve("music")),
                 listeningTime = DesktopListeningTime(),
                 appearanceStore = appearance,
                 playbackPreferences = DesktopPlaybackPreferences(),
