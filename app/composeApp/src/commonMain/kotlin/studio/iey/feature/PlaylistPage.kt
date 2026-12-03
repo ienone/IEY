@@ -105,7 +105,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 }
                 var fetched: PlaylistDetail? = null
                 val limit = if (preparingShuffle || filtered || !visiblePage) 500 else (wanted - offset).coerceAtMost(500)
-                request({ s.repository.playlistPage(id, list, offset, limit) },
+                request({ s.playlistPage(id, list, offset, limit) },
                     { fetched = it }, {})
                 ensureActive()
                 if (visit.revision != detailRevision) return@LaunchedEffect

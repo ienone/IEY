@@ -65,7 +65,7 @@ interface PlaylistSongReader {
 // Continue in the order returned by the first page. Re-reading the playlist for
 // each offset can skip or duplicate songs if the upstream order changes mid-scroll.
 internal suspend fun IeyRepository.playlistPage(
-    id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int,
+    id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int, loaded: List<TrackSummary> = emptyList(),
 ): PlaylistDetail {
     val ids = snapshot?.trackIds
     if (this !is PlaylistSongReader || ids == null || snapshot.summary.id != id || ids.size != snapshot.totalTracks) {
@@ -73,7 +73,12 @@ internal suspend fun IeyRepository.playlistPage(
     }
     val start = offset.coerceIn(0, ids.size)
     val end = start + limit.coerceIn(0, ids.size - start)
-    val tracks = if (start == end) emptyList() else playlistSongs(ids.subList(start, end))
+    // A manual queue edit can shift the requested range. Keep catalog order authoritative.
+    val tracks = when {
+        start == end -> emptyList()
+        end <= loaded.size && (start until end).all { loaded[it].id == ids[it] } -> loaded.subList(start, end).toList()
+        else -> playlistSongs(ids.subList(start, end))
+    }
     return snapshot.copy(offset = start, tracks = tracks)
 }
 

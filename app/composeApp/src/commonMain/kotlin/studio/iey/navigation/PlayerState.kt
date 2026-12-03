@@ -1022,6 +1022,9 @@ class PlayerState(
     private val previews = mutableStateMapOf<ULong, PlaylistDetail>()
     private val previewOrder = mutableListOf<ULong>()
     private val firstPages = RecentDetails<PlaylistDetail>(8)
+    // Copies of a paginated detail share its summary. Keep only that small snapshot
+    // marker, so finishing playback pagination can still release the full ID list.
+    private var queuedSummary: PlaylistSummary? = null
     private val albums = RecentDetails<CatalogDetail>(6)
 
     internal fun homePreview(id: ULong?) = id?.let { previews[it] }
@@ -1036,6 +1039,12 @@ class PlayerState(
         firstPages.put(page.summary.id, page)
     }
 
+    internal suspend fun playlistPage(id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int): PlaylistDetail {
+        val loaded = if (queuedSummary != null && snapshot?.summary === queuedSummary && queueSource == "playlist/$id")
+            originalOrder ?: upcoming else emptyList()
+        return repository.playlistPage(id, snapshot, offset, limit, loaded)
+    }
+
     internal var previewRevision by mutableIntStateOf(0)
         private set
 
@@ -1043,6 +1052,7 @@ class PlayerState(
         previews.clear()
         previewOrder.clear()
         firstPages.clear()
+        queuedSummary = null
         albums.clear()
         previewRevision++
     }
@@ -1331,9 +1341,11 @@ class PlayerState(
             playlistTracksFetched = sequence.size
             manualPlaylistTracks.clear()
             val playlist = source?.takeIf { it.startsWith("playlist/") }?.substringAfter('/')?.toULongOrNull()
+            queuedSummary = null
             playlistOrder = playlist?.let { id ->
                 playlistQueueVersion++
                 val page = matchingPage(id, sequence) ?: return@let null
+                queuedSummary = page.summary
                 page.pendingOrder(sequence.size)
             }
             installQueue(sequence, song, radio = source == "fm")
