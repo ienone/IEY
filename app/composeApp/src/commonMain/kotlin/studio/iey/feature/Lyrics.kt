@@ -90,12 +90,21 @@ internal inline fun <T> List<T>.cueAt(timeMs: Long, start: (T) -> Long): Int {
 }
 
 @Composable
-internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
+internal fun rememberLyricCues(s: PlayerState, romanization: Boolean): List<LyricCue>? {
     val raw = s.verses?.lines
     val duration = s.track?.durationMs ?: 0L
-    val lines = remember(raw, duration, s.lyricTranslations, s.lyricRomanization) {
-        raw?.let { lyricCues(it, duration, s.lyricTranslations, s.lyricRomanization) }
+    val translations = s.lyricTranslations
+    return remember(raw, duration, translations, romanization) {
+        raw?.let { lyricCues(it, duration, translations, romanization) }
     }
+}
+
+internal fun LyricCue.pauseProgress(timeMs: Long) =
+    (timeMs - line.startMs).toFloat() / requireNotNull(line.durationMs)
+
+@Composable
+internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
+    val lines = rememberLyricCues(s, s.lyricRomanization)
     if (lines.isNullOrEmpty()) {
         val scope = rememberCoroutineScope()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -249,8 +258,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         if (cue.gap != null) {
                             MusicalPause(cue.gap, paragraph.fillMaxWidth(), alignment, readingScale,
                                 ink.copy(alpha = OuterLyricAlpha * strength), accent) {
-                                if (!active) -1f else
-                                    (position() - s.lyricOffset - line.startMs).toFloat() / requireNotNull(line.durationMs)
+                                if (active) cue.pauseProgress(position() - s.lyricOffset) else -1f
                             }
                             return@textBlock
                         }
