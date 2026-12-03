@@ -1,7 +1,8 @@
 package studio.iey.feature
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +14,6 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.*
@@ -85,20 +85,23 @@ private class HoverMotion(val scope: CoroutineScope, val reduced: Boolean, val t
     }
 }
 
-private class HoverSurface(val player: PlayerState, val rows: HoverMotion, val hints: HoverMotion)
-private val LocalHoverInk = compositionLocalOf<State<Color>?> { null }
+private class HoverSurface(val player: PlayerState, val hints: HoverMotion)
 private val LocalHover = staticCompositionLocalOf<HoverSurface?> { null }
+private val LocalRowMotion = staticCompositionLocalOf<HoverMotion?> { null }
+
+@Composable
+internal fun HoverRowGroup(content: @Composable () -> Unit) {
+    val player = LocalHover.current?.player
+    val scope = rememberCoroutineScope()
+    val motion = remember(scope, player?.reduced) { HoverMotion(scope, player?.reduced == true, false) }
+    CompositionLocalProvider(LocalRowMotion provides motion, content = content)
+}
 
 @Composable
 internal fun HoverHost(s: PlayerState, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    val surface = remember(s, s.reduced) {
-        HoverSurface(s, HoverMotion(scope, s.reduced, false), HoverMotion(scope, s.reduced, true))
-    }
-    val sleeve = surface.rows.target?.sleeve
-    val ink = animateColorAsState(sleeve?.let { s.artworkPalette(it).c0 } ?: MaterialTheme.colorScheme.primary,
-        animationSpec = if (s.reduced) snap() else tween(145))
-    CompositionLocalProvider(LocalHover provides surface, LocalHoverInk provides ink) {
+    val surface = remember(s, s.reduced) { HoverSurface(s, HoverMotion(scope, s.reduced, true)) }
+    CompositionLocalProvider(LocalHover provides surface) {
         content()
         val hints = surface.hints
         if (hints.visible) {
@@ -140,11 +143,27 @@ private fun Modifier.trackHover(item: HoverTarget, motion: HoverMotion, label: (
             }
         }
 
-internal fun Modifier.artHover(sleeve: Sleeve? = null): Modifier = composed {
+@Composable
+internal fun artRipple(sleeve: Sleeve?) = ripple(color = sleeve?.let { LocalHover.current?.player?.artworkPalette(it)?.c0 }
+    ?: MaterialTheme.colorScheme.primary)
+
+@Composable
+internal fun Modifier.artClickable(sleeve: Sleeve?, enabled: Boolean = true,
+    onClickLabel: String? = null, onClick: () -> Unit): Modifier =
+    clickable(enabled = enabled, role = Role.Button, interactionSource = null, indication = artRipple(sleeve),
+        onClickLabel = onClickLabel, onClick = onClick)
+
+internal fun Modifier.artHover(sleeve: Sleeve, hovered: Boolean = false): Modifier = composed {
     val host = LocalHover.current ?: return@composed this
-    val ink = LocalHoverInk.current ?: return@composed this
+    val motion = LocalRowMotion.current
+    val fallback = MaterialTheme.colorScheme.primary
+    if (motion == null) {
+        return@composed drawWithContent {
+            drawContent()
+            if (hovered) drawRect(host.player.artworkPalette(sleeve).c0.copy(alpha = .12f))
+        }
+    }
     val item = remember(sleeve) { HoverTarget(sleeve = sleeve) }
-    val motion = host.rows
     DisposableEffect(item, motion) { onDispose { motion.leave(item, disposed = true) } }
     trackHover(item, motion) { "" }.drawWithContent {
         drawContent()
@@ -152,8 +171,8 @@ internal fun Modifier.artHover(sleeve: Sleeve? = null): Modifier = composed {
             val origin = item.bounds()?.topLeft ?: return@drawWithContent
             val frame = motion.frame.value.translate(-origin)
             if (frame.overlaps(Rect(Offset.Zero, size))) clipRect {
-                drawRoundRect(ink.value.copy(alpha = .20f),
-                    frame.topLeft, frame.size, CornerRadius(10.dp.toPx()))
+                val tint = motion.target?.sleeve?.let { host.player.artworkPalette(it).c0 } ?: fallback
+                drawRect(tint.copy(alpha = .15f), frame.topLeft, frame.size)
             }
         }
     }

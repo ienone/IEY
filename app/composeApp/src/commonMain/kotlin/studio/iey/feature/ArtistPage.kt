@@ -314,8 +314,8 @@ private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, source: S
     val sleeve = track.sleeve
     SongActions(s, track, modifier) { openMenu ->
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(base).artHover(sleeve)
-                .combinedClickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current,
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(base)
+                .combinedClickable(interactionSource = interactions, indication = artRipple(sleeve),
                     onLongClick = openMenu, onLongClickLabel = "歌曲操作",
                     role = Role.Button, onClick = play)
                 .heightIn(min = 72.dp).padding(horizontal = 10.dp, vertical = 6.dp),
@@ -373,7 +373,7 @@ internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Mo
     showArtists: Boolean, open: (CatalogEntry) -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(12.dp))
-            .artHover(Sleeve(release.id, release.coverUrl)).clickable(role = Role.Button) { open(release) }
+            .artClickable(Sleeve(release.id, release.coverUrl)) { open(release) }
     ) {
         Artwork(Sleeve(release.id, release.coverUrl),
             sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),

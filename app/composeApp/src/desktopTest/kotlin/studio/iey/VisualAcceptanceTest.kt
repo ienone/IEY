@@ -1033,6 +1033,39 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun listenerCardsExpandInPlaceAndOpenTheirFullPages() {
+        val player = PlayerState(root = Tab.Profile)
+        val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }
+        try {
+            fun settle() = repeat(5) { view.render(System.nanoTime()).close() }
+            fun snapshot(name: String) {
+                view.render(System.nanoTime()).use { image ->
+                    image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                }
+            }
+            fun tag(id: String) = view.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == id }
+            fun press(id: String) {
+                check(assertNotNull(tag(id)).config[SemanticsActions.OnClick].action!!.invoke())
+                settle()
+            }
+            settle()
+            press("listener-likes")
+            assertNotNull(tag("listener-liked-panel"))
+            assertNotNull(tag("track-row-${player.favorites.first().id}"))
+            snapshot("listener-expanded-liked")
+            press("listener-stats")
+            assertNull(tag("listener-liked-panel"))
+            assertNotNull(tag("stats-week-range"))
+            snapshot("listener-expanded-stats")
+            press("listener-stats")
+            assertNull(tag("listener-stats-panel"))
+            press("listener-likes")
+            press("listener-all-liked")
+            assertEquals("liked", player.stack.last())
+        } finally { view.close() }
+    }
+
+    @Test
     fun screenshots() {
         for ((name, dimensions) in
             listOf(

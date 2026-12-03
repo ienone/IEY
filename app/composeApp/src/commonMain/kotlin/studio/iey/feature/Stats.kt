@@ -145,8 +145,8 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
             val end = if (index == ranks.lastIndex) 20.dp else 4.dp
             val shape = RoundedCornerShape(top, top, end, end)
             SongActions(s, song) { menu ->
-                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer).artHover(song.sleeve)
-                    .combinedClickable(role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(song, songs, source) }
+                Row(Modifier.fillMaxWidth().clip(shape).background(if (active) colors.secondaryContainer else colors.surfaceContainer)
+                    .combinedClickable(interactionSource = null, indication = artRipple(song.sleeve), role = Role.Button, onLongClick = menu, onLongClickLabel = "歌曲操作") { s.selectSong(song, songs, source) }
                     .testTag("stats-rank-${song.id}").heightIn(min = 62.dp).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
@@ -186,7 +186,7 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
             val artist = credits.first()
             val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
             val sleeve = Sleeve(artist.id, portrait)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(sleeve).clickable(role = Role.Button) { s.open("artist/${artist.id}") }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artClickable(sleeve) { s.open("artist/${artist.id}") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountAvatar(portrait, Modifier.size(40.dp), 20.dp, sleeve)
@@ -199,7 +199,7 @@ private fun RankingArtists(ranks: List<ListeningRank>, s: PlayerState, lifetime:
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ListeningWeek(s: PlayerState) {
+internal fun ListeningWeek(s: PlayerState) {
     val cs = MaterialTheme.colorScheme
     val date = s.date
     val monday = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)

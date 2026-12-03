@@ -84,7 +84,7 @@ private fun SearchResultRow(
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .artHover(sleeve).clickable(role = Role.Button, onClick = open)
+            .artClickable(sleeve, onClick = open)
             .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

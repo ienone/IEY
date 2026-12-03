@@ -106,14 +106,17 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
                     .background(cs.primaryContainer, RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SongCover(s, song.sleeve, Modifier.size(60.dp).clickable(role = Role.Button,
-                        onClickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback), s.queueSource)
+                    SongCover(s, song.sleeve, Modifier.size(60.dp), s.queueSource,
+                        clickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback)
                     Column(Modifier.weight(1f)) {
                         Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.onPrimaryContainer)
                         Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onPrimaryContainer, maxLines = 2)
                         Label(song.artist, MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer.copy(alpha = .8f))
                     }
-                    Transport(s.playing, morph, { 0f }, 48.dp, description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
+                    val position = rememberDisplayPosition(s)
+                    Transport(s.playing, morph, { 0f }, 48.dp,
+                        playbackFraction = if (song.durationMs > 0) ({ position().toFloat() / song.durationMs }) else null,
+                        description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
                         s.togglePlayback()
                     }
                 }
@@ -175,8 +178,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier) {
                                             scaleX = .97f
                                         }
                                     }
-                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer).artHover(track.sleeve)
-                                    .clickable(role = Role.Button, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
+                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                                    .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
                                         if (editing) actions = true else s.play(track, queue, s.queueSource)
                                     }
                                     .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),

@@ -98,7 +98,7 @@ private fun SharedTransitionScope.PlaylistTile(
     modifier: Modifier,
 ) {
     Column(
-        modifier.clip(RoundedCornerShape(10.dp)).artHover(list.sleeve).clickable(role = Role.Button) {
+        modifier.clip(RoundedCornerShape(10.dp)).artClickable(list.sleeve) {
             s.openPlaylist(list)
         }
     ) {
@@ -203,9 +203,8 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             itemSpacing = 8.dp, minSmallItemWidth = 54.dp, maxSmallItemWidth = 86.dp,
         ) { index ->
             val list = lists[index]
-            Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))
-                .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
-                .semantics { contentDescription = list.name }) {
+            val info = carouselItemDrawInfo
+            Box(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))) {
                 Artwork(
                     list.sleeve,
                     sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"),
@@ -219,6 +218,9 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
                         modifier = sharedArt("title${list.id}"), maxLines = 2)
                     Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
                 }
+                Spacer(Modifier.matchParentSize().visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(20.dp))
+                    .clickable(role = Role.Button) { s.openPlaylist(list) }
+                    .semantics { contentDescription = list.name })
             }
         }
     }
@@ -255,7 +257,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
                         MaterialTheme.motionScheme.fastEffectsSpec())
                     Row(tab.height(44.dp).clip(RoundedCornerShape(corner))
                         .background(fill)
-                        .artHover(sleeve).selectable(active, role = Role.Tab) { selectedId = chart.playlist.id.toString() }
+                        .selectable(active, interactionSource = null, indication = artRipple(sleeve), role = Role.Tab) { selectedId = chart.playlist.id.toString() }
                         .padding(horizontal = if (small) 3.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp, Alignment.CenterHorizontally)) {
@@ -297,8 +299,8 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                     if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                     val playing = track.id == s.track?.id && s.playing && s.queueSource == "playlist/${chart.playlist.id}"
                     SongActions(s, track) { menu ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artHover(track.sleeve)
-                            .combinedClickable(role = Role.Button, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(interactionSource = null, indication = artRipple(track.sleeve), role = Role.Button, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
                                 onLongClick = menu, onLongClickLabel = "歌曲操作") {
                                 if (track.id == s.track?.id && s.queueSource == "playlist/${chart.playlist.id}") s.togglePlayback()
                                 else play(track)
@@ -340,8 +342,8 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones
         val small = maxWidth < 420.dp
         val art = (maxWidth * if (small) .36f else .43f).coerceIn(84.dp, 212.dp)
         val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 42.dp, bottomEnd = 24.dp, bottomStart = 24.dp)
-        Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer).artHover(track.sleeve)
-            .combinedClickable(role = Role.Button, onClickLabel = "$action${track.name}", onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play)
+        Row(Modifier.fillMaxWidth().clip(shape).background(tones.primaryContainer)
+            .combinedClickable(interactionSource = null, indication = artRipple(track.sleeve), role = Role.Button, onClickLabel = "$action${track.name}", onLongClick = openMenu, onLongClickLabel = "歌曲操作", onClick = play)
             .padding(start = 10.dp, end = if (small) 14.dp else 20.dp, top = 12.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically) {

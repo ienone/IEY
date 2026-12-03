@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,10 +60,23 @@ internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
         Column(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = t.gutter),
             verticalArrangement = Arrangement.spacedBy(28.dp)) {
             if (s.nickname != null || s.repository !is QrLoginRepository) {
+                var panel by rememberSaveable(owner?.toString()) { mutableStateOf<String?>(null) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ProfileDestination("喜欢的音乐", s.likedCount.takeIf { it > 0 }?.let { "$it 首" }.orEmpty(), Glyph.Heart, Modifier.weight(1f).testTag("listener-likes")) { s.open("liked") }
+                    ProfileDestination("喜欢的音乐", s.likedCount.takeIf { it > 0 }?.let { "$it 首" }.orEmpty(), Glyph.Heart, panel == "liked", Modifier.weight(1f).testTag("listener-likes")) { panel = if (panel == "liked") null else "liked" }
                     ProfileDestination("听歌统计", s.listenerDetails?.listenSongs?.let { "听过 ${it} 首" }.orEmpty(),
-                        Glyph.Stats, Modifier.weight(1f).testTag("listener-stats")) { s.open("stats") }
+                        Glyph.Stats, panel == "stats", Modifier.weight(1f).testTag("listener-stats")) { panel = if (panel == "stats") null else "stats" }
+                }
+                when (panel) {
+                    "liked" -> Column(Modifier.fillMaxWidth().testTag("listener-liked-panel")) {
+                        SectionTitle("查看全部喜欢的音乐", modifier = Modifier.testTag("listener-all-liked")) { s.open("liked") }
+                        val tracks = s.favorites.toList()
+                        if (tracks.isEmpty()) Label(s.feedStatus[Feed.Likes] ?: "还没有喜欢的音乐", muted = true)
+                        else TrackRows(tracks.take(6), s, t, sequence = tracks, source = "liked")
+                    }
+                    "stats" -> Column(Modifier.fillMaxWidth().testTag("listener-stats-panel")) {
+                        SectionTitle("查看完整统计") { s.open("stats") }
+                        ListeningWeek(s)
+                    }
                 }
             }
             if (s.libraryPlaylists.isNotEmpty() || s.nickname != null) ProfilePlaylists(s, s.libraryPlaylists)
@@ -81,13 +96,13 @@ internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
 }
 
 @Composable
-private fun ProfileDestination(title: String, detail: String, glyph: Glyph, modifier: Modifier, open: () -> Unit) {
+private fun ProfileDestination(title: String, detail: String, glyph: Glyph, expanded: Boolean, modifier: Modifier, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val favorite = glyph == Glyph.Heart
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val lift = animateFloatAsState(if (pressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
-    Surface(onClick = open, modifier = modifier, interactionSource = interactions,
+    Surface(onClick = open, modifier = modifier.semantics { stateDescription = if (expanded) "已展开" else "已收起" }, interactionSource = interactions,
         shape = RoundedCornerShape(20.dp),
         color = if (favorite) cs.tertiaryContainer else cs.primaryContainer,
         contentColor = if (favorite) cs.onTertiaryContainer else cs.onPrimaryContainer) {
@@ -101,10 +116,11 @@ private fun ProfileDestination(title: String, detail: String, glyph: Glyph, modi
                 if (favorite) CircleShape else RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                 Symbol(glyph, Modifier.size(22.dp), if (favorite) cs.onTertiary else cs.onPrimary)
             }
-            Column {
-                Label(title, MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f)) {
+                Label(title, MaterialTheme.typography.titleMedium, maxLines = 2)
                 if (detail.isNotBlank()) Label(detail, MaterialTheme.typography.bodySmall)
             }
+            Symbol(Glyph.Down, Modifier.size(16.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f })
         }
     }
 }
@@ -201,7 +217,7 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         group.forEach { playlist ->
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .artHover(playlist.sleeve).clickable(role = Role.Button) { s.openPlaylist(playlist) }
+                                .artClickable(playlist.sleeve) { s.openPlaylist(playlist) }
                                 .testTag("listener-list-${playlist.id}")) {
                                 Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp, onPalette = listPalette(playlist.sleeve))
                                 Column(Modifier.padding(start = 4.dp, top = 7.dp, end = 4.dp, bottom = 5.dp)) {
@@ -233,7 +249,7 @@ private fun ListeningShelf(s: PlayerState, limit: Int = 4) {
         if (songs.isEmpty()) Label(s.feedStatus[Feed.Recent] ?: "暂无播放记录", muted = true, modifier = Modifier.padding(12.dp))
         else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             songs.take(limit).forEach { song ->
-                Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artHover(song.sleeve).clickable(role = Role.Button) {
+                Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artClickable(song.sleeve) {
                     s.selectSong(song, songs, "recent")
                 }.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +273,7 @@ private fun WeeklyFavorites(s: PlayerState) {
         SectionTitle("本周常听") { s.open("stats") }
         ranking.forEachIndexed { index, entry ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .artHover(entry.track.sleeve).clickable(role = Role.Button) { s.selectSong(entry.track, songs, "profile-week") }
+                .artClickable(entry.track.sleeve) { s.selectSong(entry.track, songs, "profile-week") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label((index + 1).toString(), MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)

@@ -50,7 +50,7 @@ internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
                     val colors = remember(palette, s.dark) { palette?.fmPalette(s.dark) }
                     Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
                         .background(colors?.paper ?: MaterialTheme.colorScheme.surfaceContainer)
-                        .artHover(list.sleeve).clickable(role = Role.Button) { s.openPlaylist(list) }
+                        .artClickable(list.sleeve) { s.openPlaylist(list) }
                         .testTag("home-playlist-${list.id}").padding(6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it; s.cacheTrackPalette(sleeve, it) })
@@ -251,7 +251,7 @@ private fun SharedTransitionScope.StackedDeck(
                     Modifier.offset(y = inset * 2 + reveal * layer)
                         .size(cover - inset * 2)
                         .clip(RoundedCornerShape(24.dp))
-                        .artHover(list.sleeve).clickable(role = Role.Button) { step(layer) }
+                        .artClickable(list.sleeve) { step(layer) }
                         .semantics { contentDescription = "预览${list.name}" }
                 ) {
                     Crossfade(
@@ -269,7 +269,7 @@ private fun SharedTransitionScope.StackedDeck(
             Box(
                 Modifier.size(cover)
                     .clip(RoundedCornerShape(24.dp))
-                    .artHover(selected.sleeve).clickable(role = Role.Button, onClick = open)
+                    .artClickable(selected.sleeve, onClick = open)
                     .semantics {
                         contentDescription = "打开${selected.name}"
                         if (depth > 0)

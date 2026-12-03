@@ -132,7 +132,7 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(if (lead) 26.dp else 12.dp)
     Row(Modifier.fillMaxWidth().clip(shape).background(if (lead) cs.primaryContainer else cs.surfaceContainer)
-        .artHover(Sleeve(artist.id, artist.coverUrl)).clickable(role = Role.Button, onClick = open).testTag("search-artist-result-${artist.id}")
+        .artClickable(Sleeve(artist.id, artist.coverUrl), onClick = open).testTag("search-artist-result-${artist.id}")
         .padding(horizontal = if (lead) 16.dp else 12.dp, vertical = if (lead) 14.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (lead) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         AccountAvatar(artist.coverUrl, Modifier.size(if (lead) 82.dp else 48.dp), if (lead) 38.dp else 24.dp, Sleeve(artist.id, artist.coverUrl))
@@ -154,7 +154,7 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
     val shape = RoundedCornerShape(14.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clip(shape).artHover(list.sleeve).clickable(role = Role.Button, onClickLabel = "打开歌单", onClick = open)
+            Row(Modifier.weight(1f).clip(shape).artClickable(list.sleeve, onClickLabel = "打开歌单", onClick = open)
                 .testTag("search-playlist-result-${list.id}").padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp, onPalette = listPalette(list.sleeve))
@@ -212,8 +212,8 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
             else -> songs.forEach { track ->
                 val source = "playlist/${list.id}"
                 val active = s.track?.id == track.id && s.queueSource == source
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).artHover(track.sleeve)
-                    .clickable(role = Role.Button, onClickLabel = if (active && s.playing) "暂停" else "播放") {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .artClickable(track.sleeve, onClickLabel = if (active && s.playing) "暂停" else "播放") {
                         if (active) s.togglePlayback() else s.play(track, songs, source)
                     }.testTag("playlist-sample-${track.id}").heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

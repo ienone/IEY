@@ -168,7 +168,7 @@ private fun SharedTransitionScope.SavedPlaylistSleeve(s: PlayerState, playlist: 
     val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
     val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 28.dp)
     Column(modifier.clip(shape).background(tones.secondaryContainer)
-        .artHover(playlist.sleeve).clickable(role = Role.Button) { s.openPlaylist(playlist) }.testTag("saved-playlist-${playlist.id}")) {
+        .artClickable(playlist.sleeve) { s.openPlaylist(playlist) }.testTag("saved-playlist-${playlist.id}")) {
         Artwork(sleeve, sharedArt("cover${playlist.id}").fillMaxWidth().aspectRatio(1f).testTag("playlist-art-${playlist.id}"),
             radius = 0.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
         Column(Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 12.dp),

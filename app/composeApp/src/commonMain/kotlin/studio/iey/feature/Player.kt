@@ -52,6 +52,7 @@ internal fun Transport(
     ink: Color = MaterialTheme.colorScheme.onPrimary,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    playbackFraction: (() -> Float)? = null,
     toggle: () -> Unit,
 ) {
     val shape =
@@ -92,6 +93,23 @@ internal fun Transport(
                 }
                 .clip(outline)
                 .background(fill)
+                .then(if (playbackFraction == null) Modifier else Modifier.drawWithCache {
+                    val inset = 3.dp.toPx()
+                    val edge = shape.toPath(progress.value.coerceIn(0f, 1f))
+                    edge.transform(Matrix().apply {
+                        translate(inset, inset)
+                        scale(this@drawWithCache.size.width - 2 * inset, this@drawWithCache.size.height - 2 * inset)
+                    })
+                    val measure = PathMeasure().apply { setPath(edge, true) }
+                    val played = Path()
+                    val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+                    onDrawBehind {
+                        drawPath(edge, ink.copy(alpha = .23f), style = stroke)
+                        played.reset()
+                        measure.getSegment(0f, measure.length * playbackFraction().coerceIn(0f, 1f), played, true)
+                        drawPath(played, ink, style = stroke)
+                    }
+                })
                 .indication(interactions, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
