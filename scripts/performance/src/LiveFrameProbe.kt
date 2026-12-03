@@ -1,0 +1,169 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class, androidx.compose.runtime.tooling.ComposeToolingApi::class)
+package studio.iey
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.*
+import androidx.navigationevent.compose.*
+import studio.iey.feature.LocalRemoteArtwork
+import studio.iey.data.*
+import studio.iey.navigation.*
+import java.io.File
+import org.jetbrains.skia.*
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.graphics.asComposeCanvas
+import androidx.compose.ui.unit.Density
+import java.awt.EventQueue
+import java.util.concurrent.Executor
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Pointer
+
+private fun SemanticsNode.tree(): Sequence<SemanticsNode> = sequence { yield(this@tree); children.forEach { yieldAll(it.tree()) } }
+
+private object Covers : IeyRepository by LocalIeyRepository {
+    private val directory = File(System.getProperty("user.home"), "iey-probe-covers")
+    fun prepare() {
+        directory.mkdirs()
+        val names = listOf("thoughtless", "reappear", "divider", "cylinders", "neptuneflux", "dtv")
+        repeat(48) { i ->
+            val file = directory.resolve("$i.jpg")
+            checkNotNull(javaClass.getResourceAsStream("/covers/${names[i % names.size]}.jpg")).use {
+                file.writeBytes(it.readBytes())
+            }
+        }
+    }
+    fun url(id: ULong) = directory.resolve("${id % 48u}.jpg").toPath().toUri().toString()
+    fun track(t: TrackSummary) = t.copy(coverUrl = url(t.id))
+    fun list(p: PlaylistSummary) = p.copy(coverUrl = url(p.id))
+    override suspend fun dailySongs() = LocalIeyRepository.dailySongs().map(::track)
+    override suspend fun newSongs() = LocalIeyRepository.newSongs().map(::track)
+    override suspend fun personalFm() = LocalIeyRepository.personalFm().map(::track)
+    override suspend fun recentSongs() = LocalIeyRepository.recentSongs().map(::track)
+    override suspend fun personalizedPlaylists(limit: Int) = LocalIeyRepository.personalizedPlaylists(limit).map(::list)
+    override suspend fun userPlaylists() = LocalIeyRepository.userPlaylists().map(::list)
+    override suspend fun chartCatalog() = LocalIeyRepository.chartCatalog().map(::list)
+    override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+        val page = LocalIeyRepository.playlistDetail(id, offset, limit)
+        return page.copy(summary = list(page.summary), coverUrl = url(id), tracks = page.tracks.map(::track))
+    }
+}
+
+private fun metal(): DirectContext {
+    val metal = NativeLibrary.getInstance("/System/Library/Frameworks/Metal.framework/Metal")
+    val objc = NativeLibrary.getInstance("objc")
+    val device = checkNotNull(metal.getFunction("MTLCreateSystemDefaultDevice").invokePointer(emptyArray()))
+    val selector = objc.getFunction("sel_registerName").invokePointer(arrayOf("newCommandQueue"))
+    val queue = checkNotNull(objc.getFunction("objc_msgSend").invokePointer(arrayOf(device, selector)))
+    return DirectContext.makeMetal(Pointer.nativeValue(device), Pointer.nativeValue(queue)).apply {
+        resourceCacheLimit = 48L * 1024 * 1024
+    }
+}
+
+fun main(args: Array<String>) {
+    check(java.awt.GraphicsEnvironment.isHeadless())
+    // Compose also delivers delayed layout callbacks on the AWT event queue, even
+    // headless. Drive frames there and yield between them so callbacks cannot race layout.
+    Thread.setDefaultUncaughtExceptionHandler { _, error ->
+        error.printStackTrace()
+        kotlin.system.exitProcess(1)
+    }
+    val ui = Executor(EventQueue::invokeLater).asCoroutineDispatcher()
+    runBlocking(ui) { measure(File(args.single()), ui) }
+    kotlin.system.exitProcess(0)
+}
+
+private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.CoroutineDispatcher) {
+    Covers.prepare()
+    val gpu = metal()
+    val w = 2200
+    val h = 1480
+    val surface = Surface.makeRenderTarget(gpu, false, ImageInfo.makeN32Premul(w, h))
+    val recorder = PictureRecorder()
+    val bean = java.lang.management.ManagementFactory.getOperatingSystemMXBean() as com.sun.management.OperatingSystemMXBean
+    val start = System.nanoTime()
+    studio.iey.feature.configureArtworkCache()
+    val state = PlayerState(repository = Covers)
+    val view = ImageComposeScene(w, h, Density(2f), coroutineContext = dispatcher) {
+        val nav = rememberNavigationEventDispatcherOwner(parent = null)
+        CompositionLocalProvider(LocalRemoteArtwork provides true, LocalNavigationEventDispatcherOwner provides nav) {
+            IeyApp(state, runClock = false)
+        }
+    }
+
+    // ImageComposeScene.render() targets a CPU bitmap. Access the underlying scene so we
+    // can record UI work separately and replay it on Metal without a window or readback.
+    fun field(name: String) = view.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(view)
+    val scene = field("scene") as androidx.compose.ui.scene.ComposeScene
+    val clock = field("frameRecomposer") as androidx.compose.ui.platform.FrameRecomposer
+    val lines = mutableListOf("phase,step,frame,ui_ms,total_ms")
+    var ns = 0L
+    fun frame(phase: String, step: Int, i: Int) {
+        ns += 8_333_333L
+        val begin = System.nanoTime()
+        clock.performFrame(ns)
+        scene.measureAndLayout()
+        val canvas = recorder.beginRecording(Rect.makeWH(w.toFloat(), h.toFloat()))
+        scene.draw(canvas.asComposeCanvas())
+        recorder.finishRecordingAsPicture().use {
+            val ui = System.nanoTime()
+            surface.canvas.clear(0)
+            surface.canvas.drawPicture(it)
+            gpu.flushAndSubmit(surface, true)
+            val end = System.nanoTime()
+            lines.add("$phase,$step,$i,${(ui - begin) / 1e6},${(end - begin) / 1e6}")
+        }
+    }
+
+    fun node(tag: String) = view.semanticsOwners.asSequence()
+        .flatMap { it.unmergedRootSemanticsNode.tree() }
+        .first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+
+    suspend fun sample(phase: String, step: Int, count: Int, gap: Long = 6, first: Int = 0) {
+        repeat(count) {
+            frame(phase, step, first + it)
+            delay(gap)
+        }
+    }
+
+    frame("startup", 0, 0)
+    println("first_ms=" + (System.nanoTime() - start) / 1e6)
+    sample("startup", 0, 90, gap = 9, first = 1)
+    check(node("home-scroll").boundsInRoot.width > 0)
+    checkNotNull(state.track)
+    println("covers=" + coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache!!.size)
+    val cpu = bean.processCpuTime
+    repeat(3) { cycle ->
+        for (step in 0..1) {
+            state.selectTab(if (step == 0) Tab.Discover else Tab.Home)
+            sample("tab", cycle * 2 + step, 60)
+        }
+        for (step in 0..1) {
+            state.expansionTarget = if (step == 0) 1f else 0f
+            sample("player", cycle * 2 + step, 72)
+        }
+        val scroll = node("home-scroll").config[SemanticsActions.ScrollBy].action!!
+        check(scroll(0f, if (cycle % 2 == 0) 440f else -440f))
+        sample("scroll", cycle, 60)
+    }
+    println("active_cpu_ms=" + (bean.processCpuTime - cpu) / 1e6)
+    state.syncPlayback(0, false)
+    sample("settle", 0, 90, gap = 9)
+    val idle = bean.processCpuTime
+    val until = System.nanoTime() + 2_000_000_000L
+    var draws = 0
+    while (System.nanoTime() < until) {
+        if (view.hasInvalidations()) frame("idle", 0, draws++)
+        delay(16)
+    }
+    println("idle_draws=$draws")
+    println("idle_cpu_ms=" + (bean.processCpuTime - idle) / 1e6)
+    val ps = ProcessBuilder("ps", "-o", "rss=", "-p", ProcessHandle.current().pid().toString()).start()
+    println("rss=" + ps.inputStream.bufferedReader().use { it.readText().trim() })
+    output.writeText(lines.joinToString("\n") + "\n")
+    view.close()
+    recorder.close()
+    surface.close()
+    gpu.close()
+}
