@@ -2,7 +2,7 @@
 
 日常回归使用下列入口。桌面探针在独立 JVM 中强制 AWT headless 和 macOS UIElement，只创建离屏 Metal 画布。它直接驱动 Compose 场景，不切换应用、不发送系统键鼠事件，也不调用系统保持唤醒。Android 使用单独的无窗口临时模拟器。两种测试仍会使用 CPU 和 GPU，建议串行运行。
 
-[播放器与 Android 真机对照](results/p0/README.md) · [上一轮无窗口对照](results/README.md)
+[曲库、切页和手机加载](results/mobile-polish/README.md) · [播放器与 Android 真机对照](results/p0/README.md) · [上一轮无窗口对照](results/README.md)
 
 ## macOS
 
@@ -12,12 +12,18 @@
 python3 scripts/performance/desktop.py qa_artifacts/performance/current --runs 3
 python3 scripts/performance/desktop.py qa_artifacts/performance/base --checkout /path/to/baseline --runs 3
 python3 scripts/performance/report.py qa_artifacts/performance/{base,current}
+python3 scripts/performance/desktop.py /tmp/iey-lyrics --lyrics
+python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
+python3 scripts/performance/desktop.py /tmp/iey-library --library 10000 --runs 1
 python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 2100 --cycles 8 --sample-memory
 ```
 
 每次启动读取目标版本的打包 JVM 参数，独立进程使用输出目录下的 home 和测试封面。每个目录对应一个版本，同目录重复运行会追加样本。严谨对比时用 `--runs 1` 交替运行。探针通过 Gradle 初始化脚本临时加入 desktopTest，不随应用打包。升级 Compose 后若内部场景字段变动，需同步检查探针。
 
 - 默认画布为 2200 × 1480 像素，密度 2。使用本地曲库和 48 个封面地址。默认执行三轮首页与发现往返、播放器展开收起、首页滚动。
+- `--lyrics` 展开播放器，每轮跟随两句带逐字时间、译文和音译的歌词。每句 120 帧，每 200 ms 更新进度，逐句核对高亮位置。
+- `--new-songs N` 打开含 N 首歌的推荐页，记录 120 帧和末帧语义树中的歌名数。线上请求 18 首，可另用 300 首测试长列表。
+- `--library N` 在临时目录生成 N 首本地曲目，分别测 2 万次定位、200 次切歌并取下一首、200 次跨队尾调序、播放队列存盘再读回、按歌手排序。每项预热两次后取五次中位数。分配量按当前线程统计，跨线程存取按整个 JVM 统计。用相同规模核对两版校验和。
 - 用 `--pixels` 指定实际像素尺寸，`--cycles` 调整同一进程的重复轮数。`--sample-memory` 在每轮结束后调用 macOS vmmap，把当前和峰值物理占用写入 gpu 日志。不同尺寸、轮数和采样模式请分目录记录。
 - 动画时钟每步推进 8.33 ms。UI 耗时包括重组、布局和绘制指令录制。总耗时还包括回放并等待 Metal 完成。帧间休眠不计入耗时。没有窗口合成、显示同步和网络等待。
 - `first_ms` 从配置图片缓存前开始，到首帧 GPU 完成为止。JVM 启动、Metal 初始化和真实账号恢复在计时范围外。启动阶段的帧统计另算后续 90 帧。
