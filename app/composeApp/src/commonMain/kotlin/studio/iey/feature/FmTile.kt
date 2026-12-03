@@ -76,9 +76,11 @@ internal fun RadioTile(
                     Column(Modifier.weight(1f)) {
                         Label(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
                             MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                        if (song != null) Label(song.artist, MaterialTheme.typography.labelSmall, color = colors.onSurface)
-                        FmSpectrum(s.audio, song?.id, s.fmActive, animateSpectrum, colors.tertiary, true,
-                            Modifier.fillMaxWidth().height(12.dp))
+                        if (song != null) {
+                            Label(song.artist, MaterialTheme.typography.labelSmall, color = colors.onSurface)
+                            FmSpectrum(s.audio, song.id, s.fmActive, animateSpectrum, colors.tertiary, true,
+                                Modifier.fillMaxWidth().height(12.dp))
+                        }
                     }
                 }
                 DropdownMenu(expanded = showActions && song != null, onDismissRequest = { showActions = false },
