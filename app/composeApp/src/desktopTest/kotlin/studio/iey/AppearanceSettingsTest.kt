@@ -113,6 +113,29 @@ class AppearanceSettingsTest {
     }
 
     @Test
+    fun editingOneAppearanceOptionOnlyNotifiesThatKey() = withTestPreferences { node ->
+        val store = DesktopAppearanceStore(node)
+        val initial = store.read()
+        store.save(initial)
+        val changes = mutableListOf<String>()
+        val drained = java.util.concurrent.CountDownLatch(1)
+        node.addPreferenceChangeListener { event ->
+            if (event.key == "done") drained.countDown() else changes.add(event.key)
+        }
+        val next = initial.copy(lyricBlur = !initial.lyricBlur)
+        store.save(next)
+        node.put("done", "1")
+        assertTrue(drained.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(listOf("lyricBlur"), changes)
+        assertEquals(next, store.read())
+        store.save(next)
+        node.putBoolean("lyricBlur", initial.lyricBlur)
+        assertEquals(initial, store.read())
+        store.save(next)
+        assertEquals(next, store.read())
+    }
+
+    @Test
     fun restoresAllAppearanceChoicesWhenReopening() {
         withTestPreferences { node ->
             val initial = PlayerState(appearanceStore = DesktopAppearanceStore(node))
