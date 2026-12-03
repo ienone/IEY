@@ -23,9 +23,8 @@ internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessi
     private val fs = FileSystem.SYSTEM
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
-    private var lastOwner: String? = null
-    private var lastQueue: QueueFile? = null
-    private var lastHead: Playhead? = null
+    private class Saved(val owner: String, val revision: String, val session: PlaybackSession)
+    private var saved: Saved? = null
 
     private inline fun <reified T> decode(path: Path): T? = try {
         if (fs.exists(path)) fs.read(path) { json.decodeFromStream<T>(inputStream()) } else null
@@ -41,55 +40,45 @@ internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessi
         }
     }
 
-    override suspend fun read(owner: String): PlaybackSession? = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val saved = try { decode<QueueFile>(directory / "$owner.queue") } catch (_: IOException) { null }
-                ?: return@withLock null
-            val point = try { decode<CursorFile>(directory / "$owner.position") } catch (_: IOException) { null }
-            val head = point?.takeIf { it.revision == saved.revision }?.head ?: saved.initial
-            lastOwner = owner
-            lastQueue = saved
-            lastHead = head
-            PlaybackSession(saved.queue, head)
-        }
+    private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {
+        lock.withLock { block() }
     }
 
-    override suspend fun save(owner: String, value: PlaybackSession) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val old = lastQueue
-            if (lastOwner != owner || old == null || old.queue != value.queue) {
-                fs.createDirectories(directory)
-                val next = QueueFile(Uuid.random().toString(), value.queue, value.head)
-                write(directory / "$owner.queue", next)
-                lastOwner = owner
-                lastQueue = next
-            } else if (lastHead != value.head) {
-                write(directory / "$owner.position", CursorFile(old.revision, value.head))
-            }
-            lastHead = value.head
-        }
+    override suspend fun read(owner: String): PlaybackSession? = access {
+        // A missing or unreadable queue must be written again even if playback is unchanged.
+        saved = null
+        val file = try { decode<QueueFile>(directory / "$owner.queue") } catch (_: IOException) { null }
+            ?: return@access null
+        val point = try { decode<CursorFile>(directory / "$owner.position") } catch (_: IOException) { null }
+        val head = point?.takeIf { it.revision == file.revision }?.head ?: file.initial
+        PlaybackSession(file.queue, head).also { saved = Saved(owner, file.revision, it) }
     }
 
-    override suspend fun clear(owner: String) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            fs.delete(directory / "$owner.queue")
-            fs.delete(directory / "$owner.position")
-            if (lastOwner == owner) {
-                lastOwner = null
-                lastQueue = null
-                lastHead = null
-            }
-        }
-    }
-
-    override suspend fun readHistory(owner: String): LocalPlayHistory = withContext(Dispatchers.IO) {
-        lock.withLock { decode<LocalPlayHistory>(directory / "$owner.history") ?: LocalPlayHistory() }
-    }
-
-    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = withContext(Dispatchers.IO) {
-        lock.withLock {
+    override suspend fun save(owner: String, value: PlaybackSession): Unit = access {
+        val old = saved
+        if (old == null || old.owner != owner || old.session.queue != value.queue) {
             fs.createDirectories(directory)
-            write(directory / "$owner.history", value)
+            val revision = Uuid.random().toString()
+            write(directory / "$owner.queue", QueueFile(revision, value.queue, value.head))
+            saved = Saved(owner, revision, value)
+        } else if (old.session.head != value.head) {
+            write(directory / "$owner.position", CursorFile(old.revision, value.head))
+            saved = Saved(owner, old.revision, value)
         }
+    }
+
+    override suspend fun clear(owner: String) = access {
+        if (saved?.owner == owner) saved = null
+        fs.delete(directory / "$owner.queue")
+        fs.delete(directory / "$owner.position")
+    }
+
+    override suspend fun readHistory(owner: String): LocalPlayHistory = access {
+        decode<LocalPlayHistory>(directory / "$owner.history") ?: LocalPlayHistory()
+    }
+
+    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = access {
+        fs.createDirectories(directory)
+        write(directory / "$owner.history", value)
     }
 }
