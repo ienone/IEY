@@ -1164,7 +1164,7 @@ class VisualAcceptanceTest {
                         tracks.size,
                         offset,
                         tracks.drop(offset).take(limit),
-                        trackIds = if (offset == 0) tracks.mapTo(mutableSetOf()) { it.id } else null,
+                        trackIds = if (offset == 0) tracks.map { it.id } else null,
                     )
                 }
             }
@@ -1728,7 +1728,7 @@ class VisualAcceptanceTest {
         val result = CompletableDeferred<LikedSongs>()
         val repo = object : IeyRepository by LocalIeyRepository {
             override suspend fun userPlaylists() = lists.await()
-            override suspend fun likedSongs(playlists: List<PlaylistSummary>) = result.await()
+            override suspend fun likedSongs() = result.await()
         }
         val player = PlayerState(repository = repo, root = Tab.Profile)
         val view = scene(840, 900, Gesture()) { IeyApp(player, runClock = false) }

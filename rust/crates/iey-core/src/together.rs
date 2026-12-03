@@ -1,4 +1,4 @@
-use crate::{decode, invalid, IeyCore, Result, TrackSummary};
+use crate::{decode, invalid, IeyCore, Result};
 use ncm_api_rs::{CryptoType, RequestOption};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -250,23 +250,5 @@ impl IeyCore {
         )
         .await?;
         Ok(())
-    }
-
-    pub async fn together_tracks(&self, owner: u64, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {
-        let (epoch, q) = self.owned_snapshot(owner)?;
-        let mut tracks = Vec::new();
-        for chunk in ids.chunks(200) {
-            let query = q.clone().param(
-                "ids",
-                &chunk
-                    .iter()
-                    .map(u64::to_string)
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-            let mut body = self.response(epoch, self.client.song_detail(&query).await)?;
-            tracks.extend(decode::<Vec<TrackSummary>>(body["songs"].take())?);
-        }
-        Ok(tracks)
     }
 }

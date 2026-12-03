@@ -43,7 +43,6 @@ import studio.iey.theme.SizeClass
 internal fun TrackSummary.matchesQuery(needle: String) = needle.isEmpty() ||
     name.contains(needle, true) || album.contains(needle, true) || artists.any { it.contains(needle, true) }
 
-private enum class CollectionOrder { Original, Title, Artist }
 
 @Composable
 internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean, inset: Dp) {
@@ -99,19 +98,12 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
     val recent = route == "recent"
     var editing by rememberSaveable(route) { mutableStateOf(false) }
     var query by rememberSaveable(route) { mutableStateOf("") }
-    var order by rememberSaveable(route) { mutableStateOf(CollectionOrder.Original) }
+    var order by rememberSaveable(route) { mutableStateOf(TrackOrder.Original) }
     val needle = query.trim()
-    val visible = remember(tracks, needle, order) {
-        val filtered = if (needle.isEmpty()) tracks else tracks.filter { it.matchesQuery(needle) }
-        when (order) {
-            CollectionOrder.Original -> filtered
-            CollectionOrder.Title -> filtered.sortedBy { it.name.lowercase() }
-            CollectionOrder.Artist -> filtered.sortedBy { it.artist.lowercase() }
-        }
-    }
-    val source = if (needle.isEmpty() && order == CollectionOrder.Original) route else "$route/${order.name}/$needle"
+    val visible = remember(tracks, needle, order) { playlistView(tracks, needle, order) }
+    val source = if (needle.isEmpty() && order == TrackOrder.Original) route else "$route/${order.name}/$needle"
     val duration = remember(visible) { visible.sumOf { it.durationMs } / 1000 }
-    val days = if (recent && order == CollectionOrder.Original) {
+    val days = if (recent && order == TrackOrder.Original) {
         val zone = TimeZone.currentSystemDefault()
         remember(s.recentHistory, zone) {
             s.recentHistory.associate { entry ->
@@ -175,15 +167,14 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                 if (tracks.isNotEmpty()) {
                     if (!editing) Action(Glyph.Search, "在列表中查找", { editing = true }, ActionTone.Ghost, size = 48.dp)
                     var menu by remember { mutableStateOf(false) }
-                    fun orderLabel(value: CollectionOrder) = when (value) {
-                        CollectionOrder.Original -> if (liked) "收藏顺序" else if (recent) "最近优先" else "默认顺序"
-                        CollectionOrder.Title -> "按歌名"
-                        CollectionOrder.Artist -> "按歌手"
+                    fun orderLabel(value: TrackOrder) = when (value) {
+                        TrackOrder.Original -> if (liked) "收藏顺序" else if (recent) "最近优先" else "默认顺序"
+                        else -> value.label
                     }
                     Box {
                         Action(Glyph.Sort, orderLabel(order), { menu = true }, ActionTone.Ghost, size = 48.dp)
                         IeyMenu(menu, onDismissRequest = { menu = false }) {
-                            CollectionOrder.entries.forEach { option ->
+                            listOf(TrackOrder.Original, TrackOrder.Title, TrackOrder.Artist).forEach { option ->
                                 DropdownMenuItem(text = { Text(orderLabel(option)) },
                                     trailingIcon = if (option == order) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                                     onClick = { order = option; menu = false })

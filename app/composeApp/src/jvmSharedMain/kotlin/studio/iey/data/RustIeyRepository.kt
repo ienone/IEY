@@ -22,7 +22,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, AutoCloseable {
+) : IeyRepository, PlaylistSongReader, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, AutoCloseable {
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -58,12 +58,15 @@ class RustIeyRepository(
     override suspend fun reportRoomPlayback(owner: ULong, room: String, command: RoomCommand, sequence: ULong) =
         core.togetherReport(owner, room, command.former, command.song, command.action, command.playing,
             command.position.coerceAtLeast(0).toULong(), sequence)
-    override suspend fun roomTracks(owner: ULong, ids: List<ULong>) = core.togetherTracks(owner, ids).map { it.toTrack() }
+    override suspend fun roomTracks(owner: ULong, ids: List<ULong>) = withContext(Dispatchers.IO) { accountTracks(owner, ids) }
 
-    override suspend fun dailySongs() = todaySelection().tracks
+    private suspend fun accountTracks(owner: ULong, ids: List<ULong>) =
+        if (ids.isEmpty()) emptyList() else core.togetherTracks(owner, ids).map { it.toTrack() }
+
+    override suspend fun dailySongs() = todaySelection()?.tracks ?: newSongs()
 
     override suspend fun todaySelection() = withContext(Dispatchers.IO) {
-        if (core.profile() == null) DailySelection(core.personalizedNewSongs(18u).map { it.toTrack() })
+        if (core.profile() == null) null
         else core.todaySelection().toEdition()
     }
 
@@ -138,17 +141,13 @@ class RustIeyRepository(
         else core.recentHistory(100u).map { RecentPlay(it.track.toTrack(), it.playedAtMs?.takeIf { time -> time > 0 }) }
     }
 
-    override suspend fun likedSongs(playlists: List<PlaylistSummary>) =
-        withContext(Dispatchers.IO) {
-            val ids = core.profile()?.let { core.likelist(it.userId) }.orEmpty()
-            // NetEase puts the user's default liked playlist first. The likelist supplies
-            // authoritative membership/order even for songs without playable metadata.
-            val defaultList = playlists.firstOrNull { it.isLikedPlaylist } ?: playlists.firstOrNull()
-            val tracks =
-                if (ids.isEmpty() || defaultList == null) emptyMap()
-                else playlistDetail(defaultList.id, 0, Int.MAX_VALUE).tracks.associateBy { it.id }
-            LikedSongs(ids.toSet(), ids.mapNotNull(tracks::get))
-        }
+    override suspend fun likedSongs() = withContext(Dispatchers.IO) {
+        val owner = core.profile()?.userId ?: return@withContext LikedSongs(emptySet(), emptyList())
+        val ids = core.likelist(owner)
+        // Membership survives missing metadata. The service may return details out of order.
+        val tracks = accountTracks(owner, ids).associateBy { it.id }
+        LikedSongs(ids.toSet(), ids.mapNotNull(tracks::get))
+    }
 
     override suspend fun setLiked(id: ULong, liked: Boolean) =
         withContext(Dispatchers.IO) { core.likeTrack(id, liked) }
@@ -260,6 +259,9 @@ class RustIeyRepository(
         )
     }
 
+    override suspend fun playlistSongs(ids: List<ULong>) =
+        withContext(Dispatchers.IO) { core.playlistSongs(ids).map { it.toTrack() } }
+
     override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) {
             val page = core.playlistDetail(id, offset.pageValue(), limit.pageValue())
@@ -269,7 +271,7 @@ class RustIeyRepository(
                 page.totalTracks.toInt(),
                 page.offset.toInt(),
                 page.tracks.map { it.toTrack() },
-                page.creatorName, page.description, page.trackIds?.toSet(),
+                page.creatorName, page.description, page.trackIds,
             )
         }
 

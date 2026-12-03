@@ -17,7 +17,6 @@ import studio.iey.bindings.NoHandle
 import studio.iey.bindings.PlayRecordEntry
 import studio.iey.bindings.PlaybackSnapshot
 import studio.iey.bindings.PlaybackState
-import studio.iey.bindings.PlaylistDetail as RustDetail
 import studio.iey.bindings.PlaylistSummary as RustList
 import studio.iey.bindings.QrChallenge
 import studio.iey.bindings.QrLoginState
@@ -33,11 +32,13 @@ class DesktopBridgeTest {
         val song = RustTrack(1u, "新歌", listOf("歌手"), "专辑", null, 8000u, emptyList(), null)
         val core =
             object : IeyCore(NoHandle) {
+                var newSongReads = 0
                 var account: UserProfile? = null
 
                 override fun profile() = account
 
                 override suspend fun personalizedNewSongs(limit: UInt): List<RustTrack> {
+                    newSongReads++
                     assertEquals(18u, limit)
                     return listOf(song)
                 }
@@ -56,10 +57,20 @@ class DesktopBridgeTest {
                 }
             }
         RustIeyRepository(core).use { repo ->
-            assertEquals(1uL, repo.dailySongs().single().id)
+            val state = PlayerState(repository = repo)
+            state.loadDaily()
+            state.loadNewSongs()
+            assertEquals(1uL, state.daily.single().id)
+            assertEquals(state.daily, state.newSongs)
+            assertEquals(1, core.newSongReads)
             repo.startQrLogin()
             assertEquals(LoginStatus.Authorized("听众"), repo.pollQrLogin())
-            assertEquals(2uL, repo.dailySongs().single().id)
+            state.signedIn("听众")
+            state.loadDaily()
+            state.loadNewSongs()
+            assertEquals(2uL, state.daily.single().id)
+            assertEquals(1uL, state.newSongs.single().id)
+            assertEquals(2, core.newSongReads)
         }
     }
 
@@ -230,16 +241,13 @@ class DesktopBridgeTest {
 
                 override suspend fun likelist(userId: ULong): List<ULong> {
                     assertEquals(99uL, userId)
-                    return listOf(second.id, first.id)
+                    return listOf(second.id, 999999uL, first.id)
                 }
 
-                override suspend fun playlistDetail(
-                    id: ULong,
-                    offset: UInt,
-                    limit: UInt,
-                ): RustDetail {
-                    assertEquals(list.id, id)
-                    return RustDetail(list, null, 2u, 0u, listOf(first, second), null, null, null)
+                override suspend fun togetherTracks(owner: ULong, ids: List<ULong>): List<RustTrack> {
+                    assertEquals(99uL, owner)
+                    assertEquals(listOf(second.id, 999999uL, first.id), ids)
+                    return listOf(first, second)
                 }
 
                 override suspend fun recentHistory(limit: UInt) = listOf(studio.iey.bindings.RecentPlay(first, 1_796_042_400_000L))
@@ -281,7 +289,8 @@ class DesktopBridgeTest {
             state.favorite()
             assertEquals(listOf(second.id to false), writes)
             assertFalse(state.isLiked(second.id))
-            assertEquals(1, state.likedCount)
+            assertTrue(state.isLiked(999999uL))
+            assertEquals(2, state.likedCount)
             val own = state.libraryPlaylists.first()
             state.savePlaylist(own, false)
             assertTrue(playlistWrites.isEmpty())

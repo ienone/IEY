@@ -221,38 +221,59 @@ impl IeyCore {
         if details.summary.id != id {
             return Err(invalid("playlist ID mismatch"));
         }
-        let range = page(details.ids.len(), offset, limit);
-        let mut tracks = Vec::with_capacity(range.len());
-        for chunk in details.ids[range.clone()].chunks(500) {
-            let ids = chunk
-                .iter()
-                .map(|i| i.id.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            let mut body = self.response(
-                epoch,
-                self.client.song_detail(&q.clone().param("ids", &ids)).await,
-            )?;
-            let songs: Vec<TrackSummary> = decode(body["songs"].take())?;
-            let by_id: HashMap<_, _> = songs.into_iter().map(|track| (track.id, track)).collect();
-            for expected in chunk {
-                let song = by_id
-                    .get(&expected.id)
-                    .ok_or_else(|| invalid(format!("song_detail missing ID {}", expected.id)))?;
-                tracks.push(song.clone());
-            }
-        }
+        let ids: Vec<_> = details.ids.into_iter().map(|track| track.id).collect();
+        let range = page(ids.len(), offset, limit);
+        let tracks = self.ordered_tracks(epoch, q, &ids[range.clone()]).await?;
         Ok(PlaylistDetail {
             cover_url: details.summary.cover_url.clone(),
             creator_name: details.summary.creator_name.clone(),
             summary: details.summary,
-            total_tracks: details.ids.len(),
+            total_tracks: ids.len(),
             offset: range.start,
             tracks,
             description: details.description,
-            track_ids: (offset == 0 && range.end < details.ids.len())
-                .then(|| details.ids.into_iter().map(|track| track.id).collect()),
+            track_ids: (range.end < ids.len()).then_some(ids),
         })
+    }
+
+    pub async fn playlist_songs(&self, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.snapshot()?;
+        self.ordered_tracks(epoch, q, &ids).await
+    }
+
+    async fn song_batch(&self, epoch: u64, q: Query, ids: &[u64]) -> Result<Vec<TrackSummary>> {
+        let ids = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let mut body =
+            self.response(epoch, self.client.song_detail(&q.param("ids", &ids)).await)?;
+        decode(body["songs"].take())
+    }
+
+    pub async fn together_tracks(&self, owner: u64, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let mut tracks = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            tracks.extend(self.song_batch(epoch, q.clone(), chunk).await?);
+        }
+        Ok(tracks)
+    }
+
+    async fn ordered_tracks(&self, epoch: u64, q: Query, ids: &[u64]) -> Result<Vec<TrackSummary>> {
+        let mut tracks = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            let songs = self.song_batch(epoch, q.clone(), chunk).await?;
+            if songs.iter().map(|song| song.id).eq(chunk.iter().copied()) {
+                tracks.extend(songs);
+                continue;
+            }
+            let by_id: HashMap<_, _> = songs.into_iter().map(|track| (track.id, track)).collect();
+            for expected in chunk {
+                let song = by_id
+                    .get(expected)
+                    .ok_or_else(|| invalid(format!("song_detail missing ID {expected}")))?;
+                tracks.push(song.clone());
+            }
+        }
+        Ok(tracks)
     }
 }
 

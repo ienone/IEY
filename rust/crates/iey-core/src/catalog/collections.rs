@@ -83,10 +83,8 @@ impl IeyCore {
 
     pub async fn track_detail(&self, song: u64) -> Result<TrackSummary> {
         let (epoch, q) = self.snapshot()?;
-        let q = q.param("ids", &song.to_string());
-        let mut body = self.response(epoch, self.client.song_detail(&q).await)?;
-        let tracks: Vec<TrackSummary> = decode(body["songs"].take())?;
-        tracks
+        self.song_batch(epoch, q, &[song])
+            .await?
             .into_iter()
             .find(|t| t.id == song)
             .ok_or_else(|| invalid("song unavailable"))

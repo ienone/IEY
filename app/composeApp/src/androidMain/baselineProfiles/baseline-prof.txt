@@ -896,7 +896,7 @@ PLstudio/iey/data/RustIeyRepository;->artistTopSongs-4PLdz1A(JLkotlin/coroutines
 PLstudio/iey/data/RustIeyRepository;->chartCatalog(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 PLstudio/iey/data/RustIeyRepository;->chartTracks-4PLdz1A(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->getDefaultQuality()Lstudio/iey/data/Quality;
-SPLstudio/iey/data/RustIeyRepository;->likedSongs(Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+SPLstudio/iey/data/RustIeyRepository;->likedSongs(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->listener(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->lyrics-4PLdz1A(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->personalFm(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

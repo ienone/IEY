@@ -47,9 +47,15 @@ import kotlin.math.roundToInt
 import studio.iey.data.artist
 import studio.iey.data.isDeviceSong
 import studio.iey.data.PlaybackMode
+import studio.iey.data.TrackSummary
 import studio.iey.data.seconds
 import studio.iey.navigation.editingPlaybackText
 import studio.iey.navigation.PlayerState
+
+private fun List<TrackSummary>.hasUniqueIds(): Boolean {
+    val ids = HashSet<ULong>()
+    return all { ids.add(it.id) }
+}
 
 @Composable
 internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false) {
@@ -64,7 +70,10 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
     var searching by remember(s.queueSource) { mutableStateOf(false) }
     var query by remember(searching) { mutableStateOf("") }
-    val visible = remember(upcoming, query) { upcoming.filter { it.matchesQuery(query.trim()) } }
+    val needle = query.trim()
+    val visible = remember(upcoming, needle) {
+        if (needle.isEmpty()) upcoming else upcoming.filter { it.matchesQuery(needle) }
+    }
     var saving by remember { mutableStateOf<List<ULong>?>(null) }
     saving?.let { CopyTracksDialog(s, it) { saving = null } }
     var clearing by remember { mutableStateOf(false) }
@@ -72,7 +81,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
         title = { Text("清空待播歌曲？") }, text = { Text("当前歌曲会继续播放。") },
         confirmButton = { TextButton(onClick = { s.clearUpcoming(); clearing = false; searching = false }) { Text("清空") } },
         dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } })
-    val unique = remember(upcoming) { upcoming.distinctBy { it.id }.size == upcoming.size }
+    // Skipping rotates the visible suffix but does not change queue membership.
+    val unique = remember(queue) { queue.hasUniqueIds() } || remember(upcoming) { upcoming.hasUniqueIds() }
     val list = rememberLazyListState()
     var showQueueStart by remember { mutableStateOf(false) }
     // Scroll after the reordered items are committed, so the old first key

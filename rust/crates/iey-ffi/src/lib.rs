@@ -387,6 +387,9 @@ impl IeyCore {
     ) -> Result<Vec<CatalogEntry>, BridgeError> {
         Ok(self.inner.search_albums(&keywords, offset, limit).await?)
     }
+    pub async fn playlist_songs(&self, ids: Vec<u64>) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.playlist_songs(ids).await?)
+    }
     pub async fn playlist_detail(
         &self,
         id: u64,

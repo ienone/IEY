@@ -7,6 +7,38 @@ import studio.iey.navigation.*
 
 class PlaylistEditingTest {
     @Test
+    fun previewAndQueueShareOnePlaylistOrder() = runBlocking {
+        val id = LocalIeyRepository.personalizedPlaylists().first().id
+        val template = LocalIeyRepository.playlistDetail(id, 0, 1)
+        val songs = List(12) { template.tracks.first().copy(id = (it + 1).toULong()) }
+        val ids = songs.map { it.id }
+        var reads = 0
+        val api = object : IeyRepository by LocalIeyRepository, PlaylistSongReader {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+                reads++
+                assertEquals(0, offset)
+                assertEquals(5, limit)
+                return template.copy(totalTracks = songs.size, tracks = songs.take(limit), trackIds = ids)
+            }
+
+            override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> {
+                assertEquals(songs.drop(5).map { it.id }, ids)
+                return songs.drop(5)
+            }
+        }
+        val state = PlayerState(repository = api)
+        state.loadHomePreview(id) { fail() }
+        val preview = assertNotNull(state.homePreview(id))
+        assertNull(preview.trackIds)
+        state.play(songs.first(), preview.tracks, "playlist/$id")
+        state.completePreviewQueue(id)
+        assertEquals(songs, state.upcoming)
+        state.open("list/$id")
+        assertEquals(ids, (state.currentVisit as PageVisit.Playlist).detail?.trackIds)
+        assertEquals(1, reads)
+    }
+
+    @Test
     fun firstPageSurvivesReopeningButNotAnAccountChange() = runBlocking {
         val state = PlayerState()
         val id = LocalIeyRepository.personalizedPlaylists().first().id
