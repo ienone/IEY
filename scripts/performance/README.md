@@ -2,7 +2,7 @@
 
 日常回归使用下列入口。桌面探针在独立 JVM 中强制 AWT headless 和 macOS UIElement，只创建离屏 Metal 画布。它直接驱动 Compose 场景，不切换应用、不发送系统键鼠事件，也不调用系统保持唤醒。Android 使用单独的无窗口临时模拟器。两种测试仍会使用 CPU 和 GPU，建议串行运行。
 
-[查看本轮前后对照和逐次数据](results/README.md)
+[播放器与 Android 真机对照](results/p0/README.md) · [上一轮无窗口对照](results/README.md)
 
 ## macOS
 
@@ -12,11 +12,13 @@
 python3 scripts/performance/desktop.py qa_artifacts/performance/current --runs 3
 python3 scripts/performance/desktop.py qa_artifacts/performance/base --checkout /path/to/baseline --runs 3
 python3 scripts/performance/report.py qa_artifacts/performance/{base,current}
+python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 2100 --cycles 8 --sample-memory
 ```
 
 每次启动读取目标版本的打包 JVM 参数，独立进程使用输出目录下的 home 和测试封面。每个目录对应一个版本，同目录重复运行会追加样本。严谨对比时用 `--runs 1` 交替运行。探针通过 Gradle 初始化脚本临时加入 desktopTest，不随应用打包。升级 Compose 后若内部场景字段变动，需同步检查探针。
 
-- 画布为 2200 × 1480 像素，密度 2。使用本地曲库和 48 个封面地址。每次依次执行三轮首页与发现往返、播放器展开收起、首页滚动。
+- 默认画布为 2200 × 1480 像素，密度 2。使用本地曲库和 48 个封面地址。默认执行三轮首页与发现往返、播放器展开收起、首页滚动。
+- 用 `--pixels` 指定实际像素尺寸，`--cycles` 调整同一进程的重复轮数。`--sample-memory` 在每轮结束后调用 macOS vmmap，把当前和峰值物理占用写入 gpu 日志。不同尺寸、轮数和采样模式请分目录记录。
 - 动画时钟每步推进 8.33 ms。UI 耗时包括重组、布局和绘制指令录制。总耗时还包括回放并等待 Metal 完成。帧间休眠不计入耗时。没有窗口合成、显示同步和网络等待。
 - `first_ms` 从配置图片缓存前开始，到首帧 GPU 完成为止。JVM 启动、Metal 初始化和真实账号恢复在计时范围外。启动阶段的帧统计另算后续 90 帧。
 - `first` 取首次进入发现或首次展开，`rest` 包含第一次返回和后续往返。每个进程按最近秩算 P95、最大值及超过 8.33、11.11、16.67、50 ms 的帧数，再跨进程取中位数。超预算数用于定位慢帧，屏幕实际呈现率需要设备帧时间线。
@@ -31,3 +33,45 @@ AVD=你的测试设备名 scripts/performance/android-headless.sh base.apk curre
 ```
 
 系统首帧取 am start -W 的 TotalTime。首页可见时间取截图中搜索文字区域首次匹配稳定画面的时间，包含 ADB 和截图采样延迟。两秒后读取 TOTAL PSS。模拟器用于启动对照。骁龙 8 Gen 2 的高刷验收应在真机上按相同操作采集 FrameTimeline，分别检查 60、90、120 Hz 下的实际呈现间隔、连续丢帧和热稳定性。
+
+## Android 真机与业务 Baseline Profile
+
+使用已授权的专用测试机，保持解锁。以下操作会覆盖同包名、同签名的安装，反复停止并启动 IEY。测试期间停在首页，确认底部有迷你播放器。将 Android SDK 的 platform-tools 加入 PATH，设置 SERIAL 为 adb devices 中的设备编号。
+
+### 采集业务路径
+
+在 app 目录构建 arm64 测试包。profile 保留原始方法名，preview 和 release 均启用 R8。独立测试 APK 用真实 HARDWARE 位图调用应用取色代码，检查颜色和原图所有权。
+
+```sh
+./gradlew -PieyAndroidAbis=arm64-v8a :composeApp:assembleProfile :composeApp:assembleProfileAndroidTest
+adb -s "$SERIAL" install -r composeApp/build/outputs/apk/profile/composeApp-profile.apk
+adb -s "$SERIAL" install -r composeApp/build/outputs/apk/androidTest/profile/composeApp-profile-androidTest.apk
+adb -s "$SERIAL" shell am instrument -w studio.iey.test/studio.iey.HardwarePaletteTest
+```
+
+确认输出 result=passed。回到仓库根目录，运行下面的真机流程，覆盖启动、发现、首页和播放器。使用 ART 导出的实际执行路径更新规则。脚本只保留 IEY 类和方法，合并标志并去除依赖具体 DEX 的内联缓存。依赖自身的 Profile 继续由 AGP 合并。
+
+```sh
+adb -s "$SERIAL" shell am broadcast -a androidx.profileinstaller.action.SAVE_PROFILE -n studio.iey/androidx.profileinstaller.ProfileInstallReceiver
+sleep 2
+adb -s "$SERIAL" shell pm dump-profiles --dump-classes-and-methods studio.iey
+adb -s "$SERIAL" pull /data/misc/profman/studio.iey-primary.prof.txt /tmp/iey-art.txt
+python3 scripts/performance/profile.py /tmp/iey-art.txt
+(cd app && ./gradlew -PieyAndroidAbis=arm64-v8a :composeApp:assemblePreview :composeApp:assembleRelease)
+adb -s "$SERIAL" install -r app/composeApp/build/outputs/apk/preview/composeApp-preview.apk
+adb -s "$SERIAL" shell dumpsys package studio.iey | grep -A5 'Dexopt state'
+```
+
+### 真机流程
+
+以下坐标来自 1440 × 3200 测试机。其他分辨率、字体或布局需重新确认。省略 --points 时尝试读取无障碍节点。--screenshots 可选，会将整屏截图保存在本地输出目录。Perfetto 原始文件也留在本地，仅分享按 IEY 窗口汇总的数据。
+
+```sh
+python3 scripts/performance/device.py "$SERIAL" /tmp/iey-start --startup-only --runs 5 --search 1440 237 259 260 90
+python3 scripts/performance/device.py "$SERIAL" /tmp/iey-frames --runs 3 --trace --points '548,3140 202,3140 490,2840 120,281'
+python3 scripts/performance/timeline.py /path/to/trace_processor /tmp/iey-frames
+```
+
+启动测量包含系统首帧和首页搜索文字出现时间。后者使用真实屏幕采样，允许系统窗口轻微平移，包含截图与 ADB 延迟。先采集已显示的搜索文字作为参照，再逐轮结束进程并启动。保留应用数据和系统正常编译状态。记录安装方式和 Dexopt 状态，不执行 ART speed 全量编译。
+
+帧测量同时记录 gfxinfo 的 DisplayPresentTime 和 SurfaceFlinger FrameTimeline。静止期间应用可以停止提交帧，因此最长呈现间隔需结合时间线判断。使用 Perfetto 官方 trace_processor 的 query 子命令汇总 MainActivity 图层的 present_type 和 jank_type。
