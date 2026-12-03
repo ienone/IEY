@@ -45,12 +45,12 @@ internal fun listeningDuration(seconds: Long): String {
 
 @Composable
 internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    LaunchedEffect(s, s.date, s.retry) { s.loadStats() }
+    LaunchedEffect(s, s.date, s.feedVersion(Feed.Stats)) { s.loadStats() }
     var allTime by rememberSaveable(s.nickname) { mutableStateOf(false) }
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val periods = !guest && s.repository is ListeningRankRepository
     val lifetime = periods && allTime
-    LaunchedEffect(s, lifetime, s.date, s.nickname, s.retry) { if (lifetime) s.loadAllTimeRanking() }
+    LaunchedEffect(s, lifetime, s.date, s.nickname, s.feedVersion(Feed.AllTimeRanking)) { if (lifetime) s.loadAllTimeRanking() }
     val ranks = if (lifetime) s.allTimeRanking.orEmpty() else s.weeklyRanking
     val status = s.feedStatus[if (lifetime) Feed.AllTimeRanking else Feed.Stats]
     val weekScroll = rememberLazyListState()
@@ -118,7 +118,7 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
             Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
                 when {
                     guest -> FilledTonalButton(onClick = s::requestLogin) { Text("登录查看听歌排行") }
-                    status != null -> StatusLine(status) { s.retry++ }
+                    status != null -> StatusLine(status) { s.retryFeed(if (lifetime) Feed.AllTimeRanking else Feed.Stats) }
                     else -> Label("这个时段还没有上榜歌曲", muted = true)
                 }
             }

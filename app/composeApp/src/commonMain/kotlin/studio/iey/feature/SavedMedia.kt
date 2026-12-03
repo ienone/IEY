@@ -64,7 +64,7 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
         OutlinedButton(onClick = {
             when {
                 guest -> s.requestLogin()
-                retryAccount -> s.retry++
+                retryAccount -> s.retryFeed(Feed.Account)
                 retry -> attempt++
                 library != null && saved != null -> scope.launch {
                     request({ library.setSaved(kind, id, !saved) }, {
@@ -164,7 +164,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
         }
         if (library == null || page == null) {
             if (s.nickname == null) FilledTonalButton(onClick = s::requestLogin) { Text("登录后查看") }
-            else StatusLine(s.feedStatus[Feed.Account] ?: "正在读取收藏") { s.retry++ }
+            else StatusLine(s.feedStatus[Feed.Account] ?: "正在读取收藏") { s.retryFeed(Feed.Account) }
             return@Column
         }
         val artists = kind == SavedMedia.Artists

@@ -50,9 +50,9 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
     val route = if (liked) "liked" else "recent"
     val tracks = if (liked) s.favorites.toList() else s.recent
     val authenticated = s.nickname != null || s.repository !is QrLoginRepository
-    val status = s.feedStatus[if (liked) Feed.Likes else Feed.Recent]
+    val feed = if (liked) Feed.Likes else Feed.Recent
     TrackCollection(s, t, inset, route, if (liked) "我喜欢的音乐" else "最近播放", tracks,
-        status, if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里", authenticated) { s.retry++ }
+        s.feedStatus[feed], if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里", authenticated) { s.retryFeed(feed) }
 }
 
 @Composable

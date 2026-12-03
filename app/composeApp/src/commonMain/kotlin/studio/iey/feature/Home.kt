@@ -294,7 +294,7 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             Spacer(Modifier.weight(1f))
             if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近听过")
         }
-        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retry++ }
+        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retryFeed(Feed.Recent) }
         else
             TrackRows(
                 songs.take(4),

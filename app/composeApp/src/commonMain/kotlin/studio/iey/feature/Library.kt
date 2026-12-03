@@ -149,7 +149,7 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
         SectionTitle("自建与收藏歌单") { s.open("userplaylists") }
         if (lists.isEmpty()) {
             if (needsLogin) TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
-            else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retry++ }
+            else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
         } else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
             val wide = width >= 480.dp
@@ -184,7 +184,7 @@ private fun LibraryHistory(s: PlayerState, limit: Int, compact: Boolean) {
     val colors = MaterialTheme.colorScheme
     Column {
         SectionTitle("最近播放") { s.open("recent") }
-        if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retry++ }
+        if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retryFeed(Feed.Recent) }
         recent.take(limit).forEach { track ->
             val current = track.id == s.track?.id
             SongActions(s, track) { openMenu ->
