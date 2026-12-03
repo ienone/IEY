@@ -3,12 +3,16 @@ package studio.iey.data
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import com.sun.jna.ptr.ByteByReference
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
 
 /** One generic password in the current user's login Keychain. */
 internal object MacSessionKeychain {
     private interface Security : Library {
+        fun SecKeychainGetUserInteractionAllowed(allowed: ByteByReference): Int
+        fun SecKeychainSetUserInteractionAllowed(allowed: Byte): Int
+
         fun SecKeychainFindGenericPassword(
             keychain: Pointer?,
             serviceSize: Int,
@@ -57,7 +61,26 @@ internal object MacSessionKeychain {
         check(status == 0) { "macOS 钥匙串操作失败（$status）" }
     }
 
-    fun read(): String? {
+    // The login keychain's interaction switch is process-wide. Keep it scoped
+    // to this synchronous lookup, and serialize our other keychain operations.
+    @Synchronized
+    fun readSilently(): String? {
+        val original = ByteByReference()
+        checkStatus(security.SecKeychainGetUserInteractionAllowed(original))
+        checkStatus(security.SecKeychainSetUserInteractionAllowed(0))
+        return try {
+            readPassword(interactive = false)
+        } finally {
+            checkStatus(security.SecKeychainSetUserInteractionAllowed(original.value))
+        }
+    }
+
+    class InteractionRequired : Exception()
+
+    @Synchronized
+    fun read(): String? = readPassword(interactive = true)
+
+    private fun readPassword(interactive: Boolean): String? {
         val size = IntByReference()
         val data = PointerByReference()
         val status =
@@ -72,6 +95,8 @@ internal object MacSessionKeychain {
                 null,
             )
         if (status == NOT_FOUND) return null
+        // A locked file-based keychain can return errSecAuthFailed for a silent lookup.
+        if (!interactive && (status == -25308 || status == -25293)) throw InteractionRequired()
         checkStatus(status)
         val pointer = data.value ?: return null
         return try {
@@ -86,6 +111,7 @@ internal object MacSessionKeychain {
         }
     }
 
+    @Synchronized
     fun save(value: String) {
         val bytes = value.encodeToByteArray()
         try {
@@ -134,6 +160,7 @@ internal object MacSessionKeychain {
         }
     }
 
+    @Synchronized
     fun remove() {
         val item = PointerByReference()
         val status = security.SecKeychainFindGenericPassword(

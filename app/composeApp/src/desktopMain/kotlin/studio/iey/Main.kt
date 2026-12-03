@@ -172,9 +172,15 @@ internal class DesktopPlaybackPreferences(
         set(value) = preferences.putBoolean("muted", value)
 }
 
-internal suspend fun restoreDesktopSession(repository: RustIeyRepository): String? {
+internal suspend fun restoreDesktopSession(repository: RustIeyRepository, interactive: Boolean = true): String? {
     val stored = withContext(Dispatchers.IO) {
-        try { MacSessionKeychain.read() } catch (error: Exception) { throw SessionStorageFailure(error) }
+        try {
+            if (interactive) MacSessionKeychain.read() else MacSessionKeychain.readSilently()
+        } catch (error: MacSessionKeychain.InteractionRequired) {
+            throw SessionUnlockRequired(error)
+        } catch (error: Exception) {
+            throw SessionStorageFailure(error)
+        }
     }
     return stored?.let { repository.restoreSession(it) }
 }
@@ -280,7 +286,8 @@ fun main(args: Array<String>) = runBlocking {
                     val floating = customChrome && windowState.placement == WindowPlacement.Floating
                     Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)) else Modifier.fillMaxSize()) {
                         if (repository != null && customChrome) {
-                            AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository) },
+                            AccountSessionGate(state, loginRequested, restore = { restoreDesktopSession(repository, interactive = false) },
+                                unlock = { restoreDesktopSession(repository) },
                                 discardInMemory = repository::abandonRestoration) { IeyApp(state) }
                         } else IeyApp(state)
                         if (customChrome) {

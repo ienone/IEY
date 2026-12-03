@@ -20,9 +20,11 @@ import studio.iey.theme.IeyTheme
 
 internal class SessionStorageFailure(cause: Exception) : Exception(cause)
 
-private enum class StartupAction { Restore, Browse, Login }
+internal class SessionUnlockRequired(cause: Exception) : Exception(cause)
+
+private enum class StartupAction { Restore, Unlock, Browse, Login }
 private enum class StartupFailure(val title: String) {
-    Expired("登录状态已过期"), Storage("无法读取已保存的账号"), Service("暂时无法恢复网易云账号"),
+    Locked("需要授权才能恢复已保存的账号"), Expired("登录状态已过期"), Storage("无法读取已保存的账号"), Service("暂时无法恢复网易云账号"),
 }
 
 @Composable
@@ -31,6 +33,7 @@ internal fun AccountSessionGate(
     loginRequested: Boolean,
     restore: suspend () -> String?,
     discardInMemory: suspend () -> Unit,
+    unlock: suspend () -> String? = restore,
     content: @Composable () -> Unit,
 ) {
     if (state.sessionChecked) {
@@ -43,8 +46,8 @@ internal fun AccountSessionGate(
         actions.consumeAsFlow().collectLatest { action ->
             failure = null
             try {
-                if (action == StartupAction.Restore) {
-                    val name = restore()
+                if (action == StartupAction.Restore || action == StartupAction.Unlock) {
+                    val name = if (action == StartupAction.Unlock) unlock() else restore()
                     if (name != null) state.signedIn(name) else if (loginRequested) state.requestLogin()
                 } else {
                     // collectLatest has joined the cancelled verification. Invalidate its Rust epoch
@@ -58,6 +61,7 @@ internal fun AccountSessionGate(
             } catch (error: Exception) {
                 failure = when (error) {
                     is BridgeException.InvalidCredentials, is BridgeException.LoginRequired -> StartupFailure.Expired
+                    is SessionUnlockRequired -> StartupFailure.Locked
                     is SessionStorageFailure -> StartupFailure.Storage
                     else -> StartupFailure.Service
                 }
@@ -78,10 +82,12 @@ internal fun AccountSessionGate(
                         verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { actions.trySend(StartupAction.Browse) }) { Text("先逛逛") }
                         if (problem != null) {
-                            val expired = problem == StartupFailure.Expired
-                            Button(onClick = { actions.trySend(if (expired) StartupAction.Login else StartupAction.Restore) }) {
-                                Text(if (expired) "重新登录" else "重试")
+                            val (action, label) = when (problem) {
+                                StartupFailure.Expired -> StartupAction.Login to "重新登录"
+                                StartupFailure.Locked -> StartupAction.Unlock to "授权恢复"
+                                else -> StartupAction.Restore to "重试"
                             }
+                            Button(onClick = { actions.trySend(action) }) { Text(label) }
                         }
                     }
                 }

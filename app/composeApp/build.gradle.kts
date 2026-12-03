@@ -157,6 +157,12 @@ compose.desktop {
             appResourcesRootDir.set(appResources)
             macOS {
                 bundleID = "studio.iey.music"
+                providers.gradleProperty("ieyMacSigningIdentity").orNull?.let { identity ->
+                    signing {
+                        sign.set(true)
+                        this.identity.set(identity)
+                    }
+                }
                 iconFile.set(project.file("src/desktopMain/resources/IEY.icns"))
             }
         }

@@ -10,10 +10,11 @@ import kotlinx.coroutines.*
 import studio.iey.navigation.PlayerState
 
 class DesktopStartupTest {
-    private class Window(restore: suspend () -> String?, discard: suspend () -> Unit = {}) : AutoCloseable {
+    private class Window(restore: suspend () -> String?, discard: suspend () -> Unit = {},
+        unlock: suspend () -> String? = restore) : AutoCloseable {
         val state = PlayerState()
         val scene = ImageComposeScene(720, 500, coroutineContext = Dispatchers.Unconfined) {
-            AccountSessionGate(state, loginRequested = false, restore, discard) {
+            AccountSessionGate(state, loginRequested = false, restore, discard, unlock) {
                 Text(state.nickname ?: "访客浏览")
             }
         }
@@ -29,6 +30,19 @@ class DesktopStartupTest {
             draw()
         }
         override fun close() = scene.close()
+    }
+
+    @Test
+    fun protectedSessionPromptsOnlyAfterExplicitUnlock() {
+        var prompts = 0
+        Window(restore = { throw SessionUnlockRequired(Exception()) }, unlock = { prompts++; "听众" }).use { window ->
+            window.draw()
+            assertEquals(0, prompts)
+            assertNotNull(window.text("需要授权才能恢复已保存的账号"))
+            window.tap("授权恢复")
+            assertEquals(1, prompts)
+            assertNotNull(window.text("听众"))
+        }
     }
 
     @Test
