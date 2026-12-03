@@ -51,6 +51,7 @@ import studio.iey.theme.DesktopContentTop
 import studio.iey.theme.DesktopContentEdge
 import studio.iey.theme.ContentCornerRadius
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.DistinctRows
 import studio.iey.navigation.request
 
 @Composable
@@ -177,7 +178,8 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: F
 }
 
 private class CommentFeed {
-    var rows by mutableStateOf(emptyList<SongComment>())
+    val comments = DistinctRows(SongComment::id)
+    val rows get() = comments.items
     var total by mutableStateOf<Long?>(null)
     var page by mutableIntStateOf(1)
     var retry by mutableIntStateOf(0)
@@ -194,10 +196,9 @@ private fun rememberCommentFeed(cursorPaging: Boolean, load: suspend (Int, Strin
         feed.loading = true
         feed.failed = false
         request({ load(feed.page, feed.cursor) }, { result ->
-            val rows = (feed.rows + result.comments).distinctBy { it.id }
-            feed.more = result.hasMore && rows.size > feed.rows.size &&
+            val added = feed.comments.append(result.comments)
+            feed.more = result.hasMore && added &&
                 (!cursorPaging || result.cursor != null && result.cursor != feed.cursor)
-            feed.rows = rows
             feed.cursor = result.cursor
             feed.total = result.total
         }, { feed.failed = true })
