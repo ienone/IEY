@@ -48,66 +48,19 @@ import studio.iey.navigation.PlayerState
 import studio.iey.navigation.followPlayback
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
-import studio.iey.theme.ThemeMode
+import studio.iey.theme.readAppearance
+import studio.iey.theme.writeAppearance
 
 private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
-    override fun read() = AppearanceSettings(
-        themeMode = ThemeMode.restore(preferences.getString("themeMode", null),
-            if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null),
-        style = AppearanceSettings.restoredStyle(preferences.getString("style", null)),
-        reducedMotion = preferences.getBoolean("reducedMotion", false),
-        squareArtistPhoto = preferences.getBoolean("squareArtistPhoto", true),
-        highContrastDark = preferences.getBoolean("highContrastDark", false),
-        paletteStyle = studio.iey.theme.PaletteStyle.restore(preferences.getString("colorVariant", null)),
-        appPalette = AppearanceSettings.restoredPalette(preferences.getString("palette", null)),
-        startupTab = AppearanceSettings.restoredStartup(preferences.getString("startupTab", null)),
-        lyricSize = AppearanceSettings.restoredLyricSize(preferences.getString("lyricSize", null)),
-        lyricTranslations = preferences.getBoolean("lyricTranslations", true),
-        lyricRomanization = preferences.getBoolean("lyricRomanization", false),
-        systemMedia = preferences.getBoolean("systemMedia", true),
-        openWithLyrics = preferences.getBoolean("openWithLyrics", false),
-        compactRail = preferences.getBoolean("compactRail", false),
-        pinnedLists = preferences.getString("pinnedLists", "").orEmpty(),
-        syncListens = preferences.getBoolean("syncListens", false),
-        lyricOffsets = preferences.getString("lyricOffsets", "").orEmpty(),
-        autoResume = preferences.getBoolean("autoResume", false),
-        lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.getString("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
-        lyricBlur = preferences.getBoolean("lyricBlur", true),
-        showPlayerCredits = preferences.getBoolean("showPlayerCredits", true),
-        playerTools = studio.iey.theme.PlayerTool.restore(preferences.getString("playerTools", null)),
-        showPlayerTools = preferences.getBoolean("showPlayerTools", true),
-        showSideLyrics = preferences.getBoolean("showSideLyrics", true),
-        lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
+    override fun read() = readAppearance(
+        { preferences.getString(it, null) }, preferences::getBoolean,
+        if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null,
     )
 
     override fun save(settings: AppearanceSettings) {
-        preferences.edit()
-            .putString("themeMode", settings.themeMode.name)
-            .putString("style", settings.style.name)
-            .putBoolean("reducedMotion", settings.reducedMotion)
-            .putString("palette", settings.appPalette.name)
-            .putString("startupTab", settings.startupTab.name)
-            .putString("lyricSize", settings.lyricSize.name)
-            .putBoolean("lyricTranslations", settings.lyricTranslations)
-            .putBoolean("lyricRomanization", settings.lyricRomanization)
-            .putBoolean("systemMedia", settings.systemMedia)
-            .putBoolean("openWithLyrics", settings.openWithLyrics)
-            .putBoolean("squareArtistPhoto", settings.squareArtistPhoto)
-            .putBoolean("highContrastDark", settings.highContrastDark)
-            .putString("colorVariant", settings.paletteStyle.name)
-            .putBoolean("compactRail", settings.compactRail)
-            .putString("pinnedLists", settings.pinnedLists)
-            .putBoolean("syncListens", settings.syncListens)
-            .putString("lyricOffsets", settings.lyricOffsets)
-            .putBoolean("autoResume", settings.autoResume)
-            .putString("lyricAlignment", settings.lyricAlignment.name)
-            .putBoolean("lyricBlur", settings.lyricBlur)
-            .putBoolean("showPlayerCredits", settings.showPlayerCredits)
-            .putString("playerTools", "v3:" + settings.playerTools.joinToString(",") { it.name })
-            .putBoolean("showPlayerTools", settings.showPlayerTools)
-            .putBoolean("showSideLyrics", settings.showSideLyrics)
-            .putBoolean("lyricWordTiming", settings.lyricWordTiming)
-            .apply()
+        val editor = preferences.edit()
+        settings.writeAppearance(editor::putString, editor::putBoolean)
+        editor.apply()
     }
 }
 
