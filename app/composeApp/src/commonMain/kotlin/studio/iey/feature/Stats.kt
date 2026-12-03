@@ -263,9 +263,13 @@ private fun ListeningWeek(s: PlayerState) {
                                 }
                                 val bar = when {
                                     seconds == 0L -> cs.onSecondaryContainer.copy(alpha = .32f)
+                                    chosen -> cs.tertiary
+                                    seconds == peak -> cs.primary
                                     else -> cs.secondary
                                 }
-                                if (index <= today) Spacer(Modifier.width(if (seconds == 0L) 5.dp else 22.dp)
+                                val width by animateDpAsState(if (seconds == 0L) 5.dp else if (chosen) 28.dp else 19.dp,
+                                    MaterialTheme.motionScheme.fastSpatialSpec())
+                                if (index <= today) Spacer(Modifier.width(width)
                                     .height(if (seconds == 0L) 4.dp else height.coerceIn(8.dp, 72.dp))
                                     .background(bar, CircleShape))
                             }

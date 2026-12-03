@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import androidx.compose.animation.core.animateDpAsState
+
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -190,8 +192,8 @@ private fun ArtistTabs(albums: Boolean, modifier: Modifier, choose: (Boolean) ->
                     Label(title, MaterialTheme.typography.titleLarge,
                         color = if (selected) colors.onSurface else colors.onSurfaceVariant)
                 }
-                Spacer(Modifier.size(28.dp, 4.dp)
-                    .background(if (selected) colors.primary else Color.Transparent, CircleShape))
+                val width by animateDpAsState(if (selected) 34.dp else 0.dp, MaterialTheme.motionScheme.fastSpatialSpec())
+                Spacer(Modifier.size(width.coerceAtLeast(0.dp), 4.dp).background(colors.tertiary, CircleShape))
             }
         }
     }

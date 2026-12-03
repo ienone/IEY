@@ -5,6 +5,12 @@
 
 package studio.iey.feature
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -72,8 +78,12 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val art = (maxWidth * .40f).coerceAtMost(188.dp)
         val roomy = maxWidth - art >= 245.dp
+        val interactions = remember { MutableInteractionSource() }
+        val pressed by interactions.collectIsPressedAsState()
+        val hovered by interactions.collectIsHoveredAsState()
+        val tilt = animateFloatAsState(if (pressed) -5f else if (hovered) 4f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
         Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary).artHover(covers.firstOrNull()?.sleeve)
-            .clickable(role = Role.Button) { if (needsLogin) s.requestLogin() else s.open("liked") }
+            .clickable(interactionSource = interactions, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button) { if (needsLogin) s.requestLogin() else s.open("liked") }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -88,7 +98,7 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
                     val pause = current && s.playing
                     Button(onClick = { if (current) s.togglePlayback() else s.play(songs.first(), songs, "liked") },
                         modifier = Modifier.testTag("library-favorite-play"),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary)) {
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer)) {
                         Symbol(if (pause) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), LocalContentColor.current)
                         Spacer(Modifier.width(6.dp))
                         Text(if (pause) "暂停" else if (current) "继续播放" else "播放全部")
@@ -96,7 +106,7 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
                 } else Label(if (needsLogin) "登录查看" else s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
                     MaterialTheme.typography.bodySmall, color = colors.onPrimary, maxLines = 2)
             }
-            Box(Modifier.size(art)
+            Box(Modifier.size(art).graphicsLayer { rotationZ = tilt.value }
                 .clip(MaterialShapes.Clover4Leaf.toShape()).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 when {
                     covers.isEmpty() -> Symbol(Glyph.Heart, Modifier.fillMaxSize(.42f), colors.onPrimaryContainer, filled = true)
