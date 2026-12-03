@@ -12,6 +12,7 @@
 python3 scripts/performance/desktop.py qa_artifacts/performance/current --runs 3
 python3 scripts/performance/desktop.py qa_artifacts/performance/base --checkout /path/to/baseline --runs 3
 python3 scripts/performance/report.py qa_artifacts/performance/{base,current}
+python3 scripts/performance/desktop.py /tmp/iey-search --search
 python3 scripts/performance/desktop.py /tmp/iey-lyrics --lyrics
 python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
 python3 scripts/performance/desktop.py /tmp/iey-library --library 10000 --runs 1
@@ -21,6 +22,7 @@ python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 21
 每次启动读取目标版本的打包 JVM 参数，独立进程使用输出目录下的 home 和测试封面。每个目录对应一个版本，同目录重复运行会追加样本。严谨对比时用 `--runs 1` 交替运行。探针通过 Gradle 初始化脚本临时加入 desktopTest，不随应用打包。升级 Compose 后若内部场景字段变动，需同步检查探针。
 
 - 默认画布为 2200 × 1480 像素，密度 2。使用本地曲库和 48 个封面地址。默认执行三轮首页与发现往返、播放器展开收起、首页滚动。
+- `--search` 在桌面 JVM 上用三种视口测综合搜索结果的首次布局和软件绘制。每次更换关键词，预先填入同一批四类结果，跳过网络、输入等待和图片加载。每进程预热三次，随后九次取中位数，同时报告当前线程分配字节和挂载分区数。
 - `--lyrics` 展开播放器，每轮跟随两句带逐字时间、译文和音译的歌词。每句 120 帧，每 200 ms 更新进度，逐句核对高亮位置。
 - `--new-songs N` 打开含 N 首歌的推荐页，记录 120 帧和末帧语义树中的歌名数。线上请求 18 首，可另用 300 首测试长列表。
 - `--library N` 在临时目录生成 N 首本地曲目，分别测 2 万次定位、200 次切歌并取下一首、200 次跨队尾调序、播放队列存盘再读回、按歌手排序。每项预热两次后取五次中位数。分配量按当前线程统计，跨线程存取按整个 JVM 统计。用相同规模核对两版校验和。
