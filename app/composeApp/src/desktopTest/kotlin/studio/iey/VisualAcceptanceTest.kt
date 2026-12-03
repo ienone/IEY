@@ -3171,6 +3171,60 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun phoneQueueDragsAndPlaysTheSecondCopy() {
+        val (a, b, c) = runBlocking { LocalIeyRepository.dailySongs() }
+        val player = PlayerState().apply {
+            reduced = true
+            play(c, listOf(c, a, b, a))
+        }
+        val view = scene(390, 800, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) {
+                MaterialTheme { QueuePanel(player, true, Modifier.fillMaxSize()) }
+            }
+        }
+        var time = 0L
+        fun settle() = repeat(6) { time += 100_000_000L; view.render(time).close() }
+        fun tapLabel(label: String) {
+            val at = view.nodes().single { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == label }
+            }.boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, at, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, at, type = PointerType.Touch)
+        }
+        fun copies(prefix: String) = view.nodes().filter {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "$prefix-${a.id}"
+        }.sortedBy { it.boundsInRoot.top }
+        try {
+            settle()
+            val firstTop = copies("queued").first().boundsInRoot.top
+            tapLabel("编辑")
+            settle()
+            assertTrue(view.hasText("清空待播"))
+            assertEquals(firstTop, copies("queued").first().boundsInRoot.top, 1f)
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("phone-queue-duplicates", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            val handles = copies("queue-handle")
+            assertEquals(2, handles.size)
+            val second = player.pendingRows.last()
+            val from = handles.last().boundsInRoot.center
+            val to = handles.first().boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, from, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Move, to, type = PointerType.Touch)
+            assertTrue(player.draggingQueue)
+            view.sendPointerEvent(PointerEventType.Release, to, type = PointerType.Touch)
+            settle()
+            assertFalse(player.draggingQueue)
+            assertSame(second, player.pendingRows.first())
+            tapLabel("完成")
+            settle()
+            assertTrue(copies("queued").last().config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(a, player.track)
+            assertEquals(b, player.nextInQueue.first())
+        } finally { view.close() }
+    }
+
+    @Test
     fun queueEditingSupportsBothTrackpadDirectionsWithoutChangingThePlayingSong() {
         val player = PlayerState().apply { reduced = true }
         runBlocking { player.loadDaily() }

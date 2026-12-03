@@ -17,25 +17,26 @@ import kotlin.math.abs
 
 /** Coordinates are relative to the scrolling list, so the grabbed song stays under the pointer. */
 internal class QueueDrag(private val list: LazyListState, private val player: PlayerState) {
-    var active by mutableStateOf<ULong?>(null)
+    var active by mutableStateOf<Long?>(null)
         private set
-    var settling by mutableStateOf<ULong?>(null)
+    var settling by mutableStateOf<Long?>(null)
         private set
     private var release by mutableFloatStateOf(0f)
     private var center by mutableFloatStateOf(0f)
-    private fun row(id: ULong) = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id.toString() }
+    private fun row(id: Long) = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
 
-    fun at(y: Float): ULong? = list.layoutInfo.visibleItemsInfo
-        .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key?.toString()?.toULongOrNull()
+    fun at(y: Float): Long? = list.layoutInfo.visibleItemsInfo
+        .firstOrNull { y >= it.offset && y < it.offset + it.size }?.key as? Long
 
-    fun begin(id: ULong) {
+    fun begin(id: Long) {
         settling = null
         val item = row(id) ?: return
         center = item.offset + item.size * .5f
         active = id
+        player.draggingQueue = true
     }
 
-    fun translation(id: ULong): Float = when (id) {
+    fun translation(id: Long): Float = when (id) {
         active -> row(id)?.let { center - it.offset - it.size * .5f } ?: 0f
         settling -> release
         else -> 0f
@@ -50,11 +51,11 @@ internal class QueueDrag(private val list: LazyListState, private val player: Pl
     private fun reorder() {
         val id = active ?: return
         val current = row(id) ?: return
-        val upcoming = player.nextInQueue
+        val upcoming = player.pendingRows
         // A second pointer event can arrive before the list has placed a previously moved row.
-        if (upcoming.getOrNull(current.index)?.id != id) return
+        if (upcoming.getOrNull(current.index)?.key != id) return
         val target = list.layoutInfo.visibleItemsInfo.minByOrNull { abs(center - it.offset - it.size * .5f) } ?: return
-        if (target.index == current.index || upcoming.getOrNull(target.index)?.id.toString() != target.key) return
+        if (target.index == current.index || upcoming.getOrNull(target.index)?.key != target.key) return
         if (target.index == list.firstVisibleItemIndex || current.index == list.firstVisibleItemIndex)
             list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
         player.moveQueuedSong(current.index, target.index)
@@ -89,6 +90,7 @@ internal class QueueDrag(private val list: LazyListState, private val player: Pl
         release = translation(id)
         settling = id
         active = null
+        player.draggingQueue = false
     }
 
     suspend fun settle(spec: AnimationSpec<Float>) {
