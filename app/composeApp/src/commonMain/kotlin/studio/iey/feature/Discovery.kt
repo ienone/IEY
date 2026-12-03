@@ -5,6 +5,9 @@
 
 package studio.iey.feature
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
@@ -247,8 +250,11 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
                     val tones = remember(palette, s.dark) { ambientScheme(palette, s.dark) }
                     val active = chart.playlist.id == selected.playlist.id
                     val tab = if (small) Modifier.weight(1f) else Modifier
-                    Row(tab.height(44.dp).clip(RoundedCornerShape(22.dp))
-                        .background(if (active) tones.primary else Color.Transparent)
+                    val corner by animateDpAsState(if (active) 12.dp else 22.dp, MaterialTheme.motionScheme.fastSpatialSpec())
+                    val fill by animateColorAsState(if (active) tones.tertiary else Color.Transparent,
+                        MaterialTheme.motionScheme.fastEffectsSpec())
+                    Row(tab.height(44.dp).clip(RoundedCornerShape(corner))
+                        .background(fill)
                         .artHover(sleeve).selectable(active, role = Role.Tab) { selectedId = chart.playlist.id.toString() }
                         .padding(horizontal = if (small) 3.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +263,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
                             Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${chart.playlist.id}"),
                             radius = 6.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
                         Label(chart.playlist.name, MaterialTheme.typography.labelLarge,
-                            color = if (active) tones.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = if (active) tones.onTertiary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

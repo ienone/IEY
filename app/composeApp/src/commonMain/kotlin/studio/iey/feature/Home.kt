@@ -123,8 +123,10 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
             } else {
                 val day = "${date.month.ordinal + 1}月${date.day}日"
                 val weekday = "星期${"一二三四五六日"[date.dayOfWeek.ordinal]}"
-                Label("$day  $weekday", MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"), muted = true,
-                    modifier = if (largeText) Modifier.padding(start = 10.dp) else Modifier)
+                val colors = MaterialTheme.colorScheme
+                Label("$day  $weekday", MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = colors.onTertiaryContainer, modifier = Modifier
+                        .background(colors.tertiaryContainer, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -186,6 +188,18 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
                                 captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = s.queueSource == "daily" && s.track?.id == track.id,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                                enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),
+                            ) {
+                                val colors = MaterialTheme.colorScheme
+                                Box(Modifier.size(30.dp).background(colors.tertiary, MaterialShapes.Cookie7Sided.toShape()),
+                                    contentAlignment = Alignment.Center) {
+                                    Symbol(if (s.playing) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), colors.onTertiary)
+                                }
+                            }
                             Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
                                 .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 12.dp)) {
                                 Label(track.name, MaterialTheme.typography.headlineLarge.copy(

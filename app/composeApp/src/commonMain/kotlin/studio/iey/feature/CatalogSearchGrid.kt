@@ -1,4 +1,10 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package studio.iey.feature
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -125,17 +131,18 @@ internal fun <T> SearchPageFooter(page: CatalogPage<T>, name: String) {
 private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: List<String>, open: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(if (lead) 26.dp else 12.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(if (lead) cs.secondaryContainer else cs.surfaceContainer)
+    Row(Modifier.fillMaxWidth().clip(shape).background(if (lead) cs.primaryContainer else cs.surfaceContainer)
         .artHover(Sleeve(artist.id, artist.coverUrl)).clickable(role = Role.Button, onClick = open).testTag("search-artist-result-${artist.id}")
         .padding(horizontal = if (lead) 16.dp else 12.dp, vertical = if (lead) 14.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(if (lead) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
         AccountAvatar(artist.coverUrl, Modifier.size(if (lead) 82.dp else 48.dp), if (lead) 38.dp else 24.dp, Sleeve(artist.id, artist.coverUrl))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (lead) Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
+            if (lead) Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onTertiary,
+                modifier = Modifier.background(cs.tertiary, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
             Label(artist.name, if (lead) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
-                color = if (lead) cs.onSecondaryContainer else cs.onSurface, maxLines = 2)
+                color = if (lead) cs.onPrimaryContainer else cs.onSurface, maxLines = 2)
             if (lead && songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("matched-artist-songs"), color = cs.onSecondaryContainer, maxLines = 2)
+                modifier = Modifier.testTag("matched-artist-songs"), color = cs.onPrimaryContainer, maxLines = 2)
         }
     }
 }
@@ -160,14 +167,19 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
                     if (detail.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
                 }
             }
-            TextButton(onClick = { show(!expanded) }, contentPadding = PaddingValues(horizontal = 6.dp),
+            val turn = animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
+            val previewColor by animateColorAsState(if (expanded) cs.tertiaryContainer else cs.surfaceContainerHigh,
+                MaterialTheme.motionScheme.fastEffectsSpec())
+            TextButton(onClick = { show(!expanded) },
+                colors = ButtonDefaults.textButtonColors(containerColor = previewColor,
+                    contentColor = if (expanded) cs.onTertiaryContainer else cs.onSurface), contentPadding = PaddingValues(horizontal = 6.dp),
                 modifier = Modifier.padding(end = 4.dp).heightIn(min = 48.dp)
                     .testTag("preview-playlist-${list.id}").semantics {
                         stateDescription = if (expanded) "已展开" else "已收起"
                     }) {
                 Text(if (expanded) "收起" else "试听")
                 Spacer(Modifier.width(3.dp))
-                Symbol(if (expanded) Glyph.Close else Glyph.Down, Modifier.size(14.dp))
+                Symbol(Glyph.Down, Modifier.size(14.dp).graphicsLayer { rotationZ = turn.value })
             }
         }
         AnimatedVisibility(expanded) {

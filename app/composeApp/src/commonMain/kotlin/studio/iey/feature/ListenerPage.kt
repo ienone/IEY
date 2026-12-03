@@ -1,4 +1,11 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package studio.iey.feature
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,14 +82,28 @@ internal fun ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
 
 @Composable
 private fun ProfileDestination(title: String, detail: String, glyph: Glyph, modifier: Modifier, open: () -> Unit) {
-    Surface(onClick = open, modifier = modifier, shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer) {
+    val cs = MaterialTheme.colorScheme
+    val favorite = glyph == Glyph.Heart
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val lift = animateFloatAsState(if (pressed) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
+    Surface(onClick = open, modifier = modifier, interactionSource = interactions,
+        shape = RoundedCornerShape(20.dp),
+        color = if (favorite) cs.tertiaryContainer else cs.primaryContainer,
+        contentColor = if (favorite) cs.onTertiaryContainer else cs.onPrimaryContainer) {
         Row(Modifier.heightIn(min = 72.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Symbol(glyph, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+            Box(Modifier.size(40.dp).graphicsLayer {
+                rotationZ = (if (favorite) -12f else 8f) * lift.value
+                scaleX = 1f - .08f * lift.value
+                scaleY = scaleX
+            }.background(if (favorite) cs.tertiary else cs.primary,
+                if (favorite) CircleShape else RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Symbol(glyph, Modifier.size(22.dp), if (favorite) cs.onTertiary else cs.onPrimary)
+            }
             Column {
                 Label(title, MaterialTheme.typography.titleMedium)
-                if (detail.isNotBlank()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
+                if (detail.isNotBlank()) Label(detail, MaterialTheme.typography.bodySmall)
             }
         }
     }
