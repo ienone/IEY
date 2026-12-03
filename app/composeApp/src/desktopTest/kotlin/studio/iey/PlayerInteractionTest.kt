@@ -204,6 +204,27 @@ class PlayerInteractionTest {
     }
 
     @Test
+    fun changingLyricSettingsDoesNotRecomposeMotionReaders() {
+        val player = PlayerState()
+        val observed = mutableListOf<Boolean>()
+        val scene = ImageComposeScene(100, 100, coroutineContext = Dispatchers.Unconfined) {
+            val reduced = player.reduced
+            androidx.compose.runtime.SideEffect { observed.add(reduced) }
+        }
+        try {
+            scene.render(0L).close()
+            val initial = observed.toList()
+            assertTrue(initial.isNotEmpty())
+            player.lyricBlur = !player.lyricBlur
+            scene.render(16_666_667L).close()
+            assertEquals(initial, observed)
+            player.reduced = !player.reduced
+            scene.render(33_333_334L).close()
+            assertEquals(player.reduced, observed.last())
+        } finally { scene.close() }
+    }
+
+    @Test
     @OptIn(InternalComposeTracingApi::class)
     fun playbackMotionRedrawsWithoutRecomposingTheStage() = runBlocking {
         val s = PlayerState()
