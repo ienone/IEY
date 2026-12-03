@@ -33,6 +33,7 @@ import studio.iey.navigation.PlayerState
 
 private class HoverSurface(val player: PlayerState) {
     var requested by mutableStateOf<Sleeve?>(null)
+    fun matches(sleeve: Sleeve) = requested?.let { it.id == sleeve.id && it.sampleKey == sleeve.sampleKey } == true
 }
 
 internal val LocalListSampler = staticCompositionLocalOf<((coil3.Image) -> Painter?)?> { null }
@@ -44,7 +45,7 @@ internal fun listPlayer() = LocalHover.current?.player
 internal fun needsListSample(sleeve: Sleeve): Boolean {
     val host = LocalHover.current ?: return false
     return remember(host, sleeve) {
-        derivedStateOf { host.requested == sleeve.sampleKey && host.player.trackPalette(sleeve) == null }
+        derivedStateOf { host.matches(sleeve) && host.player.trackPalette(sleeve) == null }
     }.value
 }
 private val LocalHover = staticCompositionLocalOf<HoverSurface?> { null }
@@ -123,17 +124,17 @@ internal fun Modifier.artHover(sleeve: Sleeve): Modifier {
                     if (event.changes.size != 1 || (change.position - start).getDistance() > viewConfiguration.touchSlop)
                         down = null
                     if (event.type == PointerEventType.Release) {
-                        if (down != null) host.requested = sleeve.sampleKey
+                        if (down != null) host.requested = sleeve
                         down = null
                     }
                 } else when (event.type) {
                     PointerEventType.Enter -> {
                         hovered = true
-                        host.requested = sleeve.sampleKey
+                        host.requested = sleeve
                     }
                     PointerEventType.Exit -> {
                         hovered = false
-                        if (host.requested == sleeve.sampleKey) host.requested = null
+                        if (host.matches(sleeve)) host.requested = null
                     }
                 }
             }

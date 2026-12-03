@@ -217,7 +217,7 @@ class PlayerState(
     var track by mutableStateOf<TrackSummary?>(null)
         private set
 
-    private val trackPalettes = mutableStateMapOf<Sleeve, AmbientPalette>()
+    private val trackPalettes = mutableStateMapOf<String, AmbientPalette>()
 
     internal fun trackPalette(sleeve: Sleeve) =
         trackPalettes[sleeve.sampleKey]
@@ -225,32 +225,28 @@ class PlayerState(
     internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
         trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else appPalette.palette
 
-    private val paletteOrder = ArrayDeque<Sleeve>()
+    private val paletteOrder = ArrayDeque<String>()
 
     internal fun cacheTrackPalette(sleeve: Sleeve, palette: AmbientPalette) {
         val key = sleeve.sampleKey
         if (key !in trackPalettes) {
-            if (paletteOrder.size >= 512) trackPalettes.remove(paletteOrder.removeFirst())
+            if (paletteOrder.size >= 512) {
+                // The player may stay open while hundreds of other covers are sampled.
+                if (paletteOrder.first() == track?.sleeve?.sampleKey) paletteOrder.addLast(paletteOrder.removeFirst())
+                trackPalettes.remove(paletteOrder.removeFirst())
+            }
             paletteOrder.addLast(key)
         }
         trackPalettes[key] = palette
     }
 
-    private var sampledCover by mutableStateOf<Pair<Sleeve, AmbientPalette>?>(null)
-
-    internal val sampledPalette
-        get() = sampledCover?.takeIf { it.first == track?.sleeve }?.second
+    internal val sampledPalette get() = track?.sleeve?.let(::trackPalette)
 
     internal val playbackPalette
         get() = if (style == BackgroundStyle.PureTheme) appPalette.palette else ambientPalette
 
     internal val ambientPalette
         get() = track?.sleeve?.let(::artworkPalette) ?: appPalette.palette
-
-    internal fun acceptPalette(sleeve: Sleeve, palette: AmbientPalette) {
-        cacheTrackPalette(sleeve, palette)
-        if (track?.sleeve == sleeve) sampledCover = sleeve to palette
-    }
 
     var stream by mutableStateOf<StreamResolution?>(null)
         private set
@@ -1802,7 +1798,6 @@ class PlayerState(
             stream = null
             verses = null
             lyricsFailed = false
-            sampledCover = null
             paletteOrder.clear()
             trackPalettes.clear()
             playlistPreview = null

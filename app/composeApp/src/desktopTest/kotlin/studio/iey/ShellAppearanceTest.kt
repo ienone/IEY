@@ -18,11 +18,33 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import studio.iey.data.LocalIeyRepository
+import studio.iey.feature.Sleeve
+import studio.iey.feature.sleeve
 import studio.iey.feature.LocalRemoteArtwork
 import studio.iey.navigation.*
 import studio.iey.theme.AppPalette
 
 class ShellAppearanceTest {
+    @Test
+    fun albumColorsSurviveSkipsAndCachePressureWithoutMixingOtherCovers() = runBlocking {
+        val (a, b) = LocalIeyRepository.dailySongs()
+        val first = a.copy(coverUrl = "https://p1.music.126.net/art.jpg?param=80y80")
+        val next = b.copy(coverUrl = "https://p2.music.126.net/art.jpg")
+        val player = PlayerState()
+        player.play(first, listOf(first, next))
+        val palette = first.sleeve.palette
+        player.cacheTrackPalette(first.sleeve, palette)
+        player.skip(1)
+        assertEquals(next, player.track)
+        assertEquals(palette, player.sampledPalette)
+        assertNull(player.trackPalette(Sleeve(next.id, next.coverUrl + "?variant=2")))
+        repeat(600) { player.cacheTrackPalette(Sleeve(it.toULong(), null), palette) }
+        assertNull(player.trackPalette(Sleeve(0u, null)))
+        assertEquals(palette, player.sampledPalette)
+        assertEquals(palette, player.ambientPalette)
+    }
+
     @Test
     fun onlyChangesShellColorsForThemeSettings() = runBlocking {
         val state = PlayerState(root = Tab.Profile).apply { open("settings") }

@@ -1287,7 +1287,7 @@ class VisualAcceptanceTest {
         try {
             for ((index, palette) in listOf(AppPalette.Ocean, AppPalette.Bamboo).withIndex()) {
                 player.play(songs[index], songs)
-                player.acceptPalette(songs[index].sleeve, palette.palette)
+                player.cacheTrackPalette(songs[index].sleeve, palette.palette)
                 verify(palette.palette)
             }
             player.style = BackgroundStyle.PureTheme

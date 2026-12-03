@@ -4,20 +4,15 @@ import androidx.compose.ui.graphics.Color
 import studio.iey.data.*
 import studio.iey.theme.AmbientPalette
 
-internal fun artworkIdentity(url: String): String {
-    val path = url.substringAfter("://", "")
-    if (!neteaseCdn.matches(path.substringBefore('/'))) return url
-    return "netease:" + path.substringAfter('/').substringBefore('?')
-}
+// Only the display size may vary. Other query parameters can select different art.
+internal val publicCover = Regex("""(https?://)p[0-9]+\.music\.126\.net(/[^?#]+)(\?param=[0-9]+y[0-9]+)?""")
+
+internal fun artworkIdentity(url: String): String =
+    publicCover.matchEntire(url)?.let { "netease:" + it.groupValues[2] } ?: url
 
 data class Sleeve(val id: ULong, val url: String?) {
-    // NetEase rotates CDN hosts for the same image between catalog requests.
-    internal val sampleKey: Sleeve
-        get() {
-            val source = url ?: return this
-            val identity = artworkIdentity(source)
-            return if (identity == source) this else copy(url = identity)
-        }
+    // Tracks on an album share artwork. Generated offline sleeves depend on the track.
+    internal val sampleKey: String get() = if (url.isNullOrBlank()) "demo:$id" else artworkIdentity(url)
 
     internal companion object { val designCount get() = palettes.size }
 
@@ -25,8 +20,6 @@ data class Sleeve(val id: ULong, val url: String?) {
     internal val printColors get() = palettes[design]
     val palette get() = demoSeeds[design]
 }
-
-private val neteaseCdn = Regex("""p[0-9]+\.music\.126\.net""")
 
 val TrackSummary.sleeve
     get() = Sleeve(id, coverUrl)
