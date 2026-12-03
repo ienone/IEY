@@ -14,16 +14,20 @@ import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
 import kotlin.test.*
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import studio.iey.feature.LocalRemoteArtwork
 import studio.iey.navigation.*
 import studio.iey.theme.AppPalette
 
 class ShellAppearanceTest {
     @Test
-    fun onlyChangesShellColorsForThemeSettings() {
+    fun onlyChangesShellColorsForThemeSettings() = runBlocking {
         val state = PlayerState(root = Tab.Profile).apply { open("settings") }
-        val scene = ImageComposeScene(1180, 800, coroutineContext = Dispatchers.Unconfined) {
+        // Resume artwork callbacks on the same thread that renders and detaches the scene.
+        val scene = ImageComposeScene(1180, 800, coroutineContext = coroutineContext.minusKey(Job)) {
             CompositionLocalProvider(
                 LocalRemoteArtwork provides false,
                 LocalNavigationEventDispatcherOwner provides rememberNavigationEventDispatcherOwner(parent = null),
@@ -32,7 +36,8 @@ class ShellAppearanceTest {
             }
         }
         var time = 0L
-        fun frame() {
+        suspend fun frame() {
+            yield()
             time += 250_000_000L
             scene.render(time).close()
         }
@@ -44,7 +49,7 @@ class ShellAppearanceTest {
                         it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == label }
                 }
         }
-        fun themeRowColor(): Int {
+        suspend fun themeRowColor(): Int {
             repeat(8) { frame() }
             val bounds = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "theme-mode-row" }.boundsInRoot
             return scene.render(time).use { image ->
@@ -54,11 +59,11 @@ class ShellAppearanceTest {
                 }
             }
         }
-        fun coverPalette() = run {
+        suspend fun coverPalette() = run {
             val deadline = System.nanoTime() + 5_000_000_000L
             while (state.sampledPalette == null && System.nanoTime() < deadline) {
                 frame()
-                Thread.sleep(10)
+                delay(10)
             }
             assertNotNull(state.sampledPalette)
         }
