@@ -7,6 +7,31 @@ import studio.iey.navigation.*
 
 class PlaylistEditingTest {
     @Test
+    fun homePreviewIsReusedAndLateResultsCannotCrossRefresh() = runBlocking {
+        var reads = 0
+        val release = CompletableDeferred<Unit>()
+        val api = object : IeyRepository by LocalIeyRepository {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+                assertEquals(5, limit)
+                if (++reads == 1) release.await()
+                return LocalIeyRepository.playlistDetail(id, offset, limit)
+            }
+        }
+        val state = PlayerState(repository = api)
+        val id = api.personalizedPlaylists().first().id
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { state.loadHomePreview(id) { fail() } }
+        state.loadPlaylists()
+        release.complete(Unit)
+        first.join()
+        assertNull(state.homePreview)
+        repeat(2) { state.loadHomePreview(id) { fail() } }
+        assertEquals(2, reads)
+        assertEquals(id, state.homePreview?.summary?.id)
+        state.signedIn("听众")
+        assertNull(state.homePreview)
+    }
+
+    @Test
     fun selectionOnlyWritesToAnOwnedListAndRefreshesCachedVisits() = runBlocking {
         val own = PlaylistSummary(8u, "通勤", 3, libraryKind = PlaylistKind.Created)
         val other = own.copy(id = 12u, libraryKind = PlaylistKind.Saved)

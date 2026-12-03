@@ -3,6 +3,8 @@ package studio.iey.navigation
 import androidx.compose.runtime.*
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.coroutineScope
@@ -873,7 +875,33 @@ class PlayerState(
         )
     }
 
+    // Keep only the last five-song preview when navigating away from Home.
+    internal var homePreview by mutableStateOf<PlaylistDetail?>(null)
+        private set
+    internal var previewRevision by mutableIntStateOf(0)
+        private set
+
+    private fun invalidateHomePreview() {
+        homePreview = null
+        previewRevision++
+    }
+
+    internal suspend fun loadHomePreview(id: ULong, failure: () -> Unit) {
+        if (homePreview?.summary?.id == id) return
+        val revision = previewRevision
+        val context = currentCoroutineContext()
+        request(
+            { repository.playlistDetail(id, 0, 5) },
+            {
+                context.ensureActive()
+                if (revision == previewRevision) homePreview = it
+            },
+            { if (revision == previewRevision) failure() },
+        )
+    }
+
     suspend fun loadPlaylists() {
+        invalidateHomePreview()
         playlistsStatus = "正在加载歌单"
         sessionRequest(
             { repository.personalizedPlaylists() },
@@ -1253,6 +1281,7 @@ class PlayerState(
 
     fun signedIn(name: String) {
         accountGeneration++
+        invalidateHomePreview()
         userLists = emptyList()
         playlistDestination = null
         playlistDraft = null
@@ -1312,6 +1341,7 @@ class PlayerState(
             daily = emptyList()
             dailyReasons = emptyMap()
             playlists = emptyList()
+            invalidateHomePreview()
             discardedFm.clear()
             fmSongs = emptyList()
             fmIndex = 0
@@ -1428,6 +1458,7 @@ class PlayerState(
                         val updated = list.copy(trackCount = result.trackCount)
                         userLists = userLists.map { if (it.id == list.id) updated else it }
                         playlistEdits[list.id] = updated
+                        if (playlists.any { it.id == list.id }) invalidateHomePreview()
                         tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>()
                             .filter { it.playlistId == list.id }.forEach { visit ->
                                 visit.detail = null

@@ -74,17 +74,13 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
-    var detail by remember(selected?.id) { mutableStateOf<PlaylistDetail?>(null) }
+    val detail = s.homePreview?.takeIf { it.summary.id == selected?.id }
     var failed by remember(selected?.id) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(s.repository, selected?.id, retry) {
+    LaunchedEffect(s, selected?.id, s.previewRevision, retry) {
         selected ?: return@LaunchedEffect
         failed = false
-        request(
-            { s.repository.playlistDetail(selected.id, 0, 5) },
-            { detail = it },
-            { failed = true },
-        )
+        s.loadHomePreview(selected.id) { failed = true }
     }
     val source = "playlist/${selected?.id}"
     val songs = detail?.tracks.orEmpty()

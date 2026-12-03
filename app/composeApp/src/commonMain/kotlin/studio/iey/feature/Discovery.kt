@@ -32,6 +32,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -147,36 +148,51 @@ private fun SharedTransitionScope.PlaylistTile(
 }
 
 @Composable
-internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens) {
+internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     LaunchedEffect(s, s.date, s.retry) { s.loadCharts() }
     val compact = t.size == SizeClass.Compact
-    if (!compact) Label("发现", MaterialTheme.typography.headlineLarge)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
-        if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
-            ChartSkeleton(withTabs = true)
-        }) { s.retry++ }
-        else ChartCountdown(s, compact)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("推荐歌单") { s.open("playlists") }
-            FilledTonalButton(onClick = { s.open("browse-playlists") },
-                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                Symbol(Glyph.Discover, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("歌单广场")
+    val showSearch = compact && LocalWindowDragArea.current == null
+    LazyColumn(
+        Modifier.widthIn(max = t.maxContent).fillMaxSize(),
+        contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
+            top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+    ) {
+        if (showSearch) item("search") { SearchHeader(s, true, sharedArt("search-surface")) }
+        if (!compact) item("title") { Label("发现", MaterialTheme.typography.headlineLarge) }
+        item("charts") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+                if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
+                    ChartSkeleton(withTabs = true)
+                }) { s.retry++ }
+                else ChartCountdown(s, compact)
             }
         }
-        if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
-        else RecommendedSleeves(s)
-    }
-    Column {
-        SectionTitle("推荐新歌") { s.open("new") }
-        if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { s.retry++ }
-        else NewSongGrid(s, t, preview = true)
+        item("playlists") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle("推荐歌单") { s.open("playlists") }
+                    FilledTonalButton(onClick = { s.open("browse-playlists") },
+                        modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                        Symbol(Glyph.Discover, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("歌单广场")
+                    }
+                }
+                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.retry++ }
+                else RecommendedSleeves(s)
+            }
+        }
+        item("songs") {
+            LaunchedEffect(s, s.retry) { s.loadNewSongs() }
+            Column {
+                SectionTitle("推荐新歌") { s.open("new") }
+                if (s.newSongs.isEmpty()) StatusLine(s.feedStatus[Feed.NewSongs] ?: "暂无新歌", loading = { LoadingTracks(it) }) { s.retry++ }
+                else NewSongGrid(s, t, preview = true)
+            }
+        }
     }
 }
 
@@ -207,7 +223,6 @@ internal fun SharedTransitionScope.NewSongGrid(s: PlayerState, t: IeyDensityToke
 @Composable
 private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
     val lists = s.playlists
-    val state = rememberCarouselState { lists.size }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrow = maxWidth < 540.dp
         if (narrow) {
@@ -222,6 +237,20 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             }
             return@BoxWithConstraints
         }
+        // Let the chart and navigation transition draw before the carousel measures its
+        // masks and covers. Retain readiness so returning from a playlist can share its art.
+        var ready by rememberSaveable { mutableStateOf(false) }
+        if (!ready) {
+            LaunchedEffect(Unit) { withFrameNanos { ready = true } }
+            Row(Modifier.fillMaxWidth().height(180.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                repeat(3) {
+                    Spacer(Modifier.weight(1f).fillMaxHeight().background(
+                        MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(20.dp)))
+                }
+            }
+            return@BoxWithConstraints
+        }
+        val state = rememberCarouselState { lists.size }
         HorizontalMultiBrowseCarousel(
             state = state, preferredItemWidth = 290.dp,
             modifier = Modifier.fillMaxWidth().height(180.dp).testTag("discover-sleeves"),
