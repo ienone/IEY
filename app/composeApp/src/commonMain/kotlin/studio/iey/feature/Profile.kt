@@ -119,7 +119,8 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                 SettingsPane.Storage -> "封面与头像缓存"
                 SettingsPane.Keyboard -> "桌面播放与导航"
                 SettingsPane.Appearance -> listOf(s.themeMode.label, s.appPalette.label, s.paletteStyle.label).joinToString(" · ")
-                SettingsPane.Lyrics -> s.lyricSize.label + "字号　" + if (s.lyricTranslations) "显示译文" else "仅原文"
+                SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
+                    "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString(" · ")
                 SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
                     if (s.audio == null) "" else "　" + s.preferredQuality.label
             }
@@ -241,40 +242,37 @@ private fun LocalHistorySettings(s: PlayerState) {
 @Composable
 internal fun LyricPreview(s: PlayerState) {
     val colors = playbackScheme
-    val main = buildAnnotatedString {
-        append("僕の歌を")
-        val split = length
-        append("笑わないで")
-        if (s.lyricWordTiming) addStyle(SpanStyle(color = colors.onSurface), split, length)
-    }
     SettingsGroup("歌词预览") {
-        BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceContainer)
-            .padding(horizontal = 20.dp, vertical = 22.dp)) {
-            val compact = maxWidth < 480.dp
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                PreviewVerse(s, compact, main, "bo ku no u ta wo wa ra wa na i de", "请不要嘲笑我的歌",
-                    colors.primary, titleModifier = Modifier.testTag("lyric-preview-line"))
-                // The playful reading belongs only to the settings sample.
-                PreviewVerse(s, compact, AnnotatedString("僕は　僕は　僕は"), "bo ku fa bo ku fa bo ku fa", "我啊、我啊、我啊",
-                    colors.onSurface.copy(alpha = .8f), Modifier.blur(if (s.lyricBlur && !s.reduced) .75.dp else 0.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceContainer)) {
+            val compact = maxWidth < 520.dp
+            val style = lyricHeadlineStyle(s, compact, pinned = false)
+            val padding = if (maxWidth < 360.dp) 10.dp else 20.dp
+            // Keep the two phrases and their readings together when the sample wraps.
+            val wrap = with(LocalDensity.current) { style.fontSize.toDp() * 9 > maxWidth - padding * 2 }
+            val main = buildAnnotatedString {
+                append("僕の歌を")
+                if (wrap) append("\n")
+                val split = length
+                append("笑わないで")
+                if (s.lyricWordTiming) addStyle(SpanStyle(color = colors.onSurface), split, length)
+            }
+            val reading = "bo ku no u ta wo" + (if (wrap) "\n" else " ") + "wa ra wa na i de"
+            val full = Modifier.fillMaxWidth()
+            Column(Modifier.padding(horizontal = padding, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Column {
+                    Text(main, full.testTag("lyric-preview-line"), style = style, color = colors.primary)
+                    LyricDetails(s, compact, reading, "请不要嘲笑我的歌",
+                        colors.onSurface, colors.primary, 1f, modifier = full)
+                }
+                Column(Modifier.blur(if (s.lyricBlur && !s.reduced) .75.dp else 0.dp)) {
+                    Text("僕は　僕は　僕は", full, style = style, color = colors.onSurface.copy(alpha = .8f))
+                    // The playful reading belongs only to the settings sample.
+                    LyricDetails(s, compact, "bo ku fa bo ku fa bo ku fa", "我啊、我啊、我啊",
+                        colors.onSurface, colors.primary, 0f, modifier = full)
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun PreviewVerse(s: PlayerState, compact: Boolean, title: AnnotatedString, reading: String,
-    translation: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, titleModifier: Modifier = Modifier) {
-    val align = s.lyricAlignment.alignment
-    val scale = s.lyricSize.scale
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(title, titleModifier.fillMaxWidth(), style = lyricHeadlineStyle(s, compact, pinned = false), color = color)
-        if (s.lyricRomanization)
-            Text(reading, Modifier.fillMaxWidth(), textAlign = align, color = color,
-                fontSize = (scale * if (compact) 14 else 16).sp, lineHeight = (scale * 22).sp)
-        if (s.lyricTranslations)
-            Text(translation, Modifier.fillMaxWidth(), textAlign = align, color = color,
-                fontSize = (scale * if (compact) 15 else 18).sp, lineHeight = (scale * if (compact) 20 else 24).sp)
     }
 }
 

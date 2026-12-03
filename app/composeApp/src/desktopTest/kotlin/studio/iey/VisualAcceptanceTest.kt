@@ -959,6 +959,39 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun phoneSettingsDescribeRomanizationWithoutTranslation() {
+        val state = PlayerState().apply {
+            reduced = true
+            lyricSize = LyricSize.Large
+            lyricAlignment = LyricAlignment.Center
+            lyricRomanization = true
+            lyricTranslations = false
+            open("settings")
+        }
+        save("phone-lyric-summary", frame(390, 844, settleFrames = 12, verify = {
+            assertTrue(hasText("大字号 · 居中 · 音译"))
+        }) { IeyApp(state, runClock = false) })
+        state.open("settings/lyrics")
+        save("phone-lyric-preview-large", frame(320, 800, settleFrames = 12, verify = {
+            fun layout(text: String): TextLayoutResult {
+                val node = nodes().single { item ->
+                    item.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+                }
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+                return layouts.single()
+            }
+            assertEquals(2, layout("僕の歌を\n笑わないで").lineCount)
+            assertEquals(2, layout("bo ku no u ta wo\nwa ra wa na i de").lineCount)
+            assertEquals(1, layout("僕は　僕は　僕は").lineCount)
+            val style = layout("bo ku fa bo ku fa bo ku fa").layoutInput.style
+            assertEquals(20f * LyricSize.Large.scale, style.lineHeight.value, .01f)
+            assertEquals(androidx.compose.ui.text.style.TextAlign.Center, style.textAlign)
+            assertFalse(hasText("我啊、我啊、我啊"))
+        }) { IeyApp(state, runClock = false) })
+    }
+
+    @Test
     fun lyricPreviewKeepsTheSampleDuringPlayback() = runBlocking {
         val state = PlayerState().apply { reduced = true; lyricRomanization = true }
         state.loadDaily()
