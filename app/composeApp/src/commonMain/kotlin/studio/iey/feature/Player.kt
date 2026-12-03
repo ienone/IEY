@@ -278,6 +278,7 @@ internal fun NowPlayingStage(
     expandedWidth: Dp = viewportWidth,
     expandedHeight: Dp = viewportHeight,
     bottomInset: Dp = 0.dp,
+    outerInsets: PaddingValues = PaddingValues(0.dp),
 ) {
     val cs = MaterialTheme.colorScheme
     val compact = t.size == SizeClass.Compact
@@ -291,7 +292,13 @@ internal fun NowPlayingStage(
     val y = lerp(dockY, 0.dp, p)
     val width = lerp(dockW, expandedWidth, p)
     val height = lerp(dockH, expandedHeight, p)
-    val safeTop = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val top = outerInsets.calculateTopPadding()
+    val safeTop = (WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - top).coerceAtLeast(0.dp)
+    val bleedStart = outerInsets.calculateStartPadding(direction) * p
+    val bleedEnd = outerInsets.calculateEndPadding(direction) * p
+    val bleedTop = top * p
+    val bleedBottom = outerInsets.calculateBottomPadding() * p
     val mobile = LocalMobileUi.current
     val spatial = MaterialTheme.motionScheme
     val morph = transport.morph
@@ -309,9 +316,12 @@ internal fun NowPlayingStage(
         { (position().toFloat() / current.durationMs.coerceAtLeast(1)).coerceIn(0f, 1f) }
     }
 
-    Box(
-        Modifier.offset(x, y)
-            .size(width, height + bottomInset * p)
+    // Extend only the backdrop under the cutout and system bars. The controls
+    // keep the same safe bounds as the dock throughout the transition.
+    StageSurface(s, palette, p, PaddingValues(bleedStart, bleedTop, bleedEnd, bleedBottom),
+        Modifier.offset(x - bleedStart, y - bleedTop)
+            .wrapContentSize(Alignment.TopStart, unbounded = true)
+            .size(width + bleedStart + bleedEnd, height + bottomInset * p + bleedTop + bleedBottom)
             .testTag("player-surface")
             .semantics {
                 if (p == 1f) dismiss { s.expansionTarget = 0f; true }
@@ -320,22 +330,6 @@ internal fun NowPlayingStage(
             .background(androidx.compose.ui.graphics.lerp(dockColor, cs.surfaceContainerHighest, p))
             .draggable(drag, Orientation.Vertical, onDragStopped = { settle(-it / travel) })
     ) {
-        if (p > 0f) {
-            Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = p
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }) {
-                AmbientFlowBackground(
-                    palette,
-                    s.dark,
-                    s.style,
-                    s.reduced,
-                    true,
-                    s.playing,
-                    Modifier.fillMaxSize(),
-                )
-            }
-        }
         val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
         val split = !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
         val showFocusedLyrics = s.lyrics && (s.showPlayerTools || !split)
@@ -559,6 +553,27 @@ internal fun NowPlayingStage(
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
         }
+    }
+}
+
+@Composable
+private fun StageSurface(
+    s: PlayerState,
+    palette: AmbientPalette,
+    p: Float,
+    insets: PaddingValues,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier) {
+        if (p > 0f) {
+            AmbientFlowBackground(palette, s.dark, s.style, s.reduced, stage = true, playing = s.playing,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    alpha = p
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                })
+        }
+        Box(Modifier.fillMaxSize().padding(insets), content = content)
     }
 }
 

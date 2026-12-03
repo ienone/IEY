@@ -82,15 +82,16 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         modifier = Modifier.fillMaxSize(),
                     )
                     // Each destination owns its top inset, including both pages during interactive back.
-                    val pageInsets = if (maxWidth < 600.dp) {
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-                    } else WindowInsets.safeDrawing
+                    // imePadding already resizes the workspace. Counting the keyboard again
+                    // as a bottom safe inset can shrink a filtered playlist to a single row.
+                    val bars = WindowInsets.safeDrawing.exclude(WindowInsets.ime)
+                    val pageInsets = if (maxWidth < 600.dp) bars.only(WindowInsetsSides.Horizontal) else bars
                     BoxWithConstraints(
                         Modifier.fillMaxSize().imePadding().windowInsetsPadding(pageInsets)
                     ) {
                         val t = IeyDensityTokens.at(maxWidth)
                         val compact = t.size == SizeClass.Compact
-                        val bottomInset = if (compact) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() else 0.dp
+                        val bottomInset = if (compact) bars.asPaddingValues().calculateBottomPadding() else 0.dp
                         val roomy = maxWidth >= 960.dp && !s.compactRail
                         val scope = rememberCoroutineScope()
                         val host = remember { SnackbarHostState() }
@@ -125,8 +126,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             navigationBarFraction(visit, barScroll.state.collapsedFraction.coerceIn(0f, 1f), preview)
                         } else 0f
                         val dock = PlayerDockLayout(compact, collapseProgress, LocalDensity.current.fontScale)
-                        val typing = compact && s.stack.last() == Tab.Search.name &&
-                            WindowInsets.ime.getBottom(LocalDensity.current) > 0 && expansionProgress == 0f
+                        val typing = LocalMobileUi.current && expansionProgress == 0f &&
+                            WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         val reserved = if (typing) 0.dp else dock.contentBottom(song != null)
                         val windowDrag = LocalWindowDragArea.current
                         val desktop = !LocalMobileUi.current && (!compact || windowDrag != null)
@@ -190,15 +191,15 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         // subcomposition on every frame as the canvas expands.
                         val stageWidth = expandedWidth - railWidth - edge
                         val stageHeight = expandedHeight - header - edge
+                        val canvasBounds = Modifier.behindPanel(panelOpen).fillMaxSize().padding(
+                            start = railWidth * inset,
+                            top = header * inset,
+                            end = edge * inset,
+                            bottom = edge * inset,
+                        )
+                        val canvasShape = RoundedCornerShape(if (compact) 0.dp else ContentCornerRadius * inset)
                         Box(
-                            Modifier.behindPanel(panelOpen).fillMaxSize()
-                                .padding(
-                                    start = railWidth * inset,
-                                    top = header * inset,
-                                    end = edge * inset,
-                                    bottom = edge * inset,
-                                )
-                                .clip(RoundedCornerShape(if (compact) 0.dp else ContentCornerRadius * inset))
+                            canvasBounds.clip(canvasShape)
                                 .background(
                                     when {
                                         s.style != BackgroundStyle.FullAmbientFlow ->
@@ -272,8 +273,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     BottomTabs(s)
                                 }
                             }
+                        }
 
-                            if (song != null && !typing) PlaybackTheme { playerPalette ->
+                        // The mobile backdrop extends past the page clip into the system bars.
+                        if (song != null && !typing) PlaybackTheme { playerPalette ->
+                            Box(if (desktop) canvasBounds.clip(canvasShape) else canvasBounds) {
                                 NowPlayingStage(
                                     s,
                                     t,
@@ -285,6 +289,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     viewportWidth = stageWidth,
                                     viewportHeight = stageHeight,
                                     bottomInset = bottomInset,
+                                    outerInsets = pageInsets.asPaddingValues(),
                                     expandedWidth = expandedWidth,
                                     expandedHeight = expandedHeight,
                                     onDrag = { delta ->
