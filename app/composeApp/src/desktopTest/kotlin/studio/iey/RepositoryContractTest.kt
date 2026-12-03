@@ -8,6 +8,26 @@ import studio.iey.navigation.PlayerState
 
 class RepositoryContractTest {
     @Test
+    fun laterPagesUseTheOriginalOrderAndSkipRedundantPlaylistReads() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs()
+        val calls = mutableListOf<List<ULong>>()
+        val repo = object : IeyRepository by LocalIeyRepository, PlaylistSongReader {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail =
+                error("unexpected playlist reload")
+            override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> {
+                calls += ids
+                return ids.map { id -> songs.first { it.id == id } }
+            }
+        }
+        val ids = listOf(songs[0].id, songs[2].id, songs[1].id, songs[2].id)
+        val first = PlaylistDetail(PlaylistSummary(42u, "test", 4), null, 4, 0, songs.take(1), trackIds = ids)
+        val tail = repo.playlistPage(42u, first, 1, Int.MAX_VALUE)
+        assertEquals(ids.drop(1), tail.tracks.map { it.id })
+        assertTrue(repo.playlistPage(42u, first, 4, 10).tracks.isEmpty())
+        assertEquals(listOf(ids.drop(1)), calls)
+    }
+
+    @Test
     fun catalogPagesPreserveMembershipAndSearchBothKinds() = runBlocking {
         val repository: IeyRepository = LocalIeyRepository
         val daily = repository.dailySongs()

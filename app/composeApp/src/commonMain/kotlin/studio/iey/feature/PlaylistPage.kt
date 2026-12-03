@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import studio.iey.data.*
@@ -38,11 +39,15 @@ internal enum class TrackOrder(val label: String) {
 internal fun playlistView(tracks: List<TrackSummary>, query: String, order: TrackOrder): List<TrackSummary> {
     val needle = query.trim()
     val songs = if (needle.isEmpty()) tracks else tracks.filter { it.matchesQuery(needle) }
+    // Normalize once per song. Artist labels can join several names and sorting
+    // otherwise rebuilds both labels for every comparison.
+    fun byText(field: (TrackSummary) -> String) =
+        songs.map { field(it).lowercase() to it }.sortedBy { it.first }.map { it.second }
     return when (order) {
         TrackOrder.Original -> songs
-        TrackOrder.Title -> songs.sortedBy { it.name.lowercase() }
-        TrackOrder.Artist -> songs.sortedBy { it.artist.lowercase() }
-        TrackOrder.Album -> songs.sortedBy { it.album.lowercase() }
+        TrackOrder.Title -> byText { it.name }
+        TrackOrder.Artist -> byText { it.artist }
+        TrackOrder.Album -> byText { it.album }
         TrackOrder.Duration -> songs.sortedBy { it.durationMs }
     }
 }
@@ -67,6 +72,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         LaunchedEffect(wanted, retry, current, shuffleAt, visit.revision, filtered) {
             val revision = s.previewRevision
             var list = visit.detail
+            val detailRevision = visit.revision
             while (list == null || list.tracks.size < list.totalTracks) {
                 val offset = list?.tracks?.size ?: 0
                 val preparingShuffle = shuffleAt != null && shuffleAt == s.selectionVersion
@@ -81,9 +87,16 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     else -> ""
                 }
                 var fetched: PlaylistDetail? = null
-                request({ s.repository.playlistDetail(id, offset, if (visiblePage) pageSize else 500) },
-                    { fetched = it }, { status = "歌单加载失败" })
-                val page = fetched ?: return@LaunchedEffect
+                val limit = if (preparingShuffle || filtered || !visiblePage) 500 else (wanted - offset).coerceAtMost(500)
+                request({ s.repository.playlistPage(id, list, offset, limit) },
+                    { fetched = it }, {})
+                ensureActive()
+                if (visit.revision != detailRevision) return@LaunchedEffect
+                val page = fetched
+                if (page == null) {
+                    status = "歌单加载失败"
+                    return@LaunchedEffect
+                }
                 if (page.tracks.isEmpty() && offset < page.totalTracks) {
                     status = "曲目加载失败"
                     return@LaunchedEffect
@@ -103,7 +116,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val entry = list?.summary ?: s.playlistPreview?.takeIf { it.id == id }
         val tracks = list?.tracks.orEmpty()
         val visible = remember(tracks, wanted, query, order) {
-            if (filtered) playlistView(tracks, query, order) else tracks.take(wanted)
+            if (filtered) playlistView(tracks, query, order) else tracks.subList(0, minOf(wanted, tracks.size))
         }
         val rowSource = if (filtered) "playlist-view/$id/${order.name}/${query.trim()}" else source
         val contains = if (filtered) s.queueSource == rowSource && visible.any { it.id == current } else remember(list, current) {
@@ -119,12 +132,13 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         LaunchedEffect(visit.locate, list, visible.size, filtered) {
             val target = visit.locate ?: return@LaunchedEffect
             if (filtered) { query = ""; order = TrackOrder.Original; return@LaunchedEffect }
-            val index = visible.indexOfFirst { it.id == target }
-            if (index >= 0) {
+            val index = list?.trackIds?.indexOf(target) ?: visible.indexOfFirst { it.id == target }
+            if (index in visible.indices) {
                 scroll.scrollToItem(index + 2, -locateInset)
                 visit.locate = null
-            } else if (list != null && visible.size < list.totalTracks && list.trackIds?.contains(target) != false) {
-                visit.wanted = minOf(list.totalTracks, maxOf(visit.wanted, visible.size + 500))
+            } else if (list != null && visible.size < list.totalTracks && (list.trackIds == null || index >= 0)) {
+                val targetPage = if (index >= 0) index + 1 else visible.size + 500
+                visit.wanted = minOf(list.totalTracks, maxOf(visit.wanted, targetPage))
             } else if (list != null) visit.locate = null
         }
         val pinned by remember { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }

@@ -188,12 +188,26 @@ class PlayerState(
         SavedQueue(upcoming, originalOrder?.map { it.id }, queueSource, playlistTracksFetched, manualPlaylistTracks.toSet())
     }
 
+    private val queueIndex by derivedStateOf {
+        val id = track?.id
+        upcoming.indexOfFirst { it.id == id }
+    }
+
+    // A queue is replaced on edit. Keep a read-only view of that snapshot so preloading
+    // one cover never copies the entire tail and prefix of a long playlist.
     internal val nextInQueue by derivedStateOf {
-        val current = upcoming.indexOfFirst { it.id == track?.id }
+        val songs = upcoming
+        val start = queueIndex + 1
         when {
-            current < 0 -> upcoming
-            fmActive || playbackMode == PlaybackMode.InOrder -> upcoming.drop(current + 1)
-            else -> upcoming.drop(current + 1) + upcoming.take(current)
+            start == 0 -> songs
+            fmActive || playbackMode == PlaybackMode.InOrder -> songs.subList(start, songs.size)
+            else -> object : AbstractList<TrackSummary>() {
+                override val size = songs.size - 1
+                override fun get(index: Int): TrackSummary {
+                    if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+                    return songs[(start + index) % songs.size]
+                }
+            }
         }
     }
 
@@ -245,6 +259,8 @@ class PlayerState(
         private set
 
     var retry by mutableIntStateOf(0)
+    internal var dailyRetry by mutableIntStateOf(0)
+    internal var playlistsRetry by mutableIntStateOf(0)
     var songsStatus by mutableStateOf("正在加载曲目")
         private set
 
@@ -270,7 +286,7 @@ class PlayerState(
 
     var userLists by mutableStateOf(emptyList<PlaylistSummary>())
         private set
-    val libraryPlaylists get() = userLists.filterNot { it.isLikedPlaylist }
+    val libraryPlaylists by derivedStateOf { userLists.filterNot { it.isLikedPlaylist } }
     private val playlistLock = Mutex()
     private val playlistEdits = mutableStateMapOf<ULong, PlaylistSummary?>()
     internal var libraryListsReady by mutableStateOf(false)
@@ -419,9 +435,11 @@ class PlayerState(
                     libraryListsReady = true
                 }
             }
+        }
+        launch {
             likesLock.withLock {
                 if (generation != accountGeneration) return@withLock
-                load(Feed.Likes, { repository.likedSongs(userLists) }) { collection ->
+                load(Feed.Likes, repository::likedSongs) { collection ->
                     val offline = repository !is QrLoginRepository
                     val merged =
                         if (offline)
@@ -473,16 +491,23 @@ class PlayerState(
         }
     }
 
-    private var newSongsRequest: Pair<Long, Int>? = null
+    private var newSongsRequest: Triple<Long, LocalDate, Int>? = null
     private val newSongsLock = Mutex()
-    internal suspend fun loadNewSongs() = newSongsLock.withLock {
-        val key = accountGeneration to retry
-        if (newSongsRequest == key) return@withLock
-        load(Feed.NewSongs, repository::newSongs) {
-            newSongs = it
-            newSongsRequest = key
+
+    private suspend fun recommendedSongs(): List<TrackSummary> {
+        val key = Triple(accountGeneration, date, retry)
+        return newSongsLock.withLock {
+            if (newSongsRequest == key) return@withLock newSongs
+            val tracks = repository.newSongs()
+            if (key == Triple(accountGeneration, date, retry)) {
+                newSongs = tracks
+                newSongsRequest = key
+            }
+            tracks
         }
     }
+
+    internal suspend fun loadNewSongs() = load(Feed.NewSongs, ::recommendedSongs) {}
 
     internal fun listened(song: TrackSummary) {
         history.record(song, Clock.System.now().toEpochMilliseconds())
@@ -828,15 +853,25 @@ class PlayerState(
         set(value) = updateAppearance(appearance.copy(compactRail = value))
 
     private val pins = appearance.pinnedLists.split(',').filter { '/' in it }.toMutableStateList()
-    internal fun pinned(id: ULong) = "${account?.id ?: 0uL}/$id" in pins
+    private val pinOrder by derivedStateOf {
+        val prefix = "${account?.id ?: 0uL}/"
+        buildMap {
+            pins.forEachIndexed { rank, key ->
+                if (key.startsWith(prefix)) key.removePrefix(prefix).toULongOrNull()?.let { put(it, rank) }
+            }
+        }
+    }
+    internal fun pinned(id: ULong) = id in pinOrder
     internal fun togglePin(id: ULong) {
         val key = "${account?.id ?: 0uL}/$id"
         if (!pins.remove(key)) pins.add(0, key)
         updateAppearance(appearance.copy(pinnedLists = pins.joinToString(",")))
     }
     internal val orderedPlaylists by derivedStateOf {
-        libraryPlaylists.sortedBy { pins.indexOf("${account?.id ?: 0uL}/${it.id}").takeIf { n -> n >= 0 } ?: Int.MAX_VALUE }
+        val ranks = pinOrder
+        if (ranks.isEmpty()) libraryPlaylists else libraryPlaylists.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
     }
+    internal val pinnedPlaylists by derivedStateOf { orderedPlaylists.takeWhile { pinned(it.id) } }
 
     var syncListens: Boolean
         get() = appearance.syncListens
@@ -988,7 +1023,10 @@ class PlayerState(
         songsStatus = "正在加载曲目"
         val editionDate = date
         sessionRequest(
-            { (repository as? RecommendationArchive)?.todaySelection() ?: DailySelection(repository.dailySongs()) },
+            {
+                if (repository is RecommendationArchive) repository.todaySelection() ?: DailySelection(recommendedSongs())
+                else DailySelection(repository.dailySongs())
+            },
             { edition ->
                 daily = edition.tracks
                 dailyReasons = edition.reasons
@@ -1042,14 +1080,18 @@ class PlayerState(
         }
         val revision = previewRevision
         val context = currentCoroutineContext()
+        val cached = firstPages[id]?.takeIf { it.tracks.size >= minOf(5, it.totalTracks) }
         request(
-            { repository.playlistDetail(id, 0, 5) },
+            { cached ?: repository.playlistDetail(id, 0, 5) },
             {
                 context.ensureActive()
                 if (revision == previewRevision) {
                     previewOrder.remove(id)
                     previewOrder.add(id)
-                    previews[id] = it.copy(trackIds = null)
+                    // Keep large ID lists only in the bounded detail cache. Opening a
+                    // preview or starting its queue can continue from that same order.
+                    if (cached == null && repository is PlaylistSongReader) cachePlaylist(it, revision)
+                    previews[id] = it.copy(tracks = it.tracks.take(5), trackIds = null)
                     if (previewOrder.size > 12) previews.remove(previewOrder.removeAt(0))
                 }
             },
@@ -1323,16 +1365,31 @@ class PlayerState(
     internal suspend fun completePreviewQueue(id: ULong) {
         val source = "playlist/$id"
         val version = playlistQueueVersion
+        val open = (currentVisit as? PageVisit.Playlist)?.detail
+        var snapshot = (open?.takeIf { it.summary.id == id } ?: firstPages[id])?.takeIf { page ->
+            // A restored or manually edited queue can belong to an older playlist revision.
+            val order = originalOrder ?: upcoming
+            playlistTracksFetched == order.size && order.indices.all { index ->
+                order[index].id == (page.trackIds?.getOrNull(index) ?: page.tracks.getOrNull(index)?.id)
+            }
+        }
         while (queueSource == source && playlistQueueVersion == version) {
             val offset = playlistTracksFetched
+            val known = snapshot
+            if (known != null && offset >= known.totalTracks) return
             var page: PlaylistDetail? = null
             sessionRequest(
-                { repository.playlistDetail(id, offset, 100) },
+                {
+                    if (known != null && known.offset == 0 && offset < known.tracks.size) {
+                        known.copy(offset = offset, tracks = known.tracks.drop(offset))
+                    } else repository.playlistPage(id, known, offset, 500)
+                },
                 { page = it },
-                { if (queueSource == source) playbackError = "歌单后续曲目加载失败" },
+                { if (queueSource == source && playlistQueueVersion == version) playbackError = "歌单后续曲目加载失败" },
             )
             val next = page ?: return
             if (queueSource != source || playlistQueueVersion != version || offset != playlistTracksFetched || next.tracks.isEmpty()) return
+            if (next.trackIds != null) snapshot = next
             val added = next.tracks.filterNot { it.id in manualPlaylistTracks }
             val original = originalOrder
             if (original != null) originalOrder = original + added
@@ -1417,7 +1474,7 @@ class PlayerState(
 
     internal fun clearUpcoming() {
         if (fmActive || nextInQueue.isEmpty()) return
-        val current = upcoming.indexOfFirst { it.id == track?.id }
+        val current = queueIndex
         val keep = if (playbackMode == PlaybackMode.InOrder) upcoming.take(current + 1)
             else listOfNotNull(track)
         // Detach from playlist pagination so a late page cannot refill the cleared queue.
@@ -1432,7 +1489,7 @@ class PlayerState(
 
     internal fun removeQueuedSong(index: Int) {
         if (fmActive || index !in nextInQueue.indices) return
-        val current = upcoming.indexOfFirst { it.id == track?.id }
+        val current = queueIndex
         val position = (current + 1 + index).mod(upcoming.size)
         val order = upcoming.toMutableList()
         val removed = order.removeAt(position)
@@ -1500,7 +1557,7 @@ class PlayerState(
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
         }
-        val position = upcoming.indexOfFirst { it.id == track?.id }
+        val position = queueIndex
         if (fmActive && position + delta > upcoming.lastIndex) {
             pendingFmNext = selectionVersion
             return
@@ -1544,7 +1601,7 @@ class PlayerState(
     internal fun moveQueuedSong(fromIndex: Int, toIndex: Int) {
         val next = nextInQueue
         if (fmActive || fromIndex !in next.indices || toIndex !in next.indices || fromIndex == toIndex) return
-        val anchor = upcoming.indexOfFirst { it.id == track?.id }
+        val anchor = queueIndex
         if (anchor < 0) return
         val order = next.toMutableList()
         order.add(toIndex, order.removeAt(fromIndex))
@@ -1666,6 +1723,7 @@ class PlayerState(
             weekly = null
             allTimeRanking = null
             daily = emptyList()
+            newSongs = emptyList()
             dailyReasons = emptyMap()
             playlists = emptyList()
             invalidatePlaylistCache()

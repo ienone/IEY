@@ -55,8 +55,27 @@ data class PlaylistDetail(
     val tracks: List<TrackSummary>,
     val creatorName: String? = null,
     val description: String? = null,
-    val trackIds: Set<ULong>? = null,
+    val trackIds: List<ULong>? = null,
 )
+
+interface PlaylistSongReader {
+    suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary>
+}
+
+// Continue in the order returned by the first page. Re-reading the playlist for
+// each offset can skip or duplicate songs if the upstream order changes mid-scroll.
+internal suspend fun IeyRepository.playlistPage(
+    id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int,
+): PlaylistDetail {
+    val ids = snapshot?.trackIds
+    if (this !is PlaylistSongReader || ids == null || snapshot.summary.id != id || ids.size != snapshot.totalTracks) {
+        return playlistDetail(id, offset, limit)
+    }
+    val start = offset.coerceIn(0, ids.size)
+    val end = start + limit.coerceIn(0, ids.size - start)
+    val tracks = if (start == end) emptyList() else playlistSongs(ids.subList(start, end))
+    return snapshot.copy(offset = start, tracks = tracks)
+}
 
 data class WordTiming(val startMs: Long, val durationMs: Long, val text: String)
 
@@ -139,7 +158,8 @@ data class CatalogSlice<T>(val items: List<T>, val more: Boolean, val total: Int
 data class DailySelection(val tracks: List<TrackSummary>, val reasons: Map<ULong, String> = emptyMap())
 
 interface RecommendationArchive {
-    suspend fun todaySelection(): DailySelection
+    // Guests have no personal edition and share the discovery feed.
+    suspend fun todaySelection(): DailySelection?
     suspend fun recommendationDates(): List<kotlinx.datetime.LocalDate>
     suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection
 }
@@ -260,7 +280,7 @@ interface IeyRepository {
 
     suspend fun playStats(): PlayStats?
 
-    suspend fun likedSongs(playlists: List<PlaylistSummary>): LikedSongs
+    suspend fun likedSongs(): LikedSongs
 
     suspend fun setLiked(id: ULong, liked: Boolean)
     suspend fun setPlaylistSaved(id: ULong, saved: Boolean)

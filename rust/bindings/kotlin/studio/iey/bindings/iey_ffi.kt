@@ -741,6 +741,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_detail(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_songs(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
@@ -942,6 +944,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_personalized_playlists(`ptr`: Long
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_categories(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_playlist_songs(`ptr`: Long,`ids`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challenge`: Long,
 ): Long
@@ -1289,6 +1293,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_detail() != 185) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_songs() != 35758) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login() != 37097) {
@@ -2371,6 +2378,8 @@ public interface IeyCoreInterface {
     
     suspend fun `playlistDetail`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): PlaylistDetail
     
+    suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>): List<TrackSummary>
+
     suspend fun `pollQrLogin`(`challenge`: QrChallenge): QrLoginState
     
     fun `profile`(): UserProfile?
@@ -3343,6 +3352,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_playlist_songs(
+                uniffiHandle,
+                FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `pollQrLogin`(`challenge`: QrChallenge) : QrLoginState {

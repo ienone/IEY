@@ -149,7 +149,7 @@ object LocalIeyRepository : IeyRepository {
 
     override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) = Unit
 
-    override suspend fun likedSongs(playlists: List<PlaylistSummary>): LikedSongs {
+    override suspend fun likedSongs(): LikedSongs {
         val liked = listOf(3, 11, 7, 13, 4, 2).map(songs::get)
         return LikedSongs(liked.map { it.id }.toSet(), liked)
     }
@@ -205,7 +205,7 @@ object LocalIeyRepository : IeyRepository {
             list.tracks.size,
             offset.coerceAtMost(list.tracks.size),
             list.tracks.drop(offset).take(limit),
-            trackIds = if (offset == 0 && limit < list.tracks.size) list.tracks.mapTo(mutableSetOf()) { it.id } else null,
+            trackIds = if (offset == 0 && limit < list.tracks.size) list.tracks.map { it.id } else null,
         )
     }
 

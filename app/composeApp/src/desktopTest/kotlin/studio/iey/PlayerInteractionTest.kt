@@ -324,6 +324,28 @@ class PlayerInteractionTest {
     }
 
     @Test
+    fun previewQueueReusesTheFirstAvailableOrderEvenWhenResumingMidPlaylist() = runBlocking {
+        val songs = LocalIeyRepository.dailySongs().take(10)
+        val ids = songs.map { it.id }
+        val repo = object : IeyRepository by LocalIeyRepository, PlaylistSongReader {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
+                assertEquals(3, offset)
+                return PlaylistDetail(PlaylistSummary(id, "分页", songs.size.toLong()), null,
+                    songs.size, offset, songs.slice(3..4), trackIds = ids)
+            }
+
+            override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> {
+                assertEquals(songs.drop(5).map { it.id }, ids)
+                return songs.drop(5)
+            }
+        }
+        val state = PlayerState(repository = repo)
+        state.play(songs.first(), songs.take(3), "playlist/71")
+        state.completePreviewQueue(71u)
+        assertEquals(songs, state.upcoming)
+    }
+
+    @Test
     fun sequentialQueueEditsKeepPlayedSongsAndShuffleRespectsPagedSources() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(10)
         val repo = object : IeyRepository by LocalIeyRepository {
