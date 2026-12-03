@@ -326,7 +326,12 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .background(Color.Black.copy(alpha = .42f * reveal))
                                     .clickable(interactionSource = null, indication = null, onClickLabel = "关闭队列") { s.queue = false }
                             )
-                            val panelW = if (compact) maxWidth else minOf(maxWidth, 420.dp)
+                            val wideQueue = LocalMobileUi.current && !compact && maxHeight <= 540.dp
+                            val panelW = when {
+                                compact -> maxWidth
+                                wideQueue -> minOf(maxWidth - 56.dp, 820.dp)
+                                else -> minOf(maxWidth, 420.dp)
+                            }
                             val panelH = if (compact) minOf(maxHeight * .84f, 660.dp,
                                 maxHeight - WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - bottomInset) else maxHeight
                             PlaybackTheme {
@@ -338,7 +343,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                         if (compact) 0.dp else panelW * (1 - reveal),
                                         if (compact) panelH * (1 - reveal) else 0.dp,
                                     )
-                                    .padding(bottom = bottomInset).size(panelW, panelH), togglePin,
+                                    .padding(bottom = bottomInset).size(panelW, panelH), togglePin, wide = wideQueue,
                                 )
                             }
                         }

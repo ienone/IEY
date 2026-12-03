@@ -5,6 +5,8 @@ package studio.iey.feature
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +60,7 @@ private fun List<TrackSummary>.hasUniqueIds(): Boolean {
 }
 
 @Composable
-internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false) {
+internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false, wide: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val close = remember { FocusRequester() }
     val input = LocalInputModeManager.current
@@ -67,8 +70,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     val upcoming = s.nextInQueue
     val editable = !s.fmActive && upcoming.isNotEmpty()
     var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
-    var searching by remember(s.queueSource) { mutableStateOf(false) }
-    var query by remember(searching) { mutableStateOf("") }
+    var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
+    var query by rememberSaveable(searching) { mutableStateOf("") }
     val needle = query.trim()
     val matches = remember(upcoming, needle) {
         if (needle.isEmpty()) null else upcoming.indices.filter { upcoming[it].matchesQuery(needle) }
@@ -84,7 +87,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
         dismissButton = { TextButton(onClick = { clearing = false }) { Text("取消") } })
     // Skipping rotates the visible suffix but does not change queue membership.
     val unique = remember(queue) { queue.hasUniqueIds() } || remember(upcoming) { upcoming.hasUniqueIds() }
-    val list = rememberLazyListState()
+    val unfiltered = rememberLazyListState()
+    val list = if (searching) rememberLazyListState() else unfiltered
     var showQueueStart by remember { mutableStateOf(false) }
     // Scroll after the reordered items are committed, so the old first key
     // cannot anchor the viewport below the newly promoted song.
@@ -123,150 +127,126 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
         shape = if (pinned) androidx.compose.ui.graphics.RectangleShape else shape,
         color = if (pinned) androidx.compose.ui.graphics.Color.Transparent else cs.surfaceContainerLow) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            if (!pinned) Column(Modifier.fillMaxWidth().then(handle).testTag("queue-heading").padding(top = 10.dp)) {
+            if (!pinned || searching) Column(Modifier.fillMaxWidth().then(handle).testTag("queue-heading").padding(top = 10.dp)) {
                 if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp)
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    if (togglePin != null) PinAction(pinned, togglePin)
+                    if (searching) {
+                        val focus = remember { FocusRequester() }
+                        OutlinedTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus).editingPlaybackText(),
+                            singleLine = true, shape = RoundedCornerShape(28.dp),
+                            placeholder = { Text("查找歌名、歌手或专辑", maxLines = 1) },
+                            leadingIcon = { Action(Glyph.Back, "退出查找", { searching = false }, ActionTone.Ghost, size = 48.dp) })
+                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        LaunchedEffect(query) { list.scrollToItem(0) }
+                        if (wide && song != null && !s.fmActive) QueueMode(s)
+                    } else Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    if (togglePin != null && !pinned) PinAction(false, togglePin)
                     if (upcoming.isNotEmpty() && !editing && !searching)
                         Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
-                    Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
+                    if (!pinned) Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
                         modifier = Modifier.focusRequester(close))
                 }
             }
-            if (searching) {
-                val focus = remember { FocusRequester() }
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).editingPlaybackText(),
-                    singleLine = true, placeholder = { Text("查找歌名、歌手或专辑") },
-                    trailingIcon = { Action(Glyph.Close, "退出查找", { searching = false }, ActionTone.Ghost, size = 48.dp) })
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                LaunchedEffect(query) { list.scrollToItem(0) }
-                if (visibleCount == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
-            }
-            if (song != null && !searching) {
-                s.playbackOrigin()?.let { (title, route) ->
-                    TextButton(onClick = {
-                        s.queue = pinned
-                        s.expansionTarget = 0f
-                        s.returnToOrigin(route, song.id)
-                    }) { Label("来自 · $title", MaterialTheme.typography.labelLarge) }
+            if (wide && searching) Spacer(Modifier.height(8.dp))
+            if (searching && visibleCount == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
+            QueueColumns(s, song.takeUnless { searching }, pinned, wide) {
+                val section = when {
+                    upcoming.isNotEmpty() -> "接下来　${upcoming.size} 首"
+                    s.fmActive -> "下一首由私人 FM 推荐"
+                    else -> "没有待播歌曲"
                 }
-                val morph by animateFloatAsState(if (s.playing) 1f else 0f,
-                    if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                    .background(studio.iey.theme.selectionSurface(cs.surfaceContainer, cs.primary), RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SongCover(s, song.sleeve, Modifier.size(60.dp), s.queueSource,
-                        clickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback)
-                    Column(Modifier.weight(1f)) {
-                        Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.primary)
-                        Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2)
-                        Label(song.artist, MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                    }
-                    val position = rememberDisplayPosition(s)
-                    Transport(s.playing, morph, { 0f }, 48.dp,
-                        playbackFraction = if (song.durationMs > 0) ({ position().toFloat() / song.durationMs }) else null,
-                        description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
-                        s.togglePlayback()
-                    }
-                }
-            }
-            val section = when {
-                upcoming.isNotEmpty() -> "接下来　${upcoming.size} 首"
-                s.fmActive -> "下一首由私人 FM 推荐"
-                else -> "没有待播歌曲"
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val stacked = maxWidth < 256.dp * LocalDensity.current.fontScale
-                Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
-                    if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
-                        modifier = Modifier.padding(top = 8.dp))
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
-                        if (pinned && upcoming.isNotEmpty() && !editing && !searching)
-                            Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
-                        if (song != null && !s.fmActive) QueueMode(s)
-                        if (stacked) Spacer(Modifier.weight(1f))
-                        if (editable && !searching) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
-                    }
-                    if (editing) Row {
-                        if (s.repository is studio.iey.data.PlaylistManagement && s.account != null && queue.none { it.id.isDeviceSong })
-                            TextButton(onClick = { saving = queue.map { it.id }.distinct() }) { Text("保存到歌单") }
-                        TextButton(onClick = { clearing = true }) { Text("清空待播") }
-                    }
-                    if (editing && unique) Label("拖动手柄排序", MaterialTheme.typography.labelMedium, muted = true,
-                        modifier = Modifier.padding(bottom = 8.dp))
-                }
-            }
-            LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("queue-list")
-                .then(if (editing && unique) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(visibleCount, key = if (unique) { index -> upcoming[queueSlot(index)].id.toString() } else null) { index ->
-                    val slot = queueSlot(index)
-                    val track = upcoming[slot]
-                    val top = if (index == 0) 18.dp else 4.dp
-                    val bottom = if (index == visibleCount - 1) 18.dp else 4.dp
-                    var actions by remember(track.id, editing) { mutableStateOf(false) }
-                    val lifted = sorting.active == track.id
-                    val itemShape = if (lifted) RoundedCornerShape(14.dp) else RoundedCornerShape(top, top, bottom, bottom)
-                    Box(Modifier.zIndex(if (lifted) 1f else 0f)
-                        .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
-                        .then(if (lifted) Modifier.drawBehind {
-                            drawRoundRect(cs.secondaryContainer.copy(alpha = .45f), cornerRadius = CornerRadius(12.dp.toPx()))
-                            val y = 2.dp.toPx()
-                            drawLine(cs.secondary, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 3.dp.toPx())
-                            drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
-                        } else Modifier)) {
-                        fun queuePosition(): Int {
-                            val next = s.nextInQueue
-                            return if (next.getOrNull(slot)?.id == track.id) slot else next.indexOfFirst { it.id == track.id }
+                if (!wide || !searching) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stacked = maxWidth < 256.dp * LocalDensity.current.fontScale
+                    Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
+                        if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
+                            modifier = Modifier.padding(top = 8.dp))
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (!stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
+                            if (pinned && upcoming.isNotEmpty() && !editing && !searching)
+                                Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
+                            if (song != null && !s.fmActive) QueueMode(s)
+                            if (stacked) Spacer(Modifier.weight(1f))
+                            if (editable && !searching) TextButton(onClick = { editing = !editing }) { Text(if (editing) "完成" else "编辑") }
                         }
-                        val remove = { s.removeQueuedSong(queuePosition()) }
-                        val playNext = {
-                            s.moveQueuedSong(queuePosition(), 0)
-                            showQueueStart = true
+                        if (editing) Row {
+                            if (s.repository is studio.iey.data.PlaylistManagement && s.account != null && queue.none { it.id.isDeviceSong })
+                                TextButton(onClick = { saving = queue.map { it.id }.distinct() }) { Text("保存到歌单") }
+                            TextButton(onClick = { clearing = true }) { Text("清空待播") }
                         }
-                        key(track.id) {
-                            QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
-                                Row(Modifier.fillMaxWidth().graphicsLayer {
-                                        translationY = sorting.translation(track.id)
-                                        if (lifted) {
-                                            this.shape = itemShape
-                                            shadowElevation = 5.dp.toPx()
-                                            scaleX = .97f
-                                        }
-                                    }
-                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
-                                    .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
-                                        if (editing) actions = true
-                                        else queuePosition().takeIf { it >= 0 }?.let { s.skip(it + 1) }
-                                    }
-                                    .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
-                                    Column(Modifier.weight(1f)) {
-                                        Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
-                                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                                    }
-                                    if (!editing) {
-                                        if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
-                                    } else Box {
-                                        IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
-                                            .testTag("queue-handle-${track.id}")
-                                            .semantics { contentDescription = "${track.name}的队列操作" }) {
-                                            Symbol(if (unique) Glyph.DragHandle else Glyph.More, Modifier.size(24.dp), cs.onSurfaceVariant)
-                                        }
-                                        IeyMenu(actions, onDismissRequest = { actions = false }) {
-                                            fun move(to: Int) {
-                                                actions = false
-                                                s.moveQueuedSong(index, to)
+                        if (editing && unique) Label("拖动手柄排序", MaterialTheme.typography.labelMedium, muted = true,
+                            modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                }
+                LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("queue-list")
+                    .then(if (editing && unique) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(visibleCount, key = if (unique) { index -> upcoming[queueSlot(index)].id.toString() } else null) { index ->
+                        val slot = queueSlot(index)
+                        val track = upcoming[slot]
+                        val top = if (index == 0) 18.dp else 4.dp
+                        val bottom = if (index == visibleCount - 1) 18.dp else 4.dp
+                        var actions by remember(track.id, editing) { mutableStateOf(false) }
+                        val lifted = sorting.active == track.id
+                        val itemShape = if (lifted) RoundedCornerShape(14.dp) else RoundedCornerShape(top, top, bottom, bottom)
+                        Box(Modifier.zIndex(if (lifted) 1f else 0f)
+                            .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
+                            .then(if (lifted) Modifier.drawBehind {
+                                drawRoundRect(cs.secondaryContainer.copy(alpha = .45f), cornerRadius = CornerRadius(12.dp.toPx()))
+                                val y = 2.dp.toPx()
+                                drawLine(cs.secondary, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 3.dp.toPx())
+                                drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
+                            } else Modifier)) {
+                            fun queuePosition(): Int {
+                                val next = s.nextInQueue
+                                return if (next.getOrNull(slot)?.id == track.id) slot else next.indexOfFirst { it.id == track.id }
+                            }
+                            val remove = { s.removeQueuedSong(queuePosition()) }
+                            val playNext = {
+                                s.moveQueuedSong(queuePosition(), 0)
+                                showQueueStart = true
+                            }
+                            key(track.id) {
+                                QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
+                                    Row(Modifier.fillMaxWidth().graphicsLayer {
+                                            translationY = sorting.translation(track.id)
+                                            if (lifted) {
+                                                this.shape = itemShape
+                                                shadowElevation = 5.dp.toPx()
+                                                scaleX = .97f
                                             }
-                                            if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
-                                            if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
-                                            if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
-                                            if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
+                                        }
+                                        .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                                        .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
+                                            if (editing) actions = true
+                                            else queuePosition().takeIf { it >= 0 }?.let { s.skip(it + 1) }
+                                        }
+                                        .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
+                                        Column(Modifier.weight(1f)) {
+                                            Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                            Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                        }
+                                        if (!editing) {
+                                            if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
+                                        } else Box {
+                                            IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
+                                                .testTag("queue-handle-${track.id}")
+                                                .semantics { contentDescription = "${track.name}的队列操作" }) {
+                                                Symbol(if (unique) Glyph.DragHandle else Glyph.More, Modifier.size(24.dp), cs.onSurfaceVariant)
+                                            }
+                                            IeyMenu(actions, onDismissRequest = { actions = false }) {
+                                                fun move(to: Int) {
+                                                    actions = false
+                                                    s.moveQueuedSong(index, to)
+                                                }
+                                                if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
+                                                if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
+                                                if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
+                                                if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
+                                            }
                                         }
                                     }
                                 }
@@ -275,6 +255,53 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QueueColumns(s: PlayerState, song: TrackSummary?, pinned: Boolean, wide: Boolean,
+    content: @Composable ColumnScope.() -> Unit) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (wide && song != null) {
+            Column(Modifier.fillMaxWidth(.39f).verticalScroll(rememberScrollState())) {
+                CurrentQueueSong(s, song, pinned)
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            if (!wide && song != null) CurrentQueueSong(s, song, pinned)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CurrentQueueSong(s: PlayerState, song: TrackSummary, pinned: Boolean) {
+    val cs = MaterialTheme.colorScheme
+    s.playbackOrigin()?.let { (title, route) ->
+        TextButton(onClick = {
+            s.queue = pinned
+            s.expansionTarget = 0f
+            s.returnToOrigin(route, song.id)
+        }) { Label("来自 · $title", MaterialTheme.typography.labelLarge) }
+    }
+    val morph by animateFloatAsState(if (s.playing) 1f else 0f,
+        if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
+        .background(studio.iey.theme.selectionSurface(cs.surfaceContainer, cs.primary), RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        SongCover(s, song.sleeve, Modifier.size(60.dp), s.queueSource,
+            clickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback)
+        Column(Modifier.weight(1f)) {
+            Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.primary)
+            Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2)
+            Label(song.artist, MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        val position = rememberDisplayPosition(s)
+        Transport(s.playing, morph, { 0f }, 48.dp,
+            playbackFraction = if (song.durationMs > 0) ({ position().toFloat() / song.durationMs }) else null,
+            description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
+            s.togglePlayback()
         }
     }
 }
