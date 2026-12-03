@@ -72,15 +72,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             HoverTransitionLayout(s) {
                 val shared = this
                 ListeningWorkspace(s) { docked, togglePin ->
-                    AmbientFlowBackground(
-                        palette,
-                        s.dark,
-                        s.style,
-                        reducedMotion = s.reduced,
-                        stage = false,
-                        playing = s.style == BackgroundStyle.FullAmbientFlow && s.expansionTarget < 1f,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // On phones the flow extends under the system bars, outside the inset page.
+                    val mobile = LocalMobileUi.current
+                    if (mobile) WorkspaceFlow(s, palette, Modifier.fillMaxSize())
                     // Each destination owns its top inset, including both pages during interactive back.
                     // imePadding already resizes the workspace. Counting the keyboard again
                     // as a bottom safe inset can shrink a filtered playlist to a single row.
@@ -147,6 +141,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val railWidth = if (compact || shortIme) 0.dp else animatedRail
                         val header = if (!showHeader) 0.dp else if (compact) 56.dp else DesktopContentTop
                         val stageCoversPage = expansionProgress >= 1f && song != null
+                        if (!mobile) WorkspaceFlow(s, palette, Modifier.fillMaxSize().placeUnlessCovered(stageCoversPage))
                         val panelOpen = s.audioInfo || (!docked && (s.queue || s.commentsTrack != null))
                         if (!compact && !shortIme) {
                             val resize = maxWidth >= 960.dp
@@ -428,6 +423,15 @@ internal fun interactiveFraction(target: Float, dragged: Float?, settle: Animati
 @Composable
 private fun HoverTransitionLayout(s: PlayerState, content: @Composable SharedTransitionScope.() -> Unit) {
     HoverHost(s) { SharedTransitionLayout(content = content) }
+}
+
+@Composable
+private fun WorkspaceFlow(s: PlayerState, palette: AmbientPalette, modifier: Modifier) {
+    // ListeningWorkspace already paints the solid surface for both non-flow styles.
+    if (s.style == BackgroundStyle.FullAmbientFlow) {
+        AmbientFlowBackground(palette, s.dark, s.style, reducedMotion = s.reduced, stage = false,
+            playing = s.expansionTarget < 1f, modifier = modifier)
+    }
 }
 
 // Preserve the rail and search controls across a player gesture without painting or

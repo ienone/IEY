@@ -3404,6 +3404,42 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun desktopFlowReturnsAfterCollapseAndNeverShowsThroughThePlayer() {
+        val state = PlayerState(repository = object : IeyRepository by LocalIeyRepository {}).apply {
+            reduced = true
+            style = BackgroundStyle.FullAmbientFlow
+        }
+        runBlocking { state.loadDaily() }
+        val view = scene(960, 640, Gesture()) { IeyApp(state, runClock = false, playbackHosted = true) }
+        var time = 0L
+        fun edge(): List<Int> {
+            repeat(12) { time += 100_000_000L; view.render(time).close() }
+            return view.render(time).use { image ->
+                image.encodeToData()!!.use { data ->
+                    val pixels = ImageIO.read(ByteArrayInputStream(data.bytes))
+                    (20 until 640 step 60).map { pixels.getRGB(2, it) }
+                }
+            }
+        }
+        try {
+            val workspace = edge()
+            assertTrue(workspace.distinct().size > 2)
+            state.expansionTarget = 1f
+            val stage = edge()
+            state.style = BackgroundStyle.PlayerStageOnly
+            assertEquals(stage, edge())
+            state.expansionTarget = 0f
+            assertEquals(1, edge().distinct().size)
+            state.style = BackgroundStyle.FullAmbientFlow
+            assertEquals(workspace, edge())
+            state.expansionTarget = 1f
+            edge()
+            state.expansionTarget = 0f
+            assertEquals(workspace, edge())
+        } finally { view.close() }
+    }
+
+    @Test
     fun ambientContrastForEverySleeve() {
         for (song in runBlocking { LocalIeyRepository.dailySongs() }) {
             val sampled = java.util.concurrent.atomic.AtomicReference<AmbientPalette?>()

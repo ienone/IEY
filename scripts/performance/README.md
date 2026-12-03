@@ -15,6 +15,7 @@ python3 scripts/performance/report.py qa_artifacts/performance/{base,current}
 python3 scripts/performance/desktop.py /tmp/iey-artwork --artwork
 python3 scripts/performance/desktop.py /tmp/iey-search --search
 python3 scripts/performance/desktop.py /tmp/iey-lyrics --lyrics
+python3 scripts/performance/desktop.py /tmp/iey-flow --lyrics --full-flow
 python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
 python3 scripts/performance/desktop.py /tmp/iey-library --library 10000 --runs 1
 python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 2100 --cycles 8 --sample-memory
