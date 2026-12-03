@@ -106,3 +106,68 @@ interface AppearanceStore {
     fun read(): AppearanceSettings
     fun save(settings: AppearanceSettings)
 }
+
+internal fun readAppearance(
+    text: (String) -> String?,
+    flag: (String, Boolean) -> Boolean,
+    legacyDark: Boolean?,
+) = AppearanceSettings(
+    themeMode = ThemeMode.restore(text("themeMode"), legacyDark),
+    style = AppearanceSettings.restoredStyle(text("style")),
+    reducedMotion = flag("reducedMotion", false),
+    squareArtistPhoto = flag("squareArtistPhoto", true),
+    highContrastDark = flag("highContrastDark", false),
+    paletteStyle = PaletteStyle.restore(text("colorVariant")),
+    appPalette = AppearanceSettings.restoredPalette(text("palette")),
+    startupTab = AppearanceSettings.restoredStartup(text("startupTab")),
+    lyricSize = AppearanceSettings.restoredLyricSize(text("lyricSize")),
+    lyricTranslations = flag("lyricTranslations", true),
+    lyricRomanization = flag("lyricRomanization", false),
+    systemMedia = flag("systemMedia", true),
+    openWithLyrics = flag("openWithLyrics", false),
+    equalizer = text("equalizer").orEmpty(),
+    compactRail = flag("compactRail", false),
+    pinnedLists = text("pinnedLists").orEmpty(),
+    syncListens = flag("syncListens", false),
+    lyricOffsets = text("lyricOffsets").orEmpty(),
+    autoResume = flag("autoResume", false),
+    lyricAlignment = text("lyricAlignment")?.let { name -> LyricAlignment.entries.firstOrNull { it.name == name } } ?: LyricAlignment.Left,
+    lyricBlur = flag("lyricBlur", true),
+    showPlayerCredits = flag("showPlayerCredits", true),
+    playerTools = PlayerTool.restore(text("playerTools")),
+    showPlayerTools = flag("showPlayerTools", true),
+    showSideLyrics = flag("showSideLyrics", true),
+    lyricWordTiming = flag("lyricWordTiming", true),
+)
+
+internal fun AppearanceSettings.writeAppearance(
+    text: (String, String) -> Unit,
+    flag: (String, Boolean) -> Unit,
+) {
+    text("themeMode", themeMode.name)
+    text("style", style.name)
+    flag("reducedMotion", reducedMotion)
+    text("palette", appPalette.name)
+    text("startupTab", startupTab.name)
+    text("lyricSize", lyricSize.name)
+    flag("lyricTranslations", lyricTranslations)
+    flag("lyricRomanization", lyricRomanization)
+    flag("systemMedia", systemMedia)
+    flag("openWithLyrics", openWithLyrics)
+    text("equalizer", equalizer)
+    flag("squareArtistPhoto", squareArtistPhoto)
+    flag("highContrastDark", highContrastDark)
+    text("colorVariant", paletteStyle.name)
+    flag("compactRail", compactRail)
+    text("pinnedLists", pinnedLists)
+    flag("syncListens", syncListens)
+    text("lyricOffsets", lyricOffsets)
+    flag("autoResume", autoResume)
+    text("lyricAlignment", lyricAlignment.name)
+    flag("lyricBlur", lyricBlur)
+    flag("showPlayerCredits", showPlayerCredits)
+    text("playerTools", "v3:" + playerTools.joinToString(",") { it.name })
+    flag("showPlayerTools", showPlayerTools)
+    flag("showSideLyrics", showSideLyrics)
+    flag("lyricWordTiming", lyricWordTiming)
+}

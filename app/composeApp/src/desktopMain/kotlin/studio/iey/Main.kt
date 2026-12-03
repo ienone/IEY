@@ -52,7 +52,8 @@ import studio.iey.navigation.PlaybackKeyboard
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
-import studio.iey.theme.ThemeMode
+import studio.iey.theme.readAppearance
+import studio.iey.theme.writeAppearance
 
 internal fun desktopMusicLinks(clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard }) =
     MusicLinkAction(copy = true) { url, _ -> clipboard().setContents(StringSelection(url), null) }
@@ -104,63 +105,11 @@ internal class DesktopListeningTime(private val preferences: Preferences = Prefe
 internal class DesktopAppearanceStore(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/appearance"),
 ) : AppearanceStore {
-    override fun read() = AppearanceSettings(
-        themeMode = ThemeMode.restore(preferences.get("themeMode", null), preferences.get("dark", null)?.toBooleanStrictOrNull()),
-        style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
-        reducedMotion = preferences.getBoolean("reducedMotion", false),
-        squareArtistPhoto = preferences.getBoolean("squareArtistPhoto", true),
-        highContrastDark = preferences.getBoolean("highContrastDark", false),
-        paletteStyle = studio.iey.theme.PaletteStyle.restore(preferences.get("colorVariant", null)),
-        appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
-        startupTab = AppearanceSettings.restoredStartup(preferences.get("startupTab", null)),
-        lyricSize = AppearanceSettings.restoredLyricSize(preferences.get("lyricSize", null)),
-        lyricTranslations = preferences.getBoolean("lyricTranslations", true),
-        lyricRomanization = preferences.getBoolean("lyricRomanization", false),
-        systemMedia = preferences.getBoolean("systemMedia", true),
-        openWithLyrics = preferences.getBoolean("openWithLyrics", false),
-        equalizer = preferences.get("equalizer", ""),
-        compactRail = preferences.getBoolean("compactRail", false),
-        pinnedLists = preferences.get("pinnedLists", ""),
-        syncListens = preferences.getBoolean("syncListens", false),
-        lyricOffsets = preferences.get("lyricOffsets", ""),
-        autoResume = preferences.getBoolean("autoResume", false),
-        lyricAlignment = studio.iey.theme.LyricAlignment.entries.firstOrNull { it.name == preferences.get("lyricAlignment", null) } ?: studio.iey.theme.LyricAlignment.Left,
-        lyricBlur = preferences.getBoolean("lyricBlur", true),
-        showPlayerCredits = preferences.getBoolean("showPlayerCredits", true),
-        playerTools = studio.iey.theme.PlayerTool.restore(preferences.get("playerTools", null)),
-        showPlayerTools = preferences.getBoolean("showPlayerTools", true),
-        showSideLyrics = preferences.getBoolean("showSideLyrics", true),
-        lyricWordTiming = preferences.getBoolean("lyricWordTiming", true),
+    override fun read() = readAppearance(
+        { preferences.get(it, null) }, preferences::getBoolean, preferences.get("dark", null)?.toBooleanStrictOrNull(),
     )
 
-    override fun save(settings: AppearanceSettings) {
-        preferences.put("themeMode", settings.themeMode.name)
-        preferences.put("style", settings.style.name)
-        preferences.putBoolean("reducedMotion", settings.reducedMotion)
-        preferences.put("palette", settings.appPalette.name)
-        preferences.put("startupTab", settings.startupTab.name)
-        preferences.put("lyricSize", settings.lyricSize.name)
-        preferences.putBoolean("lyricTranslations", settings.lyricTranslations)
-        preferences.putBoolean("lyricRomanization", settings.lyricRomanization)
-        preferences.putBoolean("systemMedia", settings.systemMedia)
-        preferences.putBoolean("openWithLyrics", settings.openWithLyrics)
-        preferences.put("equalizer", settings.equalizer)
-        preferences.putBoolean("squareArtistPhoto", settings.squareArtistPhoto)
-        preferences.putBoolean("highContrastDark", settings.highContrastDark)
-        preferences.put("colorVariant", settings.paletteStyle.name)
-        preferences.putBoolean("compactRail", settings.compactRail)
-        preferences.put("pinnedLists", settings.pinnedLists)
-        preferences.putBoolean("syncListens", settings.syncListens)
-        preferences.put("lyricOffsets", settings.lyricOffsets)
-        preferences.putBoolean("autoResume", settings.autoResume)
-        preferences.put("lyricAlignment", settings.lyricAlignment.name)
-        preferences.putBoolean("lyricBlur", settings.lyricBlur)
-        preferences.putBoolean("showPlayerCredits", settings.showPlayerCredits)
-        preferences.put("playerTools", "v3:" + settings.playerTools.joinToString(",") { it.name })
-        preferences.putBoolean("showPlayerTools", settings.showPlayerTools)
-        preferences.putBoolean("showSideLyrics", settings.showSideLyrics)
-        preferences.putBoolean("lyricWordTiming", settings.lyricWordTiming)
-    }
+    override fun save(settings: AppearanceSettings) = settings.writeAppearance(preferences::put, preferences::putBoolean)
 }
 
 internal class DesktopSearchHistory(

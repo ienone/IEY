@@ -2,13 +2,13 @@
 
 package studio.iey.theme
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.hct.Hct
-import androidx.compose.runtime.compositionLocalOf
 import com.materialkolor.dynamiccolor.DynamicScheme
 import com.materialkolor.scheme.*
 
@@ -138,50 +138,70 @@ private fun materialColors(roles: DynamicScheme, dark: Boolean): ColorScheme {
 // Resolve HCT once per seed. Only interpolate the resulting colors during playback transitions.
 @Composable
 internal fun animatedRoles(target: ColorScheme, motion: MotionScheme): ColorScheme {
-    @Composable fun smooth(color: Color) = animateColorAsState(color, motion.slowEffectsSpec()).value
+    // One clock keeps all foreground/background pairs in step. On interruption
+    // continue from the last displayed scheme, including during rapid track changes.
+    var displayed by remember { mutableStateOf(target) }
+    LaunchedEffect(target, motion) {
+        val start = displayed
+        if (start != target) {
+            animate(0f, 1f, animationSpec = motion.slowEffectsSpec()) { fraction, _ ->
+                displayed = interpolate(start, target, fraction.coerceIn(0f, 1f))
+            }
+            displayed = target
+        }
+    }
+    return displayed
+}
+
+private fun interpolate(start: ColorScheme, target: ColorScheme, fraction: Float): ColorScheme {
     return target.copy(
-        primaryFixed = smooth(target.primaryFixed),
-        primaryFixedDim = smooth(target.primaryFixedDim),
-        secondaryFixed = smooth(target.secondaryFixed),
-        secondaryFixedDim = smooth(target.secondaryFixedDim),
-        tertiaryFixed = smooth(target.tertiaryFixed),
-        tertiaryFixedDim = smooth(target.tertiaryFixedDim),
-        onPrimaryFixed = smooth(target.onPrimaryFixed),
-        onPrimaryFixedVariant = smooth(target.onPrimaryFixedVariant),
-        onSecondaryFixed = smooth(target.onSecondaryFixed),
-        onSecondaryFixedVariant = smooth(target.onSecondaryFixedVariant),
-        onTertiaryFixed = smooth(target.onTertiaryFixed),
-        onTertiaryFixedVariant = smooth(target.onTertiaryFixedVariant),
-        primary = smooth(target.primary),
-        onPrimary = smooth(target.onPrimary),
-        primaryContainer = smooth(target.primaryContainer),
-        onPrimaryContainer = smooth(target.onPrimaryContainer),
-        inversePrimary = smooth(target.inversePrimary),
-        secondary = smooth(target.secondary),
-        onSecondary = smooth(target.onSecondary),
-        secondaryContainer = smooth(target.secondaryContainer),
-        onSecondaryContainer = smooth(target.onSecondaryContainer),
-        tertiary = smooth(target.tertiary),
-        onTertiary = smooth(target.onTertiary),
-        tertiaryContainer = smooth(target.tertiaryContainer),
-        onTertiaryContainer = smooth(target.onTertiaryContainer),
-        background = smooth(target.background),
-        onBackground = smooth(target.onBackground),
-        surface = smooth(target.surface),
-        onSurface = smooth(target.onSurface),
-        surfaceVariant = smooth(target.surfaceVariant),
-        onSurfaceVariant = smooth(target.onSurfaceVariant),
-        inverseSurface = smooth(target.inverseSurface),
-        inverseOnSurface = smooth(target.inverseOnSurface),
-        surfaceTint = smooth(target.surfaceTint),
-        outline = smooth(target.outline),
-        outlineVariant = smooth(target.outlineVariant),
-        surfaceDim = smooth(target.surfaceDim),
-        surfaceBright = smooth(target.surfaceBright),
-        surfaceContainerLowest = smooth(target.surfaceContainerLowest),
-        surfaceContainerLow = smooth(target.surfaceContainerLow),
-        surfaceContainer = smooth(target.surfaceContainer),
-        surfaceContainerHigh = smooth(target.surfaceContainerHigh),
-        surfaceContainerHighest = smooth(target.surfaceContainerHighest),
+        error = lerp(start.error, target.error, fraction),
+        onError = lerp(start.onError, target.onError, fraction),
+        errorContainer = lerp(start.errorContainer, target.errorContainer, fraction),
+        onErrorContainer = lerp(start.onErrorContainer, target.onErrorContainer, fraction),
+        scrim = lerp(start.scrim, target.scrim, fraction),
+        primaryFixed = lerp(start.primaryFixed, target.primaryFixed, fraction),
+        primaryFixedDim = lerp(start.primaryFixedDim, target.primaryFixedDim, fraction),
+        secondaryFixed = lerp(start.secondaryFixed, target.secondaryFixed, fraction),
+        secondaryFixedDim = lerp(start.secondaryFixedDim, target.secondaryFixedDim, fraction),
+        tertiaryFixed = lerp(start.tertiaryFixed, target.tertiaryFixed, fraction),
+        tertiaryFixedDim = lerp(start.tertiaryFixedDim, target.tertiaryFixedDim, fraction),
+        onPrimaryFixed = lerp(start.onPrimaryFixed, target.onPrimaryFixed, fraction),
+        onPrimaryFixedVariant = lerp(start.onPrimaryFixedVariant, target.onPrimaryFixedVariant, fraction),
+        onSecondaryFixed = lerp(start.onSecondaryFixed, target.onSecondaryFixed, fraction),
+        onSecondaryFixedVariant = lerp(start.onSecondaryFixedVariant, target.onSecondaryFixedVariant, fraction),
+        onTertiaryFixed = lerp(start.onTertiaryFixed, target.onTertiaryFixed, fraction),
+        onTertiaryFixedVariant = lerp(start.onTertiaryFixedVariant, target.onTertiaryFixedVariant, fraction),
+        primary = lerp(start.primary, target.primary, fraction),
+        onPrimary = lerp(start.onPrimary, target.onPrimary, fraction),
+        primaryContainer = lerp(start.primaryContainer, target.primaryContainer, fraction),
+        onPrimaryContainer = lerp(start.onPrimaryContainer, target.onPrimaryContainer, fraction),
+        inversePrimary = lerp(start.inversePrimary, target.inversePrimary, fraction),
+        secondary = lerp(start.secondary, target.secondary, fraction),
+        onSecondary = lerp(start.onSecondary, target.onSecondary, fraction),
+        secondaryContainer = lerp(start.secondaryContainer, target.secondaryContainer, fraction),
+        onSecondaryContainer = lerp(start.onSecondaryContainer, target.onSecondaryContainer, fraction),
+        tertiary = lerp(start.tertiary, target.tertiary, fraction),
+        onTertiary = lerp(start.onTertiary, target.onTertiary, fraction),
+        tertiaryContainer = lerp(start.tertiaryContainer, target.tertiaryContainer, fraction),
+        onTertiaryContainer = lerp(start.onTertiaryContainer, target.onTertiaryContainer, fraction),
+        background = lerp(start.background, target.background, fraction),
+        onBackground = lerp(start.onBackground, target.onBackground, fraction),
+        surface = lerp(start.surface, target.surface, fraction),
+        onSurface = lerp(start.onSurface, target.onSurface, fraction),
+        surfaceVariant = lerp(start.surfaceVariant, target.surfaceVariant, fraction),
+        onSurfaceVariant = lerp(start.onSurfaceVariant, target.onSurfaceVariant, fraction),
+        inverseSurface = lerp(start.inverseSurface, target.inverseSurface, fraction),
+        inverseOnSurface = lerp(start.inverseOnSurface, target.inverseOnSurface, fraction),
+        surfaceTint = lerp(start.surfaceTint, target.surfaceTint, fraction),
+        outline = lerp(start.outline, target.outline, fraction),
+        outlineVariant = lerp(start.outlineVariant, target.outlineVariant, fraction),
+        surfaceDim = lerp(start.surfaceDim, target.surfaceDim, fraction),
+        surfaceBright = lerp(start.surfaceBright, target.surfaceBright, fraction),
+        surfaceContainerLowest = lerp(start.surfaceContainerLowest, target.surfaceContainerLowest, fraction),
+        surfaceContainerLow = lerp(start.surfaceContainerLow, target.surfaceContainerLow, fraction),
+        surfaceContainer = lerp(start.surfaceContainer, target.surfaceContainer, fraction),
+        surfaceContainerHigh = lerp(start.surfaceContainerHigh, target.surfaceContainerHigh, fraction),
+        surfaceContainerHighest = lerp(start.surfaceContainerHighest, target.surfaceContainerHighest, fraction),
     )
 }
