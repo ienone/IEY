@@ -215,6 +215,13 @@ fn document(body: Value) -> Result<LyricDocument> {
     Ok(LyricDocument { lines })
 }
 impl IeyCore {
+    pub async fn cloud_lyrics(&self, owner: u64, id: u64) -> Result<LyricDocument> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let q = q
+            .param("uid", &owner.to_string())
+            .param("sid", &id.to_string());
+        document(self.response(epoch, self.client.cloud_lyric_get(&q).await)?)
+    }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument> {
         let (epoch, q) = self.snapshot()?;
         document(self.response(

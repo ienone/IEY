@@ -5,6 +5,8 @@ use super::*;
 pub struct SongComment {
     pub id: u64,
     pub author: String,
+    pub author_id: Option<u64>,
+    pub liked: bool,
     pub content: String,
     pub likes: u64,
     pub time_ms: u64,
@@ -20,6 +22,8 @@ struct CommentRow {
     user: Author,
     content: String,
     liked_count: u64,
+    #[serde(default)]
+    liked: bool,
     time: u64,
     reply_count: Option<u64>,
     show_floor_comment: Option<FloorSummary>,
@@ -29,6 +33,8 @@ struct CommentRow {
 
 #[derive(Deserialize)]
 struct Author {
+    #[serde(rename = "userId")]
+    id: Option<u64>,
     nickname: String,
     #[serde(rename = "avatarUrl")]
     avatar_url: Option<String>,
@@ -64,6 +70,8 @@ impl From<CommentRow> for SongComment {
         Self {
             id: row.comment_id,
             author: row.user.nickname,
+            author_id: row.user.id,
+            liked: row.liked,
             content: row.content,
             likes: row.liked_count,
             time_ms: row.time,
@@ -87,6 +95,37 @@ pub struct SongComments {
 }
 
 impl IeyCore {
+    pub async fn change_song_comment(
+        &self,
+        owner: u64,
+        song: u64,
+        comment: Option<u64>,
+        action: String,
+        content: String,
+    ) -> Result<()> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let q = q
+            .param("type", "0")
+            .param("id", &song.to_string())
+            .param("cid", &comment.unwrap_or_default().to_string())
+            .param("content", content.trim());
+        let response = match action.as_str() {
+            "post" if !content.trim().is_empty() && comment.is_none() => {
+                self.client.comment_add(&q).await
+            }
+            "post" if !content.trim().is_empty() => self.client.comment_reply(&q).await,
+            "delete" if comment.is_some() => self.client.comment_delete(&q).await,
+            "like" | "unlike" if comment.is_some() => {
+                self.client
+                    .comment_like(&q.param("t", if action == "like" { "1" } else { "0" }))
+                    .await
+            }
+            _ => return Err(invalid("invalid comment action")),
+        };
+        self.response(epoch, response)?;
+        Ok(())
+    }
+
     pub async fn song_comments(
         &self,
         id: u64,
