@@ -8,6 +8,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -45,7 +47,7 @@ internal fun CreatePlaylistDialog(s: PlayerState, draft: PlaylistDraft) {
                     keyboardActions = KeyboardActions(onDone = { if (enabled) submit() }),
                     isError = draft.error != null,
                     supportingText = draft.error?.let { message -> { Text(message) } })
-                Row(Modifier.fillMaxWidth().toggleable(draft.privateList, enabled = !draft.saving, role = Role.Switch) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(draft.privateList, enabled = !draft.saving, role = Role.Switch) {
                     draft.privateList = it
                 }.heightIn(min = 56.dp).padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

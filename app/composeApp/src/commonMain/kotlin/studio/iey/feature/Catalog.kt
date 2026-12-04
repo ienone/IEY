@@ -150,13 +150,11 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
 @Composable
 internal fun PlaybackCredit(label: String, icon: Glyph, action: String, sleeve: Sleeve? = null, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
-        .clickable(role = Role.Button, onClickLabel = action, onClick = open)
-        .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    InlineAction(open, Modifier.widthIn(min = 48.dp), actionLabel = action) {
         if (sleeve?.url != null) Artwork(sleeve, Modifier.size(26.dp),
             radius = if (icon == Glyph.Profile) 13.dp else 5.dp, decodePixels = 96)
         else Symbol(icon, Modifier.size(17.dp), colors.primary)
+        Spacer(Modifier.width(6.dp))
         Label(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
     }
 }
@@ -172,7 +170,7 @@ internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> U
         })
         if (choose) IeyMenu(expanded = true, onDismissRequest = { choose = false }) {
             refs.forEach { artist ->
-                DropdownMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
+                IeyMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
             }
         }
     }

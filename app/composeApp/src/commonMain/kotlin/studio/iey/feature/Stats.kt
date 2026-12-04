@@ -197,9 +197,9 @@ internal fun ListeningWeek(s: PlayerState) {
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Label(range, MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).testTag("stats-week-range"))
                 if (first != null && first < monday) {
-                    IconButton(onClick = { weeksBack++ }, enabled = start > first, modifier = Modifier.size(48.dp)
+                    QuietIconButton(onClick = { weeksBack++ }, enabled = start > first, modifier = Modifier.size(48.dp)
                         .semantics { contentDescription = "上一周" }) { Symbol(Glyph.Back, Modifier.size(18.dp)) }
-                    IconButton(onClick = { weeksBack-- }, enabled = !current, modifier = Modifier.size(48.dp)
+                    QuietIconButton(onClick = { weeksBack-- }, enabled = !current, modifier = Modifier.size(48.dp)
                         .semantics { contentDescription = "下一周" }) { Symbol(Glyph.Forward, Modifier.size(18.dp)) }
                 }
             }

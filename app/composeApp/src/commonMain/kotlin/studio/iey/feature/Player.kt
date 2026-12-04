@@ -519,11 +519,14 @@ internal fun NowPlayingStage(
         if (mobile && expandedAlpha > 0f) {
             // The whole sheet already accepts vertical drags. Give the handle the
             // same destination on tap, with a full touch target above the artwork.
+            val handle = remember { MutableInteractionSource() }
             Box(Modifier.align(Alignment.TopCenter).padding(top = safeTop)
-                .size(72.dp, 48.dp).alpha(expandedAlpha).clip(RoundedCornerShape(24.dp))
-                .clickable(role = Role.Button) { s.expansionTarget = 0f }
+                .size(72.dp, 48.dp).alpha(expandedAlpha)
+                .clickable(interactionSource = handle, indication = null, role = Role.Button) { s.expansionTarget = 0f }
                 .semantics { contentDescription = "收起播放器" }, contentAlignment = Alignment.Center) {
-                Spacer(Modifier.size(36.dp, 4.dp).background(cs.onSurfaceVariant.copy(alpha = .55f), RoundedCornerShape(2.dp)))
+                Spacer(Modifier.size(56.dp, 24.dp).clip(RoundedCornerShape(50))
+                    .indication(handle, ripple(bounded = false)).padding(10.dp)
+                    .background(cs.onSurfaceVariant.copy(alpha = .55f), RoundedCornerShape(2.dp)))
             }
         }
         if (mobile && !toolsBelow && expandedAlpha > 0f) {
@@ -1035,7 +1038,7 @@ private fun VolumePopup(s: PlayerState, close: () -> Unit) {
 @Composable
 private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, modifier: Modifier = Modifier, click: () -> Unit) {
     ControlHint(label) {
-        IconButton(onClick = click, shapes = IconButtonDefaults.shapes(),
+        QuietIconButton(onClick = click,
             modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
             val colors = MaterialTheme.colorScheme
             Symbol(icon, Modifier.size(24.dp), if (icon == Glyph.Heart && filled) colors.tertiary else colors.onSurface, filled)

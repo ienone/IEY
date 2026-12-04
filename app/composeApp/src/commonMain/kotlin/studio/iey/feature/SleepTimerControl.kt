@@ -46,15 +46,15 @@ internal fun SleepTimerOptions(s: PlayerState, compact: Boolean, close: () -> Un
         Label("定时停止播放", if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))
         for (minutes in listOf(15, 30, 45, 60)) {
-            DropdownMenuItem(text = { Text("$minutes 分钟后") }, contentPadding = rowPadding,
+            IeyMenuItem(text = { Text("$minutes 分钟后") }, contentPadding = rowPadding,
                 onClick = { choose(SleepTimer.Deadline(minutes.minutes)) })
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp))
         s.track?.let { song ->
-            DropdownMenuItem(text = { Text("播完这首歌") }, contentPadding = rowPadding,
+            IeyMenuItem(text = { Text("播完这首歌") }, contentPadding = rowPadding,
                 onClick = { choose(SleepTimer.AfterSong(song.id)) })
         }
-        if (timer != null) DropdownMenuItem(text = { Text("取消定时", color = colors.error) }, contentPadding = rowPadding,
+        if (timer != null) IeyMenuItem(text = { Text("取消定时", color = colors.error) }, contentPadding = rowPadding,
             onClick = { choose(null) })
     }
     if (compact) ModalBottomSheet(onDismissRequest = close,

@@ -49,7 +49,7 @@ internal fun RadioTile(
     val song = s.fmTrack
     val sleeve = song?.sleeve
     var sampled by remember(sleeve?.sampleKey) { mutableStateOf<AmbientPalette?>(null) }
-    val source = sampled ?: s.appPalette.palette
+    val source = sampled ?: s.basePalette
     val colors = paletteScheme(source, s.dark)
     val playing = s.fmActive && s.playing
     val spec = if (s.reduced) snap<Color>() else MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
@@ -140,14 +140,14 @@ private fun FmTrackActions(
         var choosing by remember { mutableStateOf(false) }
         Box {
             if (dismissMenu != null) {
-                DropdownMenuItem(text = { Label("调频 · ${s.radioMode.label}", color = colors.onSurface) },
+                IeyMenuItem(text = { Label("调频　${s.radioMode.label}", color = colors.onSurface) },
                     onClick = { choosing = true })
-            } else FmAction(Glyph.More, "调频", "调频 · ${s.radioMode.label}", colors, null, enabled = !s.fmLoading) {
+            } else FmAction(Glyph.More, "调频", "调频　${s.radioMode.label}", colors, null, enabled = !s.fmLoading) {
                 choosing = true
             }
             DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                 studio.iey.data.RadioMode.entries.forEach { mode ->
-                    DropdownMenuItem(text = { Text(mode.label) },
+                    IeyMenuItem(text = { Text(mode.label) },
                         trailingIcon = if (mode == s.radioMode) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                         onClick = {
                             choosing = false
@@ -182,7 +182,7 @@ private fun FmAction(
 ) {
     val ink = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
     if (dismissMenu != null) {
-        DropdownMenuItem(
+        IeyMenuItem(
             text = { Label(title, color = ink) },
             leadingIcon = { Symbol(icon, Modifier.size(24.dp), ink, filled) },
             enabled = enabled, onClick = { dismissMenu(); click() },

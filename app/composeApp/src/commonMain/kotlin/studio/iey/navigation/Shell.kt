@@ -622,7 +622,7 @@ private fun RailToggle(expanded: Boolean, modifier: Modifier = Modifier, toggle:
     val label = if (expanded) "收起导航" else "展开导航"
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     ControlHint(label) {
-        IconButton(toggle, modifier.size(48.dp).semantics { contentDescription = label }) {
+        QuietIconButton(toggle, modifier.size(48.dp).semantics { contentDescription = label }) {
             Canvas(Modifier.size(20.dp)) {
                 val unit = size.width / 20f
                 val stroke = 1.6f * unit

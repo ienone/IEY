@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -41,7 +43,7 @@ internal fun LyricExcerpt(s: PlayerState, share: MusicLinkAction, lines: List<Ly
             }
             LazyColumn(Modifier.heightIn(max = 360.dp), state = rememberLazyListState((start - 1).coerceAtLeast(0))) {
                 itemsIndexed(lines) { index, cue ->
-                    if (cue.gap == null) Row(Modifier.fillMaxWidth().toggleable(index in selected, role = Role.Checkbox) {
+                    if (cue.gap == null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(index in selected, role = Role.Checkbox) {
                         selected = if (it) selected + index else selected - index
                     }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(index in selected, null)

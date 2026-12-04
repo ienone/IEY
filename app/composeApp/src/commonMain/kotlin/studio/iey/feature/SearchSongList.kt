@@ -1,23 +1,19 @@
 package studio.iey.feature
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
@@ -94,9 +90,8 @@ private fun SearchSongMetadata(s: PlayerState, song: TrackSummary) {
 private fun SearchMetadataLink(label: String, action: String, tag: String, open: (() -> Unit)?) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val modifier = if (open == null) Modifier else Modifier.clip(RoundedCornerShape(10.dp))
-        .pointerHoverIcon(PointerIcon.Hand).clickable(interactionSource = source, role = Role.Button, onClickLabel = action, onClick = open)
-    Box(modifier.testTag(tag).heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+    val modifier = if (open == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand)
+    InlineAction(open, modifier.testTag(tag), actionLabel = action, interactions = source) {
         Label(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
             muted = true, color = if (hovered) MaterialTheme.colorScheme.primary else null)
     }

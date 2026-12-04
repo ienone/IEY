@@ -1615,6 +1615,58 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun feedbackStaysInsideControlsWhileEdgesRemainClickable() {
+        val clicks = mutableListOf<String>()
+        val view = scene(248, 160, Gesture()) {
+            IeyTheme(remember { PlayerState().appPalette.palette }, true) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    IeyMenuItem(text = { Label("歌曲评论") }, modifier = Modifier.testTag("menu"),
+                        onClick = { clicks += "menu" })
+                    QuietIconButton({ clicks += "icon" }, Modifier.size(48.dp).testTag("icon")) { Symbol(Glyph.More) }
+                    InlineAction({ clicks += "link" }, Modifier.fillMaxWidth().testTag("link")) { Label("歌手") }
+                }
+            }
+        }
+        var time = 0L
+        fun capture(): BufferedImage {
+            repeat(20) { time += 20_000_000L; view.render(time).close() }
+            return view.render(time).use { image ->
+                image.encodeToData()!!.use { ImageIO.read(ByteArrayInputStream(it.bytes)) }
+            }
+        }
+        try {
+            for (tag in listOf("menu", "icon", "link")) {
+                view.sendPointerEvent(PointerEventType.Move, Offset(240f, 156f), type = PointerType.Mouse)
+                val idle = capture()
+                val bounds = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
+                assertTrue(bounds.height >= 48f)
+                val edge = bounds.topLeft + Offset(1f, 1f)
+                for (type in listOf(PointerEventType.Move, PointerEventType.Press)) {
+                    view.sendPointerEvent(type, edge, type = PointerType.Mouse)
+                    val active = capture()
+                    save("feedback-$tag-$type", active)
+                    var changed = 0
+                    // Press moves keyboard focus away from the previous row.
+                    for (y in bounds.top.toInt() until bounds.bottom.toInt()) for (x in 0 until active.width) {
+                        if (idle.getRGB(x, y) == active.getRGB(x, y)) continue
+                        changed++
+                        val inside = when (tag) {
+                            "menu" -> x in 6..241 && y in 2..45
+                            "icon" -> x in 6..41 && y - bounds.top in 6f..41f
+                            else -> x < 80 && y - bounds.top in 8f..39f
+                        }
+                        assertTrue(inside, "$tag $type escaped at $x,$y")
+                    }
+                    assertTrue(changed > 100, "Missing $tag $type feedback")
+                }
+                view.sendPointerEvent(PointerEventType.Release, edge, type = PointerType.Mouse)
+                capture()
+            }
+            assertEquals(listOf("menu", "icon", "link"), clicks)
+        } finally { view.close() }
+    }
+
+    @Test
     fun qualityPanelShowsOnlyRecordedLevelsAndKeepsSizeWithFormat() {
         val repo = object : IeyRepository by LocalIeyRepository {
             override suspend fun songQualities(id: ULong) = setOf(Quality.Standard, Quality.Lossless)

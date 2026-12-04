@@ -4,6 +4,16 @@ package studio.iey.feature
 
 import studio.iey.theme.playbackScheme
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
@@ -112,6 +122,7 @@ fun Action(
     iconSize: Dp = size * .48f,
     contentColor: Color? = null,
     modifier: Modifier = Modifier,
+    filled: Boolean = true,
     interaction: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -124,10 +135,90 @@ fun Action(
             ActionTone.Ghost -> Color.Transparent to cs.onSurface
         }
     ControlHint(name) {
-        IconButton(onClick = click, interactionSource = interaction, modifier = modifier.size(size).semantics { contentDescription = name },
+        val target = modifier.size(size).semantics { contentDescription = name }
+        if (tone == ActionTone.Ghost && shape == CircleShape) {
+            QuietIconButton(click, target, interaction) {
+                Symbol(icon, Modifier.size(iconSize), contentColor ?: fg, filled)
+            }
+        } else IconButton(onClick = click, interactionSource = interaction, modifier = target,
             shapes = IconButtonDefaults.shapes(shape = shape),
             colors = IconButtonDefaults.iconButtonColors(containerColor = bg, contentColor = fg)) {
-            Symbol(icon, Modifier.size(iconSize))
+            Symbol(icon, Modifier.size(iconSize), filled = filled)
+        }
+    }
+}
+
+// Text links and compact actions keep a full target even when the label is short.
+@Composable
+internal fun InlineAction(
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    inset: Dp = 0.dp,
+    interactions: MutableInteractionSource = remember { MutableInteractionSource() },
+    content: @Composable RowScope.() -> Unit,
+) {
+    val target = if (onClick == null) Modifier else Modifier.clickable(
+        interactionSource = interactions, indication = null, role = Role.Button,
+        onClickLabel = actionLabel, onClick = onClick)
+    Box(modifier.then(target).heightIn(min = 48.dp).padding(horizontal = inset),
+        contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.clip(CircleShape).indication(interactions, ripple(bounded = false))
+            .heightIn(min = 32.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, content = content)
+    }
+}
+
+// Clip only the state layer. Native controls keep their full pointer, keyboard and
+// accessibility bounds, and the ripple origin stays in the original coordinates.
+private object MenuFeedbackShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        with(density) {
+            val x = 6.dp.toPx().coerceAtMost(size.width / 2)
+            val y = 2.dp.toPx().coerceAtMost(size.height / 2)
+            Outline.Rounded(RoundRect(x, y, size.width - x, size.height - y, CornerRadius(12.dp.toPx())))
+        }
+}
+
+@Composable
+internal fun IeyMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    Box(propagateMinConstraints = true) {
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            DropdownMenuItem(text = text, onClick = onClick, modifier = modifier,
+                leadingIcon = leadingIcon, trailingIcon = trailingIcon, enabled = enabled,
+                contentPadding = contentPadding, interactionSource = interactions)
+        }
+        if (enabled) Spacer(Modifier.matchParentSize().clip(MenuFeedbackShape).indication(interactions, ripple()))
+    }
+}
+
+@Composable
+internal fun QuietIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    interaction: MutableInteractionSource? = null,
+    selectedColor: Color = Color.Transparent,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val source = interaction ?: remember { MutableInteractionSource() }
+    val config = LocalRippleConfiguration.current
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        IconButton(onClick = onClick, modifier = modifier, interactionSource = source, enabled = enabled,
+            shape = RectangleShape) {
+            CompositionLocalProvider(LocalRippleConfiguration provides config) {
+                Box(Modifier.size(36.dp).clip(CircleShape).background(selectedColor)
+                    .indication(source, ripple(bounded = false)), contentAlignment = Alignment.Center) { content() }
+            }
         }
     }
 }
@@ -135,9 +226,10 @@ fun Action(
 @Composable
 internal fun IeyMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+    scroll: androidx.compose.foundation.ScrollState = rememberScrollState(),
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier = modifier, shape = shape,
+    androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier = modifier, shape = shape, scrollState = scroll,
         containerColor = colors.surfaceContainerHighest, tonalElevation = 0.dp, shadowElevation = 8.dp,
         content = content)
 }

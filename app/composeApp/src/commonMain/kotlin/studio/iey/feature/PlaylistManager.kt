@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -95,7 +97,7 @@ internal fun PlaylistManager(s: PlayerState, initial: PlaylistDetail, close: () 
                         itemsIndexed(tracks, key = { _, song -> song.id.toString() }) { index, song ->
                             val checked = song.id in selected
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f).toggleable(checked, enabled = !busy, role = Role.Checkbox) {
+                                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).toggleable(checked, enabled = !busy, role = Role.Checkbox) {
                                     selected = if (it) selected + song.id else selected - song.id
                                 }, verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked, null, Modifier.padding(8.dp))
