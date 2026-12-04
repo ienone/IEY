@@ -95,6 +95,12 @@ jobs:
             packageMsi) cp msi/*.msi "$out" ;;
           esac
 
+      # Windows refuses to archive modules-2.lock while the daemon owns it.
+      - name: Release Gradle cache locks
+        if: runner.os == 'Windows'
+        working-directory: app
+        run: ./gradlew --stop
+
       - name: Sign APK
         if: matrix.task == 'assembleRelease'
         env:
