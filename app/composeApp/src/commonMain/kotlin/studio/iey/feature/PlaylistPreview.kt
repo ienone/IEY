@@ -6,6 +6,11 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,22 +29,66 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
+internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionTitle("推荐歌单") { s.open("playlists") }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = (maxWidth - 22.dp).coerceIn(1.dp, 282.dp)
+            val cover = if (LocalDensity.current.fontScale > 1.4f) 76.dp else 92.dp
+            if (s.playlists.isEmpty()) {
+                StatusLine(s.playlistsStatus, loading = { LoadingCarousel(it, width, cover + 12.dp) }) { s.playlistsRetry++ }
+                return@BoxWithConstraints
+            }
+            val state = rememberLazyListState()
+            LazyRow(Modifier.fillMaxWidth().testTag("home-playlists"), state = state,
+                flingBehavior = rememberSnapFlingBehavior(state, snapPosition = SnapPosition.Start),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(s.playlists, key = { it.id.toString() }) { list ->
+                    val sleeve = list.sleeve
+                    var palette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
+                    val colors = collectionColors(palette, s.dark)
+                    Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
+                        .background(colors.surfaceContainer)
+                        .artClickable(list.sleeve) { s.openPlaylist(list) }
+                        .testTag("home-playlist-${list.id}").padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it; s.cacheTrackPalette(sleeve, it) })
+                        Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val ink = colors.onSurface
+                            Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3, modifier = if (s.playlistPreview?.id == list.id) sharedArt("title${list.id}") else Modifier)
+                            if (list.trackCount > 0) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium,
+                                color = ink.copy(alpha = .82f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
     val lists = s.playlists
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
-    var detail by remember(selected?.id) { mutableStateOf<PlaylistDetail?>(null) }
+    val detail = s.homePreview(selected?.id)
     var failed by remember(selected?.id) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(s.repository, selected?.id, retry) {
+    LaunchedEffect(s, selected?.id, s.previewRevision, retry) {
         selected ?: return@LaunchedEffect
         failed = false
-        request(
-            { s.repository.playlistDetail(selected.id, 0, 5) },
-            { detail = it },
-            { failed = true },
-        )
+        s.loadHomePreview(selected.id) { failed = true }
+    }
+    // Wait until the selected preview is ready and the deck has settled. Changing
+    // cards or leaving Home cancels speculative reads before they compete with it.
+    LaunchedEffect(s, lists, index, detail != null) {
+        if (detail == null || lists.size < 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(500)
+        for (delta in if (lists.size == 2) listOf(1) else listOf(1, -1)) {
+            s.loadHomePreview(lists[(index + delta).mod(lists.size)].id) {}
+        }
     }
     val source = "playlist/${selected?.id}"
     val songs = detail?.tracks.orEmpty()
@@ -50,7 +99,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
             SectionPlay(s, songs, source, "推荐歌单")
         }
         if (selected == null) {
-            StatusLine(s.playlistsStatus) { s.retry++ }
+            StatusLine(s.playlistsStatus) { s.playlistsRetry++ }
             return@Column
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -58,13 +107,14 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
             val coverSize = minOf(248.dp, maxWidth)
             val deck: @Composable () -> Unit = {
                 StackedDeck(
+                    s,
                     lists,
                     index,
                     detail?.totalTracks,
                     s.reduced,
                     coverSize,
                     advance = { delta -> selection = (selection + delta).mod(lists.size) },
-                    open = { s.open("list/${selected.id}") },
+                    open = { s.openPlaylist(selected) },
                 )
             }
             val preview: @Composable () -> Unit = {
@@ -75,7 +125,7 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
                     when {
                         failed -> StatusLine("歌单加载失败") { retry++ }
                         detail == null ->
-                            LoadingIndicator(modifier = Modifier.testTag("playlist-loading"))
+                            Box(Modifier.testTag("playlist-loading")) { LoadingTracks("正在加载歌单曲目") }
                         songs.isEmpty() -> Label("暂无曲目", muted = true)
                         else ->
                             TrackRows(
@@ -109,7 +159,8 @@ internal fun PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
 }
 
 @Composable
-private fun StackedDeck(
+private fun SharedTransitionScope.StackedDeck(
+    s: PlayerState,
     lists: List<PlaylistSummary>,
     index: Int,
     count: Int?,
@@ -143,35 +194,37 @@ private fun StackedDeck(
                     if (depth == 0) return@pointerInput
                     awaitPointerEventScope {
                         var lastWheel = Long.MIN_VALUE
-                        var lastStep = 0L
-                        var lastDirection = 0
+                        var stepped = false
                         var wheelTravel = 0f
                         var pressedId: PointerId? = null
                         var origin = 0f
                         var carried = 0f
                         var dragging = false
+                        var dragStepped = false
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull() ?: continue
                             if (event.type == PointerEventType.Scroll) {
-                                val dy = change.scrollDelta.y
-                                if (dy == 0f || change.isConsumed) continue
-                                val sign = if (dy > 0f) 1 else -1
+                                val delta = change.scrollDelta
+                                val travel = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
+                                if (travel == 0f || change.isConsumed) continue
                                 val now = change.uptimeMillis
-                                val newGesture = lastDirection != sign || now - lastWheel > 160
-                                wheelTravel += abs(dy)
-                                if (newGesture || (now - lastStep >= 140 && wheelTravel >= 3f)) {
-                                    step(sign)
-                                    lastStep = now
+                                if (lastWheel == Long.MIN_VALUE || now - lastWheel > 220) {
                                     wheelTravel = 0f
+                                    stepped = false
                                 }
                                 lastWheel = now
-                                lastDirection = sign
+                                wheelTravel += travel
+                                if (!stepped && abs(wheelTravel) >= 3f) {
+                                    step(if (wheelTravel > 0) 1 else -1)
+                                    stepped = true
+                                }
                                 change.consume()
                             } else if (change.pressed && !change.previousPressed) {
                                 pressedId = change.id
                                 origin = change.position.y
                                 carried = 0f
+                                dragStepped = false
                                 dragging = false
                             } else if (change.id == pressedId) {
                                 if (change.pressed) {
@@ -179,10 +232,10 @@ private fun StackedDeck(
                                     if (abs(change.position.y - origin) > viewConfiguration.touchSlop) dragging = true
                                     if (dragging) {
                                         change.consume()
-                                        while (abs(carried) >= threshold) {
+                                        if (!dragStepped && abs(carried) >= threshold) {
                                             val sign = if (carried > 0) 1 else -1
                                             step(-sign)
-                                            carried -= sign * threshold
+                                            dragStepped = true
                                         }
                                     }
                                 } else {
@@ -202,14 +255,14 @@ private fun StackedDeck(
                     Modifier.offset(y = inset * 2 + reveal * layer)
                         .size(cover - inset * 2)
                         .clip(RoundedCornerShape(24.dp))
-                        .clickable(role = Role.Button) { step(layer) }
+                        .artClickable(list.sleeve) { step(layer) }
                         .semantics { contentDescription = "预览${list.name}" }
                 ) {
                     Crossfade(
                         list,
                         animationSpec = if (reduced) snap() else motion.fastEffectsSpec(),
                     ) {
-                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp)
+                        Artwork(it.sleeve, Modifier.fillMaxSize(), radius = 0.dp, listTint = true)
                     }
                     Spacer(
                         Modifier.matchParentSize()
@@ -220,7 +273,7 @@ private fun StackedDeck(
             Box(
                 Modifier.size(cover)
                     .clip(RoundedCornerShape(24.dp))
-                    .clickable(role = Role.Button, onClick = open)
+                    .artClickable(selected.sleeve, onClick = open)
                     .semantics {
                         contentDescription = "打开${selected.name}"
                         if (depth > 0)
@@ -251,21 +304,21 @@ private fun StackedDeck(
                     label = "歌单切换",
                 ) { list ->
                     val sleeve = list.sleeve
-                    var palette by remember(sleeve) { mutableStateOf(sleeve.palette) }
                     Box(Modifier.size(cover)) {
                         Artwork(
                             sleeve,
-                            Modifier.fillMaxSize()
-                                .testTag("deck-cover-${list.id}")
-                                .progressiveBottomBlur(palette),
+                            sharedArt("cover${list.id}").fillMaxSize()
+                                .testTag("deck-cover-${list.id}"),
                             radius = 0.dp,
-                            onPalette = { palette = it },
+                            captionPalette = s.artworkPalette(sleeve),
+                            onPalette = { s.cacheTrackPalette(sleeve, it) },
                         )
                         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
                             Label(
                                 list.name,
                                 MaterialTheme.typography.titleMedium,
                                 color = Color.White,
+                                modifier = sharedArt("title${list.id}"),
                                 maxLines = 2,
                             )
                             Label(
@@ -286,8 +339,8 @@ private fun StackedDeck(
                     index.toFloat() / lists.lastIndex,
                     if (reduced) snap() else motion.fastSpatialSpec(),
                 )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 32.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 44.dp)
                 Box(Modifier.size(56.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
                     Spacer(
                         Modifier.offset(x = 44.dp * progress.coerceIn(0f, 1f))
@@ -295,7 +348,7 @@ private fun StackedDeck(
                             .background(colors.primary, CircleShape)
                     )
                 }
-                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 32.dp)
+                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 44.dp)
             }
         }
     }

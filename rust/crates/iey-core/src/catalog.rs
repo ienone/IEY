@@ -2,16 +2,35 @@ use super::*;
 use std::collections::HashMap;
 use std::ops::Range;
 
+mod collections;
+mod daily;
 mod details;
+mod discovery;
 mod listening;
+mod playlist_edit;
 
-pub use details::{AlbumDetail, ArtistDetail, CatalogEntry};
-pub use listening::PlayRecordEntry;
+pub use daily::DailySelection;
+pub use details::{AlbumDetail, ArtistDetail, CatalogEntry, CatalogKind, SavedCatalogPage};
+pub use discovery::{NewRelease, PlaylistCategory, PlaylistPage};
+pub use listening::{PlayRecordEntry, RecentPlay};
+pub use playlist_edit::PlaylistAddition;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtistRef {
     pub id: u64,
     pub name: String,
+}
+
+fn artist_refs(artists: &[Named]) -> Vec<ArtistRef> {
+    artists
+        .iter()
+        .filter_map(|artist| {
+            artist.id.filter(|id| *id > 0).map(|id| ArtistRef {
+                id,
+                name: artist.name.clone(),
+            })
+        })
+        .collect()
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -44,22 +63,15 @@ struct Album {
     name: String,
     #[serde(rename = "picUrl")]
     cover_url: Option<String>,
+    #[serde(rename = "publishTime")]
+    published_ms: Option<i64>,
 }
 impl From<Track> for TrackSummary {
     fn from(t: Track) -> Self {
         Self {
             id: t.id,
             name: t.name,
-            artist_refs: t
-                .ar
-                .iter()
-                .filter_map(|artist| {
-                    artist.id.filter(|id| *id > 0).map(|id| ArtistRef {
-                        id,
-                        name: artist.name.clone(),
-                    })
-                })
-                .collect(),
+            artist_refs: artist_refs(&t.ar),
             album_id: t.al.id.filter(|id| *id > 0),
             artists: t.ar.into_iter().map(|a| a.name).collect(),
             album: t.al.name,
@@ -70,15 +82,54 @@ impl From<Track> for TrackSummary {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(from = "PlaylistFields")]
 pub struct PlaylistSummary {
     pub id: u64,
     pub name: String,
-    #[serde(rename = "specialType", default)]
     pub special_type: u32,
-    #[serde(rename = "trackCount")]
     pub track_count: u64,
-    #[serde(rename = "coverImgUrl", alias = "picUrl")]
     pub cover_url: Option<String>,
+    pub creator_id: Option<u64>,
+    pub creator_name: Option<String>,
+    pub subscribed: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistFields {
+    id: u64,
+    name: String,
+    #[serde(default)]
+    special_type: u32,
+    track_count: u64,
+    #[serde(alias = "picUrl")]
+    cover_img_url: Option<String>,
+    user_id: Option<u64>,
+    creator: Option<PlaylistCreator>,
+    subscribed: Option<bool>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistCreator {
+    user_id: Option<u64>,
+    nickname: Option<String>,
+}
+
+impl From<PlaylistFields> for PlaylistSummary {
+    fn from(list: PlaylistFields) -> Self {
+        let creator = list.creator.unwrap_or_default();
+        Self {
+            id: list.id,
+            name: list.name,
+            special_type: list.special_type,
+            track_count: list.track_count,
+            cover_url: list.cover_img_url,
+            creator_id: list.user_id.filter(|id| *id > 0).or(creator.user_id),
+            creator_name: creator.nickname,
+            subscribed: list.subscribed,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +139,9 @@ pub struct PlaylistDetail {
     pub total_tracks: usize,
     pub offset: usize,
     pub tracks: Vec<TrackSummary>,
+    pub creator_name: Option<String>,
+    pub description: Option<String>,
+    pub track_ids: Option<Vec<u64>>,
 }
 
 fn page(len: usize, offset: usize, limit: usize) -> Range<usize> {
@@ -154,6 +208,7 @@ impl IeyCore {
             summary: PlaylistSummary,
             #[serde(rename = "trackIds")]
             ids: Vec<TrackId>,
+            description: Option<String>,
         }
         let (epoch, q) = self.snapshot()?;
         let mut body = self.response(
@@ -166,34 +221,59 @@ impl IeyCore {
         if details.summary.id != id {
             return Err(invalid("playlist ID mismatch"));
         }
-        let range = page(details.ids.len(), offset, limit);
-        let mut tracks = Vec::with_capacity(range.len());
-        for chunk in details.ids[range.clone()].chunks(500) {
-            let ids = chunk
-                .iter()
-                .map(|i| i.id.to_string())
-                .collect::<Vec<_>>()
-                .join(",");
-            let mut body = self.response(
-                epoch,
-                self.client.song_detail(&q.clone().param("ids", &ids)).await,
-            )?;
-            let songs: Vec<TrackSummary> = decode(body["songs"].take())?;
+        let ids: Vec<_> = details.ids.into_iter().map(|track| track.id).collect();
+        let range = page(ids.len(), offset, limit);
+        let tracks = self.ordered_tracks(epoch, q, &ids[range.clone()]).await?;
+        Ok(PlaylistDetail {
+            cover_url: details.summary.cover_url.clone(),
+            creator_name: details.summary.creator_name.clone(),
+            summary: details.summary,
+            total_tracks: ids.len(),
+            offset: range.start,
+            tracks,
+            description: details.description,
+            track_ids: (range.end < ids.len()).then_some(ids),
+        })
+    }
+
+    pub async fn playlist_songs(&self, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.snapshot()?;
+        self.ordered_tracks(epoch, q, &ids).await
+    }
+
+    async fn song_batch(&self, epoch: u64, q: Query, ids: &[u64]) -> Result<Vec<TrackSummary>> {
+        let ids = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let mut body =
+            self.response(epoch, self.client.song_detail(&q.param("ids", &ids)).await)?;
+        decode(body["songs"].take())
+    }
+
+    pub async fn together_tracks(&self, owner: u64, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let mut tracks = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            tracks.extend(self.song_batch(epoch, q.clone(), chunk).await?);
+        }
+        Ok(tracks)
+    }
+
+    async fn ordered_tracks(&self, epoch: u64, q: Query, ids: &[u64]) -> Result<Vec<TrackSummary>> {
+        let mut tracks = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(500) {
+            let songs = self.song_batch(epoch, q.clone(), chunk).await?;
+            if songs.iter().map(|song| song.id).eq(chunk.iter().copied()) {
+                tracks.extend(songs);
+                continue;
+            }
             let by_id: HashMap<_, _> = songs.into_iter().map(|track| (track.id, track)).collect();
             for expected in chunk {
                 let song = by_id
-                    .get(&expected.id)
-                    .ok_or_else(|| invalid(format!("song_detail missing ID {}", expected.id)))?;
+                    .get(expected)
+                    .ok_or_else(|| invalid(format!("song_detail missing ID {expected}")))?;
                 tracks.push(song.clone());
             }
         }
-        Ok(PlaylistDetail {
-            cover_url: details.summary.cover_url.clone(),
-            summary: details.summary,
-            total_tracks: details.ids.len(),
-            offset: range.start,
-            tracks,
-        })
+        Ok(tracks)
     }
 }
 
@@ -272,10 +352,37 @@ impl IeyCore {
         }
     }
 
-    pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>> {
-        let (epoch, query) = self.authenticated_snapshot()?;
-        let mut body = self.response(epoch, self.client.recommend_songs(&query).await)?;
-        decode(body["data"]["dailySongs"].take())
+    pub async fn lyric_search(
+        &self,
+        keywords: &str,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>> {
+        let body = self.search(keywords, "1006", offset, limit).await?;
+        search_rows(&body, "songs", "songCount")
+    }
+
+    pub async fn radio_mode(&self, owner: u64, mode: String) -> Result<Vec<TrackSummary>> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let (mode, scene) = match mode.as_str() {
+            "FAMILIAR" | "EXPLORE" => (mode.as_str(), ""),
+            "EXERCISE" | "FOCUS" | "NIGHT_EMO" => ("SCENE_RCMD", mode.as_str()),
+            _ => return Err(invalid("unknown radio mode")),
+        };
+        let q = q.param("mode", mode).param("submode", scene);
+        let mut body = self.response(epoch, self.client.personal_fm_mode(&q).await)?;
+        decode(body["data"].take())
+    }
+
+    pub async fn dislike_daily(&self, owner: u64, song: u64) -> Result<()> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        self.response(
+            epoch,
+            self.client
+                .recommend_songs_dislike(&q.param("id", &song.to_string()))
+                .await,
+        )?;
+        Ok(())
     }
 
     pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>> {
@@ -315,7 +422,14 @@ mod tests {
             )
             .unwrap();
             assert_eq!(list.cover_url.as_deref(), Some("https://example.test/mix"));
+            assert_eq!(list.creator_id, None);
         }
+        let saved: PlaylistSummary = decode(json!({"id":4, "name":"set", "trackCount":0,
+            "creator":{"userId":18, "nickname":"Author"}, "subscribed":true}))
+        .unwrap();
+        assert_eq!(saved.creator_id, Some(18));
+        assert_eq!(saved.creator_name.as_deref(), Some("Author"));
+        assert_eq!(saved.subscribed, Some(true));
     }
 
     #[tokio::test]

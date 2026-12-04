@@ -98,6 +98,21 @@ object LocalIeyRepository : IeyRepository {
     override suspend fun personalizedPlaylists(limit: Int) =
         selections.take(limit).map { it.summary }
 
+    private val taggedLists = mapOf(
+        PlaylistTag("场景", "旅行", true, true) to listOf(9000, 9005, 9009),
+        PlaylistTag("场景", "学习", false, false) to listOf(9007, 9006),
+        PlaylistTag("情感", "安静", true, true) to listOf(9003, 9006, 9009),
+    )
+    override suspend fun playlistCategories() = taggedLists.keys.toList()
+
+    override suspend fun browsePlaylists(category: String, featured: Boolean, offset: Int, before: ULong, limit: Int): PlaylistBatch {
+        val ids = taggedLists.entries.firstOrNull { it.key.name == category }?.value.orEmpty()
+        val lists = selections.map { it.summary }.filter { category == "全部" || it.id.toInt() in ids }
+        val ordered = if (featured) lists.filter { it.id.toInt() in setOf(9000, 9003, 9006) } else lists
+        val page = ordered.drop(offset).take(limit)
+        return PlaylistBatch(page, offset + page.size < ordered.size, null)
+    }
+
     private val daily =
         songs.take(6) +
             songs.subList(6, 12).zip(songs.drop(12)).flatMap { (local, instrumental) ->
@@ -114,7 +129,7 @@ object LocalIeyRepository : IeyRepository {
             selection(2884035, "原创榜", 4, 10, 8, 14, 7),
         )
 
-    override suspend fun toplists() = charts.map { ChartPreview(it.summary, it.tracks.take(3)) }
+    override suspend fun chartCatalog() = charts.map { it.summary }
 
     override suspend fun recentSongs() = listOf(0, 2, 6, 3, 10, 8, 4, 5).map(songs::get)
 
@@ -132,15 +147,20 @@ object LocalIeyRepository : IeyRepository {
 
     override suspend fun personalFm() = listOf(1, 9, 6, 14, 4, 2).map(songs::get)
 
-    override suspend fun likedSongs(playlists: List<PlaylistSummary>): LikedSongs {
+    override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) = Unit
+
+    override suspend fun likedSongs(): LikedSongs {
         val liked = listOf(3, 11, 7, 13, 4, 2).map(songs::get)
         return LikedSongs(liked.map { it.id }.toSet(), liked)
     }
 
     // Offline edits belong to the current player, not the shared demo catalog.
     override suspend fun setLiked(id: ULong, liked: Boolean) = Unit
+    override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) = Unit
 
-    override suspend fun userPlaylists() = selections.take(6).map { it.summary }
+    override suspend fun userPlaylists() = selections.take(6).mapIndexed { index, list ->
+        list.summary.copy(libraryKind = if (index < 3) PlaylistKind.Created else PlaylistKind.Saved)
+    }
 
     override suspend fun searchTracks(keywords: String, offset: Int, limit: Int) =
         songs.filter { track ->
@@ -152,7 +172,8 @@ object LocalIeyRepository : IeyRepository {
 
     private val albums = songs.groupBy { it.album }.map { (name, tracks) ->
         val first = tracks.first()
-        CatalogDetail(CatalogEntry(first.id, name, first.coverUrl, tracks.flatMap { it.artists }.distinct()), tracks)
+        CatalogDetail(CatalogEntry(first.id, name, first.coverUrl, tracks.flatMap { it.artists }.distinct()), tracks,
+            artistRefs = tracks.flatMap { it.artistRefs }.distinctBy { it.id })
     }
 
     private val artists = artistIds.map { (name, id) ->
@@ -184,6 +205,7 @@ object LocalIeyRepository : IeyRepository {
             list.tracks.size,
             offset.coerceAtMost(list.tracks.size),
             list.tracks.drop(offset).take(limit),
+            trackIds = if (offset == 0 && limit < list.tracks.size) list.tracks.map { it.id } else null,
         )
     }
 

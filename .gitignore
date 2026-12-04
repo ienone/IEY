@@ -1,15 +1,22 @@
 # Gradle / Kotlin / Android
 .gradle/
-**/build/
+build/
 local.properties
 *.iml
 .idea/
 .kotlin/
 
 # Rust
-**/target/
-Cargo.lock
+target/
 
 # OS / Temp / QA outputs
 .DS_Store
-qa_artifacts/
+/qa_artifacts/
+
+# Locally installable builds
+/dist/
+
+# Local notes, experiments and performance reports
+/docs/
+/scripts/
+/hover-demo.html

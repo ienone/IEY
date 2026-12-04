@@ -1,4 +1,4 @@
-use crate::waveform::{Envelope, BINS};
+use crate::waveform::{SpectrumTap, BINS};
 use rtrb::Consumer;
 use std::sync::{
     atomic::{
@@ -18,6 +18,7 @@ pub(crate) struct Packet {
 
 pub(crate) struct Signals {
     pub gate: AtomicU64,
+    pub equalizer: AtomicU64,
     pub volume: AtomicU32,
     pub ended: AtomicU64,
     sequence: AtomicU64,
@@ -31,6 +32,7 @@ impl Default for Signals {
     fn default() -> Self {
         Self {
             gate: 0.into(),
+            equalizer: 0.into(),
             volume: 1f32.to_bits().into(),
             ended: 0.into(),
             sequence: 0.into(),
@@ -90,8 +92,9 @@ pub(crate) struct Renderer {
     consumer: Consumer<Packet>,
     current: Option<Packet>,
     offset: usize,
+    eq: super::equalizer::Equalizer,
     gain: f32,
-    envelope: Envelope,
+    spectrum: SpectrumTap,
 }
 impl Renderer {
     pub fn new(signals: Arc<Signals>, consumer: Consumer<Packet>) -> Self {
@@ -100,8 +103,9 @@ impl Renderer {
             consumer,
             current: None,
             offset: 0,
+            eq: Default::default(),
             gain: 1.0,
-            envelope: Envelope::default(),
+            spectrum: SpectrumTap::default(),
         }
     }
     pub fn render(&mut self, output: &mut [[f32; 2]]) {
@@ -109,13 +113,14 @@ impl Renderer {
         let gate = self.signals.gate.load(SeqCst);
         let epoch = gate >> 1;
         let requested = self.signals.requested.swap(false, Relaxed);
-        let capture = self.envelope.begin(epoch, requested, output.len());
+        let capture = self.spectrum.begin(epoch, requested, output.len());
         if !capture && self.signals.wave_epoch.load(Relaxed) != 0 {
             self.signals.wave_epoch.store(0, SeqCst);
         }
         if self.current.as_ref().is_some_and(|p| p.epoch < epoch) {
             self.current = None;
         }
+        self.eq.update(self.signals.equalizer.load(Relaxed), epoch);
         let target = f32::from_bits(self.signals.volume.load(Relaxed));
         let mut slots = self.consumer.slots();
         let mut written = 0;
@@ -155,10 +160,11 @@ impl Renderer {
             let count = (packet.len - self.offset).min(output.len() - written);
             let input = &packet.pcm[self.offset..self.offset + count];
             if capture {
-                self.envelope.push(input);
+                self.spectrum.push(input);
             }
             for (out, source) in output[written..written + count].iter_mut().zip(input) {
                 self.gain += (target - self.gain).clamp(-1.0 / 240.0, 1.0 / 240.0);
+                let source = self.eq.apply(*source);
                 *out = [source[0] * self.gain, source[1] * self.gain];
             }
             written += count;
@@ -170,7 +176,7 @@ impl Renderer {
         }
         if let Some(frame) = position {
             self.signals
-                .publish(epoch, frame, requested.then_some(&self.envelope.levels));
+                .publish(epoch, frame, requested.then_some(&self.spectrum.levels));
         }
         if ended {
             self.signals.ended.store(epoch, SeqCst);

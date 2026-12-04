@@ -1,6 +1,10 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.kmp)
     alias(libs.plugins.compiler)
+    alias(libs.plugins.serialization)
     alias(libs.plugins.cmp)
     alias(libs.plugins.android)
 }
@@ -13,15 +17,29 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.foundationBaseline)
             implementation(libs.materialBaseline)
+            implementation(libs.materialColorUtilities)
             implementation(libs.datetime)
+            implementation(libs.serialization.json)
             implementation(libs.events)
             implementation(libs.nav)
             implementation(libs.coil.compose)
             implementation(libs.coil.network)
         }
-        androidMain.dependencies { implementation(libs.activity) }
+        val sharedJvm = file("src/jvmSharedMain/kotlin")
+        val bindings = rootProject.file("../rust/bindings/kotlin")
+        androidMain {
+            kotlin.srcDirs(sharedJvm, bindings)
+            dependencies {
+                implementation(libs.activity)
+                implementation("net.java.dev.jna:jna:5.18.1@aar")
+                implementation(libs.zxing.core)
+                implementation(libs.coroutines.core)
+                implementation(libs.media3.exoplayer)
+                implementation(libs.media3.session)
+            }
+        }
         val desktopMain by getting {
-            kotlin.srcDir(rootProject.file("../rust/bindings/kotlin"))
+            kotlin.srcDirs(sharedJvm, bindings)
             dependencies {
                 implementation(libs.jna)
                 implementation(libs.coroutines.core)
@@ -37,40 +55,178 @@ kotlin {
     }
 }
 
+val rustRoot = rootProject.file("../rust").canonicalFile
+val nativeTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi",
+    "x86_64" to "x86_64-linux-android",
+    "x86" to "i686-linux-android",
+)
+val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(',')?.map(String::trim)
+    ?: nativeTargets.keys.toList()
+require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
+val androidNdkVersion = "28.2.13676358"
+val androidApiFloor = 26
+val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
-    compileSdk = 36
+    testBuildType = "profile"
+    compileSdk = 37
+    ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
-        minSdk = 26
+        testInstrumentationRunner = "studio.iey.HardwarePaletteTest"
+        minSdk = androidApiFloor
+        ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 18
+        versionName = "1.0.17"
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // Record ART rules using original method names, with the same release settings.
+        create("profile") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        create("preview") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
     }
+    sourceSets["main"].baselineProfiles.srcDir("src/androidMain/baselineProfiles")
+    sourceSets["main"].resources.srcDir("src/commonMain/resources")
+    sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
+}
+
+val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
+val androidRust = requestedAbis.associateWith { abi ->
+    val triple = nativeTargets.getValue(abi)
+    val library = rustRoot.resolve("target/$triple/release/libiey_ffi.so")
+    tasks.register<Exec>("buildIeyRust" + abi.replace("-", "").replace("_", "")) {
+        inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c") })
+        inputs.property("androidToolchain", "$androidNdkVersion/$androidApiFloor/$triple")
+        outputs.file(library)
+        workingDir(rustRoot)
+        commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi", "--target", triple)
+        doFirst {
+            val tools = ndkDirectory.get().asFile.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
+                .single { it.isDirectory }.resolve("bin")
+            val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+            val clangTarget = if (abi == "armeabi-v7a") "armv7a-linux-androideabi" else triple
+            val clang = tools.resolve("$clangTarget$androidApiFloor-clang" + if (windows) ".cmd" else "").absolutePath
+            val ar = tools.resolve("llvm-ar" + if (windows) ".exe" else "").absolutePath
+            val suffix = triple.replace('-', '_')
+            environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
+            environment("CC_$suffix", clang)
+            environment("AR_$suffix", ar)
+            environment("CARGO_TARGET_${suffix.uppercase()}_LINKER", clang)
+        }
+    }
+}
+val packageAndroidRust = tasks.register<Sync>("packageAndroidRust") {
+    into(rustJniDir)
+    androidRust.forEach { (abi, task) -> from(task) { into(abi) } }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(packageAndroidRust)
 }
 
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile
+val appResources = layout.buildDirectory.dir("trialResources")
+val buildDesktopRust = tasks.register<Exec>("buildDesktopRust") {
+    inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c", "crates/**/*.m") })
+    outputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
+    workingDir(rustRoot)
+    commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
+}
+val copyDesktopRust = tasks.register<Copy>("copyDesktopRust") {
+    from(buildDesktopRust)
+    into(appResources.map { it.dir("common") })
+}
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(copyDesktopRust) }
+
 compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
-        jvmArgs += "-Djna.library.path=$rustRelease"
+        jvmArgs += listOf(
+            "-Dskiko.gpu.resourceCacheLimit=48M", "-Dskiko.buffering=DOUBLE",
+            // Leave room for the first screens before a full collection. The code cache
+            // reservation is virtual, and the Java heap retains its existing upper bound.
+            "-Xms32m", "-Xmx384m", "-XX:+UseSerialGC",
+            "-XX:ReservedCodeCacheSize=128m", "-XX:MetaspaceSize=48m",
+            "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30", "-XX:-ShrinkHeapInSteps",
+            "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=2",
+        )
+        nativeDistributions {
+            targetFormats(TargetFormat.Dmg)
+            packageName = "IEY"
+            packageVersion = "1.0.19"
+            modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
+            appResourcesRootDir.set(appResources)
+            macOS {
+                bundleID = "studio.iey.music"
+                providers.gradleProperty("ieyMacSigningIdentity").orNull?.let { identity ->
+                    signing {
+                        sign.set(true)
+                        this.identity.set(identity)
+                    }
+                }
+                iconFile.set(project.file("src/desktopMain/resources/IEY.icns"))
+            }
+        }
     }
 }
 
-tasks.register("resolveFrontend") {
-    doLast {
-        listOf("desktopRuntimeClasspath", "debugCompileClasspath").forEach {
-            println("$it: " + configurations.getByName(it).resolve().size + " artifacts")
+// Local certificates are not Apple Developer ID identities. Sign the final launcher
+// after jpackage has embedded its JVM entitlements and before it builds the DMG.
+val localSigningFile = rootProject.layout.projectDirectory.file("local.properties")
+val localSigningFingerprint = providers.fileContents(localSigningFile).asText.orNull?.let { text ->
+    Properties().apply { load(text.reader()) }.getProperty("ieyLocalSigningFingerprint")?.trim()
+}
+if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningIdentity").isPresent) {
+    val signer = project.file("packaging/macos/sign-local-mac.sh")
+    val bundle = layout.buildDirectory.dir("compose/binaries/main/app/IEY.app")
+    tasks.matching { it.name == "createDistributable" }.configureEach {
+        inputs.property("localSigningFingerprint", localSigningFingerprint)
+        inputs.file(signer)
+        doLast {
+            val result = ProcessBuilder("/bin/sh", signer.absolutePath, localSigningFingerprint,
+                bundle.get().asFile.absolutePath).inheritIO().start().waitFor()
+            check(result == 0) { "IEY local signing failed. Check the configured certificate in Keychain Access." }
+        }
+    }
+    // jpackage signs its staging copy ad hoc even when the input app is signed.
+    // Keep its Finder layout, but put the verified app back into the disk image.
+    val repack = project.file("packaging/macos/package-local-mac.sh")
+    val dmgDirectory = layout.buildDirectory.dir("compose/binaries/main/dmg")
+    tasks.matching { it.name == "packageDmg" }.configureEach {
+        inputs.property("localSigningFingerprint", localSigningFingerprint)
+        inputs.file(repack)
+        doLast {
+            val result = ProcessBuilder("/bin/sh", repack.absolutePath,
+                bundle.get().asFile.absolutePath, dmgDirectory.get().asFile.absolutePath)
+                .inheritIO().start().waitFor()
+            check(result == 0) { "Failed to preserve IEY local signing in the DMG." }
         }
     }
 }
 
 val qaDirectory = rootProject.file("../qa_artifacts/frontend").canonicalFile
 val desktopTests = tasks.named<Test>("desktopTest") {
+    dependsOn(buildDesktopRust)
+    systemProperty("jna.library.path", rustRelease)
+    inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
     exclude("**/LiveNeteaseTest.class")
     outputs.files(fileTree(qaDirectory) {
         include("*.png")

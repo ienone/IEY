@@ -9,22 +9,25 @@ pub struct PlayRecordEntry {
     pub score: u32,
 }
 
-#[derive(Deserialize)]
-struct RecentSong {
-    data: TrackSummary,
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct RecentPlay {
+    #[serde(rename = "data")]
+    pub track: TrackSummary,
+    #[serde(rename = "playTime")]
+    pub played_at_ms: Option<i64>,
 }
 
-fn recent_tracks(body: Value, limit: usize) -> Result<Vec<TrackSummary>> {
+fn recent_entries(body: Value, limit: usize) -> Result<Vec<RecentPlay>> {
     #[derive(Deserialize)]
     struct Page {
-        list: Vec<RecentSong>,
+        list: Vec<RecentPlay>,
     }
     #[derive(Deserialize)]
     struct Response {
         data: Page,
     }
     let rows = decode::<Response>(body)?.data.list;
-    Ok(rows.into_iter().take(limit).map(|row| row.data).collect())
+    Ok(rows.into_iter().take(limit).collect())
 }
 
 fn play_records(mut body: Value, week: bool) -> Result<Vec<PlayRecordEntry>> {
@@ -37,11 +40,20 @@ fn play_records(mut body: Value, week: bool) -> Result<Vec<PlayRecordEntry>> {
 
 impl IeyCore {
     pub async fn recent_songs(&self, limit: usize) -> Result<Vec<TrackSummary>> {
+        Ok(self
+            .recent_history(limit)
+            .await?
+            .into_iter()
+            .map(|row| row.track)
+            .collect())
+    }
+
+    pub async fn recent_history(&self, limit: usize) -> Result<Vec<RecentPlay>> {
         let (epoch, query) = self.authenticated_snapshot()?;
         let upstream_limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let query = query.param("limit", &upstream_limit.to_string());
         let body = self.response(epoch, self.client.record_recent_song(&query).await)?;
-        recent_tracks(body, limit)
+        recent_entries(body, limit)
     }
 
     pub async fn user_play_record(&self, user_id: u64, week: bool) -> Result<Vec<PlayRecordEntry>> {
@@ -60,12 +72,30 @@ impl IeyCore {
         decode(body["ids"].take())
     }
 
+    pub async fn discard_fm_track(&self, song_id: u64, listened_seconds: u32) -> Result<()> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        let query = query
+            .param("id", &song_id.to_string())
+            .param("time", &listened_seconds.to_string());
+        self.response(epoch, self.client.fm_trash(&query).await)?;
+        Ok(())
+    }
+
     pub async fn like_track(&self, song_id: u64, like: bool) -> Result<()> {
         let (epoch, query) = self.authenticated_snapshot()?;
         let query = query
             .param("id", &song_id.to_string())
             .param("like", if like { "true" } else { "false" });
         self.response(epoch, self.client.like(&query).await)?;
+        Ok(())
+    }
+
+    pub async fn set_playlist_saved(&self, playlist_id: u64, saved: bool) -> Result<()> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        let query = query
+            .param("id", &playlist_id.to_string())
+            .param("t", if saved { "1" } else { "2" });
+        self.response(epoch, self.client.playlist_subscribe(&query).await)?;
         Ok(())
     }
 }
@@ -81,11 +111,13 @@ mod tests {
 
     #[test]
     fn recent_tracks_read_nested_songs_in_playback_order() {
-        let body = json!({"data":{"list":[{"data":song(9)}, {"data":song(3)}]}});
-        let rows = recent_tracks(body.clone(), 10).unwrap();
-        assert_eq!(rows.iter().map(|t| t.id).collect::<Vec<_>>(), [9, 3]);
-        assert_eq!(recent_tracks(body, 1).unwrap(), rows[..1]);
-        assert!(recent_tracks(json!({"data":{"list":[]}}), 5)
+        let body = json!({"data":{"list":[{"data":song(9),"playTime":1796042400000i64}, {"data":song(3)}]}});
+        let rows = recent_entries(body.clone(), 10).unwrap();
+        assert_eq!(rows.iter().map(|t| t.track.id).collect::<Vec<_>>(), [9, 3]);
+        assert_eq!(rows[0].played_at_ms, Some(1796042400000));
+        assert_eq!(rows[1].played_at_ms, None);
+        assert_eq!(recent_entries(body, 1).unwrap(), rows[..1]);
+        assert!(recent_entries(json!({"data":{"list":[]}}), 5)
             .unwrap()
             .is_empty());
         for bad in [
@@ -94,7 +126,7 @@ mod tests {
             json!({"data":{"list":[{}]}}),
         ] {
             assert!(matches!(
-                recent_tracks(bad, 5),
+                recent_entries(bad, 5),
                 Err(IeyError::InvalidResponse(_))
             ));
         }
@@ -128,7 +160,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn account_history_and_heart_writes_require_login() {
+    async fn account_history_and_feedback_writes_require_login() {
         let core = IeyCore::new();
         assert!(matches!(
             core.recent_songs(5).await,
@@ -139,6 +171,14 @@ mod tests {
                 core.like_track(1, like).await,
                 Err(IeyError::LoginRequired)
             ));
+            assert!(matches!(
+                core.set_playlist_saved(1, like).await,
+                Err(IeyError::LoginRequired)
+            ));
         }
+        assert!(matches!(
+            core.discard_fm_track(1, 0).await,
+            Err(IeyError::LoginRequired)
+        ));
     }
 }

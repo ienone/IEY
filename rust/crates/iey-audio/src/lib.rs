@@ -1,11 +1,15 @@
 //! Desktop PCM playback pipeline.
 mod decoder;
+mod equalizer;
+mod local;
+pub use local::{local_tags, LocalTags};
 mod native;
 mod render;
 mod source;
 #[cfg(test)]
 mod tests;
 mod waveform;
+pub use waveform::spectrum_from_pcm16;
 mod worker;
 
 use render::{Renderer, Signals};
@@ -94,6 +98,7 @@ impl Shared {
 type Reply = SyncSender<Result<()>>;
 enum Command {
     Load(String, Reply),
+    File(String, Reply),
     Seek(u64, Reply),
 }
 
@@ -146,6 +151,9 @@ impl DesktopAudioEngine {
             .map_err(|_| AudioError::Closed)?;
         receiver.recv().map_err(|_| AudioError::Closed)?
     }
+    pub fn load_file(&self, path: &str) -> Result<()> {
+        self.request(|reply| Command::File(path.into(), reply))
+    }
     pub fn load_url(&self, url: &str) -> Result<()> {
         self.request(|reply| Command::Load(url.into(), reply))
     }
@@ -176,6 +184,24 @@ impl DesktopAudioEngine {
             return Err(AudioError::InvalidState);
         }
         self.shared.set(&mut t, PlaybackState::Paused);
+        Ok(())
+    }
+    pub fn set_equalizer(&self, bands: Vec<i8>, balance: i8) -> Result<()> {
+        if bands.len() != 5
+            || bands.iter().any(|n| !(-12..=12).contains(n))
+            || !(-100..=100).contains(&balance)
+        {
+            return Err(AudioError::InvalidState);
+        }
+        let mut bytes = [0u8; 8];
+        for (i, gain) in bands.into_iter().enumerate() {
+            bytes[i] = gain as u8;
+        }
+        bytes[5] = balance as u8;
+        self.shared
+            .signals
+            .equalizer
+            .store(u64::from_le_bytes(bytes), Ordering::Relaxed);
         Ok(())
     }
     pub fn set_volume(&self, volume: f32) -> Result<()> {

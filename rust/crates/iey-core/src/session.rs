@@ -10,6 +10,17 @@ pub struct UserProfile {
     pub avatar_url: Option<String>,
 }
 #[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListenerDetails {
+    pub background_url: Option<String>,
+    pub signature: Option<String>,
+    pub follows: Option<u32>,
+    pub followeds: Option<u32>,
+    pub level: Option<u32>,
+    pub listen_songs: Option<u32>,
+}
+
+#[derive(Clone, Deserialize)]
 pub struct DialingRegion {
     pub zh: String,
     pub en: String,
@@ -115,6 +126,25 @@ impl IeyCore {
     pub fn profile(&self) -> Result<Option<UserProfile>> {
         Ok(self.state()?.account.as_ref().map(|(_, p)| p.clone()))
     }
+    pub async fn listener_details(&self, owner: u64) -> Result<ListenerDetails> {
+        let (epoch, query) = self.owned_snapshot(owner)?;
+        let query = query.param("uid", &owner.to_string());
+        let body = self.response(epoch, self.client.user_detail(&query).await)?;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Detail {
+            profile: ListenerDetails,
+            level: Option<u32>,
+            listen_songs: Option<u32>,
+        }
+        let detail: Detail = decode(body)?;
+        Ok(ListenerDetails {
+            level: detail.level,
+            listen_songs: detail.listen_songs,
+            ..detail.profile
+        })
+    }
+
     pub fn credentials(&self) -> Result<Option<Credentials>> {
         Ok(self.state()?.account.as_ref().map(|(c, _)| c.clone()))
     }

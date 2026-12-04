@@ -1,8 +1,10 @@
 pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
-    AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, DialingRegion, LyricDocument,
-    LyricLine, PlayRecordEntry, PlaylistSummary, Quality, StreamResolution, TrackSummary,
-    TrialRange, UserProfile, WordTiming,
+    AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
+    DialingRegion, ListenerDetails, LyricDocument, LyricLine, NewRelease, PlayRecordEntry,
+    PlaylistAddition, PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay,
+    RoomSnapshot, SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay,
+    TogetherRoom, TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -29,6 +31,21 @@ struct TrackSummary {
     album_id: Option<u64>,
 }
 #[uniffi::remote(Record)]
+struct NewRelease {
+    song: TrackSummary,
+    album_published_ms: Option<i64>,
+}
+#[uniffi::remote(Record)]
+struct DailySelection {
+    tracks: Vec<TrackSummary>,
+    reasons: std::collections::HashMap<u64, String>,
+}
+#[uniffi::remote(Record)]
+struct RecentPlay {
+    track: TrackSummary,
+    played_at_ms: Option<i64>,
+}
+#[uniffi::remote(Record)]
 struct PlayRecordEntry {
     track: TrackSummary,
     play_count: u32,
@@ -43,11 +60,24 @@ struct CatalogEntry {
     cover_url: Option<String>,
     artists: Vec<String>,
 }
+#[uniffi::remote(Enum)]
+enum CatalogKind {
+    Album,
+    Artist,
+}
+#[uniffi::remote(Record)]
+struct SavedCatalogPage {
+    items: Vec<CatalogEntry>,
+    total: Option<u32>,
+    more: bool,
+}
 #[uniffi::remote(Record)]
 struct AlbumDetail {
     id: u64,
     name: String,
     artists: Vec<String>,
+    artist_refs: Vec<ArtistRef>,
+    published_ms: Option<i64>,
     cover_url: Option<String>,
     tracks: Vec<TrackSummary>,
 }
@@ -61,12 +91,33 @@ struct ArtistDetail {
     tracks: Vec<TrackSummary>,
 }
 #[uniffi::remote(Record)]
+struct PlaylistAddition {
+    already_present: bool,
+    track_count: u64,
+}
+#[uniffi::remote(Record)]
+struct PlaylistCategory {
+    group: String,
+    name: String,
+    hot: bool,
+    featured: bool,
+}
+#[uniffi::remote(Record)]
+struct PlaylistPage {
+    items: Vec<PlaylistSummary>,
+    more: bool,
+    before: Option<u64>,
+}
+#[uniffi::remote(Record)]
 struct PlaylistSummary {
     special_type: u32,
     id: u64,
     name: String,
     track_count: u64,
     cover_url: Option<String>,
+    creator_id: Option<u64>,
+    creator_name: Option<String>,
+    subscribed: Option<bool>,
 }
 #[derive(uniffi::Record)]
 pub struct PlaylistDetail {
@@ -75,6 +126,9 @@ pub struct PlaylistDetail {
     pub total_tracks: u64,
     pub offset: u64,
     pub tracks: Vec<TrackSummary>,
+    pub creator_name: Option<String>,
+    pub description: Option<String>,
+    pub track_ids: Option<Vec<u64>>,
 }
 impl From<iey_core::PlaylistDetail> for PlaylistDetail {
     fn from(value: iey_core::PlaylistDetail) -> Self {
@@ -84,8 +138,21 @@ impl From<iey_core::PlaylistDetail> for PlaylistDetail {
             total_tracks: value.total_tracks as u64,
             offset: value.offset as u64,
             tracks: value.tracks,
+            creator_name: value.creator_name,
+            description: value.description,
+            track_ids: value.track_ids,
         }
     }
+}
+
+#[uniffi::remote(Record)]
+struct ListenerDetails {
+    background_url: Option<String>,
+    signature: Option<String>,
+    follows: Option<u32>,
+    followeds: Option<u32>,
+    level: Option<u32>,
+    listen_songs: Option<u32>,
 }
 
 #[uniffi::remote(Record)]
@@ -147,6 +214,13 @@ struct TrialRange {
     end_ms: u64,
 }
 #[uniffi::remote(Record)]
+struct StreamFormat {
+    codec: Option<String>,
+    sample_rate_hz: Option<u32>,
+    bitrate_bps: Option<u32>,
+    size_bytes: Option<u64>,
+}
+#[uniffi::remote(Record)]
 struct StreamResolution {
     song_id: u64,
     url: Option<String>,
@@ -154,6 +228,7 @@ struct StreamResolution {
     expires_at_epoch_ms: Option<u64>,
     trial_range: Option<TrialRange>,
     availability: Availability,
+    format: StreamFormat,
 }
 #[uniffi::remote(Record)]
 struct WordTiming {
@@ -168,6 +243,7 @@ struct LyricLine {
     text: String,
     words: Vec<WordTiming>,
     translation: Option<String>,
+    romanization: Option<String>,
 }
 #[uniffi::remote(Record)]
 struct LyricDocument {
@@ -194,6 +270,8 @@ pub use iey_core::{SongComment, SongComments};
 
 #[uniffi::remote(Record)]
 struct SongComment {
+    author_id: Option<u64>,
+    liked: bool,
     id: u64,
     author: String,
     content: String,
@@ -201,6 +279,7 @@ struct SongComment {
     time_ms: u64,
     quote: Option<String>,
     avatar_url: Option<String>,
+    reply_count: u64,
 }
 
 #[uniffi::remote(Record)]
@@ -209,4 +288,29 @@ struct SongComments {
     total_count: u64,
     has_more: bool,
     cursor: Option<String>,
+}
+
+#[uniffi::remote(Record)]
+struct TogetherMember {
+    user_id: u64,
+    nickname: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct TogetherRoom {
+    room_id: String,
+    room_users: Vec<TogetherMember>,
+}
+#[uniffi::remote(Record)]
+struct TogetherPlay {
+    song: u64,
+    user: u64,
+    playing: bool,
+    progress: u64,
+    sequence: u64,
+}
+
+#[uniffi::remote(Record)]
+struct RoomSnapshot {
+    play: Option<TogetherPlay>,
+    order: Vec<u64>,
 }

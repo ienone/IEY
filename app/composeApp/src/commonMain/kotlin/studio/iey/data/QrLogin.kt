@@ -26,6 +26,8 @@ data class DialingRegion(
 )
 
 interface AccountLoginRepository : QrLoginRepository {
+    suspend fun signOut()
+
     suspend fun dialingRegions(): List<DialingRegion>
 
     suspend fun sendLoginCode(phone: String, country: String)
