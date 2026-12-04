@@ -498,7 +498,6 @@ class VisualAcceptanceTest {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxWidth().height(viewport.dp)) {
                     IeyApp(state, runClock = false)
-                    WindowControls(androidx.compose.ui.window.rememberWindowState()) {}
                 }
             }
         }

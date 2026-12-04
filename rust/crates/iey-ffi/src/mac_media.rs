@@ -13,6 +13,7 @@ extern "C" {
         playing: bool,
     );
     fn iey_mp_clear();
+    fn iey_toggle_key_window_fullscreen();
 }
 #[no_mangle]
 pub extern "C" fn iey_media_listen(command: Command) {
@@ -41,4 +42,9 @@ pub unsafe extern "C" fn iey_media_update(
 #[no_mangle]
 pub extern "C" fn iey_media_clear() {
     unsafe { iey_mp_clear() }
+}
+
+#[no_mangle]
+pub extern "C" fn iey_window_toggle_fullscreen() {
+    unsafe { iey_toggle_key_window_fullscreen() }
 }

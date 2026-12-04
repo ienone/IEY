@@ -7,6 +7,8 @@ import androidx.compose.ui.input.key.*
 
 internal enum class PlayerShortcut(val title: String, val key: Key, val cap: String, val modified: Boolean = true,
     val navigation: Boolean = false) {
+    Back("返回", Key.LeftBracket, "[", navigation = true),
+    Forward("前进", Key.RightBracket, "]", navigation = true),
     Search("搜索", Key.K, "K", navigation = true),
     Settings("打开设置", Key.Comma, ",", navigation = true),
     Toggle("播放或暂停", Key.Spacebar, "空格", modified = false),
@@ -42,6 +44,7 @@ internal class PlaybackKeyboard(val mac: Boolean) {
         if (command == PlayerShortcut.Collapse && !state.queue && !state.audioInfo && state.commentsTrack == null && state.expansionTarget == 0f) return false
         if (!pressed.add(event.key)) return true
         when (command) {
+            PlayerShortcut.Back, PlayerShortcut.Forward -> state.navigateHistory(command == PlayerShortcut.Back)
             PlayerShortcut.Search, PlayerShortcut.Settings -> {
                 state.expansionTarget = 0f
                 state.queue = false
@@ -63,6 +66,17 @@ internal class PlaybackKeyboard(val mac: Boolean) {
             }
         }
         return true
+    }
+}
+
+internal fun PlayerState.navigateHistory(back: Boolean) {
+    if (loginVisible || playlistDestination != null || playlistDraft != null || commentsTrack != null) return
+    when {
+        queue -> if (back) queue = false
+        audioInfo -> if (back) audioInfo = false
+        expansionTarget != 0f -> if (back) expansionTarget = 0f
+        back -> goBack()
+        else -> goForward()
     }
 }
 

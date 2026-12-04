@@ -2,14 +2,9 @@ package studio.iey
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import studio.iey.navigation.LocalWindowDragArea
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
@@ -21,8 +16,6 @@ import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
 import java.util.concurrent.Executor
 import okio.Path.Companion.toOkioPath
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.getValue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancelAndJoin
@@ -231,47 +224,56 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
 }
 
 fun main(args: Array<String>) = runBlocking {
+    val mac = com.sun.jna.Platform.isMac()
+    if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
     val loginRequested = "--login" in args
     val loading = async(Dispatchers.IO) { prepareDesktopPlayer(loginRequested) }
     // Start restoration alongside window creation. The window can show the result directly
     // when the local lookup finishes before its first composition.
     val ui = Executor(EventQueue::invokeLater).asCoroutineDispatcher()
     val restoring = launch(ui) { loading.await().restoration?.run() }
-    val customChrome = System.getProperty("os.name").startsWith("Mac", ignoreCase = true)
-    val keyboard = PlaybackKeyboard(mac = customChrome)
+    val keyboard = PlaybackKeyboard(mac = mac)
     try {
         awaitApplication {
             val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
             val player by produceState<DesktopPlayer?>(null, loading) { value = loading.await() }
             player?.state?.let { if (it.floatingPlayer) FloatingPlayerWindow(it) }
+            var visible by remember { mutableStateOf(true) }
+            val close = { if (mac) visible = false else exitApplication() }
             Window(
-                onCloseRequest = ::exitApplication,
+                visible = visible,
+                onCloseRequest = close,
                 title = "IEY 音乐",
                 onPreviewKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = true) } ?: false },
                 onKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = false) } ?: false },
-                undecorated = customChrome,
-                transparent = customChrome,
                 state = windowState,
             ) {
+                DisposableEffect(window) {
+                    window.minimumSize = java.awt.Dimension(600, 480)
+                    val integration = if (mac) installMacWindow(window, close, {
+                        visible = true
+                        windowState.isMinimized = false
+                        window.toFront()
+                    }, ::exitApplication) else null
+                    onDispose { integration?.close() }
+                }
                 val loaded = player
                 if (loaded == null) {
                     val dark = isSystemInDarkTheme()
                     androidx.compose.material3.Surface(Modifier.fillMaxSize(),
-                        color = if (dark) androidx.compose.ui.graphics.Color(0xff202023) else androidx.compose.ui.graphics.Color(0xfffaf8fa),
-                        shape = RoundedCornerShape(if (customChrome) WindowRadius else 0.dp)) {
+                        color = if (dark) androidx.compose.ui.graphics.Color(0xff202023) else androidx.compose.ui.graphics.Color(0xfffaf8fa)) {
                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
                             androidx.compose.material3.CircularProgressIndicator()
                         }
                     }
-                    if (customChrome) {
+                    if (mac) {
                         WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
-                        WindowControls(windowState, ::exitApplication)
                     }
                     return@Window
                 }
                 val (state, repository, audio) = loaded
                 LaunchedEffect(loaded) {
-                    if (loginRequested && !customChrome && repository != null) state.requestLogin()
+                    if (loginRequested && !mac && repository != null) state.requestLogin()
                 }
                 if (audio != null) MacMediaSession(state)
                 val systemDark = isSystemInDarkTheme()
@@ -280,22 +282,16 @@ fun main(args: Array<String>) = runBlocking {
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
                 val dragArea: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? =
-                    if (customChrome) { modifier -> WindowDragArea(modifier, windowState) } else null
+                    if (mac) { modifier -> WindowDragArea(modifier, windowState, state) } else null
                 val importMusic = desktopMusicPicker(state)
                 CompositionLocalProvider(studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
-                    studio.iey.theme.LocalVisualActivity provides !windowState.isMinimized,
+                    studio.iey.theme.LocalVisualActivity provides (visible && !windowState.isMinimized),
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {
-                    val floating = customChrome && windowState.placement == WindowPlacement.Floating
-                    Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(WindowRadius)) else Modifier.fillMaxSize()) {
-                        val restoration = loaded.restoration
-                        if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
-                        if (customChrome) {
-                            if (!state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
-                            WindowControls(windowState, ::exitApplication)
-                        }
-                    }
+                    val restoration = loaded.restoration
+                    if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
+                    if (mac && !state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
                 }
             }
         }

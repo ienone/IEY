@@ -88,3 +88,9 @@ void iey_mp_clear(void) {
     if (NSThread.isMainThread) remove();
     else dispatch_sync(dispatch_get_main_queue(), remove);
 }
+
+void iey_toggle_key_window_fullscreen(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSApp.keyWindow toggleFullScreen:nil];
+    });
+}
