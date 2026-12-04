@@ -95,8 +95,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
             }
         }
     }
-    if (compact) ModalBottomSheet(onDismissRequest = close, scrimColor = Color.Black.copy(alpha = .46f),
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) { HoverHost(s, content) }
+    if (compact) ActionSheet(close, scrimColor = Color.Black.copy(alpha = .46f)) { HoverHost(s, content) }
     else Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
             color = colors.surfaceContainerHigh) { HoverHost(s, content) }

@@ -1,11 +1,9 @@
 package studio.iey
 
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.navigationevent.*
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
-import kotlin.math.abs
 import studio.iey.navigation.RoutePreviewFraction
 
 // Android can report progress = 1 while the finger is still moving. Keep the last
@@ -14,9 +12,8 @@ import studio.iey.navigation.RoutePreviewFraction
 internal fun InteractiveBack(content: @Composable () -> Unit) {
     val parent = checkNotNull(LocalNavigationEventDispatcherOwner.current).navigationEventDispatcher
     val owner = rememberNavigationEventDispatcherOwner(parent = null)
-    val width = rememberUpdatedState(LocalWindowInfo.current.containerSize.width)
     DisposableEffect(parent, owner) {
-        val input = SwipeInput { width.value }
+        val input = SwipeInput()
         parent.addHandler(input.handler)
         owner.navigationEventDispatcher.addInput(input)
         onDispose {
@@ -27,24 +24,14 @@ internal fun InteractiveBack(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, content = content)
 }
 
-private class SwipeInput(val width: () -> Int) : NavigationEventInput() {
-    private var origin = 0f
-    private var hasCoordinates = false
-
+private class SwipeInput : NavigationEventInput() {
     val handler = object : NavigationEventHandler<NavigationEventInfo>(NavigationEventInfo.None, false) {
-        override fun onBackStarted(event: NavigationEvent) {
-            origin = event.touchX
-            hasCoordinates = false
-            dispatchOnBackStarted(event)
-        }
+        override fun onBackStarted(event: NavigationEvent) = dispatchOnBackStarted(event)
 
         override fun onBackProgressed(event: NavigationEvent) {
-            val distance = abs(event.touchX - origin)
-            if (distance > 0f && distance.isFinite()) hasCoordinates = true
-            val progress = if (hasCoordinates && distance.isFinite() && width() > 0) {
-                distance / width()
-            } else event.progress
-            dispatchOnBackProgressed(NavigationEvent(event.swipeEdge, progress.coerceIn(0f, 1f) * RoutePreviewFraction,
+            // Use one continuous signal even when an OEM omits or repeats touch coordinates.
+            val progress = event.progress.coerceIn(0f, 1f) * RoutePreviewFraction
+            dispatchOnBackProgressed(NavigationEvent(event.swipeEdge, progress,
                 event.touchX, event.touchY, event.frameTimeMillis))
         }
 

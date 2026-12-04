@@ -334,11 +334,12 @@ internal fun NowPlayingStage(
             }
             .shadow(if (compact) 0.dp else 12.dp * (1f - 4f * p).coerceAtLeast(0f), shape, clip = true)
             .background(androidx.compose.ui.graphics.lerp(dockColor, cs.surfaceContainerHighest, p))
+            .then(if (mobile && p == 1f) Modifier.playerPages(s) else Modifier)
             .draggable(drag, Orientation.Vertical, onDragStopped = { settle(-it / travel) })
     ) {
         val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
-        val split = !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
-        val showFocusedLyrics = s.lyrics && (s.showPlayerTools || !split)
+        val split = !mobile && !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
+        val showFocusedLyrics = s.lyrics
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = focus.coerceIn(0f, 1f)
@@ -394,7 +395,7 @@ internal fun NowPlayingStage(
             backdrop = { AmbientFlowBackground(palette, s.dark, s.style, true, true, false) })
         // Prepare the controls during cover travel, before the lyrics enter. Keep the
         // invisible controls out of hit testing and accessibility until the fade begins.
-        if (p > (if (compact) .38f else .28f)) {
+        if (p > (if (compact) .38f else .28f) && (!mobile || focusProgress < 1f)) {
             if (expandedAlpha > 0f && !mobile) {
                 val dragArea = LocalWindowDragArea.current
                 dragArea?.invoke(Modifier.fillMaxWidth().height(56.dp))
@@ -430,7 +431,10 @@ internal fun NowPlayingStage(
                         alpha = expandedAlpha
                     }
             }
-            Box(controlArea.revealControls(expandedAlpha, scrollControls),
+            Box(controlArea.revealControls(expandedAlpha, scrollControls).then(if (mobile) Modifier.graphicsLayer {
+                alpha = 1f - focusProgress
+                translationX = -size.width * .18f * focusProgress
+            } else Modifier),
                 contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
                 StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls, toolsBelow,
                     onMeasured = if (!landscape && (!scrollControls || p >= .999f)) { size -> measuredControls = size } else null)
@@ -442,7 +446,10 @@ internal fun NowPlayingStage(
         Box(
             Modifier.offset(sleeveLeft, sleeveTop)
                 .size(sleeve)
-                .graphicsLayer { translationX = offset.floatValue; alpha = 1f - focusProgress * expandedAlpha }
+                .graphicsLayer {
+                    translationX = if (mobile) -size.width * .18f * focusProgress * expandedAlpha else offset.floatValue
+                    alpha = 1f - focusProgress * expandedAlpha
+                }
                 .testTag("travel-sleeve")
                 .then(
                     if (coverInteractive)
@@ -457,7 +464,7 @@ internal fun NowPlayingStage(
                     else Modifier
                 )
                 .pointerInput(coverInteractive, s, s.reduced, spatial) {
-                    if (coverInteractive) swipeCover(s, offset, spatial.fastSpatialSpec())
+                    if (coverInteractive && !mobile) swipeCover(s, offset, spatial.fastSpatialSpec())
                 }
                 .clipToBounds(),
             contentAlignment = Alignment.Center,
@@ -492,9 +499,9 @@ internal fun NowPlayingStage(
         if (prepareLyrics || (expandedAlpha > 0f && (focusProgress > 0f || focusLyrics))) {
             // Lay out the lyrics at their destination size. Reflowing each line while the
             // dock grows also restarts the scroll that keeps the current lyric in focus.
-            val fullWidth = if (landscape) lane else minOf(expandedWidth - 24.dp, 568.dp)
-            val fullLeft = if (landscape) stageLeft else (expandedWidth - fullWidth) / 2
-            val fullBottom = if (landscape) expandedHeight - 12.dp else artTop + artSize
+            val fullWidth = if (landscape && !mobile) lane else minOf(expandedWidth - 24.dp, 568.dp)
+            val fullLeft = if (landscape && !mobile) stageLeft else (expandedWidth - fullWidth) / 2
+            val fullBottom = if (mobile) expandedHeight - bottomInset - 16.dp else if (landscape) expandedHeight - 12.dp else artTop + artSize
             val sideLane = (minOf(expandedWidth, 1240.dp) - gap) / 2
             val sideLeft = (expandedWidth + gap) / 2
             val amount = if (split) focusProgress else 1f
@@ -513,6 +520,7 @@ internal fun NowPlayingStage(
                     scaleX = scale
                     scaleY = scale
                     compositingStrategy = CompositingStrategy.ModulateAlpha
+                    if (mobile) translationX = size.width * .18f * (1f - focusProgress)
                     alpha = expandedAlpha * if (split) 1f else focusProgress
                 }, contentAlignment = Alignment.Center) {
                 Lyrics(s, compact = !split)
@@ -531,7 +539,7 @@ internal fun NowPlayingStage(
                     .background(cs.onSurfaceVariant.copy(alpha = .55f), RoundedCornerShape(2.dp)))
             }
         }
-        if (mobile && !toolsBelow && expandedAlpha > 0f) {
+        if (mobile && !focusLyrics && !toolsBelow && expandedAlpha > 0f) {
             Box(Modifier.align(Alignment.TopEnd).padding(top = safeTop, end = 8.dp).width(48.dp).alpha(expandedAlpha)) {
                 PlayerTools(s, current, split, short)
             }
@@ -546,14 +554,22 @@ internal fun NowPlayingStage(
         }
         val dockAlpha = if (compact) ((.38f - p) / .20f).coerceIn(0f, 1f) else (1f - p / .16f).coerceIn(0f, 1f)
         if (dockAlpha > 0f) {
-            Box(Modifier.offset(y = if (compact) sleeveTop + (sleeve - dockH) / 2 else 0.dp)
+            val swipe = remember(s) { MiniSwipe() }
+            val release = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+            Box(Modifier.then(if (compact) Modifier.pointerInput(s) { swipe.track(this, s, release) } else Modifier)
+                .offset(y = if (compact) sleeveTop + (sleeve - dockH) / 2 else 0.dp)
                 .fillMaxWidth().height(dockH).alpha(dockAlpha)) {
                 val controls =
                     Modifier.fillMaxSize()
-                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
+                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { if (mobile) s.lyrics = true; s.expansionTarget = 1f }
                         .padding(start = if (compact) sleeveLeft + sleeve + 12.dp else start + 31.dp, end = if (compact) 7.dp else 12.dp)
-                if (compact) MiniPlayer(s, morph, phase, fraction, controls, dockW)
+                if (compact) MiniPlayer(s, morph, phase, fraction, controls, dockW, swipe)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
+                if (mobile) Box(Modifier.offset(x = sleeveLeft).width(sleeve).fillMaxHeight()
+                    .clickable(interactionSource = null, indication = null, onClickLabel = "展开封面") {
+                        s.lyrics = false
+                        s.expansionTarget = 1f
+                    })
             }
         }
     }
@@ -723,7 +739,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
     val liked = s.isLiked(current.id)
     val actions = buildMap {
         if (!current.id.isDeviceSong) put(PlayerTool.Favorite, ToolAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌") { scope.launch { s.favorite() } })
-        if (s.showPlayerTools || !split) put(PlayerTool.Lyrics, ToolAction(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
+        if (!mobile) put(PlayerTool.Lyrics, ToolAction(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
             if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词") { s.lyrics = !s.lyrics })
         put(PlayerTool.Queue, ToolAction(Glyph.Queue, "待播队列") { s.queue = true })
         if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.commentsTrack = current })
@@ -795,11 +811,9 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
                             IeyMenuItem(text = { Text("校准歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
                                 onClick = { more = false; timing = true })
                         }
-                        if (s.showPlayerTools) {
-                            if (overflow.isNotEmpty()) HorizontalDivider()
-                            IeyMenuItem(text = { Text("编辑快捷按钮") }, leadingIcon = { Symbol(Glyph.Sort) },
-                                onClick = { more = false; editing = true })
-                        }
+                        if (overflow.isNotEmpty()) HorizontalDivider()
+                        IeyMenuItem(text = { Text("编辑快捷按钮") }, leadingIcon = { Symbol(Glyph.Sort) },
+                            onClick = { more = false; editing = true })
                     }
                     IeyMenu(timing, { timing = false }) {
                         val offset = s.lyricOffset
@@ -936,12 +950,11 @@ private fun MiniPlayer(
     fraction: () -> Float,
     modifier: Modifier,
     dockWidth: Dp,
+    swipe: MiniSwipe,
 ) {
     val cs = MaterialTheme.colorScheme
-    val swipe = remember(s) { MiniSwipe() }
-    val release = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     Row(
-        Modifier.pointerInput(s) { swipe.track(this, s, release) }.then(modifier),
+        modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -1162,6 +1175,25 @@ private fun PlayerDisplayOptions(s: PlayerState, mobile: Boolean, close: () -> U
         SegmentedSettings("歌词") { lyricChoices(s) }
         SegmentedSettings("布局") { playerLayoutChoices(s, showWideOptions = !mobile, desktop = !mobile) }
     }
+}
+
+private fun Modifier.playerPages(s: PlayerState) = semantics {
+    customActions = if (s.lyrics) listOf(CustomAccessibilityAction("查看封面") { s.lyrics = false; true })
+    else listOf(CustomAccessibilityAction("查看歌词") { s.lyrics = true; true },
+        CustomAccessibilityAction("待播队列") { s.queue = true; true })
+}.pointerInput(s) {
+    var distance = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { distance = 0f },
+        onDragEnd = {
+            val threshold = minOf(size.width * .15f, 72.dp.toPx())
+            when {
+                distance < -threshold -> s.lyrics = true
+                distance > threshold && s.lyrics -> s.lyrics = false
+                distance > threshold -> s.queue = true
+            }
+        },
+    ) { change, delta -> change.consume(); distance += delta }
 }
 
 private suspend fun PointerInputScope.swipeCover(

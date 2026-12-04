@@ -115,7 +115,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                 .drawWithContent {
                     val amount = reveal?.value ?: 1f
                     if (amount > 0f) {
-                        if (amount < 1f || corners.value > 0.dp || visibility.transition.isRunning) drawRect(surface)
+                        if (route.startsWith("settings") || amount < 1f || corners.value > 0.dp || visibility.transition.isRunning) drawRect(surface)
                         drawContent()
                         if (amount < 1f) drawRect(surface, alpha = 1f - amount)
                     }

@@ -240,18 +240,17 @@ internal fun IeyMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: 
 internal val LocalMobileUi = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable
-internal fun DetailOptions(title: String, done: String, close: () -> Unit, content: @Composable () -> Unit) {
+internal fun DetailOptions(title: String, done: String, close: () -> Unit, confirm: () -> Unit = close, content: @Composable () -> Unit) {
     val scroll = rememberScrollState()
     if (LocalMobileUi.current) {
         val maxHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * .76f
         val paper = MaterialTheme.colorScheme.surfaceContainerLow
-        ModalBottomSheet(onDismissRequest = close, containerColor = paper,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ActionSheet(close, containerColor = paper) {
             Column(Modifier.fillMaxWidth().heightIn(max = maxHeight)
                 .padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = close) { Text(done) }
+                    TextButton(onClick = confirm) { Text(done) }
                 }
                 Column(Modifier.weight(1f, fill = false).drawWithContent {
                     drawContent()
@@ -274,7 +273,7 @@ internal fun DetailOptions(title: String, done: String, close: () -> Unit, conte
                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = close) { Text(done) }
+                        TextButton(onClick = confirm) { Text(done) }
                     }
                     Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) { content() }
                 }

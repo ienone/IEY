@@ -182,8 +182,17 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent.createChooser(share, null))
                 }
             }
+            val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+            val systemColors = remember(configuration) {
+                if (Build.VERSION.SDK_INT >= 31) studio.iey.theme.SystemColors(
+                    androidx.compose.material3.dynamicLightColorScheme(this),
+                    androidx.compose.material3.dynamicDarkColorScheme(this),
+                ) else null
+            }
             val importMusic = androidMusicPicker(player)
             CompositionLocalProvider(
+                studio.iey.theme.LocalSystemColors provides systemColors,
+                studio.iey.feature.LocalBuild provides studio.iey.feature.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.REVISION, "Android-arm64.apk"),
                 studio.iey.data.LocalImportMusic provides importMusic, LocalListSampler provides ::listSamplePainter,
                 LocalMobileUi provides true, LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
                 studio.iey.theme.LocalVisualActivity provides windowVisible.value,

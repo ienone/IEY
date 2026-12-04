@@ -134,7 +134,6 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                                 s.returnToOrigin(route, song.id)
                             }
                         }
-                        MenuAction("打开歌词", Glyph.Lyrics) { close(); s.lyrics = true; s.expansionTarget = 1f }
                     } else {
                         MenuAction("下一首播放", Glyph.Next, !current) { close(); s.queueSong(song, playNext = true) }
                         MenuAction(if (queued) "已在播放队列" else "添加到播放队列", Glyph.Queue, !queued) {
@@ -186,8 +185,11 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 }
             }
             if (LocalWindowInfo.current.containerDpSize.width < 600.dp) {
-                ModalBottomSheet(onDismissRequest = close,
-                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                ActionSheet(close, back = when {
+                    quality -> ({ quality = false })
+                    artists -> ({ artists = false })
+                    else -> null
+                }) {
                     Column(Modifier.fillMaxWidth().verticalScroll(scroll)
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp).testTag("song-actions")) {
                         if (!showingQuality) MenuSongHeading(song, compact = true)

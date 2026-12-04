@@ -57,8 +57,7 @@ internal fun SleepTimerOptions(s: PlayerState, compact: Boolean, close: () -> Un
         if (timer != null) IeyMenuItem(text = { Text("取消定时", color = colors.error) }, contentPadding = rowPadding,
             onClick = { choose(null) })
     }
-    if (compact) ModalBottomSheet(onDismissRequest = close,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    if (compact) ActionSheet(close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(start = 12.dp, end = 12.dp, bottom = 16.dp).testTag("sleep-timer-options")) { options() }
     } else IeyMenu(expanded = true, onDismissRequest = close, shape = RoundedCornerShape(18.dp),

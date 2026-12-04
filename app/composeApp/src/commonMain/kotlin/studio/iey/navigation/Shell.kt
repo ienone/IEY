@@ -96,7 +96,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         var finger by remember { mutableStateOf<Float?>(null) }
                         val stageEvent = rememberNavigationEventState(NavigationEventInfo.None)
                         val queueEvent = rememberNavigationEventState(NavigationEventInfo.None)
-                        val active = stageEvent.transitionState.backEvent?.progress
+                        val active = stageEvent.transitionState.backEvent?.progress.takeUnless { mobile && s.lyrics }
                         val expansionProgress by interactiveFraction(
                             s.expansionTarget, finger ?: active?.let { 1f - it }, scheme.slowSpatialSpec()
                         )
@@ -317,7 +317,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             isBackEnabled =
                                 !panelOpen &&
                                     s.expansionTarget > .5f,
-                            onBackCompleted = { s.expansionTarget = 0f },
+                            onBackCompleted = { if (mobile && s.lyrics) s.lyrics = false else s.expansionTarget = 0f },
                         )
                         val reveal = key(docked) { panelVisibility(s.queue && !docked, queueEvent.transitionState.backEvent) }
                         var sheetHeight by remember { mutableIntStateOf(0) }
@@ -380,7 +380,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
 
 @Composable
 private fun AppThemes(s: PlayerState, content: @Composable (AmbientPalette) -> Unit) {
-    IeyTheme(s.basePalette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark) { palette ->
+    IeyTheme(s.basePalette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark, s.systemColors) { palette ->
         ProvidePlayback(s.playbackPalette, s.dark) { content(palette) }
     }
 }

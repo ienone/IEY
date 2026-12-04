@@ -24,8 +24,9 @@ import studio.iey.theme.*
 @Composable
 internal fun AppearancePalette(s: PlayerState, bottom: androidx.compose.ui.unit.Dp) {
     val source = s.basePalette
-    val light = ambientScheme(source, false, s.paletteStyle)
-    val dark = ambientScheme(source, true, s.paletteStyle, s.highContrastDark)
+    val system = LocalSystemColors.current.takeIf { s.systemColors }
+    val light = system?.light ?: ambientScheme(source, false, s.paletteStyle)
+    val dark = system?.scheme(true, s.highContrastDark) ?: ambientScheme(source, true, s.paletteStyle, s.highContrastDark)
     SettingsGroup("明暗模式") {
         BoxWithConstraints(Modifier.fillMaxWidth().testTag("theme-mode-row").padding(12.dp),
             contentAlignment = Alignment.Center) {
@@ -68,7 +69,10 @@ internal fun AppearancePalette(s: PlayerState, bottom: androidx.compose.ui.unit.
             Switch(s.highContrastDark, onCheckedChange = null)
         }
     }
-    SettingsGroup("调色板") {
+    if (LocalSystemColors.current != null) SegmentedSettings("主题色") {
+        toggle("使用系统主题色", s.systemColors) { s.systemColors = it }
+    }
+    if (system == null) SettingsGroup("调色板") {
         var picking by remember { mutableStateOf(false) }
         BaseSwatches(s, picking) { picking = it }
         if (picking) CustomColorPicker(s, bottom) { picking = false }
