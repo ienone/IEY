@@ -1740,18 +1740,23 @@ class PlayerState(
             }
     }
 
+    private fun skipTarget(delta: Int): Int? {
+        if (upcoming.isEmpty()) return null
+        val position = queueIndex.toLong() + delta
+        if (position in upcoming.indices) return position.toInt()
+        if (fmActive) return if (position < 0) 0 else null
+        if (playbackMode == PlaybackMode.InOrder) return null
+        return position.mod(upcoming.size)
+    }
+
+    internal fun canSwipeTrack(delta: Int): Boolean =
+        delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
+
     fun skip(delta: Int) {
-        if (upcoming.isEmpty()) {
+        val target = skipTarget(delta) ?: run {
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
         }
-        val position = queueIndex.toLong() + delta
-        if (fmActive && position > upcoming.lastIndex) {
-            pendingFmNext = selectionVersion
-            return
-        }
-        if (!fmActive && playbackMode == PlaybackMode.InOrder && position !in upcoming.indices) return
-        val target = if (fmActive) position.coerceAtLeast(0).toInt() else position.mod(upcoming.size)
         playSelection(upcoming[target], upcoming, queueSource, replaceQueue = false, slot = target)
     }
 
