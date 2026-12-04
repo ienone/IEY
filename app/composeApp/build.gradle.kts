@@ -67,6 +67,16 @@ val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(','
 require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
 val androidNdkVersion = "28.2.13676358"
 val androidApiFloor = 26
+// A release tag sets both platforms' versions. Keep local builds independently versioned.
+val distributionVersion = providers.gradleProperty("ieyVersion").orNull
+val distributionCode = distributionVersion?.let { version ->
+    require(Regex("""[1-9][0-9]{0,3}(\.(0|[1-9][0-9]{0,2})){2}""").matches(version)) {
+        "Expected major.minor.patch with minor and patch below 1000"
+    }
+    val (major, minor, patch) = version.split('.').map(String::toInt)
+    require(major <= 2099)
+    major * 1_000_000 + minor * 1_000 + patch
+}
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     namespace = "studio.iey"
@@ -79,8 +89,8 @@ android {
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.0.17"
+        versionCode = distributionCode ?: 18
+        versionName = distributionVersion ?: "1.0.17"
     }
     buildTypes {
         getByName("release") {
@@ -171,7 +181,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg)
             packageName = "IEY"
-            packageVersion = "1.0.19"
+            packageVersion = distributionVersion ?: "1.0.19"
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
             appResourcesRootDir.set(appResources)
             macOS {
