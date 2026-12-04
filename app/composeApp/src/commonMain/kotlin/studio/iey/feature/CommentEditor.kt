@@ -1,18 +1,115 @@
 package studio.iey.feature
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import studio.iey.data.CommentEditor
 import studio.iey.data.SongComment
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.editingPlaybackText
 import studio.iey.navigation.request
 
-internal class CommentActions(val owner: ULong, val edit: (String, SongComment?) -> Unit)
 internal val LocalCommentActions = staticCompositionLocalOf<CommentActions?> { null }
+
+internal class CommentActions(
+    val owner: ULong,
+    private val song: ULong,
+    private val api: CommentEditor,
+    private val scope: CoroutineScope,
+) {
+    // Keep drafts outside lazy rows so scrolling and switching targets don't lose text.
+    private val drafts = mutableMapOf<ULong?, String>()
+    class Editor(val target: SongComment?, initial: String) {
+        var field by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+        val text get() = field.text
+        fun insert(token: String) {
+            val range = field.selection
+            field = TextFieldValue(text.replaceRange(range.min, range.max, token), TextRange(range.min + token.length))
+            failed = false
+        }
+        var failed by mutableStateOf(false)
+        var focusOnOpen = true
+    }
+
+    var editor by mutableStateOf<Editor?>(null)
+        private set
+    var revision by mutableIntStateOf(0)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var deleting by mutableStateOf<SongComment?>(null)
+    var likeRetry by mutableStateOf<SongComment?>(null)
+    var deleteFailed by mutableStateOf(false)
+        private set
+
+    fun collapse() {
+        editor?.let {
+            if (it.text.isBlank()) drafts.remove(it.target?.id) else drafts[it.target?.id] = it.text
+        }
+        editor = null
+    }
+
+    fun compose(target: SongComment?) {
+        if (busy) return
+        val same = editor != null && editor?.target?.id == target?.id
+        collapse()
+        if (!same) editor = Editor(target, drafts.remove(target?.id).orEmpty())
+    }
+
+    fun send() {
+        val draft = editor ?: return
+        if (draft.text.isBlank() || busy) return
+        draft.failed = false
+        submit("post", draft.target, draft.text, {
+            drafts.remove(draft.target?.id)
+            editor = null
+        }, { draft.failed = true })
+    }
+
+    fun like(comment: SongComment) {
+        likeRetry = null
+        submit(if (comment.liked) "unlike" else "like", comment, "", {}, { likeRetry = comment })
+    }
+
+    fun confirmDelete(comment: SongComment) {
+        deleteFailed = false
+        deleting = comment
+    }
+
+    fun delete(comment: SongComment) {
+        submit("delete", comment, "", {
+            deleting = null
+            drafts.remove(comment.id)
+            if (editor?.target?.id == comment.id) editor = null
+        }, { deleteFailed = true })
+    }
+
+    private fun submit(action: String, target: SongComment?, text: String, success: () -> Unit, failure: () -> Unit) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                request({ api.changeComment(owner, song, target?.id, action, text) }, {
+                    success()
+                    revision++
+                }, failure)
+            } finally { busy = false }
+        }
+    }
+}
 
 @Composable
 internal fun EditableComments(s: PlayerState, song: ULong, content: @Composable () -> Unit) {
@@ -20,54 +117,68 @@ internal fun EditableComments(s: PlayerState, song: ULong, content: @Composable 
     val owner = s.account?.id
     if (api == null || owner == null) { content(); return }
     key(owner, song) {
-        var revision by remember { mutableIntStateOf(0) }
-        var pending by remember { mutableStateOf<Pair<String, SongComment?>?>(null) }
-        var busy by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        fun submit(action: String, target: SongComment?, text: String) {
-            if (busy) return
-            busy = true
-            error = false
-            scope.launch {
-                try {
-                    request({ api.changeComment(owner, song, target?.id, action, text) }, {
-                        pending = null
-                        revision++
-                    }, { error = true })
-                } finally { busy = false }
+        val actions = remember(api) { CommentActions(owner, song, api, scope) }
+        CompositionLocalProvider(LocalCommentActions provides actions, content = content)
+        CommentConfirmation(actions)
+    }
+}
+
+@Composable
+private fun CommentConfirmation(actions: CommentActions) {
+    val deletion = actions.deleting
+    val target = deletion ?: actions.likeRetry ?: return
+    val dismiss = { actions.deleting = null; actions.likeRetry = null }
+    AlertDialog(onDismissRequest = { if (!actions.busy) dismiss() },
+        title = { Text(if (deletion != null) "删除这条评论？" else "更新点赞失败") },
+        text = {
+            Column {
+                Label(target.content, muted = true, maxLines = 3)
+                if (deletion != null && actions.deleteFailed) Text("未能确认操作结果，请检查评论", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = dismiss, enabled = !actions.busy) { Text("取消") } },
+        confirmButton = {
+            Button(onClick = { if (deletion != null) actions.delete(target) else actions.like(target) }, enabled = !actions.busy) {
+                Text(if (deletion != null) "删除" else "重试")
+            }
+        })
+}
+
+@Composable
+internal fun InlineCommentEditor(target: SongComment?) {
+    val actions = LocalCommentActions.current ?: return
+    val draft = actions.editor?.takeIf { it.target?.id == target?.id } ?: return
+    val focus = remember(draft) { FocusRequester() }
+    val reveal = remember { BringIntoViewRequester() }
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).bringIntoViewRequester(reveal),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(draft.field, { draft.field = it; draft.failed = false },
+            Modifier.fillMaxWidth().focusRequester(focus).editingPlaybackText().testTag("comment-editor"),
+            readOnly = actions.busy, minLines = 2, maxLines = 5, shape = RoundedCornerShape(16.dp),
+            label = target?.let { { Text("回复 ${it.author}", maxLines = 1) } },
+            placeholder = if (target == null) ({ Text("分享你的感受") }) else null)
+        if (draft.failed) Text("未能确认发送结果，请检查评论", color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            CommentEmoticonButton(!actions.busy) {
+                draft.insert(it)
+                focus.requestFocus()
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = actions::collapse, enabled = !actions.busy) { Text("收起") }
+            Button(onClick = actions::send, enabled = !actions.busy && draft.text.isNotBlank()) {
+                Text(if (target == null) "发布" else "发送")
             }
         }
-        val actions = CommentActions(owner) { action, comment ->
-            if (!busy) {
-                pending = action to comment
-                error = false
-                if (action == "like" || action == "unlike") submit(action, comment, "")
-            }
-        }
-        CompositionLocalProvider(LocalCommentActions provides actions) { key(revision) { content() } }
-        pending?.let { (action, target) ->
-            if (action != "post" && action != "delete" && !error) return@let
-            var text by remember(action, target?.id) { mutableStateOf("") }
-            val title = when (action) {
-                "delete" -> "删除这条评论？"
-                "post" -> target?.let { "回复 ${it.author}" } ?: "写评论"
-                else -> "更新点赞失败"
-            }
-            AlertDialog(onDismissRequest = { if (!busy) pending = null }, title = { Text(title) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        target?.let { Label(it.content, muted = true, maxLines = 3) }
-                        if (action == "post") OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(),
-                            enabled = !busy, minLines = 3, maxLines = 6, placeholder = { Text("分享你的感受") })
-                        if (error) Text("未能确认操作结果，请检查评论", color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = { TextButton(onClick = { pending = null }, enabled = !busy) { Text("取消") } },
-                confirmButton = { Button(onClick = { submit(action, target, text) },
-                    enabled = !busy && (action != "post" || text.isNotBlank())) {
-                    Text(when (action) { "delete" -> "删除"; "post" -> "发布"; else -> "重试" })
-                } })
+    }
+    LaunchedEffect(draft) {
+        if (draft.focusOnOpen) {
+            draft.focusOnOpen = false
+            focus.requestFocus()
+            withFrameNanos { }
+            reveal.bringIntoView()
         }
     }
 }

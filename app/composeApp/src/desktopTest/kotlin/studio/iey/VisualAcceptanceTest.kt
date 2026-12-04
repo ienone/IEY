@@ -1640,6 +1640,97 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun repliesStayUnderTheirTargetAndKeepDrafts() {
+        val parent = SongComment(11u, "林夏", "这首歌的前奏很好听。", 390, 1672099200000, null, replyCount = 1)
+        val reply = SongComment(12u, "小舟", "我也喜欢这里的吉他。", 5, 1672531200000, null)
+        val sent = mutableListOf<Pair<ULong?, String>>()
+        var fail = true
+        val repo = object : IeyRepository by LocalIeyRepository, CommentEditor {
+            override suspend fun listener() = Listener(8u, "我", null)
+            override suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String) =
+                CommentPage(listOf(parent), 1, false, null)
+            override suspend fun commentReplies(id: ULong, parent: ULong, afterMs: Long?) =
+                CommentPage(listOf(reply), 1, false, null)
+            override suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String) {
+                assertEquals("post", action)
+                if (fail) error("simulated failure")
+                sent += comment to content
+            }
+        }
+        val state = PlayerState(repository = repo).apply {
+            reduced = true
+            val song = runBlocking { repo.dailySongs().first() }
+            play(song, listOf(song), "daily")
+        }
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun settle() = repeat(14) { time += 33_333_333L; view.render(time).close() }
+        fun tag(name: String) = view.nodes().singleOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == name }
+        fun click(node: SemanticsNode?) {
+            val button = generateSequence(assertNotNull(node)) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertTrue(button.config[SemanticsActions.OnClick].action!!.invoke())
+            settle()
+        }
+        fun send() = click(view.nodes().single { node ->
+            node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "发送" }
+        })
+        fun type(text: String) {
+            assertTrue(tag("comment-editor")!!.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(text)))
+            settle()
+        }
+        try {
+            settle()
+            view.tap("歌曲操作")
+            settle()
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("phone-song-actions", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            view.chooseItem("歌曲评论")
+            settle()
+            assertEquals(state.track?.id, state.commentsTrack?.id)
+            click(tag("reply-11"))
+            assertTrue(tag("comment-editor")!!.boundsInRoot.top >= tag("comment-content-11")!!.boundsInRoot.bottom)
+            type("给主楼")
+            click(tag("open-replies-11"))
+            assertFalse(view.hasText("回复这条评论"))
+            click(tag("reply-11"))
+            assertEquals("给主楼", tag("comment-editor")!!.config[SemanticsProperties.EditableText].text)
+            click(tag("reply-12"))
+            assertTrue(tag("comment-editor")!!.boundsInRoot.top >= tag("comment-content-12")!!.boundsInRoot.bottom)
+            type("给小舟")
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("inline-reply", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            send()
+            assertEquals("给小舟", tag("comment-editor")!!.config[SemanticsProperties.EditableText].text)
+            fail = false
+            send()
+            assertNull(tag("comment-editor"))
+            click(tag("reply-11"))
+            send()
+            view.tap("返回评论列表")
+            settle()
+            view.tap("写评论")
+            settle()
+            type("新评论")
+            assertTrue(tag("comment-editor")!!.config[SemanticsActions.SetSelection].action!!.invoke(1, 1, false))
+            settle()
+            view.tap("表情")
+            settle()
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("comment-picker", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            click(tag("insert-emoticon-大笑"))
+            view.chooseItem("发布")
+            settle()
+            assertNull(tag("comment-editor"))
+            assertEquals(listOf<Pair<ULong?, String>>(12uL to "给小舟", 11uL to "给主楼", null to "新[大笑]评论"), sent)
+        } finally { view.close() }
+    }
+
+    @Test
     fun feedbackStaysInsideControlsWhileEdgesRemainClickable() {
         val clicks = mutableListOf<String>()
         val view = scene(248, 160, Gesture()) {
