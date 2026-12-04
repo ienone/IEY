@@ -720,7 +720,6 @@ class VisualAcceptanceTest {
                                 put("暂停", 80)
                                 put("喜欢这首歌", 48)
                                 put("更多播放操作", 48)
-                                if (w >= 600) put(if (!landscape && w >= 780) "全屏歌词" else "切换歌词", 48)
                                 put("待播队列", 48)
                             }) {
                             val bounds =
@@ -3097,6 +3096,44 @@ class VisualAcceptanceTest {
             updated.last().config[SemanticsActions.OnClick].action!!.invoke()
             assertFalse(player.playing)
         } finally { view.close() }
+    }
+
+    @Test
+    fun windowsCaptionSharesHeaderAndStaysClearOfSearch() {
+        val window = androidx.compose.ui.window.WindowState()
+        val player = PlayerState(darkMode = true)
+        var closed = false
+        val view = scene(600, 480, Gesture()) {
+            CompositionLocalProvider(LocalCaptionSize provides captionSize, LocalWindowDragArea provides { Spacer(it) }) {
+                IeyApp(player, runClock = false)
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+                    WindowsCaption(window, player.dark) { closed = true }
+                }
+            }
+        }
+        var time = 0L
+        fun draw() = repeat(6) { time += 100_000_000L; view.render(time).close() }
+        fun button(label: String) = view.nodes().first {
+            label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        }
+        fun press(label: String) {
+            val point = button(label).boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, point)
+            view.sendPointerEvent(PointerEventType.Release, point)
+            draw()
+        }
+        AutoCloseable { view.close() }.use {
+            draw()
+            val search = view.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == "search-pill" }
+            assertTrue(search.boundsInRoot.right < button("最小化").boundsInRoot.left)
+            press("最大化")
+            press("还原")
+            assertEquals(androidx.compose.ui.window.WindowPlacement.Floating, window.placement)
+            press("最小化")
+            assertTrue(window.isMinimized)
+            press("关闭窗口")
+            assertTrue(closed)
+        }
     }
 
     @Test

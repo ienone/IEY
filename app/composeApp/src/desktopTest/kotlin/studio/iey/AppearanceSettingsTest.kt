@@ -41,6 +41,7 @@ class AppearanceSettingsTest {
 
     @Test
     fun shortcutsMigrateDefaultsAndPreserveExplicitOrderAndEmptyChoices() {
+        assertEquals(listOf(PlayerTool.Queue, PlayerTool.Favorite), PlayerTool.restore("v3:Queue,Lyrics,Favorite"))
         assertEquals(PlayerTool.defaults, PlayerTool.restore("v2:Together,Timer,Info,Comments,Favorite,Lyrics,Queue,Volume"))
         assertEquals(listOf(PlayerTool.Queue, PlayerTool.Timer), PlayerTool.restore("v2:Timer,Queue"))
         assertEquals(listOf(PlayerTool.Timer, PlayerTool.Queue), PlayerTool.restore("v3:Timer,Unknown,Queue,Timer"))
@@ -209,7 +210,6 @@ class AppearanceSettingsTest {
             initial.lyricTranslations = false
             initial.lyricRomanization = true
             initial.systemMedia = false
-            initial.openWithLyrics = true
             initial.autoResume = true
             assertEquals(Tab.Home, initial.tab)
             node.flush()
@@ -235,7 +235,7 @@ class AppearanceSettingsTest {
             assertFalse(reopened.lyricTranslations)
             assertTrue(reopened.lyricRomanization)
             assertFalse(reopened.systemMedia)
-            assertTrue(reopened.lyrics)
+            assertFalse(reopened.lyrics)
             assertTrue(reopened.autoResume)
         }
     }

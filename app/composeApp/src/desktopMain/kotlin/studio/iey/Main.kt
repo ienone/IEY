@@ -230,6 +230,7 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
 fun main(args: Array<String>) = runBlocking {
     val mac = com.sun.jna.Platform.isMac()
     if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
+    val windows = com.sun.jna.Platform.isWindows()
     val loginRequested = "--login" in args
     val loading = async(Dispatchers.IO) { prepareDesktopPlayer(loginRequested) }
     // Start restoration alongside window creation. The window can show the result directly
@@ -245,6 +246,7 @@ fun main(args: Array<String>) = runBlocking {
             var visible by remember { mutableStateOf(true) }
             val close = { if (mac) visible = false else exitApplication() }
             Window(
+                undecorated = windows,
                 visible = visible,
                 onCloseRequest = close,
                 title = "IEY 音乐",
@@ -258,7 +260,7 @@ fun main(args: Array<String>) = runBlocking {
                         visible = true
                         windowState.isMinimized = false
                         window.toFront()
-                    }, ::exitApplication) else null
+                    }, ::exitApplication) else if (windows) trackWorkArea(window) else null
                     onDispose { integration?.close() }
                 }
                 val loaded = player
@@ -270,9 +272,10 @@ fun main(args: Array<String>) = runBlocking {
                             androidx.compose.material3.CircularProgressIndicator()
                         }
                     }
-                    if (mac) {
+                    if (mac || windows) {
                         WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
                     }
+                    if (windows) Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopEnd) { WindowsCaption(windowState, dark, close) }
                     return@Window
                 }
                 val (state, repository, audio) = loaded
@@ -283,9 +286,10 @@ fun main(args: Array<String>) = runBlocking {
                 LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
                 val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
                 val dragArea: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? =
-                    if (mac) { modifier -> WindowDragArea(modifier, windowState, state) } else null
+                    if (mac || windows) { modifier -> WindowDragArea(modifier, windowState, state) } else null
                 val importMusic = desktopMusicPicker(state)
-                CompositionLocalProvider(studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                CompositionLocalProvider(studio.iey.navigation.LocalCaptionSize provides (if (windows) captionSize else androidx.compose.ui.unit.DpSize.Zero),
+                    studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
                     studio.iey.feature.LocalBuild provides remember {
                         studio.iey.feature.AppBuild(System.getProperty("iey.version", "开发版"), System.getProperty("iey.revision", ""),
                             when {
@@ -300,7 +304,11 @@ fun main(args: Array<String>) = runBlocking {
                     }) {
                     val restoration = loaded.restoration
                     if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
-                    if (mac && !state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                    if ((mac || windows) && restoration != null && !state.sessionChecked)
+                        WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                    if (windows) Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {
+                        WindowsCaption(windowState, state.dark, close)
+                    }
                 }
             }
         }

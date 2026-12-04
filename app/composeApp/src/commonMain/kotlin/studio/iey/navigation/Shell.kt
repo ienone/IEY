@@ -40,6 +40,7 @@ import studio.iey.feature.*
 import studio.iey.theme.*
 
 internal val LocalWindowDragArea = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+internal val LocalCaptionSize = staticCompositionLocalOf { DpSize.Zero }
 internal val WindowControlsInset = 88.dp
 
 @Composable
@@ -169,7 +170,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             }
                             Box(
                                 Modifier.behindPanel(panelOpen || stageCoversPage).placeUnlessCovered(stageCoversPage)
-                                    .padding(start = if (desktop) navStart + 112.dp else railWidth, end = if (compact) 12.dp else edge)
+                                    .padding(start = if (desktop) navStart + 112.dp else railWidth, end = (if (compact) 12.dp else edge) + if (docked) 0.dp else LocalCaptionSize.current.width)
                                     .height(header)
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center,
@@ -339,7 +340,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     .width(panelW).heightIn(max = limit.coerceAtLeast(0.dp)).padding(bottom = bottomInset)
                                     .then(if (s.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
                             } else Modifier.align(Alignment.CenterEnd)
-                                .slidePanel(reveal, compact).width(panelW).fillMaxHeight()
+                                .padding(top = LocalCaptionSize.current.height).slidePanel(reveal, compact).width(panelW).fillMaxHeight()
                             PlaybackTheme {
                                 QueuePanel(s, compact, panel, togglePin, wide = wideQueue)
                             }

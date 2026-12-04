@@ -25,7 +25,6 @@ import studio.iey.theme.PlayerTool
 
 private val PlayerTool.glyph get() = when (this) {
     PlayerTool.Favorite -> Glyph.Heart
-    PlayerTool.Lyrics -> Glyph.Lyrics
     PlayerTool.Queue -> Glyph.Queue
     PlayerTool.Comments -> Glyph.Comment
     PlayerTool.Info -> Glyph.Quality
@@ -36,7 +35,6 @@ private val PlayerTool.glyph get() = when (this) {
 }
 
 private val PlayerTool.caption get() = when (this) {
-    PlayerTool.Lyrics -> "歌词"
     PlayerTool.Queue -> "队列"
     PlayerTool.Comments -> "评论"
     PlayerTool.Info -> "音质"
@@ -47,12 +45,11 @@ private val PlayerTool.caption get() = when (this) {
 
 @Composable
 internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
-    val mobile = LocalMobileUi.current
-    val defaults = PlayerTool.defaults.filterNot { mobile && it == PlayerTool.Lyrics }
-    var draft by remember(s) { mutableStateOf(s.playerTools.filterNot { mobile && it == PlayerTool.Lyrics }) }
+    val defaults = PlayerTool.defaults
+    var draft by remember(s) { mutableStateOf(s.playerTools) }
     var minimal by remember(s) { mutableStateOf(!s.showPlayerTools) }
     val (shown, hidden) = (draft + PlayerTool.entries).distinct()
-        .filterNot { (mobile && it == PlayerTool.Lyrics) || (it == PlayerTool.Together && s.together == null) }
+        .filterNot { it == PlayerTool.Together && s.together == null }
         .partition { it in draft }
     val cs = MaterialTheme.colorScheme
     DetailOptions("编辑快捷按钮", "确认", close, confirm = {
