@@ -2803,7 +2803,8 @@ class VisualAcceptanceTest {
         val release = CompletableDeferred<Unit>()
         val repo = object : IeyRepository by LocalIeyRepository {
             override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {
-                val songs = dailySongs().take(4).map { it.copy(name = "匹配${it.id}") }
+                val (a, b, c) = dailySongs().take(3).map { it.copy(name = "匹配${it.id}") }
+                val songs = listOf(a, b, a, c)
                 if (offset > 0) release.await()
                 return PlaylistDetail(PlaylistSummary(id, "分页", 4), null, 4, offset,
                     songs.drop(offset).take(2), trackIds = songs.map { it.id })
@@ -2835,6 +2836,16 @@ class VisualAcceptanceTest {
             assertNotNull(tag(row)).config[SemanticsActions.OnClick].action!!.invoke()
             assertEquals(4, player.upcoming.size)
             assertEquals(first.id, player.track?.id)
+            val copies = view.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == row }
+            assertEquals(2, copies.count())
+            copies.last().config[SemanticsActions.OnClick].action!!.invoke()
+            assertEquals(player.upcoming.last(), player.nextInQueue.first())
+            assertTrue(player.playing)
+            settle()
+            val updated = view.nodes().filter { it.config.getOrNull(SemanticsProperties.TestTag) == row }
+            assertEquals(listOf(false, true), updated.map { it.config[SemanticsProperties.Selected] }.toList())
+            updated.last().config[SemanticsActions.OnClick].action!!.invoke()
+            assertFalse(player.playing)
         } finally { view.close() }
     }
 

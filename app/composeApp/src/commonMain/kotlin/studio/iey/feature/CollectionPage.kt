@@ -252,7 +252,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                                 Text(historyDay(day, s.date), Modifier.padding(start = 10.dp, top = 10.dp, bottom = 6.dp)
                                     .testTag("history-day"), style = MaterialTheme.typography.titleSmall, color = cs.tertiary)
                             }
-                            TrackRow(song, s, t, visible, source, first, last, wideColumns = wide, segmented = true, titleColumnWeight = .56f)
+                            TrackRow(index, s, t, visible, source, first, last, wideColumns = wide, segmented = true, titleColumnWeight = .56f)
                         }
                     }
                 }

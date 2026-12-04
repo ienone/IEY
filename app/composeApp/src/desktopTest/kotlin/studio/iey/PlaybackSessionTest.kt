@@ -32,6 +32,49 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun pagedCopiesKeepTheirSourcePositionsAcrossShuffleRemovalAndRestart() = runBlocking {
+        val (a, b, c) = LocalIeyRepository.dailySongs()
+        val songs = listOf(a, b, a, c)
+        val source = "playlist/71"
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int) =
+                PlaylistDetail(PlaylistSummary(id, "分页", 4), null, 4, offset, songs.drop(offset))
+        }
+        val dir = Files.createTempDirectory("iey-source-rows-").toFile()
+        try {
+            val files = FilePlaybackSessions(dir.toOkioPath())
+            val player = PlayerState(repository = repo, sessionStore = files)
+            val observing = launch(start = CoroutineStart.UNDISPATCHED) { player.observePlaybackSession() }
+            try {
+                player.selectSong(0, songs.take(2), source)
+                withTimeout(5000) { while (files.read("local") == null) delay(5) }
+                player.changePlaybackMode(PlaybackMode.Shuffle)
+                player.completePreviewQueue(71u)
+                val snapshot = player.upcoming
+                player.selectSong(2, songs, source)
+                assertSame(snapshot, player.upcoming)
+                assertTrue(player.isCurrentRow(2, songs, source))
+                assertFalse(player.isCurrentRow(0, songs, source))
+                assertFalse(player.isCurrentRow(0, songs.take(2), source))
+                player.removeQueuedSong(player.nextInQueue.indexOf(a))
+                player.savePlaybackOnExit()
+            } finally { observing.cancelAndJoin() }
+
+            val restored = PlayerState(sessionStore = FilePlaybackSessions(dir.toOkioPath()))
+            val resume = launch { restored.observePlaybackSession() }
+            try {
+                withTimeout(5000) { while (restored.track == null) delay(5) }
+                assertTrue(restored.isCurrentRow(2, songs, source))
+                assertFalse(restored.isCurrentRow(0, songs, source))
+                assertEquals(c, restored.nextInQueue.first())
+                restored.selectSong(0, songs, source)
+                assertEquals(b, restored.nextInQueue.first())
+                assertEquals(songs, restored.upcoming)
+            } finally { resume.cancelAndJoin() }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test
     fun legacyShuffleConsumesEachCopyOnceAndRejectsBrokenPermutations() = runBlocking {
         val (a, b) = LocalIeyRepository.dailySongs()
         val songs = listOf(a, a, b)

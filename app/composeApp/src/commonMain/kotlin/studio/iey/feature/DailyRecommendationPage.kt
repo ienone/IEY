@@ -70,7 +70,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
                 }
                 itemsIndexed(tracks, key = { index, song -> "$index/${song.id}" }) { index, song ->
                     Box(Modifier.padding(bottom = 2.dp)) {
-                        TrackRow(song, s, t, tracks, source, index == 0, index == tracks.lastIndex,
+                        TrackRow(index, s, t, tracks, source,
                             wideColumns = wide, segmented = true, titleColumnWeight = .56f,
                             recommendationReason = reasons[song.id])
                     }
