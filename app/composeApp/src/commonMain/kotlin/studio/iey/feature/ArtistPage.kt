@@ -104,7 +104,7 @@ internal fun ArtistSectionMenu(browser: ArtistBrowse, contentIndex: Int, barHeig
         }
         IeyMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf("热门歌曲", "专辑").forEachIndexed { index, section ->
-                DropdownMenuItem(text = { Text(section) }, modifier = Modifier.testTag("artist-jump-$index"), onClick = {
+                IeyMenuItem(text = { Text(section) }, modifier = Modifier.testTag("artist-jump-$index"), onClick = {
                     open = false
                     browser.showReleases = index == 1
                     browser.list.requestScrollToItem(contentIndex, -height)

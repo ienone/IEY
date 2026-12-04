@@ -190,7 +190,7 @@ private fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: P
             val turn = animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
             val label = if (expanded) "收起曲目" else "展开前三首曲目"
             ControlHint(label) {
-                IconButton(onClick = { show(!expanded) }, modifier = Modifier.padding(end = 4.dp)
+                QuietIconButton(onClick = { show(!expanded) }, modifier = Modifier.padding(end = 4.dp)
                     .testTag("preview-playlist-${list.id}").semantics {
                         contentDescription = label
                         stateDescription = if (expanded) "已展开" else "已收起"

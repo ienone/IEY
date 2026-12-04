@@ -98,7 +98,7 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
                         if (s.query.isEmpty()) Label(prompt, muted = true)
                         input()
                     }
-                    if (s.query.isNotEmpty()) IconButton(onClick = {
+                    if (s.query.isNotEmpty()) QuietIconButton(onClick = {
                         s.query = ""
                         focus.requestFocus()
                     }, modifier = Modifier.semantics { contentDescription = "清除搜索词" }) { Symbol(Glyph.Close, Modifier.size(20.dp)) }

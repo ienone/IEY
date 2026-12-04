@@ -64,7 +64,7 @@ internal fun LoginDialog(s: PlayerState) {
                     ) {
                         Text("网易云音乐", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold)
-                        IconButton(onClick = s::dismissLogin, enabled = !submitting,
+                        QuietIconButton(onClick = s::dismissLogin, enabled = !submitting,
                             modifier = Modifier.semantics { contentDescription = "关闭登录" }) {
                             Symbol(Glyph.Close)
                         }

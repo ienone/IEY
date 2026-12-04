@@ -440,7 +440,7 @@ private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLa
                     }
                     IeyMenu(expanded, onDismissRequest = { expanded = false }) {
                         options.forEach { option ->
-                            DropdownMenuItem(text = { if (optionContent == null) Text(optionLabel(option)) else optionContent(option) },
+                            IeyMenuItem(text = { if (optionContent == null) Text(optionLabel(option)) else optionContent(option) },
                                 trailingIcon = if (selected == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                                 onClick = { choose(option); expanded = false })
                         }

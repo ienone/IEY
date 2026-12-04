@@ -152,14 +152,12 @@ private fun ArtistToolbar(
                 ArtistSectionMenu(browser, contentIndex = 3, barHeight = toolbar)
             }
         }
-        if (!LocalToolbarNavigation.current) Box(
-            Modifier.offset(x = DetailBackInset, y = status + (bar - DetailBackSize) / 2).size(DetailBackSize).clip(CircleShape)
-                .clickable(role = Role.Button, onClick = back).semantics { contentDescription = "返回" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(36.dp).background(colors.surface, CircleShape),
-                contentAlignment = Alignment.Center) { Symbol(Glyph.Back, Modifier.size(22.dp), colors.onSurface) }
-        }
+        if (!LocalToolbarNavigation.current) QuietIconButton(
+            onClick = back,
+            modifier = Modifier.offset(x = DetailBackInset, y = status + (bar - DetailBackSize) / 2)
+                .size(DetailBackSize).semantics { contentDescription = "返回" },
+            selectedColor = colors.surface,
+        ) { Symbol(Glyph.Back, Modifier.size(22.dp), colors.onSurface) }
     }
 }
 

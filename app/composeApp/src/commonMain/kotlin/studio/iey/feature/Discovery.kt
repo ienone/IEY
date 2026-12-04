@@ -5,6 +5,7 @@
 
 package studio.iey.feature
 
+import androidx.compose.foundation.indication
 import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.animation.animateColorAsState
@@ -435,10 +436,14 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         enter = expandHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeIn(motion.fastEffectsSpec()),
                         exit = shrinkHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeOut(motion.fastEffectsSpec())) {
                         Box(Modifier.height(48.dp).width(if (compact) 48.dp else 36.dp).testTag("chart-open-${list.id}")
-                            .clickable(interactionSource = arrowInteractions, indication = artRipple(list.sleeve),
+                            .clickable(interactionSource = arrowInteractions, indication = null,
                                 enabled = reveal, role = Role.Button) { s.openPlaylist(list) }
-                            .semantics { contentDescription = openLabel }, contentAlignment = if (compact) Alignment.Center else Alignment.CenterStart) {
-                            Symbol(Glyph.Down, Modifier.size(18.dp).rotate(-90f), ink)
+                            .semantics { contentDescription = openLabel }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(32.dp).clip(RoundedCornerShape(50))
+                                .indication(arrowInteractions, ripple(bounded = false, color = ink)),
+                                contentAlignment = Alignment.Center) {
+                                Symbol(Glyph.Down, Modifier.size(18.dp).rotate(-90f), ink)
+                            }
                         }
                     }
                 }

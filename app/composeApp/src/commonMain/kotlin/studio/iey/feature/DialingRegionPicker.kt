@@ -97,7 +97,7 @@ internal fun DialingRegionPicker(
                         Modifier.width(268.dp).height((48 * matches.size.coerceAtMost(5)).dp)
                     ) {
                         items(matches) { region ->
-                            DropdownMenuItem(
+                            IeyMenuItem(
                                 text = { Text(region.name) },
                                 trailingIcon = { Text("+${region.code}") },
                                 onClick = {

@@ -54,7 +54,7 @@ internal fun <T> SortMenu(value: T, options: List<T>, label: (T) -> String, sele
         button { open = true }
         IeyMenu(open, { open = false }) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(label(option)) },
+                IeyMenuItem(text = { Text(label(option)) },
                     trailingIcon = if (value == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                     onClick = { select(option); open = false })
             }
