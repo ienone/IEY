@@ -15,6 +15,7 @@ python3 scripts/performance/report.py qa_artifacts/performance/{base,current}
 python3 scripts/performance/desktop.py /tmp/iey-artwork --artwork
 python3 scripts/performance/desktop.py /tmp/iey-search --search
 python3 scripts/performance/desktop.py /tmp/iey-artist --artist --runs 5
+python3 scripts/performance/desktop.py /tmp/iey-selection --selection --runs 5
 python3 scripts/performance/desktop.py /tmp/iey-lyrics --lyrics
 python3 scripts/performance/desktop.py /tmp/iey-flow --lyrics --full-flow
 python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
@@ -29,6 +30,7 @@ java -Djava.awt.headless=true -cp "$(cat qa_artifacts/performance/current/classp
 
 - 默认画布为 2200 × 1480 像素，密度 2。使用本地曲库和 48 个封面地址。默认执行三轮首页与发现往返、播放器展开收起、首页滚动。
 - `--artist` 在 390 × 800 和 1280 × 850 的 Compose 场景切换歌手的歌曲与专辑列表。每类预载 100 或 10,000 条，逐帧检查目标内容。每个方向预热三次、测九次，输出中位毫秒数和 UI 线程分配字节。只比较同规模、同尺寸、同标签的结果。
+- `--selection` 在已建立的顺序歌单中交替点播末尾两首。每个 JVM 分别输出 100 首和 10,000 首的单次耗时中位数（纳秒），并检查队列复用和循环顺序。只测播放器状态更新，排除界面绘制、音频和网络。旧版点歌接口的参数差异见探针注释。
 - `--queue N` 打开 N 首歌的队列，每轮在前面三个位置之间往返移动 80 次，检查最终顺序。计时从修改队列到 Metal 完成，不含指针输入和磁盘保存。日志分别记录建立队列和连续移动时 UI 线程的累计分配量。
 - `--artwork` 用内存 JPEG 替代网络传输，保留实际解码和缓存。预热后分别测四个域名轮换和固定域名，输出 96 次请求的取图次数、内存命中次数、缓存字节和总耗时。另用同一张 600 像素封面模拟从缩略图展开、调整窗口再收起，记录实际解码尺寸和缓存占用。
 - `--search` 在桌面 JVM 上用三种视口测综合搜索结果的首次布局和软件绘制。每次更换关键词，预先填入同一批四类结果，跳过网络、输入等待和图片加载。每进程预热三次，随后九次取中位数，同时报告当前线程分配字节和挂载分区数。
