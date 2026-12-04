@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -156,7 +155,7 @@ internal fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: Catalog
                 }
             }
             if (albums) {
-                val rows = releases.items.chunked(columns)
+                val rows = releases.items.gridRows(columns)
                 itemsIndexed(rows, key = { _, row -> "album/${row.first().id}" }) { _, row ->
                     AlbumGalleryRow(row, columns, (width - 16.dp * (columns - 1)) / columns,
                         rowModifier.padding(bottom = 20.dp), showArtists = false, open = s::openAlbum)
@@ -172,15 +171,10 @@ internal fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: Catalog
                     }
                 }
             } else {
-                val rows = detail.tracks.chunked(columns)
+                val rows = detail.tracks.gridRows(columns)
                 itemsIndexed(rows, key = { index, row -> "track/$index/${row.first().id}" }) { rowIndex, row ->
-                    Row(rowModifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        row.forEachIndexed { index, song ->
-                            ArtistSong(s, song, rowIndex * columns + index + 1, source, tokens.size == SizeClass.Compact, Modifier.weight(1f)) {
-                                s.selectSong(song, detail.tracks, source)
-                            }
-                        }
-                        if (row.size < columns) Spacer(Modifier.weight(1f))
+                    TileRow(row, columns, 16.dp, rowModifier.padding(bottom = 4.dp)) { index, song, cell ->
+                        DetailTrack(s, song, rowIndex * columns + index, detail.tracks, source, tokens.size == SizeClass.Compact, cell)
                     }
                 }
                 if (detail.tracks.isEmpty()) item { Label("暂无热门歌曲", muted = true, modifier = rowModifier) }
@@ -324,35 +318,6 @@ internal fun ArtistBiography(biography: String?, compact: Boolean = false) {
     }
 }
 
-@Composable
-private fun ArtistSong(s: PlayerState, track: TrackSummary, rank: Int, source: String, compact: Boolean, modifier: Modifier, play: () -> Unit) {
-    val current = s.track?.id == track.id
-    val base = if (current) currentSongColor() else Color.Transparent
-    val sleeve = track.sleeve
-    SongActions(s, track, modifier) { openMenu ->
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(base)
-                .artCombinedClickable(sleeve, openMenu, onClick = play)
-                .heightIn(min = 72.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (!compact && current) Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) {
-                TrackSignal(s.playing, s.reduced)
-            } else if (!compact) Label(rank.toString(), MaterialTheme.typography.labelLarge, muted = true, modifier = Modifier.width(20.dp))
-            SongCover(s, sleeve, Modifier.size(if (compact) 44.dp else 52.dp), source, signal = compact)
-            Column(Modifier.weight(1f)) {
-                TrackTitle(track.name, current, maxLines = if (compact) 2 else 1)
-                val album = track.album.trim()
-                if (album.isNotEmpty() && !album.equals(track.name.trim(), ignoreCase = true)) {
-                    Label(album, MaterialTheme.typography.bodySmall, muted = true)
-                }
-            }
-            if (!compact) TimeLabel(track.seconds)
-            SongActionButton(track, openMenu)
-        }
-    }
-}
-
 private fun albumColumns(width: Dp, minimum: Dp) =
     ((width + 16.dp) / (minimum + 16.dp)).toInt().coerceIn(if (width >= 296.dp) 2 else 1, 6)
 
@@ -363,7 +328,7 @@ internal fun SharedTransitionScope.AlbumGallery(releases: List<CatalogEntry>, sh
         val columns = albumColumns(maxWidth, minTileWidth * LocalDensity.current.fontScale.coerceAtLeast(1f))
         val cellWidth = (maxWidth - 16.dp * (columns - 1)) / columns
         Column(verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            releases.chunked(columns).forEach { row ->
+            releases.gridRows(columns).forEach { row ->
                 AlbumGalleryRow(row, columns, cellWidth, Modifier.fillMaxWidth(), showArtists, open)
             }
         }
@@ -379,15 +344,14 @@ private fun SharedTransitionScope.AlbumGalleryRow(row: List<CatalogEntry>, colum
     val lines = remember(row, labelWidth, style, measure) {
         if (row.any { measure.measure(it.name, style, constraints = Constraints(maxWidth = labelWidth)).lineCount > 1 }) 2 else 1
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        row.forEach { release -> AlbumTile(release, Modifier.weight(1f), lines, showArtists, open) }
-        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    TileRow(row, columns, 16.dp, modifier) { _, release, cell ->
+        AlbumTile(release, cell, lines, showArtists, balanceTitle = lines > 1, open = open)
     }
 }
 
 @Composable
 internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Modifier, titleLines: Int,
-    showArtists: Boolean, open: (CatalogEntry) -> Unit) {
+    showArtists: Boolean, balanceTitle: Boolean = true, open: (CatalogEntry) -> Unit) {
     Column(
         modifier.clip(RoundedCornerShape(12.dp))
             .artClickable(Sleeve(release.id, release.coverUrl)) { open(release) }
@@ -395,9 +359,11 @@ internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Mo
         Artwork(Sleeve(release.id, release.coverUrl),
             sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
             radius = 12.dp, listTint = true)
-        BalancedText(release.name, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
-            minLines = titleLines, maxLines = 2)
+        val title = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp)
+        // The gallery has already measured every title in a single-line row.
+        if (balanceTitle) BalancedText(release.name, MaterialTheme.typography.titleMedium, MaterialTheme.colorScheme.onSurface,
+            modifier = title, minLines = titleLines, maxLines = 2)
+        else Label(release.name, MaterialTheme.typography.titleMedium, modifier = title.fillMaxWidth(), maxLines = 2)
         if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
             MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
         val metadata = remember(release.publishedMs, release.trackCount) {

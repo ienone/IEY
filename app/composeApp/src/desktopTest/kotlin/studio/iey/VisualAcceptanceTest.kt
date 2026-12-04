@@ -2620,6 +2620,46 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun artistGridOpensAlbumAndPlaysTheChosenTrack() {
+        val tracks = runBlocking { LocalIeyRepository.dailySongs().take(3) }
+        val releases = List(7) { index ->
+            val title = if (index == 1) "这是一张需要换行显示完整标题的专辑" else "唱片 $index"
+            CatalogEntry(index.toULong() + 100uL, title, null, publishedMs = 0L, trackCount = 3)
+        }
+        val repository = object : IeyRepository by LocalIeyRepository {
+            override suspend fun artistTopSongs(id: ULong) = CatalogDetail(CatalogEntry(id, "测试歌手", null), tracks)
+            override suspend fun artistAlbums(id: ULong, offset: Int, limit: Int) = releases.drop(offset).take(limit)
+            override suspend fun albumDetail(id: ULong) = CatalogDetail(releases.single { it.id == id }, tracks)
+        }
+        val player = PlayerState(repository = repository).apply { reduced = true; open("artist/999") }
+        val view = scene(1100, 960, Gesture()) { IeyApp(player, runClock = false) }
+        var time = 0L
+        fun settle(name: String) {
+            repeat(20) { time += 50_000_000L; view.render(time).close() }
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+        }
+        fun press(tag: String) {
+            val node = view.nodes().first { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+            val button = generateSequence(node) { it.parent }.first { SemanticsActions.OnClick in it.config }
+            assertTrue(button.config[SemanticsActions.OnClick].action!!())
+        }
+        try {
+            settle("detail-songs")
+            press("artist-releases-tab")
+            settle("detail-releases")
+            assertTrue(view.hasText(releases[1].name))
+            press("release-art-101")
+            settle("detail-album")
+            press("album-track-${tracks[1].id}")
+            assertEquals(tracks[1].id, player.track?.id)
+            assertEquals("album/101", player.queueSource)
+            assertEquals(tracks[2], player.nextInQueue.first())
+        } finally { view.close() }
+    }
+
+    @Test
     fun browseChartsLibraryAndSearchFacetsThroughTheShell() {
         val state = PlayerState()
         val gesture = Gesture()

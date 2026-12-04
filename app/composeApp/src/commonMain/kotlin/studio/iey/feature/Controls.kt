@@ -184,3 +184,23 @@ internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier:
         }
     }
 }
+
+// The caller supplies an immutable snapshot. Lazy lists only need the rows they display.
+internal fun <T> List<T>.gridRows(columns: Int): List<List<T>> = object : AbstractList<List<T>>() {
+    init { require(columns > 0) }
+    override val size = if (this@gridRows.isEmpty()) 0 else this@gridRows.lastIndex / columns + 1
+    override fun get(index: Int): List<T> {
+        if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+        val start = index * columns
+        return this@gridRows.subList(start, if (index == lastIndex) this@gridRows.size else start + columns)
+    }
+}
+
+@Composable
+internal fun <T> TileRow(row: List<T>, columns: Int, gap: Dp, modifier: Modifier = Modifier,
+    tile: @Composable (Int, T, Modifier) -> Unit) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        row.forEachIndexed { index, item -> tile(index, item, Modifier.weight(1f)) }
+        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
