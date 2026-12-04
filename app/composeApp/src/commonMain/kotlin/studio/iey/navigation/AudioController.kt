@@ -34,7 +34,19 @@ interface AudioController {
 /** A new selection owns each load, even when replaying the same song. Seeking and
  * pausing keep that identity so the decoder can apply them without reopening. */
 abstract class RequestedAudioController internal constructor() : AudioController {
-    internal class Selection(val id: ULong)
+    internal class Selection(val id: ULong, private var initial: StreamResolution? = null) {
+        // A decoder retry must fetch a fresh URL.
+        fun takeInitial() = initial.also { initial = null }
+    }
+
+    internal fun replaceStream(previous: Request?, stream: StreamResolution, position: Long, playing: Boolean): Boolean {
+        val current = requests.value
+        if (current?.selection !== previous?.selection || current != null && current.selection.id != stream.songId) return false
+        val at = if (current?.seekVersion != previous?.seekVersion) current?.seekMs ?: position else position
+        update(Request(Selection(stream.songId, stream), current?.play ?: playing, at))
+        return true
+    }
+
     internal data class Request(val selection: Selection, val play: Boolean, val seekMs: Long? = null, val seekVersion: Long = 0)
     internal val requests = MutableStateFlow<Request?>(null)
     internal val selections = requests.map { it?.selection }.distinctUntilChanged()
@@ -56,7 +68,7 @@ abstract class RequestedAudioController internal constructor() : AudioController
     internal suspend fun resolve(player: PlayerState, selection: Selection): Pair<StreamResolution, String>? {
         val id = selection.id
         val file = if (id.isDeviceSong) player.deviceMusic?.open()?.location(id) ?: error("找不到本地音乐文件") else null
-        val stream = if (file == null) player.resolvePlayback(id)
+        val stream = if (file == null) selection.takeInitial() ?: player.resolvePlayback(id)
             else StreamResolution(id, null, null, null, null, Availability.Playable)
         if (requests.value?.selection != selection) return null
         player.resolved(stream)

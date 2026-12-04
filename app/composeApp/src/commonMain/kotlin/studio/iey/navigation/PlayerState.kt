@@ -752,7 +752,57 @@ class PlayerState(
     var preferredQuality by mutableStateOf(playbackPreferences?.quality ?: repository.defaultQuality)
         private set
 
+    internal class QualityChange(val id: ULong, val quality: Quality, val generation: Long,
+        val previous: RequestedAudioController.Request?)
+    internal var qualityChange by mutableStateOf<QualityChange?>(null)
+        private set
+    internal var qualityMessage by mutableStateOf<String?>(null)
+        private set
+
+    internal fun switchQuality(quality: Quality) {
+        val id = track?.id?.takeUnless { it.isDeviceSong } ?: return
+        preferQuality(quality)
+        if (stream?.actualQuality == quality && stream?.availability == Availability.Playable && playbackError == null) return
+        val previous = (audio as? RequestedAudioController)?.requests?.value
+        qualityChange = QualityChange(id, quality, accountGeneration, previous)
+    }
+
+    internal suspend fun applyQuality(change: QualityChange) {
+        fun current() = qualityChange === change && track?.id == change.id && accountGeneration == change.generation
+        try {
+            if (!current()) return
+            val next = repository.streamInfo(change.id, change.quality)
+            if (!current()) return
+            val old = stream?.takeIf { it.songId == change.id }
+            val full = old?.availability == Availability.Playable
+            qualityMessage = when {
+                next.songId != change.id || next.availability !in listOf(Availability.Playable, Availability.TrialOnly) ||
+                    (audio != null && next.url.isNullOrBlank()) -> "本曲暂时无法切换到该音质"
+                full && next.availability == Availability.TrialOnly -> "该音质仅可试听，已保留完整音源"
+                old?.actualQuality != null && next.actualQuality != change.quality && (full || next.availability == old.availability) ->
+                    "未获得所选音质，继续使用${old.actualQuality.label}"
+                else -> {
+                    val controller = audio as? RequestedAudioController
+                    if (controller == null || controller.replaceStream(change.previous, next, positionMs, playing)) {
+                        stream = next
+                        playbackError = null
+                        resumeSeek = null
+                    }
+                    null
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            if (current()) qualityMessage = "音质切换失败，请重试"
+        } finally {
+            if (qualityChange === change) qualityChange = null
+        }
+    }
+
     fun preferQuality(quality: Quality) {
+        qualityChange = null
+        qualityMessage = null
         preferredQuality = quality
         playbackPreferences?.quality = quality
     }
@@ -861,6 +911,8 @@ class PlayerState(
             fmIndex = selectedSlot
         }
         if (track?.id != song.id) {
+            qualityChange = null
+            qualityMessage = null
             stream = null
             verses = null
         }
@@ -1425,6 +1477,8 @@ class PlayerState(
         queueSource = source
         fmActive = source == "fm"
         if (fmActive) fmIndex = if (slot >= 0) slot else sequence.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        qualityChange = null
+        qualityMessage = null
         if (track?.id != song.id) {
             verses = null
             lyricsFailed = false
@@ -1840,6 +1894,8 @@ class PlayerState(
             playlistTracksFetched = 0
             playlistOrder = null
             track = null
+            qualityChange = null
+            qualityMessage = null
             stream = null
             verses = null
             lyricsFailed = false

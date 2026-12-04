@@ -785,6 +785,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_song_qualities(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
@@ -845,7 +847,7 @@ external fun uniffi_iey_ffi_fn_free_desktopaudioengine(`handle`: Long,uniffi_out
 ): Unit
 external fun uniffi_iey_ffi_fn_constructor_desktopaudioengine_new(uniffi_out_err: UniffiRustCallStatus, 
 ): Long
-external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -855,7 +857,7 @@ external fun uniffi_iey_ffi_fn_method_desktopaudioengine_play(`ptr`: Long,uniffi
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_seek_ms(`ptr`: Long,`ms`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_equalizer(`ptr`: Long,`bands`: RustBuffer.ByValue,`balance`: Byte,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_equalizer(`ptr`: Long,`bands`: RustBuffer.ByValue,`balance`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,`volume`: Float,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
@@ -989,6 +991,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_similar_tracks(`ptr`: Long,`song`:
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_song_qualities(`ptr`: Long,`id`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_today_selection(`ptr`: Long,
@@ -1025,9 +1029,9 @@ external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: U
 ): Unit
 external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_iey_ffi_fn_func_read_local_audio(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_func_read_local_audio(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1359,6 +1363,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_comments() != 29042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_qualities() != 22647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_start_qr_login() != 29923) {
@@ -1925,7 +1932,7 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface DesktopAudioEngineInterface {
     
     fun `loadFile`(`path`: kotlin.String)
-
+    
     fun `loadUrl`(`url`: kotlin.String)
     
     fun `pause`()
@@ -1935,7 +1942,7 @@ public interface DesktopAudioEngineInterface {
     fun `seekMs`(`ms`: kotlin.ULong)
     
     fun `setEqualizer`(`bands`: List<kotlin.Byte>, `balance`: kotlin.Byte)
-
+    
     fun `setVolume`(`volume`: kotlin.Float)
     
     fun `snapshot`(): PlaybackSnapshot
@@ -2051,7 +2058,7 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
 
     
     @Throws(BridgeException::class)override fun `loadFile`(`path`: kotlin.String)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(BridgeException) { _status ->
     UniffiLib.uniffi_iey_ffi_fn_method_desktopaudioengine_load_file(
@@ -2059,10 +2066,10 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
         FfiConverterString.lower(`path`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     @Throws(BridgeException::class)override fun `loadUrl`(`url`: kotlin.String)
         = 
     callWithHandle {
@@ -2116,7 +2123,7 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
 
     
     @Throws(BridgeException::class)override fun `setEqualizer`(`bands`: List<kotlin.Byte>, `balance`: kotlin.Byte)
-        =
+        = 
     callWithHandle {
     uniffiRustCallWithError(BridgeException) { _status ->
     UniffiLib.uniffi_iey_ffi_fn_method_desktopaudioengine_set_equalizer(
@@ -2124,10 +2131,10 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
         FfiConverterSequenceByte.lower(`bands`),FfiConverterByte.lower(`balance`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     @Throws(BridgeException::class)override fun `setVolume`(`volume`: kotlin.Float)
         = 
     callWithHandle {
@@ -2315,13 +2322,13 @@ public interface IeyCoreInterface {
     suspend fun `catalogSaved`(`kind`: CatalogKind, `id`: kotlin.ULong): kotlin.Boolean
     
     suspend fun `changePlaylistTracks`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `operation`: kotlin.String, `ids`: List<kotlin.ULong>)
-
+    
     suspend fun `changeSongComment`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `comment`: kotlin.ULong?, `action`: kotlin.String, `content`: kotlin.String)
-
+    
     suspend fun `cloudLyrics`(`owner`: kotlin.ULong, `id`: kotlin.ULong): LyricDocument
-
+    
     suspend fun `cloudTracks`(`owner`: kotlin.ULong): CloudLibrary
-
+    
     suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?): SongComments
     
     suspend fun `createPlaylist`(`owner`: kotlin.ULong, `name`: kotlin.String, `private`: kotlin.Boolean): PlaylistSummary
@@ -2329,21 +2336,21 @@ public interface IeyCoreInterface {
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
     
     suspend fun `deleteCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong)
-
+    
     suspend fun `deletePlaylist`(`owner`: kotlin.ULong, `id`: kotlin.ULong)
-
+    
     suspend fun `dialingRegions`(): List<DialingRegion>
     
     suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
     
     suspend fun `dislikeDaily`(`owner`: kotlin.ULong, `song`: kotlin.ULong)
-
+    
     suspend fun `editPlaylistInfo`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `name`: kotlin.String, `description`: kotlin.String)
-
+    
     fun `exportCredentials`(): kotlin.String?
     
     suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): List<TrackSummary>
-
+    
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
@@ -2359,11 +2366,11 @@ public interface IeyCoreInterface {
     fun `logout`()
     
     suspend fun `lyricSearch`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
-
+    
     suspend fun `lyrics`(`id`: kotlin.ULong): LyricDocument
     
     suspend fun `matchCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `target`: kotlin.ULong)
-
+    
     suspend fun `newReleases`(`region`: kotlin.UInt): List<NewRelease>
     
     suspend fun `pastSelection`(`date`: kotlin.String): DailySelection
@@ -2379,13 +2386,13 @@ public interface IeyCoreInterface {
     suspend fun `playlistDetail`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): PlaylistDetail
     
     suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>): List<TrackSummary>
-
+    
     suspend fun `pollQrLogin`(`challenge`: QrChallenge): QrLoginState
     
     fun `profile`(): UserProfile?
     
     suspend fun `radioMode`(`owner`: kotlin.ULong, `mode`: kotlin.String): List<TrackSummary>
-
+    
     suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
     
     suspend fun `recentSongs`(`limit`: kotlin.UInt): List<TrackSummary>
@@ -2393,7 +2400,7 @@ public interface IeyCoreInterface {
     suspend fun `recommendationDates`(): List<kotlin.String>
     
     suspend fun `reportListen`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `source`: kotlin.ULong?, `seconds`: kotlin.UInt)
-
+    
     suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
     
     suspend fun `restore`(`stored`: kotlin.String): UserProfile
@@ -2407,7 +2414,7 @@ public interface IeyCoreInterface {
     suspend fun `searchPlaylists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<PlaylistSummary>
     
     suspend fun `searchTerms`(`keywords`: kotlin.String): List<kotlin.String>
-
+    
     suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
     
     suspend fun `sendLoginCode`(`phone`: kotlin.String, `country`: kotlin.String)
@@ -2419,8 +2426,10 @@ public interface IeyCoreInterface {
     suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
     
     suspend fun `similarTracks`(`song`: kotlin.ULong): List<TrackSummary>
-
+    
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
+    
+    suspend fun `songQualities`(`id`: kotlin.ULong): List<Quality>
     
     suspend fun `startQrLogin`(): QrChallenge
     
@@ -2447,7 +2456,7 @@ public interface IeyCoreInterface {
     suspend fun `toplists`(): List<PlaylistSummary>
     
     suspend fun `trackDetail`(`song`: kotlin.ULong): TrackSummary
-
+    
     suspend fun `userPlayRecord`(`userId`: kotlin.ULong, `week`: kotlin.Boolean): List<PlayRecordEntry>
     
     suspend fun `userPlaylists`(`userId`: kotlin.ULong): List<PlaylistSummary>
@@ -2701,13 +2710,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `changeSongComment`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `comment`: kotlin.ULong?, `action`: kotlin.String, `content`: kotlin.String) {
@@ -2723,13 +2732,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `cloudLyrics`(`owner`: kotlin.ULong, `id`: kotlin.ULong) : LyricDocument {
@@ -2750,7 +2759,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `cloudTracks`(`owner`: kotlin.ULong) : CloudLibrary {
@@ -2771,7 +2780,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?) : SongComments {
@@ -2850,13 +2859,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `deletePlaylist`(`owner`: kotlin.ULong, `id`: kotlin.ULong) {
@@ -2872,13 +2881,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `dialingRegions`() : List<DialingRegion> {
@@ -2937,13 +2946,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `editPlaylistInfo`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `name`: kotlin.String, `description`: kotlin.String) {
@@ -2959,13 +2968,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)override fun `exportCredentials`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithHandle {
@@ -2977,9 +2986,9 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
     )
     }
+    
 
-
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong) : List<TrackSummary> {
@@ -3000,7 +3009,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean) {
@@ -3161,7 +3170,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `lyrics`(`id`: kotlin.ULong) : LyricDocument {
@@ -3198,13 +3207,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `newReleases`(`region`: kotlin.UInt) : List<NewRelease> {
@@ -3372,7 +3381,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `pollQrLogin`(`challenge`: QrChallenge) : QrLoginState {
@@ -3428,7 +3437,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `recentHistory`(`limit`: kotlin.UInt) : List<RecentPlay> {
@@ -3507,13 +3516,13 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
         // lift function
         { Unit },
-
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality) : StreamResolution {
@@ -3660,7 +3669,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<TrackSummary> {
@@ -3782,7 +3791,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String) : SongComments {
@@ -3798,6 +3807,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `songQualities`(`id`: kotlin.ULong) : List<Quality> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_song_qualities(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeQuality.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -4080,7 +4110,7 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
 
-
+    
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `userPlayRecord`(`userId`: kotlin.ULong, `week`: kotlin.Boolean) : List<PlayRecordEntry> {
@@ -4631,17 +4661,17 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
 
 data class CloudLibrary (
     val `tracks`: List<TrackSummary>
-    ,
+    , 
     val `used`: kotlin.ULong?
-    ,
+    , 
     val `capacity`: kotlin.ULong?
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -4818,21 +4848,21 @@ public object FfiConverterTypeListenerDetails: FfiConverterRustBuffer<ListenerDe
 
 data class LocalAudioTags (
     val `title`: kotlin.String
-    ,
+    , 
     val `artist`: kotlin.String
-    ,
+    , 
     val `album`: kotlin.String
-    ,
+    , 
     val `durationMs`: kotlin.ULong
-    ,
+    , 
     val `artwork`: kotlin.ByteArray?
-
+    
 ){
+    
 
+    
 
-
-
-
+    
     companion object
 }
 
@@ -5470,9 +5500,9 @@ public object FfiConverterTypeSavedCatalogPage: FfiConverterRustBuffer<SavedCata
 
 data class SongComment (
     val `authorId`: kotlin.ULong?
-    ,
+    , 
     val `liked`: kotlin.Boolean
-    ,
+    , 
     val `id`: kotlin.ULong
     , 
     val `author`: kotlin.String
@@ -7402,6 +7432,34 @@ public object FfiConverterSequenceTypeWordTiming: FfiConverterRustBuffer<List<Wo
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeQuality: FfiConverterRustBuffer<List<Quality>> {
+    override fun read(buf: ByteBuffer): List<Quality> {
+        val len = buf.getInt()
+        return List<Quality>(len) {
+            FfiConverterTypeQuality.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Quality>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeQuality.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Quality>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeQuality.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULong, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.ULong, kotlin.String> {
         val len = buf.getInt()
@@ -7446,21 +7504,21 @@ public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULon
             return FfiConverterTypeLocalAudioTags.lift(
     uniffiRustCallWithError(BridgeException) { _status ->
     UniffiLib.uniffi_iey_ffi_fn_func_read_local_audio(
-
+    
         FfiConverterString.lower(`path`),_status)
 }
     )
     }
-
+    
  fun `spectrumFromPcm16`(`sampleRate`: kotlin.UInt, `pcm`: kotlin.ByteArray): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_iey_ffi_fn_func_spectrum_from_pcm16(
-
+    
         FfiConverterUInt.lower(`sampleRate`),FfiConverterByteArray.lower(`pcm`),_status)
 }
     )
     }
-
+    
 
 

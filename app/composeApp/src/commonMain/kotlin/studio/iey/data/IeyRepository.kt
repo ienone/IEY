@@ -326,6 +326,7 @@ interface IeyRepository {
 
     suspend fun lyrics(id: ULong): LyricDocument
 
+    suspend fun songQualities(id: ULong): Set<Quality>? = null
     suspend fun streamInfo(id: ULong, quality: Quality = defaultQuality): StreamResolution
 }
 

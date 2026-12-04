@@ -316,6 +316,12 @@ class RustIeyRepository(
                 }
             )
 
+    override suspend fun songQualities(id: ULong) = withContext(Dispatchers.IO) {
+        core.songQualities(id).mapTo(mutableSetOf()) { level ->
+            Quality.entries.first { it.name.equals(level.name, ignoreCase = true) }
+        }
+    }
+
     override suspend fun streamInfo(id: ULong, quality: Quality) =
         withContext(Dispatchers.IO) {
             val stream = core.resolveStream(id, RustQuality.valueOf(quality.name.uppercase()))

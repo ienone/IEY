@@ -158,6 +158,7 @@ forward_core! {
     fn set_catalog_saved(owner: u64, kind: CatalogKind, id: u64, saved: bool) -> ();
     fn set_playlist_saved(playlist_id: u64, saved: bool) -> ();
     fn similar_tracks(song: u64) -> Vec<TrackSummary>;
+    fn song_qualities(id: u64) -> Vec<Quality>;
     fn today_selection() -> DailySelection;
     fn together_create(owner: u64) -> TogetherRoom;
     fn together_status(owner: u64) -> Option<TogetherRoom>;
