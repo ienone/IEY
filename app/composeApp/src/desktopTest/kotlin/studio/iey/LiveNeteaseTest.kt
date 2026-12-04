@@ -1558,8 +1558,8 @@ class LiveNeteaseTest {
                         click(checkNotNull(byDescription("待播队列")))
                         val current = player.track!!.id
                         val third = player.nextInQueue[2]
-                        scene.awaitUiFrame { byText("编辑") != null }
-                        click(checkNotNull(byText("编辑")))
+                        scene.awaitUiFrame { byDescription("编辑待播队列") != null }
+                        click(checkNotNull(byDescription("编辑待播队列")))
                         scene.awaitUiFrame { byDescription("${third.name}的队列操作") != null }
                         click(checkNotNull(byDescription("${third.name}的队列操作")))
                         scene.awaitUiFrame { byText("下一首播放") != null }
@@ -1858,8 +1858,8 @@ class LiveNeteaseTest {
                                 label("下一首播放《${song.name}》") == null && label("查看队列") != null
                         }
                         tap(label("查看队列"))
-                        scene.awaitUiFrame { tag("queue-panel") != null && label("编辑") != null }
-                        tap(label("编辑"))
+                        scene.awaitUiFrame { tag("queue-panel") != null && label("编辑待播队列") != null }
+                        tap(label("编辑待播队列"))
                         scene.awaitUiFrame { label("${other.name}的队列操作") != null }
                         tap(label("${other.name}的队列操作"))
                         scene.awaitUiFrame { label("从队列移除") != null }
@@ -2020,7 +2020,10 @@ class LiveNeteaseTest {
                 s.signedIn(name)
                 val scene = appScene(s, 390, 844, ui, fontScale = scale)
                 fun tag(value: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.TestTag) == value }
-                fun label(text: String) = scene.findNode { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { value -> value.text == text } }
+                fun label(text: String) = scene.findNode {
+                    text in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() ||
+                        it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { value -> value.text == text }
+                }
                 fun ensureReadable(node: SemanticsNode) {
                     val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     check(node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts))
@@ -2068,7 +2071,7 @@ class LiveNeteaseTest {
                     assertTrue(queue.boundsInRoot.height >= 47f, "队列按钮应在窗口内完整可见 ${queue.boundsInRoot}")
                     check(ImageIO.write(scene.capture(), "png", File(output, "stage-large-text-$scale.png")))
                     check(queue.config[SemanticsActions.OnClick].action!!.invoke())
-                    scene.awaitUiFrame { tag("queue-panel") != null && label("编辑") != null }
+                    scene.awaitUiFrame { tag("queue-panel") != null && label("编辑待播队列") != null }
                 }
             }
         }

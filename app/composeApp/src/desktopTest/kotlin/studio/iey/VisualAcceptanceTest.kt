@@ -3491,6 +3491,22 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun trackpadKeepsItsAxisAndRowUntilTheGestureEnds() {
+        val axis = studio.iey.feature.QueueWheelAxis()
+        val first = Any()
+        val second = Any()
+        val moves = mutableListOf<Float>()
+        fun scroll(t: Long, x: Float, y: Float, row: Any) = axis.route(t, x, y, row) { moves += it }
+        assertFalse(scroll(0, 1f, 3f, first))
+        assertFalse(scroll(15, 4f, 1f, second))
+        assertTrue(scroll(250, 5f, 1f, first))
+        assertTrue(scroll(264, 1f, 4f, first))
+        assertTrue(scroll(280, 4f, 1f, second))
+        assertEquals(listOf(5f, 1f), moves)
+        assertFalse(scroll(500, 1f, 2f, second))
+    }
+
+    @Test
     fun pinnedWorkspaceKeepsNavigationAndSwitchesToLyrics() = runBlocking {
         val player = PlayerState().apply { reduced = true }
         player.loadDaily()
@@ -3500,6 +3516,8 @@ class VisualAcceptanceTest {
         try {
             suspend fun settle() = repeat(12) { surface.render(System.nanoTime()).close(); kotlinx.coroutines.delay(12) }
             settle()
+            fun canvasWidth() = surface.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "listening-main" }.boundsInRoot.width
+            val floatingWidth = canvasWidth()
             surface.tap("固定")
             settle()
             fun bounds(tag: String) = surface.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
@@ -3510,6 +3528,8 @@ class VisualAcceptanceTest {
                 assertEquals(canvas.bottom, sidebar.bottom, 1f)
             }
             aligned()
+            assertTrue(canvasWidth() < floatingWidth)
+            assertFalse(surface.hasText("接下来　${player.pendingRows.size} 首"))
             assertTrue(surface.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "navigation-rail" })
             surface.render(System.nanoTime()).use { image ->
                 image.encodeToData()!!.use { save("pinned-queue", ImageIO.read(ByteArrayInputStream(it.bytes))) }
@@ -3531,6 +3551,14 @@ class VisualAcceptanceTest {
             surface.tap("关闭侧栏")
             settle()
             assertFalse(player.queue)
+            assertEquals(floatingWidth, canvasWidth())
+            player.queue = true
+            settle()
+            assertEquals(floatingWidth, canvasWidth())
+            assertFalse(surface.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "listening-sidebar" })
+            surface.render(System.nanoTime()).use { image ->
+                image.encodeToData()!!.use { save("floating-queue", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
         } finally { surface.close() }
     }
 
@@ -3742,9 +3770,9 @@ class VisualAcceptanceTest {
         try {
             settle()
             val firstTop = copies("queued").first().boundsInRoot.top
-            tapLabel("编辑")
+            view.tap("编辑待播队列")
             settle()
-            assertTrue(view.hasText("清空待播"))
+            assertTrue(view.nodes().any { "清空待播" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
             assertEquals(firstTop, copies("queued").first().boundsInRoot.top, 1f)
             view.render(time).use { image ->
                 image.encodeToData()!!.use { save("phone-queue-duplicates", ImageIO.read(ByteArrayInputStream(it.bytes))) }
@@ -3779,7 +3807,7 @@ class VisualAcceptanceTest {
         try {
             fun settle() = repeat(14) { surface.render(System.nanoTime()).close(); Thread.sleep(18) }
             settle()
-            val edit = assertNotNull(surface.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.Text)?.any { line -> line.text == "编辑" } == true }, "待播队列未显示编辑入口")
+            val edit = assertNotNull(surface.nodes().firstOrNull { "编辑待播队列" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }, "待播队列未显示编辑入口")
             val at = edit.boundsInRoot.center
             surface.sendPointerEvent(PointerEventType.Press, at)
             surface.sendPointerEvent(PointerEventType.Release, at)

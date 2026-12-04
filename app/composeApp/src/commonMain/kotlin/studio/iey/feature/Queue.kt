@@ -89,6 +89,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
             showQueueStart = false
         }
     }
+    val wheelAxis = remember(list) { QueueWheelAxis() }
     val sorting = remember(editing, s.queueSource, list) { QueueDrag(list, s) }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
     val speed = with(LocalDensity.current) { 680.dp.toPx() }
@@ -134,16 +135,16 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
             }
             if (wide && searching) Spacer(Modifier.height(8.dp))
             if (searching && (matches?.size ?: count) == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
-            QueueColumns(s, song.takeUnless { searching }, pinned, wide) {
+            QueueColumns(s, song.takeUnless { searching }, wide) {
                 val section = when {
-                    count > 0 -> "接下来　$count 首"
+                    count > 0 -> "$count 首"
                     s.fmActive -> "下一首由私人 FM 推荐"
                     else -> "没有待播歌曲"
                 }
                 if (!wide || !searching) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val canSave = editing && s.repository is studio.iey.data.PlaylistManagement &&
                         s.account != null && s.upcoming.none { it.id.isDeviceSong }
-                    val stacked = maxWidth < (if (canSave) 360.dp else 256.dp) * LocalDensity.current.fontScale
+                    val stacked = maxWidth < (if (canSave) 310.dp else 256.dp) * LocalDensity.current.fontScale
                     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
                         if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
                             modifier = Modifier.padding(top = 8.dp))
@@ -152,12 +153,12 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                             if (pinned && count > 0 && !editing && !searching)
                                 Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
                             if (editing) {
-                                if (canSave) TextButton(onClick = { saving = s.upcoming.map { it.id }.distinct() }) { Text("保存到歌单") }
-                                TextButton(onClick = { clearing = true }) { Text("清空待播") }
+                                if (canSave) Action(Glyph.Bookmark, "保存到歌单", { saving = s.upcoming.map { it.id }.distinct() }, ActionTone.Ghost, size = 48.dp, filled = false)
+                                Action(Glyph.Delete, "清空待播", { clearing = true }, ActionTone.Ghost, size = 48.dp)
                             } else if (song != null && !s.fmActive) QueueMode(s)
                             if (stacked) Spacer(Modifier.weight(1f))
                             if (editing) FilledTonalButton(onClick = { editing = false }) { Text("完成") }
-                            else if (editable && !searching) TextButton(onClick = { editing = true }) { Text("编辑") }
+                            else if (editable && !searching) Action(Glyph.Edit, "编辑待播队列", { editing = true }, ActionTone.Ghost, size = 48.dp)
                         }
                     }
                 }
@@ -171,7 +172,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     items(visibleCount, key = { index -> upcoming[queueSlot(index)].key }) { index ->
                         val slot = queueSlot(index)
                         QueueEntry(s, upcoming[slot], rememberUpdatedState(slot), index == 0, index == visibleCount - 1,
-                            compact, editable, editing, sorting, showStart = { showQueueStart = true }) {
+                            compact, editable, editing, sorting, wheelAxis, showStart = { showQueueStart = true }) {
                             if (searching) {
                                 searching = false
                                 showQueueStart = true
@@ -187,7 +188,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
 // Keep the moving position out of composition. Only an action or an open menu needs it.
 @Composable
 private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: State<Int>, first: Boolean,
-    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag,
+    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag, wheelAxis: QueueWheelAxis,
     showStart: () -> Unit, chosen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val track = row.song
@@ -212,7 +213,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
             s.moveQueuedSong(queuePosition(), 0)
             showStart()
         }
-        QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
+        QueueSwipe(wheelAxis, editable, itemShape, s.reduced, remove, playNext) {
             Row(Modifier.fillMaxWidth().graphicsLayer {
                     translationY = sorting.translation(row.key)
                     if (lifted) {
@@ -236,7 +237,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                 if (!editing) {
                     if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
                 } else Box {
-                    IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
+                    QuietIconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
                         .testTag("queue-handle-${track.id}")
                         .semantics { contentDescription = "${track.name}的队列操作" }) {
                         Symbol(Glyph.DragHandle, Modifier.size(24.dp), cs.onSurfaceVariant)
@@ -248,10 +249,10 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                             actions = false
                             s.moveQueuedSong(queuePosition(), to)
                         }
-                        if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
-                        if (index < lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
-                        if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
-                        if (index < lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(lastIndex) })
+                        if (index > 0) IeyMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
+                        if (index < lastIndex) IeyMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
+                        if (index > 1) IeyMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
+                        if (index < lastIndex - 1) IeyMenuItem(text = { Text("移到队尾") }, onClick = { move(lastIndex) })
                     }
                 }
             }
@@ -260,31 +261,24 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
 }
 
 @Composable
-private fun QueueColumns(s: PlayerState, song: TrackSummary?, pinned: Boolean, wide: Boolean,
+private fun QueueColumns(s: PlayerState, song: TrackSummary?, wide: Boolean,
     content: @Composable ColumnScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         if (wide && song != null) {
             Column(Modifier.fillMaxWidth(.39f).verticalScroll(rememberScrollState())) {
-                CurrentQueueSong(s, song, pinned)
+                CurrentQueueSong(s, song)
             }
         }
         Column(Modifier.weight(1f)) {
-            if (!wide && song != null) CurrentQueueSong(s, song, pinned)
+            if (!wide && song != null) CurrentQueueSong(s, song)
             content()
         }
     }
 }
 
 @Composable
-private fun CurrentQueueSong(s: PlayerState, song: TrackSummary, pinned: Boolean) {
+private fun CurrentQueueSong(s: PlayerState, song: TrackSummary) {
     val cs = MaterialTheme.colorScheme
-    s.playbackOrigin()?.let { (title, route) ->
-        TextButton(onClick = {
-            s.queue = pinned
-            s.expansionTarget = 0f
-            s.returnToOrigin(route, song.id)
-        }) { Label("来自 · $title", MaterialTheme.typography.labelLarge) }
-    }
     val morph by animateFloatAsState(if (s.playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
@@ -326,7 +320,7 @@ private fun QueueMode(s: PlayerState) {
         }
         IeyMenu(open, onDismissRequest = { open = false }, shape = RoundedCornerShape(18.dp)) {
             PlaybackMode.entries.forEach { option ->
-                DropdownMenuItem(text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
+                IeyMenuItem(text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
                     trailingIcon = if (option == mode) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                     modifier = Modifier.testTag("mode-${option.name}"),
                     onClick = { s.changePlaybackMode(option); open = false })
@@ -335,8 +329,26 @@ private fun QueueMode(s: PlayerState) {
     }
 }
 
+// Trackpads send diagonal deltas and momentum across several rows. Choose one
+// axis for the burst, and keep a horizontal gesture on the row where it began.
+internal class QueueWheelAxis {
+    private var last = Long.MIN_VALUE
+    private var horizontal = false
+    private var owner: Any? = null
+
+    fun route(time: Long, x: Float, y: Float, row: Any, move: (Float) -> Unit): Boolean {
+        if (time < last || last == Long.MIN_VALUE || time - last > 170L) {
+            horizontal = abs(x) > abs(y) * 1.35f
+            owner = if (horizontal) row else null
+        }
+        last = time
+        if (horizontal && owner === row) move(x)
+        return horizontal
+    }
+}
+
 @Composable
-private fun QueueSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boolean, remove: () -> Unit,
+private fun QueueSwipe(axis: QueueWheelAxis, enabled: Boolean, shape: RoundedCornerShape, reduced: Boolean, remove: () -> Unit,
     playNext: () -> Unit, row: @Composable () -> Unit) {
     if (!enabled) { row(); return }
     val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * .40f })
@@ -360,18 +372,20 @@ private fun QueueSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boo
         wheelOffset = 0f
         if (target < 0) latestRemove() else if (target > 0) latestNext()
     }
-    val wheel = Modifier.pointerInput(Unit) {
+    val owner = remember { Any() }
+    val wheel = Modifier.pointerInput(axis) {
         awaitPointerEventScope {
             while (true) {
-                val event = awaitPointerEvent()
+                val event = awaitPointerEvent(PointerEventPass.Initial)
                 if (event.type != PointerEventType.Scroll) continue
                 val change = event.changes.firstOrNull() ?: continue
+                if (change.isConsumed) continue
                 val delta = change.scrollDelta
-                if (change.isConsumed || abs(delta.x) <= abs(delta.y)) continue
-                rowWidth = size.width
-                wheelOffset = (wheelOffset - delta.x * 24.dp.toPx()).coerceIn(-size.width.toFloat(), size.width.toFloat())
-                wheelEvent++
-                change.consume()
+                if (axis.route(change.uptimeMillis, delta.x, delta.y, owner) { dx ->
+                    rowWidth = size.width
+                    wheelOffset = (wheelOffset - dx * 24.dp.toPx()).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                    wheelEvent++
+                }) change.consume()
             }
         }
     }
@@ -383,9 +397,9 @@ private fun QueueSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boo
         }
     }, backgroundContent = {
         val deleting = wheelOffset < 0 || wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-        val scale by animateFloatAsState(if (state.targetValue != SwipeToDismissBoxValue.Settled || wheelOffset != 0f && abs(wheelOffset) >= threshold) 1.18f
-            else if (wheelOffset != 0f || state.dismissDirection != SwipeToDismissBoxValue.Settled) 1f else .65f,
-            if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio = .53f))
+        val armed = if (wheelOffset != 0f) abs(wheelOffset) >= threshold else state.targetValue != SwipeToDismissBoxValue.Settled
+        val pulse by animateFloatAsState(if (armed) 1f else 0f,
+            if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 460f))
         if (wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart) {
             val density = LocalDensity.current
@@ -398,8 +412,15 @@ private fun QueueSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boo
             Box(Modifier.width(exposed).fillMaxHeight().padding(horizontal = 2.dp, vertical = 3.dp)
                 .clip(RoundedCornerShape(50)).background(if (deleting) colors.errorContainer else colors.primaryContainer),
                 contentAlignment = Alignment.Center) {
-                Symbol(if (deleting) Glyph.Discard else Glyph.Next, Modifier.size(23.dp).graphicsLayer {
-                    scaleX = scale; scaleY = scale
+                Symbol(if (deleting) Glyph.Delete else Glyph.Next, Modifier.size(23.dp).graphicsLayer {
+                    if (!reduced) {
+                        val reveal = (abs(offset) / 56.dp.toPx()).coerceIn(0f, 1f)
+                        scaleX = .65f + .35f * reveal + .16f * pulse
+                        scaleY = scaleX
+                        alpha = reveal
+                        rotationZ = if (deleting) 18f * (1f - reveal) - 12f * pulse else 0f
+                        translationX = if (deleting) 0f else (5f * pulse - 6f * (1f - reveal)) * 1.dp.toPx()
+                    }
                 }, if (deleting) colors.onErrorContainer else colors.onPrimaryContainer)
             }
         }
