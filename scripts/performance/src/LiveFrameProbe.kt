@@ -125,7 +125,8 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
     fun field(name: String) = view.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(view)
     val scene = field("scene") as androidx.compose.ui.scene.ComposeScene
     val clock = field("frameRecomposer") as androidx.compose.ui.platform.FrameRecomposer
-    val lines = mutableListOf("phase,step,frame,ui_ms,total_ms")
+    val lines = mutableListOf("phase,step,frame,ui_ms,total_ms,replay_ms,submit_wait_ms")
+    var replayClip: Rect? = null
     var ns = 0L
     fun frame(phase: String, step: Int, i: Int, edit: () -> Unit = {}) {
         ns += 8_333_333L
@@ -138,10 +139,17 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         recorder.finishRecordingAsPicture().use {
             val ui = System.nanoTime()
             surface.canvas.clear(0)
+            val clip = replayClip.takeIf { phase == "queue" }
+            if (clip != null) {
+                surface.canvas.save()
+                surface.canvas.clipRect(clip)
+            }
             surface.canvas.drawPicture(it)
+            if (clip != null) surface.canvas.restore()
+            val replay = System.nanoTime()
             gpu.flushAndSubmit(surface, true)
             val end = System.nanoTime()
-            lines.add("$phase,$step,$i,${(ui - begin) / 1e6},${(end - begin) / 1e6}")
+            lines.add("$phase,$step,$i,${(ui - begin) / 1e6},${(end - begin) / 1e6},${(replay - ui) / 1e6},${(end - replay) / 1e6}")
         }
     }
 
@@ -184,6 +192,24 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         state.queue = true
         sample("open_queue", 0, 90)
         check(node("queue-list").boundsInRoot.height > 0)
+        if (java.lang.Boolean.getBoolean("iey.cyclePanel")) {
+            var allocated = 0L
+            repeat(cycles) { cycle ->
+                for (open in listOf(false, true)) {
+                    val beforePanel = allocations.currentThreadAllocatedBytes
+                    state.queue = open
+                    sample(if (open) "reopen" else "dismiss", cycle, 90)
+                    allocated += allocations.currentThreadAllocatedBytes - beforePanel
+                    val mounted = view.semanticsOwners.any { owner ->
+                        owner.unmergedRootSemanticsNode.tree().any {
+                            it.config.getOrNull(SemanticsProperties.TestTag) == "queue-panel"
+                        }
+                    }
+                    check(mounted == open)
+                }
+            }
+            println("panel_ui_bytes=$allocated")
+        }
         val drag = java.lang.Boolean.getBoolean("iey.dragQueue")
         if (drag) {
             val edit = node("queue-panel").tree().first { n ->
@@ -193,6 +219,15 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
             view.sendPointerEvent(PointerEventType.Release, edit, type = PointerType.Touch)
             sample("edit", 0, 60)
         }
+        // Diagnostic only. Clipped replay changes the workload, never use it as a full-frame result.
+        val panel = node("queue-panel").boundsInRoot
+        replayClip = when (val region = System.getProperty("iey.replayRegion", "full")) {
+            "full" -> null
+            "panel" -> Rect.makeLTRB(panel.left, panel.top, panel.right, panel.bottom)
+            "left" -> Rect.makeLTRB(0f, 0f, panel.left, h.toFloat())
+            else -> error("Unknown replay region $region")
+        }
+        println("queue_panel=$panel replay_clip=$replayClip")
         var bytes = 0L
         repeat(cycles) { cycle ->
             val start = if (drag) node("queue-handle-${songs[1].id}").boundsInRoot.center else null

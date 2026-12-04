@@ -14,12 +14,15 @@ parser = argparse.ArgumentParser()
 parser.add_argument("serial")
 parser.add_argument("output", type=Path)
 parser.add_argument("--startup-only", action="store_true")
+parser.add_argument("--queue-panel", action="store_true", help="Start on the paused player with the queue button visible")
 parser.add_argument("--trace", action="store_true", help="Capture a SurfaceFlinger FrameTimeline for each action")
 parser.add_argument("--screenshots", action="store_true", help="Save local screenshots for visual verification")
 parser.add_argument("--search", type=int, nargs=5, metavar=("WIDTH", "X", "Y", "W", "H"), help="Screen width and search label rectangle in physical pixels for RGBA screenshot timing")
 parser.add_argument("--points", help="Verified discovery, home, dock and collapse coordinates x,y separated by spaces")
 parser.add_argument("--runs", type=int, default=3)
 args = parser.parse_args()
+if args.queue_panel and (args.points or args.search or args.startup_only):
+    parser.error("--queue-panel uses the current player and accessibility labels")
 if args.runs < 1:
     parser.error("--runs must be positive")
 if args.points and not re.fullmatch(r"\d+,\d+(?: +\d+,\d+){3}", args.points):
@@ -61,7 +64,10 @@ def locate(label):
                    key=lambda n: bounds(n)[3] - bounds(n)[1])
         x, y, right, bottom = bounds(dock)
         return x + (right - x) // 3, (y + bottom) // 2
-    node = next(n for n in nodes if label in (n.get("text"), n.get("content-desc")))
+    candidates = [n for n in nodes if label in (n.get("text"), n.get("content-desc"))]
+    if not candidates:
+        raise RuntimeError(f"Missing control: {label}")
+    node = candidates[0]
     x, y, right, bottom = bounds(node)
     return (x + right) // 2, (y + bottom) // 2
 
@@ -92,6 +98,17 @@ def measure(label, path):
     if args.trace:
         time.sleep(1.2)
         subprocess.run(["adb", "-s", args.serial, "pull", trace, str(path.with_suffix(".pftrace"))], check=True)
+    if args.queue_panel:
+        # Emulators can report zero DisplayPresentTime. Keep these UI timings separate.
+        rows = [r for block in raw.split("---PROFILEDATA---")[1::2]
+                for r in csv.DictReader(io.StringIO(block.strip())) if r.get("Flags") == "0"]
+        ui = sorted((int(r["SyncQueued"]) - int(r["FrameStartTime"])) / 1e6 for r in rows
+                    if 0 < int(r["FrameStartTime"]) <= int(r["SyncQueued"]) < 2**62)
+        if len(ui) < 3:
+            raise RuntimeError(f"Missing UI timestamps for {label}")
+        print(path.stem, len(ui), "ui_ms_p50_p95_max",
+              *(round(ui[math.ceil(len(ui)*p)-1], 3) for p in (.5, .95, 1)), flush=True)
+        return
     rows = frames(raw)
     present = sorted(set(int(r["DisplayPresentTime"]) for r in rows))
     gaps = sorted((b-a)/1e6 for a, b in zip(present, present[1:]))
@@ -149,6 +166,11 @@ if args.search:
 points = dict(zip(["发现", "首页", "展开播放器", "收起舞台"],
                   [tuple(map(int, pair.split(","))) for pair in args.points.split()])) if args.points else {}
 for i in range(args.runs):
+    if args.queue_panel:
+        measure("待播队列", args.output / f"{i}-open.txt")
+        measure("关闭队列", args.output / f"{i}-close.txt")
+        locate("待播队列")
+        continue
     shell("am force-stop studio.iey")
     with ThreadPoolExecutor(1) as pool:
         begin = time.monotonic()

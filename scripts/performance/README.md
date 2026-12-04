@@ -34,6 +34,9 @@ java -Djava.awt.headless=true -cp "$(cat qa_artifacts/performance/current/classp
 - `--selection` 在已建立的顺序歌单中交替点播末尾两首。每个 JVM 分别输出 100 首和 10,000 首的单次耗时中位数（纳秒），并检查队列复用和循环顺序。只测播放器状态更新，排除界面绘制、音频和网络。旧版点歌接口的参数差异见探针注释。
 - `--queue N` 打开 N 首歌的队列，每轮在前面三个位置之间往返移动 80 次，检查最终顺序。计时从修改队列到 Metal 完成，不含指针输入和磁盘保存。日志分别记录建立队列和连续移动时 UI 线程的累计分配量。
 - `--queue N --drag` 点击编辑按钮，向第一首待播歌曲的把手发送触摸事件。每轮用 80 帧往返拖到第三个位置两次，每到端点核对歌曲顺序和拖动状态，松手后检查结束状态。报告的 queue 阶段只统计移动帧，进入编辑和松手回弹另记为 edit 和 release。直接改顺序与触摸拖动的移动次数不同，应分别比较新旧版本。
+- `--queue N --cycle-panel` 在排序前反复关闭、打开队列，每次各采 90 帧并核对面板是否仍在界面树中。日志的 panel_ui_bytes 是这些轮次合计的 UI 线程分配。可以同时加 `--drag`。
+- `--queue N --replay-region panel` 或 `left` 仅在移动阶段裁剪绘制回放，用于判断不同区域的开销。每种场景使用独立输出目录。裁剪仍会清空整张画布，队列区也包含其下方的内容。
+- Metal CSV 中 ui_ms 截止到 Compose 录制完成，replay_ms 包含清屏和 Skia 回放，submit_wait_ms 包含提交命令与同步等待。各阶段的 P95 可能来自不同帧，总耗时请直接看 total_ms。
 - 曲库探针同时校验跨队尾移动、分散位置的短距离移动和整队首尾移动。每批恢复原顺序，比较耗时前先核对校验值。
 - `--artwork` 用内存 JPEG 替代网络传输，保留实际解码和缓存。预热后分别测四个域名轮换和固定域名，输出 96 次请求的取图次数、内存命中次数、缓存字节和总耗时。另用同一张 600 像素封面模拟从缩略图展开、调整窗口再收起，记录实际解码尺寸和缓存占用。
 - `--search` 在桌面 JVM 上用三种视口测综合搜索结果的首次布局和软件绘制。每次更换关键词，预先填入同一批四类结果，跳过网络、输入等待和图片加载。每进程预热三次，随后九次取中位数，同时报告当前线程分配字节和挂载分区数。
@@ -96,7 +99,10 @@ adb -s "$SERIAL" shell dumpsys package studio.iey | grep -A5 'Dexopt state'
 python3 scripts/performance/device.py "$SERIAL" /tmp/iey-start --startup-only --runs 5 --search 1440 237 259 260 90
 python3 scripts/performance/device.py "$SERIAL" /tmp/iey-frames --runs 3 --trace --points '548,3140 202,3140 490,2840 120,281'
 python3 scripts/performance/timeline.py /path/to/trace_processor /tmp/iey-frames
+python3 scripts/performance/device.py "$SERIAL" /tmp/iey-panels --queue-panel --runs 4
 ```
+
+`--queue-panel` 从已暂停的播放页开始，要求工具栏能直接看到“待播队列”。按无障碍标签依次打开和关闭，每次触摸前重置 gfxinfo，保存原始帧记录。模拟器的 DisplayPresentTime 可能为空，因此此模式单独报告 Flags 为零的帧从 FrameStartTime 到 SyncQueued 的 UI 线程耗时。
 
 启动测量包含系统首帧和首页搜索文字出现时间。后者使用真实屏幕采样，允许系统窗口轻微平移，包含截图与 ADB 延迟。先采集已显示的搜索文字作为参照，再逐轮结束进程并启动。保留应用数据和系统正常编译状态。记录安装方式和 Dexopt 状态，不执行 ART speed 全量编译。
 
