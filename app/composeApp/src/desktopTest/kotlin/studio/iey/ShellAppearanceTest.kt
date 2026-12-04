@@ -107,6 +107,25 @@ class ShellAppearanceTest {
             assertTrue(control(AppPalette.Iris.label, Role.RadioButton).config[SemanticsProperties.Selected])
             assertNotEquals(firstColor, purpleColor)
 
+            assertTrue(control("自定义颜色", Role.Button).config[SemanticsActions.OnClick].action!!.invoke())
+            repeat(4) { frame() }
+            val field = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "custom-hex" }
+            assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("#03AE96")))
+            repeat(4) { frame() }
+            System.getProperty("iey.qa")?.let { dir ->
+                scene.render(time).use { image ->
+                    image.encodeToData()!!.use { java.io.File(dir, "custom-color.png").writeBytes(it.bytes) }
+                }
+            }
+            assertTrue(control("应用", Role.Button).config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(0x03ae96, state.customRgb)
+            val detail = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "settings-detail" }
+            detail.config[SemanticsActions.ScrollBy].action!!.invoke(0f, -2000f)
+            repeat(8) { frame() }
+            assertNotEquals(purpleColor, themeRowColor())
+            assertTrue(control(AppPalette.Iris.label, Role.RadioButton).config[SemanticsActions.OnClick].action!!.invoke())
+            assertEquals(purpleColor, themeRowColor())
+
             val toggle = control("浅色", Role.RadioButton).boundsInRoot.center
             scene.sendPointerEvent(PointerEventType.Press, toggle)
             scene.sendPointerEvent(PointerEventType.Release, toggle)

@@ -67,7 +67,7 @@ internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityToke
                         .verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
                         SettingsTitle(current.title, detail = true)
                         Spacer(Modifier.height(12.dp))
-                        SettingsDetail(s, current)
+                        SettingsDetail(s, current, bottom)
                     }
                 }
             }
@@ -78,7 +78,7 @@ internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityToke
                     if (pane != null && !LocalToolbarNavigation.current) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
                     SettingsTitle(pane?.title ?: "设置")
                 }
-                if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane)
+                if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
             }
         }
     }
@@ -118,7 +118,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                 SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
                 SettingsPane.Storage -> "封面与头像缓存"
                 SettingsPane.Keyboard -> "桌面播放与导航"
-                SettingsPane.Appearance -> listOf(s.themeMode.label, s.appPalette.label, s.paletteStyle.label).joinToString(" · ")
+                SettingsPane.Appearance -> listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
                 SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
                     "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString(" · ")
                 SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
@@ -134,7 +134,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
 }
 
 @Composable
-private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
+private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
     when (pane) {
         SettingsPane.Player -> {
             val desktop = LocalPlaybackKeyboard.current != null
@@ -173,7 +173,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
             }
         }
         SettingsPane.Appearance -> {
-            AppearancePalette(s)
+            AppearancePalette(s, bottom)
             SegmentedSettings("界面与动效") {
                 choice("宽屏歌手头图", listOf(true, false), s.squareArtistPhoto,
                     { if (it) "方形头像" else "横版图片" }) { s.squareArtistPhoto = it }
