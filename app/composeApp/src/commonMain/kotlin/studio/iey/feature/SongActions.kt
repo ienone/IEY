@@ -185,10 +185,7 @@ private fun MenuSongHeading(song: TrackSummary, compact: Boolean) {
         top = if (compact) 0.dp else 6.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Artwork(song.sleeve, Modifier.size(if (compact) 48.dp else 36.dp), radius = 7.dp)
-        Column(Modifier.weight(1f)) {
-            Label(song.name, if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, maxLines = 2)
-            Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-        }
+        SongCaption(song, Modifier.weight(1f), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, maxLines = 2)
     }
 }
 

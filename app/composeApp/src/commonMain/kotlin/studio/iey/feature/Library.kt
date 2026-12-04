@@ -191,10 +191,7 @@ private fun LibraryHistory(s: PlayerState, limit: Int, compact: Boolean) {
                     .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SongCover(s, track.sleeve, Modifier.size(42.dp), "recent")
-                    Column(Modifier.weight(1f)) {
-                        TrackTitle(track.name, current, style = MaterialTheme.typography.titleSmall, maxLines = if (compact) 2 else 1)
-                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                    }
+                    SongCaption(track, Modifier.weight(1f), current, maxLines = if (compact) 2 else 1)
                     if (current && s.playing) Symbol(Glyph.Stats, Modifier.size(15.dp), playbackScheme.primary)
                     if (!compact && track.durationMs > 0) TimeLabel((track.durationMs / 1000).toInt())
                     SongActionButton(track, openMenu)

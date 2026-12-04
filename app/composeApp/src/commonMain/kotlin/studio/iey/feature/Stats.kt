@@ -140,10 +140,7 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
                             color = if (index == 0) colors.primary else colors.onSurfaceVariant)
                     }
                     SongCover(s, song.sleeve, Modifier.size(44.dp), source)
-                    Column(Modifier.weight(1f)) {
-                        TrackTitle(song.name, active, style = MaterialTheme.typography.titleSmall)
-                        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-                    }
+                    SongCaption(song, Modifier.weight(1f), active)
                     Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
                     SongActionButton(song, menu)
                 }

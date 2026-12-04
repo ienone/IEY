@@ -215,10 +215,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                                     .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null)
-                                    Column(Modifier.weight(1f)) {
-                                        Label(track.name, MaterialTheme.typography.titleSmall, maxLines = 2)
-                                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                                    }
+                                    SongCaption(track, Modifier.weight(1f), maxLines = 2)
                                     if (!editing) {
                                         if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
                                     } else Box {

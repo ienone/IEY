@@ -248,10 +248,7 @@ private fun ListeningShelf(s: PlayerState, compact: Boolean, limit: Int = 4) {
                 }.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     SongCover(s, song.sleeve, Modifier.size(46.dp), "recent")
-                    Column(Modifier.weight(1f)) {
-                        Label(song.name, MaterialTheme.typography.titleSmall, maxLines = if (compact) 2 else 1)
-                        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-                    }
+                    SongCaption(song, Modifier.weight(1f), maxLines = if (compact) 2 else 1)
                     if (!compact) TimeLabel((song.durationMs / 1000).toInt())
                 }
             }
@@ -272,10 +269,7 @@ private fun WeeklyFavorites(s: PlayerState) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label((index + 1).toString(), MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 SongCover(s, entry.track.sleeve, Modifier.size(36.dp), "profile-week")
-                Column(Modifier.weight(1f)) {
-                    Label(entry.track.name, MaterialTheme.typography.titleSmall)
-                    Label(entry.track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                }
+                SongCaption(entry.track, Modifier.weight(1f))
                 if (entry.plays > 0) Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
             }
         }
