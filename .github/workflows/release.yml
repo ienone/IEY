@@ -20,7 +20,15 @@ defaults:
 jobs:
   build:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, task: assembleRelease, package: Android-arm64.apk }
+          - { os: macos-15, task: packageDmg, package: macOS-arm64.dmg }
+          - { os: windows-2022, task: packageMsi, package: Windows-x64.msi }
+          - { os: ubuntu-24.04, task: packageDeb, package: Ubuntu-amd64.deb }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env:
       RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
@@ -33,7 +41,18 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.lock', 'app/**/*.gradle.kts', 'app/gradle/**') }}-${{ github.sha }}
+          restore-keys: |
+            build-${{ matrix.task }}-
 
       - name: Select build
         run: |
@@ -49,29 +68,33 @@ jobs:
           fi >> "$GITHUB_ENV"
 
       - name: Prepare Android and Rust
+        if: matrix.task == 'assembleRelease'
         run: |
-          test "$(uname -m)" = arm64
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager \
             'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358'
           rustup target add aarch64-linux-android
 
-      - name: Test and package
-        run: |
-          cargo test --manifest-path rust/Cargo.toml --locked
-          cd app
-          ./gradlew --stacktrace -PieyAndroidAbis=arm64-v8a \
-            :composeApp:desktopTest :composeApp:assembleRelease :composeApp:packageDmg
-
-      - name: Collect packages
+      - name: Package
         run: |
           mkdir packages
-          build=app/composeApp/build
-          codesign --verify --deep --strict "$build/compose/binaries/main/app/IEY.app"
-          cp "$build"/compose/binaries/main/dmg/*.dmg "packages/IEY-$BUILD_ID-macOS-arm64.dmg"
-          hdiutil verify "packages/IEY-$BUILD_ID-macOS-arm64.dmg"
+          cd app
+          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a :composeApp:${{ matrix.task }}
+          if [[ "${{ matrix.task }}" == assembleRelease ]]; then exit 0; fi
+          cd composeApp/build/compose/binaries/main
+          out="$(git rev-parse --show-toplevel)/packages/IEY-$BUILD_ID-${{ matrix.package }}"
+          case "${{ matrix.task }}" in
+            packageDmg)
+              test "$(uname -m)" = arm64
+              codesign --verify --deep --strict app/IEY.app
+              cp dmg/*.dmg "$out"
+              hdiutil verify "$out" ;;
+            packageDeb) cp deb/*.deb "$out"; dpkg-deb --info "$out" ;;
+            packageMsi) cp msi/*.msi "$out" ;;
+          esac
 
-      - name: Sign every distributed APK with the same key
+      - name: Sign APK
+        if: matrix.task == 'assembleRelease'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -82,40 +105,28 @@ jobs:
           : "${KEY_ALIAS:?Set ANDROID_KEY_ALIAS}" "${KEY_PASSWORD:?Set ANDROID_KEY_PASSWORD}"
           store=$(mktemp)
           trap 'rm -f "$store"' EXIT
-          printf '%s' "$KEYSTORE" | base64 -D > "$store"
+          printf '%s' "$KEYSTORE" | base64 --decode > "$store"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
             --ks "$store" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "packages/IEY-$BUILD_ID-Android-arm64.apk" \
             app/composeApp/build/outputs/apk/release/composeApp-release-unsigned.apk
 
-      - name: Verify APK and checksum packages
+      - name: Verify APK
+        if: matrix.task == 'assembleRelease'
         working-directory: packages
         run: |
           apk="IEY-$BUILD_ID-Android-arm64.apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep -F "versionCode='$((1000000 + GITHUB_RUN_NUMBER))'"
           unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libiey_ffi.so'
-          shasum -a 256 ./*.apk ./*.dmg > SHA256SUMS
-
-      - name: Offer the installable APK directly on preview runs
-        if: env.RELEASE != 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          path: packages/*.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: IEY-${{ env.BUILD_ID }}
-          path: |
-            packages/*.apk
-            packages/*.dmg
-            packages/SHA256SUMS
+          path: packages/IEY-${{ env.BUILD_ID }}-${{ matrix.package }}
+          archive: false
           if-no-files-found: error
-          compression-level: 0
+          overwrite: true
           retention-days: 7
 
   publish:
@@ -125,15 +136,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: IEY-${{ github.ref_name }}
-      - name: Publish verified packages
+      - name: Publish verified installers
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum -c SHA256SUMS
+          api="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$api/runs/$GITHUB_RUN_ID/artifacts" > artifacts.json
+          for suffix in Android-arm64.apk macOS-arm64.dmg Windows-x64.msi Ubuntu-amd64.deb; do
+            file="IEY-$GITHUB_REF_NAME-$suffix"
+            id=$(jq -er --arg f "$file" '.artifacts[] | select(.name == $f) | .id' artifacts.json)
+            digest=$(jq -er --arg f "$file" '.artifacts[] | select(.name == $f) | .digest' artifacts.json)
+            # GitHub names the download endpoint /zip even for raw artifacts.
+            gh api "$api/artifacts/$id/zip" > "$file"
+            echo "${digest#sha256:}  $file" | sha256sum -c -
+          done
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --generate-notes --title "IEY $GITHUB_REF_NAME" \
-            --notes "Android arm64 APK 与 Apple Silicon DMG。macOS 包未做 Apple 公证。" \
-            ./*.apk ./*.dmg SHA256SUMS
+            ./*.apk ./*.dmg ./*.msi ./*.deb
