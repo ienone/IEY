@@ -3169,13 +3169,17 @@ class VisualAcceptanceTest {
         val player = PlayerState().apply { reduced = true }
         runBlocking { player.libraryRequests.getValue(Feed.Lists)() }
         val height = mutableStateOf(320)
+        val visible = mutableStateOf(true)
         val view = scene(844, 320, Gesture()) {
             MaterialTheme {
                 androidx.compose.animation.SharedTransitionLayout(Modifier.height(height.value.dp).background(MaterialTheme.colorScheme.surface)) {
                     androidx.compose.animation.AnimatedContent(Unit) { _ ->
                         CompositionLocalProvider(LocalMobileUi provides true,
                             androidx.navigation3.ui.LocalNavAnimatedContentScope provides this) {
-                            SavedPlaylistsPage(player, IeyDensityTokens.at(844.dp), 0.dp)
+                            val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                            if (visible.value) holder.SaveableStateProvider("lists") {
+                                SavedPlaylistsPage(player, IeyDensityTokens.at(844.dp), 0.dp)
+                            }
                         }
                     }
                 }
@@ -3204,6 +3208,16 @@ class VisualAcceptanceTest {
             assertTrue(match.boundsInRoot.height >= 48f && match.boundsInRoot.top >= bounds.bottom,
                 "Field $bounds, result ${match.boundsInRoot}")
             assertTrue(view.hasText(first.name))
+            val selection = node("playlist-filter")!!.config[SemanticsActions.SetSelection].action!!
+            assertTrue(selection(1, 2, false))
+            settle("saved-selected")
+            visible.value = false
+            settle("saved-away")
+            visible.value = true
+            settle("saved-return")
+            val restored = node("playlist-filter")!!.config
+            assertEquals(first.name, restored[SemanticsProperties.EditableText].text)
+            assertEquals(androidx.compose.ui.text.TextRange(1, 2), restored[SemanticsProperties.TextSelectionRange])
             view.tap("清除搜索词")
             settle("saved-cleared")
             assertEquals("", node("playlist-filter")!!.config[SemanticsProperties.EditableText].text)

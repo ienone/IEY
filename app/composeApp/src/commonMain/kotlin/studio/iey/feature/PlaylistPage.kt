@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -75,8 +76,9 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val source = "playlist/$id"
         val pageSize = PageVisit.Playlist.PageSize
         var tools by rememberSaveable(id.toString()) { mutableStateOf(false) }
-        var query by rememberSaveable(id.toString()) { mutableStateOf("") }
+        val inputFilter = rememberListFilter(id.toString())
         var order by rememberSaveable(id.toString()) { mutableStateOf(TrackOrder.Original) }
+        val query = inputFilter.value.text
         val filtered = query.isNotBlank() || order != TrackOrder.Original
         val wanted = visit.wanted
         var retry by remember { mutableIntStateOf(0) }
@@ -164,7 +166,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val locateInset = with(LocalDensity.current) { 64.dp.roundToPx() }
         LaunchedEffect(visit.locate, list, visible.size, filtered) {
             val target = visit.locate ?: return@LaunchedEffect
-            if (filtered) { query = ""; order = TrackOrder.Original; return@LaunchedEffect }
+            if (filtered) { inputFilter.value = TextFieldValue(); order = TrackOrder.Original; return@LaunchedEffect }
             val index = list?.trackIds?.indexOf(target) ?: visible.indexOfFirst { it.id == target }
             if (index in visible.indices) {
                 scroll.scrollToItem(index + 2, -locateInset)
@@ -227,13 +229,13 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                                     TextButton(onClick = { editor = list }) { Text("管理") }
                                 Action(if (tools) Glyph.Close else Glyph.Search, if (tools) "退出歌单查找" else "歌单内查找和排序", {
                                     tools = !tools
-                                    if (!tools) { query = ""; order = TrackOrder.Original }
+                                    if (!tools) { inputFilter.value = TextFieldValue(); order = TrackOrder.Original }
                                 }, ActionTone.Ghost, size = 48.dp)
                             }
                             if (tools) {
                                 Row(line.padding(horizontal = gutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ListFilter(query, { query = it }, Modifier.weight(1f).testTag("playlist-filter"), "歌名、歌手或专辑")
+                                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"), "歌名、歌手或专辑")
                                     SortMenu(order, TrackOrder.entries, TrackOrder::label, { order = it }) { open ->
                                         FilledTonalButton(onClick = open) { Text(order.label); Symbol(Glyph.Down) }
                                     }
