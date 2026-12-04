@@ -1,0 +1,51 @@
+package studio.iey.feature
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import studio.iey.navigation.editingPlaybackText
+
+@Composable
+internal fun ListFilter(query: String, change: (String) -> Unit, modifier: Modifier,
+    hint: String = "查找歌名、歌手或专辑", exitLabel: String = "退出查找", exit: (() -> Unit)? = null) {
+    val focus = remember { FocusRequester() }
+    val manager = LocalFocusManager.current
+    OutlinedTextField(query, change, modifier.focusRequester(focus).editingPlaybackText(),
+        singleLine = true, shape = CircleShape, placeholder = { Label(hint) },
+        leadingIcon = {
+            if (exit == null) Symbol(Glyph.Search)
+            else Action(Glyph.Back, exitLabel, exit, ActionTone.Ghost, size = 48.dp)
+        },
+        trailingIcon = if (query.isEmpty()) null else ({
+            Action(Glyph.Close, "清除搜索词", { change(""); focus.requestFocus() }, ActionTone.Ghost, size = 48.dp)
+        }),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { manager.clearFocus() }))
+    // The persistent playlist toolbar also opens for sorting. Leave its keyboard closed.
+    if (exit != null) LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+@Composable
+internal fun <T> SortMenu(value: T, options: List<T>, label: (T) -> String, select: (T) -> Unit,
+    button: @Composable (() -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        button { open = true }
+        IeyMenu(open, { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(label(option)) },
+                    trailingIcon = if (value == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
+                    onClick = { select(option); open = false })
+            }
+        }
+    }
+}

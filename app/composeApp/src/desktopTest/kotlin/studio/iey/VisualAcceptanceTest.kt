@@ -3163,6 +3163,60 @@ class VisualAcceptanceTest {
         } finally { surface.close() }
     }
 
+    @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+    @Test
+    fun savedPlaylistSearchKeepsAMatchUsableAboveLandscapeKeyboard() {
+        val player = PlayerState().apply { reduced = true }
+        runBlocking { player.libraryRequests.getValue(Feed.Lists)() }
+        val height = mutableStateOf(320)
+        val view = scene(844, 320, Gesture()) {
+            MaterialTheme {
+                androidx.compose.animation.SharedTransitionLayout(Modifier.height(height.value.dp).background(MaterialTheme.colorScheme.surface)) {
+                    androidx.compose.animation.AnimatedContent(Unit) { _ ->
+                        CompositionLocalProvider(LocalMobileUi provides true,
+                            androidx.navigation3.ui.LocalNavAnimatedContentScope provides this) {
+                            SavedPlaylistsPage(player, IeyDensityTokens.at(844.dp), 0.dp)
+                        }
+                    }
+                }
+            }
+        }
+        var time = 0L
+        fun settle(name: String) {
+            repeat(18) { time += 33_333_333L; view.render(time).close() }
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save(name, ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+        }
+        fun node(tag: String) = view.nodes().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }
+        try {
+            settle("saved-wide")
+            val first = player.libraryPlaylists.first()
+            view.tap("查找我的歌单")
+            height.value = 164
+            settle("saved-keyboard")
+            val field = assertNotNull(node("playlist-filter"))
+            assertTrue(field.config[SemanticsProperties.Focused])
+            assertTrue(field.config[SemanticsActions.SetText].action!!(AnnotatedString(first.name)))
+            settle("saved-match")
+            val bounds = assertNotNull(node("playlist-filter")).boundsInRoot
+            val match = assertNotNull(node("saved-playlist-${first.id}"))
+            assertTrue(match.boundsInRoot.height >= 48f && match.boundsInRoot.top >= bounds.bottom,
+                "Field $bounds, result ${match.boundsInRoot}")
+            assertTrue(view.hasText(first.name))
+            view.tap("清除搜索词")
+            settle("saved-cleared")
+            assertEquals("", node("playlist-filter")!!.config[SemanticsProperties.EditableText].text)
+            view.tap("结束查找")
+            settle("saved-short")
+            assertTrue(assertNotNull(node("saved-playlist-${first.id}")).boundsInRoot.height >= 48f)
+            height.value = 320
+            settle("saved-restored")
+            assertNull(node("playlist-filter"))
+            assertNotNull(node("playlist-kind-all"))
+        } finally { view.close() }
+    }
+
     @Test
     fun landscapeQueueLeavesRoomForSongsWhenTheKeyboardOpens() {
         val player = PlayerState().apply { reduced = true }

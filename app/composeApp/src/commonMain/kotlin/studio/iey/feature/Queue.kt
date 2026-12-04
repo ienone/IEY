@@ -8,7 +8,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -37,7 +36,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -51,7 +49,6 @@ import studio.iey.data.isDeviceSong
 import studio.iey.data.PlaybackMode
 import studio.iey.data.TrackSummary
 import studio.iey.data.seconds
-import studio.iey.navigation.editingPlaybackText
 import studio.iey.navigation.PlayerState
 
 @Composable
@@ -125,12 +122,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (searching) {
-                        val focus = remember { FocusRequester() }
-                        OutlinedTextField(query, { query = it }, Modifier.weight(1f).focusRequester(focus).editingPlaybackText(),
-                            singleLine = true, shape = RoundedCornerShape(28.dp),
-                            placeholder = { Text("查找歌名、歌手或专辑", maxLines = 1) },
-                            leadingIcon = { Action(Glyph.Back, "退出查找", { searching = false }, ActionTone.Ghost, size = 48.dp) })
-                        LaunchedEffect(Unit) { focus.requestFocus() }
+                        ListFilter(query, { query = it }, Modifier.weight(1f)) { searching = false }
                         LaunchedEffect(query) { list.scrollToItem(0) }
                         if (wide && song != null && !s.fmActive) QueueMode(s)
                     } else Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))

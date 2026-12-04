@@ -1510,7 +1510,7 @@ class LiveNeteaseTest {
                             scene.awaitFrame { byTag("collection-filter") != null }
                             search("IEY-QA-no-matching-tracks")
                             scene.awaitFrame { byLabel("没有匹配的曲目") != null }
-                            action(byLabel("清除筛选"))
+                            action(scene.findNode { "清除搜索词" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
                             val song = tracks[2]
                             search(song.name)
                             scene.awaitFrame { byTag("track-row-${song.id}") != null }
