@@ -12,6 +12,56 @@ import kotlin.test.*
 
 class PlaybackSessionTest {
     @Test
+    fun movingAcrossBlocksAndTheQueueEndPreservesPublishedOrders() = runBlocking {
+        val seed = LocalIeyRepository.dailySongs().first()
+        val random = kotlin.random.Random(72)
+        for (size in listOf(3, 127, 128, 129, 513)) {
+            val songs = List(size) { seed.copy(id = it.toULong() + 1u) }
+            val player = PlayerState()
+            player.play(songs[size / 2], songs)
+            val expected = player.nextInQueue.toMutableList()
+            repeat(80) { step ->
+                if (step % 7 == 0) {
+                    expected.add(checkNotNull(player.track))
+                    player.skip(1)
+                    assertEquals(expected.removeAt(0), player.track)
+                }
+                val snapshot = player.nextInQueue
+                val before = expected.toList()
+                val from = random.nextInt(expected.size)
+                val to = random.nextInt(expected.size)
+                expected.add(to, expected.removeAt(from))
+                player.moveQueuedSong(from, to)
+                assertEquals(before, snapshot)
+                assertEquals(expected, player.nextInQueue)
+            }
+        }
+    }
+
+    @Test
+    fun shuffledMovesRestoreTheSameSideOfTheTarget() = runBlocking {
+        val seed = LocalIeyRepository.dailySongs().first()
+        val songs = List(261) { seed.copy(id = it.toULong() + 1u) }
+        val player = PlayerState()
+        player.startShuffled(songs, "album/7")
+        val original = songs.toMutableList()
+        val random = kotlin.random.Random(73)
+        repeat(80) {
+            val next = player.nextInQueue
+            val from = random.nextInt(next.size)
+            val to = random.nextInt(next.size)
+            if (from != to) {
+                val moved = next[from]
+                original.remove(moved)
+                original.add(original.indexOf(next[to]) + if (from < to) 1 else 0, moved)
+                player.moveQueuedSong(from, to)
+            }
+        }
+        player.changePlaybackMode(PlaybackMode.ListLoop)
+        assertEquals(original, player.upcoming)
+    }
+
+    @Test
     fun selectingFromSameLibraryReusesRowsButDetectsReordersAndMetadataChanges() = runBlocking {
         val (a, b, c) = LocalIeyRepository.dailySongs()
         val library = mutableListOf(a, b, c)
