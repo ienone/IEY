@@ -1015,6 +1015,7 @@ class PlayerState(
     var lyricWordTiming by preference(AppearanceSettings::lyricWordTiming) { copy(lyricWordTiming = it) }
     var squareArtistPhoto by preference(AppearanceSettings::squareArtistPhoto) { copy(squareArtistPhoto = it) }
 
+    var systemColors by preference(AppearanceSettings::systemColors) { copy(systemColors = it) }
     var highContrastDark by preference(AppearanceSettings::highContrastDark) { copy(highContrastDark = it) }
     var themeMode by preference(AppearanceSettings::themeMode) { copy(themeMode = it) }
     var dark: Boolean

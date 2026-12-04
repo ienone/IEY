@@ -43,6 +43,7 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     History("settings/search", "历史记录", Glyph.History),
     Storage("settings/storage", "存储空间", Glyph.Storage),
     Keyboard("settings/keyboard", "键盘快捷键", Glyph.Keyboard),
+    About("settings/about", "关于", Glyph.Info),
 }
 
 @Composable
@@ -111,6 +112,8 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
         return
     }
     SettingsGroup("账号") { AccountRow(s) }
+    val version = LocalBuild.current.version
+    val system = s.systemColors && LocalSystemColors.current != null
     SegmentedSettings("偏好设置") {
         for (pane in SettingsPane.entries.filter { it != SettingsPane.Keyboard || keyboard != null }) {
             val summary = when (pane) {
@@ -118,7 +121,8 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                 SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
                 SettingsPane.Storage -> "封面与头像缓存"
                 SettingsPane.Keyboard -> "桌面播放与导航"
-                SettingsPane.Appearance -> listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
+                SettingsPane.About -> "IEY  " + version
+                SettingsPane.Appearance -> if (system) "系统主题色" else listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
                 SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
                     "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString("　")
                 SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
@@ -140,7 +144,13 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
             val desktop = LocalPlaybackKeyboard.current != null
             SegmentedSettings("播放页") {
                 playerLayoutChoices(s, desktop = desktop)
-                toggle("启动时优先显示歌词", s.openWithLyrics) { s.openWithLyrics = it }
+                item { shapes ->
+                    var editing by remember { mutableStateOf(false) }
+                    SegmentedListItem(onClick = { editing = true }, shapes = shapes, colors = settingsColors(),
+                        trailingContent = { Symbol(Glyph.Sort) }) { Text("编辑快捷按钮") }
+                    if (editing) PlayerToolEditor(s) { editing = false }
+                }
+                if (desktop) toggle("启动时优先显示歌词", s.openWithLyrics) { s.openWithLyrics = it }
             }
             val system = LocalSystemMediaSettings.current
             if (system != null) SegmentedSettings("系统媒体控制") {
@@ -154,6 +164,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
                 }
             }
         }
+        SettingsPane.About -> AboutSettings()
         SettingsPane.Storage -> ArtworkStorageSettings()
         SettingsPane.Keyboard -> LocalPlaybackKeyboard.current?.let { keyboard ->
             for (navigation in listOf(false, true)) {
@@ -417,7 +428,11 @@ internal fun SegmentedSettings(title: String, rows: SettingsRows.() -> Unit) {
     Text(title, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp).semantics { heading() },
         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        items.forEachIndexed { index, item -> item(ListItemDefaults.segmentedShapes(index, items.size)) }
+        items.forEachIndexed { index, item ->
+            val shapes = ListItemDefaults.segmentedShapes(index, items.size)
+            val single = RoundedCornerShape(20.dp)
+            item(if (items.size == 1) shapes.copy(shape = single, selectedShape = single, pressedShape = single) else shapes)
+        }
     }
 }
 
@@ -463,16 +478,6 @@ internal fun SettingsRows.playerLayoutChoices(s: PlayerState, showWideOptions: B
     if (desktop)
         toggle("桌面歌词与迷你播放器", s.floatingPlayer) { s.floatingPlayer = it }
     toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
-    toggle("极简模式", !s.showPlayerTools) { minimal ->
-        s.showPlayerTools = !minimal
-        if (minimal) s.lyrics = false
-    }
     if (showWideOptions) toggle("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
-    if (s.showPlayerTools) item { shapes ->
-        var editing by remember { mutableStateOf(false) }
-        val summary = s.availableTools().filter { it in s.playerTools }.joinToString("、") { it.label }.ifEmpty { "仅显示更多" }
-        SegmentedListItem(onClick = { editing = true }, shapes = shapes, colors = settingsColors(),
-            supportingContent = { Text(summary) }, trailingContent = { Symbol(Glyph.Sort) }) { Text("快捷按钮") }
-        if (editing) PlayerToolEditor(s) { editing = false }
-    }
+
 }

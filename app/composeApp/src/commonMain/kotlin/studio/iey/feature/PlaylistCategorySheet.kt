@@ -34,9 +34,8 @@ internal fun PlaylistCategorySheet(
     val window = LocalWindowInfo.current.containerDpSize
     val scope = rememberCoroutineScope()
     val select: (String) -> Unit = { name -> browse.filter(name); close() }
-    ModalBottomSheet(onDismissRequest = close, sheetMaxWidth = 560.dp,
-        containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ActionSheet(close, sheetMaxWidth = 560.dp,
+        containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface) {
         Column(Modifier.fillMaxWidth().heightIn(max = window.height * .76f)
             .testTag("discovery-categories").semantics { paneTitle = "歌单分类" }) {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),

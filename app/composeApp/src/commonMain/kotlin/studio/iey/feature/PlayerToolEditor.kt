@@ -1,6 +1,7 @@
 package studio.iey.feature
 
 import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.background
@@ -21,9 +22,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.PlayerTool
-
-internal fun PlayerState.availableTools() = (playerTools + PlayerTool.entries).distinct()
-    .filter { it != PlayerTool.Together || together != null }
 
 private val PlayerTool.glyph get() = when (this) {
     PlayerTool.Favorite -> Glyph.Heart
@@ -49,13 +47,27 @@ private val PlayerTool.caption get() = when (this) {
 
 @Composable
 internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
-    val (shown, hidden) = s.availableTools().partition { it in s.playerTools }
+    val mobile = LocalMobileUi.current
+    val defaults = PlayerTool.defaults.filterNot { mobile && it == PlayerTool.Lyrics }
+    var draft by remember(s) { mutableStateOf(s.playerTools.filterNot { mobile && it == PlayerTool.Lyrics }) }
+    var minimal by remember(s) { mutableStateOf(!s.showPlayerTools) }
+    val (shown, hidden) = (draft + PlayerTool.entries).distinct()
+        .filterNot { (mobile && it == PlayerTool.Lyrics) || (it == PlayerTool.Together && s.together == null) }
+        .partition { it in draft }
     val cs = MaterialTheme.colorScheme
-    DetailOptions("编辑快捷按钮", "完成", close) {
+    DetailOptions("编辑快捷按钮", "确认", close, confirm = {
+        s.playerTools = draft
+        s.showPlayerTools = !minimal
+        close()
+    }) {
+        ListItem(modifier = Modifier.toggleable(minimal, role = Role.Switch) { minimal = it },
+            headlineContent = { Text("极简模式") }, trailingContent = {
+            Switch(checked = minimal, onCheckedChange = null)
+        }, colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("拖动按钮可添加、移除或排序", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant)
-            TextButton(onClick = { s.playerTools = PlayerTool.defaults }, enabled = s.playerTools != PlayerTool.defaults) {
+            TextButton(onClick = { draft = defaults; minimal = false }, enabled = draft != defaults || minimal) {
                 Text("恢复默认")
             }
         }
@@ -89,8 +101,8 @@ internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
                 if (index != null) order.add(index, item)
                 // Preserve temporarily unavailable actions, such as Together.
                 val next = order.iterator()
-                s.playerTools = buildList {
-                    for (old in s.playerTools) {
+                draft = buildList {
+                    for (old in draft) {
                         if (old !in shown) add(old) else if (next.hasNext()) add(next.next())
                     }
                     addAll(next.asSequence())

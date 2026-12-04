@@ -70,6 +70,7 @@ enum class AppPalette(val label: String, val palette: AmbientPalette) {
 data class AppearanceSettings(
     val themeMode: ThemeMode = ThemeMode.System,
     val squareArtistPhoto: Boolean = true,
+    val systemColors: Boolean = false,
     val highContrastDark: Boolean = false,
     val style: BackgroundStyle = BackgroundStyle.PlayerStageOnly,
     val reducedMotion: Boolean = false,
@@ -124,6 +125,7 @@ internal fun readAppearance(
     style = AppearanceSettings.restoredStyle(text("style")),
     reducedMotion = flag("reducedMotion", false),
     squareArtistPhoto = flag("squareArtistPhoto", true),
+    systemColors = flag("systemColors", false),
     highContrastDark = flag("highContrastDark", false),
     paletteStyle = PaletteStyle.restore(text("colorVariant")),
     appPalette = AppearanceSettings.restoredPalette(text("palette")),
@@ -168,6 +170,7 @@ internal fun AppearanceSettings.writeAppearance(
     flag("openWithLyrics", openWithLyrics)
     text("equalizer", equalizer)
     flag("squareArtistPhoto", squareArtistPhoto)
+    flag("systemColors", systemColors)
     flag("highContrastDark", highContrastDark)
     text("colorVariant", paletteStyle.name)
     flag("compactRail", compactRail)

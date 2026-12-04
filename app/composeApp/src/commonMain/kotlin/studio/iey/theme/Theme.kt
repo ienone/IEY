@@ -13,6 +13,16 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 
+internal data class SystemColors(val light: ColorScheme, val dark: ColorScheme)
+internal val LocalSystemColors = staticCompositionLocalOf<SystemColors?> { null }
+
+internal fun SystemColors.scheme(darkMode: Boolean, contrast: Boolean): ColorScheme = when {
+    !darkMode -> light
+    !contrast -> dark
+    else -> dark.copy(background = Color.Black, surface = Color.Black, surfaceDim = Color.Black,
+        surfaceContainerLowest = Color.Black, surfaceContainerLow = Color.Black)
+}
+
 enum class BackgroundStyle(val label: String) {
     PlayerStageOnly("仅播放器"),
     FullAmbientFlow("整个应用"),
@@ -94,9 +104,13 @@ internal val loadingAnimationEnabled: Boolean
     @Composable get() = LocalVisualActivity.current && motionEnabled
 
 @Composable
-fun IeyTheme(raw: AmbientPalette, dark: Boolean, reducedMotion: Boolean = false, style: PaletteStyle = PaletteStyle.Cmf, highContrastDark: Boolean = false, content: @Composable (AmbientPalette) -> Unit) {
+fun IeyTheme(raw: AmbientPalette, dark: Boolean, reducedMotion: Boolean = false, style: PaletteStyle = PaletteStyle.Cmf, highContrastDark: Boolean = false, systemColors: Boolean = false, content: @Composable (AmbientPalette) -> Unit) {
     val motion = remember(reducedMotion) { if (reducedMotion) ReducedMotion else MotionScheme.expressive() }
-    val colors = rememberThemeColors(raw, dark, motion, style, highContrastDark)
+    val system = LocalSystemColors.current.takeIf { systemColors }
+    val colors = if (system == null) rememberThemeColors(raw, dark, motion, style, highContrastDark) else {
+        val scheme = remember(system, dark, highContrastDark) { system.scheme(dark, highContrastDark) }
+        ThemeColors(AmbientPalette(scheme.primary, scheme.secondary, scheme.tertiary), animatedRoles(scheme, motion))
+    }
     MaterialExpressiveTheme(colorScheme = colors.scheme, motionScheme = motion, typography = ieyTypography) {
         CompositionLocalProvider(LocalHighContrastDark provides highContrastDark, LocalPaletteStyle provides style, LocalContentColor provides colors.scheme.onSurface) { content(colors.palette) }
     }

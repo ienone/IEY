@@ -285,6 +285,14 @@ fun main(args: Array<String>) = runBlocking {
                     if (mac) { modifier -> WindowDragArea(modifier, windowState, state) } else null
                 val importMusic = desktopMusicPicker(state)
                 CompositionLocalProvider(studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                    studio.iey.feature.LocalBuild provides remember {
+                        studio.iey.feature.AppBuild(System.getProperty("iey.version", "开发版"), System.getProperty("iey.revision", ""),
+                            when {
+                                mac -> "macOS-arm64.dmg"
+                                com.sun.jna.Platform.isWindows() -> "Windows-x64.msi"
+                                else -> "Ubuntu-amd64.deb"
+                            })
+                    },
                     studio.iey.theme.LocalVisualActivity provides (visible && !windowState.isMinimized),
                     studio.iey.feature.LocalSystemMediaSettings provides remember {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null

@@ -239,7 +239,7 @@ class VisualAcceptanceTest {
     }
 
     @Test
-    fun coverFollowsTouchImmediatelyAndSettlesAfterRelease() {
+    fun mobileSwipesNavigateLyricsAndQueueWithoutSkipping() {
         val state = PlayerState(expanded = 1f)
         val view = scene(390, 844, Gesture()) {
             CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
@@ -260,26 +260,25 @@ class VisualAcceptanceTest {
                 state.reduced = reduced
                 repeat(4) { frame() }
                 val before = state.track?.id
-                touch(PointerEventType.Press, origin.center)
-                touch(PointerEventType.Move, origin.center - Offset(32f, 0f))
-                val right = cover().right
-                touch(PointerEventType.Move, origin.center - Offset(96f, 0f))
-                assertEquals(64f, right - cover().right, 1f, "Cover should follow the finger within one frame")
-                touch(PointerEventType.Release, origin.center - Offset(96f, 0f))
-                assertTrue(state.track?.id != before)
-                if (reduced) assertEquals(origin.right, cover().right, 1f)
-                else {
-                    assertTrue(cover().right < origin.right)
-                    // Catch the returning cover. A short second gesture must not count the residual offset.
-                    val selected = state.track?.id
-                    val point = cover().center
-                    touch(PointerEventType.Press, point)
-                    touch(PointerEventType.Move, point - Offset(26f, 0f))
-                    touch(PointerEventType.Release, point - Offset(26f, 0f))
-                    assertEquals(selected, state.track?.id)
+                fun swipe(dx: Float) {
+                    touch(PointerEventType.Press, origin.center)
+                    for (step in 1..8) touch(PointerEventType.Move, origin.center + Offset(dx * step / 8, 0f))
+                    touch(PointerEventType.Release, origin.center + Offset(dx, 0f))
+                    repeat(45) { frame() }
+                    assertEquals(before, state.track?.id)
                 }
+                swipe(-24f)
+                assertFalse(state.lyrics)
+                swipe(-140f)
+                assertTrue(state.lyrics)
+                assertFalse(view.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "stage-artist" })
+                swipe(140f)
+                assertFalse(state.lyrics)
+                assertFalse(state.queue)
+                swipe(140f)
+                assertTrue(state.queue)
+                state.queue = false
                 repeat(45) { frame() }
-                assertEquals(origin.right, cover().right, 1f)
             }
         } finally { view.close() }
     }
@@ -516,7 +515,7 @@ class VisualAcceptanceTest {
             view.chooseItem(action)
             settle()
             assertTrue(view.hasText(heading))
-            view.chooseItem("完成")
+            view.chooseItem(if (action == "编辑快捷按钮") "确认" else "完成")
             settle()
             assertFalse(view.hasText(heading))
         } finally { view.close() }
@@ -574,7 +573,7 @@ class VisualAcceptanceTest {
             settle()
             view.chooseItem("编辑快捷按钮")
             settle()
-            val start = button("将歌词视图移到更多").boundsInRoot.center
+            val start = button("将待播队列移到更多").boundsInRoot.center
             val end = button("将喜欢移到更多").boundsInRoot.center
             view.sendPointerEvent(PointerEventType.Press, start, type = PointerType.Touch)
             for (i in 1..12) {
@@ -584,7 +583,8 @@ class VisualAcceptanceTest {
             }
             view.sendPointerEvent(PointerEventType.Release, end, type = PointerType.Touch)
             settle()
-            assertEquals(PlayerTool.Lyrics, state.playerTools.first())
+            assertEquals(PlayerTool.defaults, state.playerTools)
+            assertTrue(button("将待播队列移到更多").boundsInRoot.left < button("将喜欢移到更多").boundsInRoot.left)
             // A fast drag can cross an entire slot before the first move event.
             view.sendPointerEvent(PointerEventType.Press, end, type = PointerType.Touch)
             view.sendPointerEvent(PointerEventType.Move, start, type = PointerType.Touch)
@@ -604,10 +604,11 @@ class VisualAcceptanceTest {
             }
             drag("将歌曲评论移到更多", "添加音质到工具栏")
             drag("添加音质到工具栏", "将待播队列移到更多", right = true)
-            view.chooseItem("完成")
+            assertEquals(PlayerTool.defaults, state.playerTools)
+            view.chooseItem("确认")
             settle()
-            assertEquals(listOf(PlayerTool.Favorite, PlayerTool.Lyrics, PlayerTool.Queue, PlayerTool.Info), state.playerTools)
-            assertTrue(button("喜欢这首歌").boundsInRoot.left < button("切换歌词").boundsInRoot.left)
+            assertEquals(listOf(PlayerTool.Favorite, PlayerTool.Queue, PlayerTool.Info), state.playerTools)
+            assertTrue(button("喜欢这首歌").boundsInRoot.left < button("待播队列").boundsInRoot.left)
             button("音质")
             view.tap("更多播放操作")
             settle()
@@ -667,7 +668,9 @@ class VisualAcceptanceTest {
                         assertFalse(hasText("试听 0:30–1:00"))
                     }
                     if (stageAction == "点按封面查看歌词") assertTrue(state.lyrics)
-                    if (p == 1f && stageAction != "音质") {
+                    if (w < 600 && state.lyrics) {
+                        assertFalse(nodes().any { it.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo) != null })
+                    } else if (p == 1f && stageAction != "音质") {
                         slider =
                             nodes()
                                 .single {
@@ -711,15 +714,15 @@ class VisualAcceptanceTest {
                             assertEquals(h / 2f, lyrics.center.y, 1f)
                         }
                         for ((name, expected) in
-                            mapOf(
-                                "上一首" to 56,
-                                "下一首" to 56,
-                                "暂停" to 80,
-                                "喜欢这首歌" to 48,
-                                "更多播放操作" to 48,
-                                (if (!landscape && w >= 780) "全屏歌词" else "切换歌词") to 48,
-                                "待播队列" to 48,
-                            )) {
+                            buildMap {
+                                put("上一首", 56)
+                                put("下一首", 56)
+                                put("暂停", 80)
+                                put("喜欢这首歌", 48)
+                                put("更多播放操作", 48)
+                                if (w >= 600) put(if (!landscape && w >= 780) "全屏歌词" else "切换歌词", 48)
+                                put("待播队列", 48)
+                            }) {
                             val bounds =
                                 nodes()
                                     .single {
@@ -765,7 +768,8 @@ class VisualAcceptanceTest {
                             )
                             assertFalse(textLayout.single().isLineEllipsized(0))
                             assertTrue(title.positionInRoot.x >= next.boundsInRoot.left)
-                            assertTrue(title.positionInRoot.x + title.size.width <= next.boundsInRoot.right + 1f)
+                            assertTrue(title.boundsInRoot.right <= next.boundsInRoot.right + 1f)
+                            assertEquals(card.boundsInRoot.width - 24f, textLayout.single().layoutInput.constraints.maxWidth.toFloat(), 1f, "压缩时保持标题排版宽度")
                             val fm = tagged.getValue("fm-panel").boundsInRoot
                             val liked = tagged.getValue("liked-tile").boundsInRoot
                             assertEquals(64f, fm.height)
