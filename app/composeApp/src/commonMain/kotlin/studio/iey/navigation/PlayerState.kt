@@ -184,7 +184,7 @@ class PlayerState(
     val upcoming: List<TrackSummary> get() = queueSongs
     var playbackMode by mutableStateOf(playbackPreferences?.mode ?: PlaybackMode.ListLoop)
         private set
-    private var originalOrder by mutableStateOf<List<QueueRow>?>(null)
+    private var originalOrder by mutableStateOf<List<QueueRow>?>(null, referentialEqualityPolicy())
     private var stoppedAtQueueEnd = false
     internal var sleepTimer by mutableStateOf<SleepTimer?>(null)
         private set
@@ -1718,21 +1718,13 @@ class PlayerState(
         if (fmActive || fromIndex !in next.indices || toIndex !in next.indices || fromIndex == toIndex) return
         val anchor = queueIndex
         if (anchor < 0) return
-        // Shift only the affected interval, even if it wraps around the current song.
-        val order = rows.toMutableList()
-        fun position(index: Int) = (anchor + 1 + index) % order.size
-        val step = if (fromIndex < toIndex) 1 else -1
-        var index = fromIndex
-        while (index != toIndex) {
-            order[position(index)] = next[index + step]
-            index += step
-        }
-        order[position(toIndex)] = next[fromIndex]
-        rows = order
-        originalOrder = originalOrder?.toMutableList()?.apply {
-            val moved = next[fromIndex]
-            remove(moved)
-            add(indexOf(next[toIndex]) + if (fromIndex < toIndex) 1 else 0, moved)
+        rows = rows.moveRow(fromIndex, toIndex, start = anchor + 1)
+        originalOrder = originalOrder?.let { order ->
+            val from = order.indexOf(next[fromIndex])
+            val target = order.indexOf(next[toIndex])
+            // Insert on the same side of the target as in the shuffled order.
+            val to = target - (if (from < target) 1 else 0) + (if (fromIndex < toIndex) 1 else 0)
+            order.moveRow(from, to)
         }
     }
 

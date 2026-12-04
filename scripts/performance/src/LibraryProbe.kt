@@ -67,6 +67,27 @@ fun main(args: Array<String>) = runBlocking {
             check(player.upcoming == songs)
             player.upcoming.hashCode().toLong()
         }
+        if (count >= 4) {
+            player.play(songs.first(), songs, "device")
+            val moves = List(100) { i ->
+                val from = (i * 197) % (count - 3)
+                from to from + 2
+            }
+            measure("move_scattered_neighbors_200") {
+                for ((from, to) in moves) player.moveQueuedSong(from, to)
+                for (i in moves.indices.reversed()) player.moveQueuedSong(moves[i].second, moves[i].first)
+                check(player.upcoming == songs)
+                player.upcoming.hashCode().toLong()
+            }
+            measure("move_full_length_20") {
+                repeat(10) {
+                    player.moveQueuedSong(0, count - 2)
+                    player.moveQueuedSong(count - 2, 0)
+                }
+                check(player.upcoming == songs)
+                player.upcoming.hashCode().toLong()
+            }
+        }
         measure("reselect_same_queue_200") {
             (0 until 200).sumOf {
                 player.play(songs[it % count], songs, "device")
