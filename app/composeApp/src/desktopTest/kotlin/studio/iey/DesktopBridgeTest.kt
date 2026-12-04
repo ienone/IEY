@@ -178,14 +178,6 @@ class DesktopBridgeTest {
                         assertEquals(scan.bottom, tag("login-submit").boundsInWindow.bottom, 1f)
                         assertTrue(scan.right < form.left)
                     }
-                    System.getProperty("iey.qa")?.let { dir ->
-                        val variant = if (width < 600) "compact" else if (method == "验证码") "sms" else "password"
-                        scene.render(System.nanoTime() + 500_000_000L).use { image ->
-                            image.encodeToData()!!.use { data ->
-                                java.io.File(dir, "login-$variant.png").apply { parentFile.mkdirs() }.writeBytes(data.bytes)
-                            }
-                        }
-                    }
                     fill("login-account", identity)
                     val sms = method == "验证码"
                     if (sms) {
