@@ -3243,6 +3243,67 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun phoneQueueFitsShortListsAndKeepsSearchHeightStable() {
+        val songs = runBlocking { LocalIeyRepository.dailySongs() }
+        val player = PlayerState().apply {
+            reduced = true
+            play(songs.first(), songs.take(3), "daily")
+            queue = true
+        }
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(player, runClock = false) }
+        }
+        var time = 0L
+        fun settle() = repeat(25) { time += 33_333_333L; view.render(time).close() }
+        fun bounds(tag: String) = view.nodes().single {
+            it.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }.boundsInRoot
+        try {
+            settle()
+            val short = bounds("queue-panel")
+            val last = bounds("queued-${songs[2].id}")
+            assertEquals(844f, short.bottom, 1f)
+            assertTrue(last.height >= 48f && short.bottom - last.bottom in 0f..24f)
+
+            val start = Offset(last.right - 24f, last.center.y)
+            view.sendPointerEvent(PointerEventType.Press, start, type = PointerType.Touch)
+            repeat(10) { step ->
+                view.sendPointerEvent(PointerEventType.Move, start - Offset((step + 1) * 26f, 0f), type = PointerType.Touch)
+                time += 16_666_667L
+                view.render(time).close()
+            }
+            view.sendPointerEvent(PointerEventType.Release, start - Offset(260f, 0f), type = PointerType.Touch)
+            settle()
+            assertEquals(listOf(songs[1]), player.nextInQueue)
+            view.chooseItem("撤销")
+            settle()
+            assertEquals(songs.subList(1, 3), player.nextInQueue)
+            assertEquals(last, bounds("queued-${songs[2].id}"))
+
+            view.tap("查找待播歌曲")
+            settle()
+            val expanded = bounds("queue-panel")
+            assertTrue(expanded.height > short.height)
+            val input = view.nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null &&
+                it.config.getOrNull(SemanticsProperties.Focused) == true }
+            assertTrue(input.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("no such track")))
+            settle()
+            assertTrue(view.hasText("没有匹配的曲目"))
+            assertEquals(expanded, bounds("queue-panel"))
+            view.tap("退出查找")
+            settle()
+            assertEquals(short, bounds("queue-panel"))
+            player.play(songs.first(), songs, "daily")
+            settle()
+            assertEquals(expanded.height, bounds("queue-panel").height, 1f)
+            player.clearUpcoming()
+            settle()
+            assertTrue(view.hasText("没有待播歌曲"))
+            assertTrue(bounds("queue-panel").height < short.height)
+        } finally { view.close() }
+    }
+
+    @Test
     fun landscapeQueueLeavesRoomForSongsWhenTheKeyboardOpens() {
         val player = PlayerState().apply { reduced = true }
         runBlocking { player.loadDaily() }

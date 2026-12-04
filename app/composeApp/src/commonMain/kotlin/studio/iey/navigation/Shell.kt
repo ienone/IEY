@@ -327,19 +327,17 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                 wideQueue -> minOf(maxWidth - 56.dp, 820.dp)
                                 else -> minOf(maxWidth, 420.dp)
                             }
-                            val panelH = if (compact) minOf(maxHeight * .84f, 660.dp,
-                                maxHeight - WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - bottomInset) else maxHeight
+                            val panel = if (compact) {
+                                val limit = minOf(maxHeight * .84f, 660.dp,
+                                    maxHeight - WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - bottomInset)
+                                Modifier.align(Alignment.BottomCenter)
+                                    .graphicsLayer { translationY = size.height * (1 - reveal) }
+                                    .width(panelW).heightIn(max = limit.coerceAtLeast(0.dp)).padding(bottom = bottomInset)
+                                    .then(if (s.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
+                            } else Modifier.align(Alignment.CenterEnd)
+                                .offset(x = panelW * (1 - reveal)).width(panelW).fillMaxHeight()
                             PlaybackTheme {
-                                QueuePanel(s, compact,
-                                    Modifier.align(
-                                        if (compact) Alignment.BottomCenter else Alignment.CenterEnd
-                                    )
-                                    .offset(
-                                        if (compact) 0.dp else panelW * (1 - reveal),
-                                        if (compact) panelH * (1 - reveal) else 0.dp,
-                                    )
-                                    .padding(bottom = bottomInset).size(panelW, panelH), togglePin, wide = wideQueue,
-                                )
+                                QueuePanel(s, compact, panel, togglePin, wide = wideQueue)
                             }
                         }
                         NavigationBackHandler(
