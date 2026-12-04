@@ -43,7 +43,8 @@ internal val LocalWindowDragArea = staticCompositionLocalOf<(@Composable (Modifi
 internal val WindowControlsInset = 88.dp
 
 @Composable
-fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false) {
+fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false, warmPlayer: Boolean = false) {
+    val warmup = if (warmPlayer) remember(s) { PlayerWarmup() } else null
     if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
     LaunchedEffect(s, runClock) {
         while (runClock) {
@@ -83,7 +84,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                     val bars = WindowInsets.safeDrawing.exclude(WindowInsets.ime)
                     val pageInsets = if (maxWidth < 600.dp) bars.only(WindowInsetsSides.Horizontal) else bars
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().imePadding().windowInsetsPadding(pageInsets)
+                        Modifier.fillMaxSize().then(if (song != null) warmup?.input ?: Modifier else Modifier)
+                            .imePadding().windowInsetsPadding(pageInsets)
                     ) {
                         val t = IeyDensityTokens.at(maxWidth)
                         val compact = t.size == SizeClass.Compact
@@ -286,6 +288,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     dock,
                                     transport,
                                     expansionProgress,
+                                    warmup = warmup,
                                     coverPixels = coverPixels,
                                     viewportWidth = stageWidth,
                                     viewportHeight = stageHeight,

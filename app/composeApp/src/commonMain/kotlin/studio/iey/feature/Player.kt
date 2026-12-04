@@ -282,6 +282,7 @@ internal fun NowPlayingStage(
     expandedHeight: Dp = viewportHeight,
     bottomInset: Dp = 0.dp,
     outerInsets: PaddingValues = PaddingValues(0.dp),
+    warmup: PlayerWarmup? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val compact = t.size == SizeClass.Compact
@@ -385,6 +386,10 @@ internal fun NowPlayingStage(
         val expandedAlpha = if (compact) ((p - .46f) / .23f).coerceIn(0f, 1f)
             else ((p - .54f) / .46f).coerceIn(0f, 1f)
         val focusLyrics = showFocusedLyrics && expandedAlpha > 0f
+        warmup?.Prepare(s, p > 0f || s.expansionTarget > 0f, split,
+            controls = { StageControls(s, current, morph, phase, fraction, short, landscape, split, false, toolsBelow, null) },
+            tools = { PlayerTools(s, current, split, short) },
+            backdrop = { AmbientFlowBackground(palette, s.dark, s.style, true, true, false) })
         // Prepare the controls during cover travel, before the lyrics enter. Keep the
         // invisible controls out of hit testing and accessibility until the fade begins.
         if (p > (if (compact) .38f else .28f)) {

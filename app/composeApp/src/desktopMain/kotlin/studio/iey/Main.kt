@@ -290,7 +290,7 @@ fun main(args: Array<String>) = runBlocking {
                     val floating = customChrome && windowState.placement == WindowPlacement.Floating
                     Box(if (floating) Modifier.fillMaxSize().clip(RoundedCornerShape(WindowRadius)) else Modifier.fillMaxSize()) {
                         val restoration = loaded.restoration
-                        if (restoration == null) IeyApp(state) else restoration.Content { IeyApp(state) }
+                        if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
                         if (customChrome) {
                             if (!state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
                             WindowControls(windowState, ::exitApplication)
