@@ -550,7 +550,7 @@ internal fun NowPlayingStage(
                     Modifier.fillMaxSize()
                         .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { s.expansionTarget = 1f }
                         .padding(start = if (compact) sleeveLeft + sleeve + 12.dp else start + 31.dp, end = if (compact) 7.dp else 12.dp)
-                if (compact) MiniPlayer(s, morph, phase, fraction, controls, showVolume = dockW >= 432.dp)
+                if (compact) MiniPlayer(s, morph, phase, fraction, controls, dockW)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
             }
         }
@@ -649,7 +649,6 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             ElapsedTime(s, preview)
-            QualityBadge(s)
             TimeLabel(current.seconds)
         }
         val neighbor = transportNeighbor(s)
@@ -712,6 +711,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
     val scope = rememberCoroutineScope()
     val mobile = LocalMobileUi.current
     var more by remember { mutableStateOf(false) }
+    var quality by remember(current.id) { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
     var timer by remember { mutableStateOf(false) }
     var volume by remember { mutableStateOf(false) }
@@ -725,7 +725,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
             if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词") { s.lyrics = !s.lyrics })
         put(PlayerTool.Queue, ToolAction(Glyph.Queue, "待播队列") { s.queue = true })
         if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.commentsTrack = current })
-        put(PlayerTool.Info, ToolAction(Glyph.Info, "音频信息") { s.audioInfo = true })
+        put(PlayerTool.Info, ToolAction(Glyph.Quality, "音质") { quality = true })
         s.together?.let { put(PlayerTool.Together, ToolAction(Glyph.Together, "一起听", it::open)) }
         put(PlayerTool.Timer, ToolAction(Glyph.Timer, remaining?.let { "定时停止播放，$it" } ?: "定时停止播放") { timer = true })
         put(PlayerTool.Volume, ToolAction(if (s.volume == 0f) Glyph.Muted else Glyph.Volume, "调节音量") { volume = true })
@@ -741,6 +741,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
                 else -> (maxWidth / 52.dp).toInt() - 2
             }.coerceAtLeast(0)
             val visible = pinned.take(slots)
+            val levels = if (more || quality) rememberQualities(s, current.id) else null
             val overflow = pinned.drop(slots) + actions.keys.filterNot { it in pinned }
             val bar = if (mobile) Modifier else Modifier.background(
                 MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .76f), RoundedCornerShape(50)
@@ -756,6 +757,12 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
                         }
                     } else Box {
                         Action(item.icon, item.label, item.click, ActionTone.Ghost, size = 48.dp)
+                        if (tool == PlayerTool.Info && quality && levels == null)
+                            CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).size(12.dp), strokeWidth = 2.dp)
+                        if (tool == PlayerTool.Info && quality && levels != null) IeyMenu(true, { quality = false }, Modifier.width(SongMenuWidth)) {
+                            AudioMenu(s, current, levels) { quality = false }
+                        }
+                        if (tool == PlayerTool.Settings && options) PlayerDisplayOptions(s, mobile) { options = false }
                         if (tool == PlayerTool.Timer && timer) SleepTimerOptions(s, mobile || short) { timer = false }
                         if (tool == PlayerTool.Volume && volume) VolumePopup(s) { volume = false }
                     }
@@ -764,22 +771,31 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
                     BadgedBox(badge = {
                         if (remaining != null && PlayerTool.Timer in overflow) Badge()
                     }) {
-                        Action(Glyph.More, "更多播放操作", { more = true }, ActionTone.Ghost, size = 48.dp)
+                        CompositionLocalProvider(LocalMenuOpen provides more) {
+                            Action(Glyph.More, "更多播放操作", { more = true }, ActionTone.Ghost, size = 48.dp)
+                        }
                     }
-                    IeyMenu(more, { more = false }) {
+                    val menuScroll = rememberScrollState()
+                    LaunchedEffect(quality && levels != null) { menuScroll.scrollTo(0) }
+                    IeyMenu(more, { more = false; quality = false }, Modifier.width(SongMenuWidth), scroll = menuScroll) {
+                        if (quality && levels != null && PlayerTool.Info !in visible) {
+                            AudioMenu(s, current, levels) { quality = false }
+                            return@IeyMenu
+                        }
                         overflow.forEach { tool ->
                             val item = actions.getValue(tool)
-                            DropdownMenuItem(text = { Text(item.label) }, leadingIcon = {
-                                Symbol(item.icon, filled = tool != PlayerTool.Favorite || liked)
-                            }, onClick = { more = false; item.click() })
+                            IeyMenuItem(text = { Text(item.label) }, leadingIcon = {
+                                if (tool == PlayerTool.Info && quality) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                else Symbol(item.icon, filled = tool != PlayerTool.Favorite || liked)
+                            }, onClick = { if (tool != PlayerTool.Info) { more = false; quality = false }; item.click() })
                         }
                         if (!s.verses?.lines.isNullOrEmpty()) {
-                            DropdownMenuItem(text = { Text("校准歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
+                            IeyMenuItem(text = { Text("校准歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
                                 onClick = { more = false; timing = true })
                         }
                         if (s.showPlayerTools) {
                             if (overflow.isNotEmpty()) HorizontalDivider()
-                            DropdownMenuItem(text = { Text("编辑快捷按钮") }, leadingIcon = { Symbol(Glyph.Sort) },
+                            IeyMenuItem(text = { Text("编辑快捷按钮") }, leadingIcon = { Symbol(Glyph.Sort) },
                                 onClick = { more = false; editing = true })
                         }
                     }
@@ -798,6 +814,8 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
                             TextButton({ s.lyricOffset += 200 }, enabled = offset < 15000) { Text("延后") }
                         }
                     }
+                    if (options && PlayerTool.Settings !in visible) PlayerDisplayOptions(s, mobile) { options = false }
+                    if (editing) PlayerToolEditor(s) { editing = false }
                     if (timer && PlayerTool.Timer !in visible) SleepTimerOptions(s, mobile || short) { timer = false }
                     if (volume && PlayerTool.Volume !in visible) VolumePopup(s) { volume = false }
                 }
@@ -806,8 +824,6 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
             }
         }
     }
-    if (options) PlayerDisplayOptions(s, mobile) { options = false }
-    if (editing) PlayerToolEditor(s) { editing = false }
 }
 
 // Hidden views keep their last playhead. The audio engine and system media session
@@ -837,7 +853,7 @@ private fun MiniPlayer(
     phase: () -> Float,
     fraction: () -> Float,
     modifier: Modifier,
-    showVolume: Boolean,
+    dockWidth: Dp,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -851,7 +867,6 @@ private fun MiniPlayer(
                     Label(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
                     Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
                 }
-                QualityBadge(s)
             }
             Wave(
                 fraction,
@@ -872,8 +887,10 @@ private fun MiniPlayer(
         ) {
             s.togglePlayback()
         }
-        Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 48.dp)
-        if (showVolume) VolumeControl(s, inDock = true)
+        val showNext = dockWidth >= 424.dp
+        if (showNext) Action(Glyph.Next, "下一首", { s.skip(1) }, tone = ActionTone.Ghost, size = 48.dp)
+        if (dockWidth >= 482.dp) VolumeControl(s, inDock = true)
+        s.track?.let { DockSongMenu(s, it, if (showNext) SongMenuOrigin.NarrowDock else SongMenuOrigin.CompactDock) }
     }
 }
 
@@ -892,10 +909,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
         ) {
             if (roomy) DockTitle(s) else {
                 Column(Modifier.weight(1f).padding(end = 6.dp).testTag("dock-title")) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                        QualityBadge(s, compact = true)
-                    }
+                    Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val artistWidth = maxWidth * .42f
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -953,30 +967,18 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
                     VolumeControl(s, inDock = true)
                     if (roomy) {
                         DockAction(Glyph.Queue, "待播队列") { s.queue = true }
-                        DockAction(Glyph.Lyrics, "打开歌词") {
-                            s.lyrics = true
-                            s.expansionTarget = 1f
-                        }
-                    } else {
-                        var menu by remember { mutableStateOf(false) }
-                        Box {
-                            DockAction(Glyph.More, "更多播放操作") { menu = true }
-                            IeyMenu(menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("上一首") }, leadingIcon = { Symbol(Glyph.Previous) },
-                                    onClick = { menu = false; s.skip(-1) })
-                                if (!song.id.isDeviceSong) DropdownMenuItem(text = { Text(if (liked) "取消喜欢" else "喜欢这首歌") },
-                                    leadingIcon = { Symbol(Glyph.Heart, filled = liked) },
-                                    onClick = { menu = false; scope.launch { s.favorite() } })
-                                DropdownMenuItem(text = { Text("待播队列") }, leadingIcon = { Symbol(Glyph.Queue) },
-                                    onClick = { menu = false; s.queue = true })
-                                DropdownMenuItem(text = { Text("打开歌词") }, leadingIcon = { Symbol(Glyph.Lyrics) },
-                                    onClick = { menu = false; s.lyrics = true; s.expansionTarget = 1f })
-                            }
-                        }
                     }
+                    DockSongMenu(s, song, if (roomy) SongMenuOrigin.WideDock else SongMenuOrigin.NarrowDock)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DockSongMenu(s: PlayerState, song: TrackSummary, origin: SongMenuOrigin) {
+    SongActions(s, song, origin = origin) { open ->
+        DockAction(Glyph.More, "歌曲操作") { open() }
     }
 }
 
@@ -1055,12 +1057,7 @@ private fun RowScope.DockTitle(s: PlayerState) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 8.dp),
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f, fill = false)) {
-                PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
-            }
-            QualityBadge(s)
-        }
+        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
     }
 }
 

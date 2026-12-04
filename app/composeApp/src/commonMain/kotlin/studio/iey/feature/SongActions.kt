@@ -43,8 +43,8 @@ internal class SongMenuTrigger : () -> Unit {
 @Composable
 internal fun SongActionButton(song: TrackSummary, open: SongMenuTrigger) {
     val cs = MaterialTheme.colorScheme
-    IconButton(onClick = open, colors = IconButtonDefaults.iconButtonColors(
-        containerColor = if (open.expanded) cs.secondaryContainer else Color.Transparent),
+    QuietIconButton(onClick = open,
+        selectedColor = if (open.expanded) cs.secondaryContainer else Color.Transparent,
         modifier = Modifier.size(48.dp)
         .semantics { contentDescription = "${song.name}的更多操作" }) {
         val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f
@@ -53,8 +53,11 @@ internal fun SongActionButton(song: TrackSummary, open: SongMenuTrigger) {
     }
 }
 
+internal enum class SongMenuOrigin { List, WideDock, NarrowDock, CompactDock }
+
 @Composable
 internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier = Modifier,
+    origin: SongMenuOrigin = SongMenuOrigin.List,
     content: @Composable (open: SongMenuTrigger) -> Unit) {
     val scope = rememberCoroutineScope()
     var removing by remember(song.id) { mutableStateOf(false) }
@@ -91,7 +94,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             }
         }
     }) {
-        content(open)
+        CompositionLocalProvider(LocalMenuOpen provides open.expanded) { content(open) }
         if (open.expanded) {
             val source = s.deviceMusic
             if (song.id.isDeviceSong && source != null && library == null) LaunchedEffect(source) {
@@ -99,13 +102,18 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             }
             val close = open::close
             var artists by remember { mutableStateOf(false) }
+            var quality by remember { mutableStateOf(false) }
+            val levels = rememberQualities(s, song.id)
+            val scroll = rememberScrollState()
+            LaunchedEffect(quality && levels != null, artists) { scroll.scrollTo(0) }
+            val showingQuality = quality && levels != null
             val entries: @Composable () -> Unit = {
-                if (artists) {
+                if (quality && levels != null) AudioMenu(s, song, levels) { quality = false } else if (artists) {
                     MenuAction("返回歌曲操作", Glyph.Back) { artists = false }
                     song.artistRefs.forEach { ref ->
                         key(ref.id) {
                             val portrait by produceState<String?>(null, s, ref.id) { value = s.artistPortrait(ref.id) }
-                            DropdownMenuItem(text = { Text(ref.name) }, leadingIcon = {
+                            IeyMenuItem(text = { Text(ref.name) }, leadingIcon = {
                                 AccountAvatar(portrait, Modifier.size(32.dp).testTag("song-artist-avatar-${ref.id}"), 18.dp)
                             }, onClick = { close(); s.open("artist/${ref.id}") })
                         }
@@ -113,9 +121,33 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 } else {
                     val current = s.track?.id == song.id
                     val queued = s.upcoming.any { it.id == song.id }
-                    MenuAction("下一首播放", Glyph.Next, !current) { close(); s.queueSong(song, playNext = true) }
-                    MenuAction(if (queued) "已在播放队列" else "添加到播放队列", Glyph.Queue, !queued) {
-                        close(); s.queueSong(song, playNext = false)
+                    if (origin != SongMenuOrigin.List) {
+                        if (origin != SongMenuOrigin.WideDock) {
+                            MenuAction("上一首", Glyph.Previous) { close(); s.skip(-1) }
+                            if (origin == SongMenuOrigin.CompactDock) MenuAction("下一首", Glyph.Next) { close(); s.skip(1) }
+                            MenuAction("待播队列", Glyph.Queue) { close(); s.queue = true }
+                        }
+                        s.playbackOrigin()?.let { (title, route) ->
+                            MenuAction("返回$title", Glyph.Back) {
+                                close()
+                                s.expansionTarget = 0f
+                                s.returnToOrigin(route, song.id)
+                            }
+                        }
+                        MenuAction("打开歌词", Glyph.Lyrics) { close(); s.lyrics = true; s.expansionTarget = 1f }
+                    } else {
+                        MenuAction("下一首播放", Glyph.Next, !current) { close(); s.queueSong(song, playNext = true) }
+                        MenuAction(if (queued) "已在播放队列" else "添加到播放队列", Glyph.Queue, !queued) {
+                            close(); s.queueSong(song, playNext = false)
+                        }
+                    }
+                    if (current || !song.id.isDeviceSong) {
+                        IeyMenuItem(text = { Text(if (current) "音质" else "首选音质") }, leadingIcon = { Symbol(Glyph.Quality) },
+                            trailingIcon = {
+                                if (quality) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Text(if (current) s.stream?.actualQuality?.label.orEmpty() else s.preferredQuality.label)
+                            },
+                            onClick = { quality = true })
                     }
                     if (song.id.isDeviceSong && library?.location(song.id) != null) {
                         MenuAction("从本地音乐移除", Glyph.Close) { close(); removing = true }
@@ -146,7 +178,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     }
                     if (song.artistRefs.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
                         val ref = song.artistRefs.singleOrNull()
-                        if (ref == null) artists = true else { close(); s.open("artist/${ref.id}") }
+                        if (ref == null) { quality = false; artists = true } else { close(); s.open("artist/${ref.id}") }
                     }
                     song.albumId?.let { id ->
                         MenuAction("查看专辑", Glyph.Cover) { close(); s.openAlbum(CatalogEntry(id, song.album, song.coverUrl)) }
@@ -156,9 +188,9 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             if (LocalWindowInfo.current.containerDpSize.width < 600.dp) {
                 ModalBottomSheet(onDismissRequest = close,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    Column(Modifier.fillMaxWidth().verticalScroll(scroll)
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp).testTag("song-actions")) {
-                        MenuSongHeading(song, compact = true)
+                        if (!showingQuality) MenuSongHeading(song, compact = true)
                         entries()
                     }
                 }
@@ -167,10 +199,12 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 val anchor = if (at == null) Modifier.align(Alignment.BottomEnd).offset(x = (-24).dp)
                     else Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
                 Box(anchor.size(1.dp)) {
-                    IeyMenu(expanded = true, onDismissRequest = close, shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.width(248.dp).testTag("song-actions")) {
-                        MenuSongHeading(song, compact = false)
-                        HorizontalDivider()
+                    IeyMenu(expanded = true, scroll = scroll, onDismissRequest = close, shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.width(SongMenuWidth).testTag("song-actions")) {
+                        if (!showingQuality) {
+                            MenuSongHeading(song, compact = false)
+                            HorizontalDivider()
+                        }
                         entries()
                     }
                 }
@@ -192,7 +226,7 @@ private fun MenuSongHeading(song: TrackSummary, compact: Boolean) {
 @Composable
 private fun MenuAction(label: String, icon: Glyph, enabled: Boolean = true, filled: Boolean = false,
     click: () -> Unit) {
-    DropdownMenuItem(text = { Text(label) }, enabled = enabled, leadingIcon = {
+    IeyMenuItem(text = { Text(label) }, enabled = enabled, leadingIcon = {
         Symbol(icon, Modifier.size(22.dp), filled = filled)
     }, onClick = click)
 }

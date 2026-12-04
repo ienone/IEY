@@ -759,6 +759,16 @@ class PlayerState(
     internal var qualityMessage by mutableStateOf<String?>(null)
         private set
 
+    private val qualityOptions = RecentDetails<Set<Quality>>(32)
+    internal fun cachedQualities(id: ULong) = qualityOptions[id]
+
+    internal suspend fun loadQualities(id: ULong): Set<Quality> {
+        val generation = accountGeneration
+        val levels = repository.songQualities(id) ?: Quality.entries.toSet()
+        if (generation == accountGeneration) qualityOptions.put(id, levels)
+        return levels
+    }
+
     internal fun switchQuality(quality: Quality) {
         val id = track?.id?.takeUnless { it.isDeviceSong } ?: return
         preferQuality(quality)
@@ -778,7 +788,7 @@ class PlayerState(
             qualityMessage = when {
                 next.songId != change.id || next.availability !in listOf(Availability.Playable, Availability.TrialOnly) ||
                     (audio != null && next.url.isNullOrBlank()) -> "本曲暂时无法切换到该音质"
-                full && next.availability == Availability.TrialOnly -> "该音质仅可试听，已保留完整音源"
+                full && next.availability == Availability.TrialOnly -> "未能切换，已保留当前音质"
                 old?.actualQuality != null && next.actualQuality != change.quality && (full || next.availability == old.availability) ->
                     "未获得所选音质，继续使用${old.actualQuality.label}"
                 else -> {
@@ -1052,7 +1062,6 @@ class PlayerState(
     var lyrics by mutableStateOf(appearance.openWithLyrics)
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
 
-    var audioInfo by mutableStateOf(false)
     private var searchInput by mutableStateOf("")
     internal var discovery by mutableStateOf(PlaylistDiscovery(repository))
         private set
@@ -1875,6 +1884,7 @@ class PlayerState(
             fmIndex = 0
             fmStatus = ""
         }
+        qualityOptions.clear()
         accountGeneration++
     }
 
@@ -1922,7 +1932,6 @@ class PlayerState(
             sleepTimer = null
             stoppedAfterSong = false
             queue = false
-            audioInfo = false
             expansionTarget = 0f
             smsSentAt = null
             notice = PlayerNotice("已退出登录")

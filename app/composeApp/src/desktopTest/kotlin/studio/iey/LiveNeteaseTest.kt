@@ -2743,10 +2743,13 @@ class LiveNeteaseTest {
                         s.expansionTarget = 1f
                         scene.awaitUiFrame { s.playing && name("更多播放操作") != null }
                         check(name("更多播放操作")!!.config[SemanticsActions.OnClick].action!!.invoke())
-                        scene.awaitUiFrame { name("音频信息") != null }
-                        val action = generateSequence(name("音频信息")) { it.parent }.first { SemanticsActions.OnClick in it.config }
+                        scene.awaitUiFrame { name("音质") != null }
+                        val action = generateSequence(name("音质")) { it.parent }.first { SemanticsActions.OnClick in it.config }
                         check(action.config[SemanticsActions.OnClick].action!!.invoke())
-                        scene.awaitUiFrame { name("码率") != null }
+                        scene.awaitUiFrame { name("返回歌曲操作") != null }
+                        scene.awaitUiFrame { name("展开音频参数") != null }
+                        check(name("展开音频参数")!!.config[SemanticsActions.OnClick].action!!.invoke())
+                        scene.awaitUiFrame { name("编码") != null }
                         val panel = scene.artwork("audio-info-panel")
                         val until = System.nanoTime() + 600_000_000L
                         scene.awaitUiFrame { System.nanoTime() >= until }
@@ -2756,13 +2759,18 @@ class LiveNeteaseTest {
                         assertNotNull(name(checkNotNull(format.codec)))
                         format.sampleRateHz?.let { assertNotNull(name(studio.iey.feature.kilohertz(it))) }
                         assertNotNull(name("${(checkNotNull(format.bitrateBps).toLong() + 500L) / 1000L} kbps"))
-                        format.sizeBytes?.let { assertNotNull(name("文件大小")) }
+                        format.sizeBytes?.takeIf { it > 0 }?.let {
+                            assertNotNull(scene.findNode { node ->
+                                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                                    .any { it.startsWith("文件大小 ") }
+                            })
+                        }
                         check(ImageIO.write(scene.capture(), "png", File(output, "audio-source-$w.png")))
                         if (scale > 1f) {
-                            val scroll = panel.subtree().single { SemanticsActions.ScrollBy in it.config }
+                            val scroll = generateSequence(panel) { it.parent }.first { SemanticsActions.ScrollBy in it.config }
                             check(scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 500f))
-                            scene.awaitUiFrame { name("关闭音频信息") != null }
-                            assertTrue(name("关闭音频信息")!!.boundsInRoot.height >= 48f)
+                            scene.awaitUiFrame { name("返回歌曲操作") != null }
+                            assertTrue(name("返回歌曲操作")!!.boundsInRoot.height >= 48f)
                         }
                     }
                 }

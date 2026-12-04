@@ -615,17 +615,17 @@ class VisualAcceptanceTest {
                 view.sendPointerEvent(PointerEventType.Release, b, type = PointerType.Touch)
                 settle()
             }
-            drag("将歌曲评论移到更多", "添加音频信息到工具栏")
-            drag("添加音频信息到工具栏", "将待播队列移到更多", right = true)
+            drag("将歌曲评论移到更多", "添加音质到工具栏")
+            drag("添加音质到工具栏", "将待播队列移到更多", right = true)
             view.chooseItem("完成")
             settle()
             assertEquals(listOf(PlayerTool.Favorite, PlayerTool.Lyrics, PlayerTool.Queue, PlayerTool.Info), state.playerTools)
             assertTrue(button("喜欢这首歌").boundsInRoot.left < button("切换歌词").boundsInRoot.left)
-            button("音频信息")
+            button("音质")
             view.tap("更多播放操作")
             settle()
             assertTrue(view.hasText("歌曲评论"))
-            assertFalse(view.hasText("音频信息"))
+            assertFalse(view.hasText("音质"))
         } finally { view.close() }
     }
 
@@ -664,7 +664,7 @@ class VisualAcceptanceTest {
                     if (stageAction != null) {
                         assertFalse(hasText("SQ 无损"))
                         assertFalse(hasText("完整曲目"))
-                        if (stageAction == "音频信息") {
+                        if (stageAction == "音质") {
                             tap("更多播放操作")
                             repeat(25) { render((it + 3) * 16_666_667L).close() }
                             chooseItem(stageAction)
@@ -673,17 +673,15 @@ class VisualAcceptanceTest {
                 },
                 settleFrames = if (stageAction != null) 32 else 2,
                 verify = {
-                    if (stageAction == "音频信息") {
-                        assertTrue(state.audioInfo)
+                    if (stageAction == "音质") {
+                        assertFalse(hasText("当前音质"))
                         assertTrue(hasText("SQ 无损"))
-                        assertTrue(
-                            hasText(
-                                if (state.stream?.trialRange == null) "完整曲目" else "试听 0:30–1:00"
-                            )
-                        )
+                        assertFalse(hasText("完整曲目"))
+                        assertFalse(hasText("仅限试听"))
+                        assertFalse(hasText("试听 0:30–1:00"))
                     }
                     if (stageAction == "点按封面查看歌词") assertTrue(state.lyrics)
-                    if (p == 1f && !state.audioInfo) {
+                    if (p == 1f && stageAction != "音质") {
                         slider =
                             nodes()
                                 .single {
@@ -1667,6 +1665,56 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun slowQualityLookupKeepsParentStableAndReusesResults() {
+        val result = kotlinx.coroutines.CompletableDeferred<Set<Quality>>()
+        var calls = 0
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun songQualities(id: ULong): Set<Quality> {
+                calls++
+                return result.await()
+            }
+        }
+        val song = runBlocking { repo.dailySongs().first() }
+        val state = PlayerState(repository = repo).apply { reduced = true; play(song, listOf(song), "daily") }
+        val view = scene(1280, 850, Gesture()) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(25) { time += 16_666_667L; view.render(time).close() }
+        fun bounds(tag: String) = view.nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == tag }.boundsInRoot
+        try {
+            settle()
+            view.tap("歌曲操作")
+            settle()
+            val parent = bounds("song-actions")
+            val qualityItem = view.nodes().first { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "音质" }
+            }
+            view.sendPointerEvent(PointerEventType.Move, qualityItem.boundsInRoot.center, type = PointerType.Mouse)
+            settle()
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("song-menu-hover", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            assertEquals(1, calls)
+            view.chooseItem("音质")
+            settle()
+            assertEquals(parent, bounds("song-actions"))
+            assertFalse(view.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "audio-info-panel" })
+            result.complete(setOf(Quality.Standard, Quality.Lossless))
+            settle()
+            assertTrue(view.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "audio-info-panel" })
+            assertEquals(parent.width, bounds("song-actions").width)
+            view.sendPointerEvent(PointerEventType.Press, Offset(4f, 4f))
+            view.sendPointerEvent(PointerEventType.Release, Offset(4f, 4f))
+            settle()
+            view.tap("歌曲操作")
+            settle()
+            view.chooseItem("音质")
+            settle()
+            assertTrue(view.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "audio-info-panel" })
+            assertEquals(1, calls)
+        } finally { result.cancel(); view.close() }
+    }
+
+    @Test
     fun qualityPanelShowsOnlyRecordedLevelsAndKeepsSizeWithFormat() {
         val repo = object : IeyRepository by LocalIeyRepository {
             override suspend fun songQualities(id: ULong) = setOf(Quality.Standard, Quality.Lossless)
@@ -1680,17 +1728,39 @@ class VisualAcceptanceTest {
                 reduced = true
                 play(song, listOf(song), "daily")
             }
-            val image = frame(width, 850, afterLayout = { tap("切换音质") }, settleFrames = 12, verify = {
+            val image = frame(width, 850, afterLayout = { tap("歌曲操作"); repeat(25) { render((it + 3) * 16_666_667L).close() }; chooseItem("音质") }, settleFrames = 12, verify = {
                 val panel = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "audio-info-panel" }
                 fun label(text: String) = panel.subtree().firstOrNull { node ->
                     node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
                 }
+                assertNull(label("当前音质"))
+                val active = panel.subtree().single { it.config.getOrNull(SemanticsProperties.Selected) == true }
+                assertTrue(assertNotNull(label(Quality.Lossless.label)).boundsInRoot.center in active.boundsInRoot)
+                assertNull(label("FLAC"))
+                val size = assertNotNull(label("22 MB")).boundsInRoot
+                assertEquals(assertNotNull(label("音质")).boundsInRoot.center.y, size.center.y, 1f)
+                assertNull(label("切换并设为首选"))
                 assertNotNull(label("标准"))
                 assertNotNull(label("黑胶 VIP"))
                 assertNull(label("Hi-Res"))
                 assertNull(label("专辑"))
                 assertTrue(assertNotNull(label("22 MB")).boundsInRoot.top <
-                    assertNotNull(label("切换并设为首选")).boundsInRoot.top)
+                    assertNotNull(label("标准")).boundsInRoot.top)
+                for (action in listOf("返回歌曲操作", "展开音频参数")) {
+                    val target = nodes().single {
+                        action in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    }
+                    assertTrue(target.boundsInRoot.height >= 48f)
+                }
+                tap("展开音频参数")
+                repeat(12) { render(3_000_000_000L + it * 16_666_667L).close() }
+                assertTrue(hasText("FLAC") && hasText("44.1 kHz") && hasText("914 kbps"))
+                render(3_250_000_000L).use { frame ->
+                    frame.encodeToData()!!.use { save("quality-details-$width", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                }
+                tap("收起音频参数")
+                repeat(12) { render(3_300_000_000L + it * 16_666_667L).close() }
+                assertFalse(hasText("FLAC"))
             }) { IeyApp(state, runClock = false) }
             save("quality-$width", image)
         }
@@ -2213,7 +2283,7 @@ class VisualAcceptanceTest {
             }
         }
         save("medium_dark_home", page(840, 900))
-        save("compact_dark_now_playing_info", page(390, 844, p = 1f, stageAction = "音频信息"))
+        save("compact_dark_now_playing_info", page(390, 844, p = 1f, stageAction = "音质"))
         save(
             "compact_light_now_playing_lyrics",
             page(390, 844, dark = false, p = 1f, stageAction = "点按封面查看歌词"),
@@ -2226,7 +2296,7 @@ class VisualAcceptanceTest {
         )
         save(
             "expanded_dark_now_playing_info",
-            page(1440, 900, p = 1f, trackIndex = 5, stageAction = "音频信息"),
+            page(1440, 900, p = 1f, trackIndex = 5, stageAction = "音质"),
         )
         val progress = listOf(0f, 1f / 3, 2f / 3, 1f)
         playerMotionStrips()
@@ -2578,22 +2648,16 @@ class VisualAcceptanceTest {
             assertEquals(1f, state.expansionTarget)
             scene.tap("更多播放操作")
             advance(30)
-            scene.chooseItem("音频信息")
+            scene.chooseItem("音质")
             advance(30)
-            assertTrue(state.audioInfo)
-            val audio = assertNotNull(panel("audio-info-panel"))
-            gesture.start()
-            gesture.progress(.7f)
-            advance()
-            assertTrue(assertNotNull(panel("audio-info-panel")).top > audio.top)
-            gesture.cancel()
-            advance(45)
-            assertEquals(audio, panel("audio-info-panel"))
-            assertTrue(state.audioInfo)
-            gesture.finish()
+            assertNotNull(panel("audio-info-panel"))
+            scene.chooseItem("音质")
             advance(30)
-            assertFalse(state.audioInfo)
+            assertTrue(scene.hasText("播放器显示选项"))
             assertNull(panel("audio-info-panel"))
+            scene.sendPointerEvent(PointerEventType.Press, Offset(4f, 4f))
+            scene.sendPointerEvent(PointerEventType.Release, Offset(4f, 4f))
+            advance(30)
             assertEquals(1f, state.expansionTarget)
             gesture.start()
             gesture.progress(.7f)

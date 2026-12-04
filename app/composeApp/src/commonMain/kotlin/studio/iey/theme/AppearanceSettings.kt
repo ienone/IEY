@@ -5,7 +5,7 @@ import androidx.compose.ui.text.style.TextAlign
 import studio.iey.navigation.Tab
 
 enum class PlayerTool(val label: String) {
-    Together("一起听"), Timer("定时关闭"), Info("音频信息"), Comments("歌曲评论"),
+    Together("一起听"), Timer("定时关闭"), Info("音质"), Comments("歌曲评论"),
     Favorite("喜欢"), Lyrics("歌词视图"), Queue("待播队列"), Volume("音量"), Settings("播放器显示");
 
     companion object {

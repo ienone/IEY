@@ -30,7 +30,7 @@ private val PlayerTool.glyph get() = when (this) {
     PlayerTool.Lyrics -> Glyph.Lyrics
     PlayerTool.Queue -> Glyph.Queue
     PlayerTool.Comments -> Glyph.Comment
-    PlayerTool.Info -> Glyph.Info
+    PlayerTool.Info -> Glyph.Quality
     PlayerTool.Timer -> Glyph.Timer
     PlayerTool.Volume -> Glyph.Volume
     PlayerTool.Together -> Glyph.Together
@@ -41,7 +41,7 @@ private val PlayerTool.caption get() = when (this) {
     PlayerTool.Lyrics -> "歌词"
     PlayerTool.Queue -> "队列"
     PlayerTool.Comments -> "评论"
-    PlayerTool.Info -> "音频信息"
+    PlayerTool.Info -> "音质"
     PlayerTool.Timer -> "定时"
     PlayerTool.Settings -> "显示设置"
     else -> label
