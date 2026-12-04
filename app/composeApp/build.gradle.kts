@@ -42,6 +42,7 @@ kotlin {
             kotlin.srcDirs(sharedJvm, bindings)
             dependencies {
                 implementation(libs.jna)
+                implementation("net.java.dev.jna:jna-platform:5.15.0")
                 implementation(libs.coroutines.core)
                 implementation(libs.zxing.core)
                 implementation(compose.desktop.currentOs)

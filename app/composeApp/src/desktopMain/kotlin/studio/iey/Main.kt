@@ -150,8 +150,12 @@ internal class DesktopPlaybackPreferences(
 
 // Select exactly one backend. Never silently import credentials or revive a signed-out account.
 internal val desktopLoginStore: DesktopLoginStore by lazy {
-    if (java.lang.Boolean.getBoolean("iey.useKeychain")) MacSessionKeychain
-    else FileLoginStore(desktopDataDirectory().resolve("account").toPath())
+    val directory = desktopDataDirectory().resolve("account").toPath()
+    when {
+        com.sun.jna.Platform.isWindows() -> studio.iey.data.WindowsLoginStore(directory)
+        com.sun.jna.Platform.isMac() && java.lang.Boolean.getBoolean("iey.useKeychain") -> MacSessionKeychain
+        else -> FileLoginStore(directory)
+    }
 }
 
 internal suspend fun restoreDesktopSession(repository: RustIeyRepository, interactive: Boolean = true): String? {
@@ -187,9 +191,9 @@ private data class DesktopPlayer(
 private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
     studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
-    val loginStore = if (com.sun.jna.Platform.isMac()) desktopLoginStore else null
+    val loginStore = desktopLoginStore
     val repository = library?.let {
-        RustIeyRepository(IeyCore(), loginStore?.let { it::save }, loginStore?.let { it::remove })
+        RustIeyRepository(IeyCore(), loginStore::save, loginStore::remove)
     }
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
@@ -214,7 +218,7 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
                 sessionStore = sessions,
             )
         }
-    val restoration = if (loginStore != null && repository != null) AccountRestoration(
+    val restoration = if (repository != null) AccountRestoration(
         state, loginRequested,
         restore = { restoreDesktopSession(repository, interactive = false) },
         discardInMemory = repository::abandonRestoration,
@@ -272,9 +276,6 @@ fun main(args: Array<String>) = runBlocking {
                     return@Window
                 }
                 val (state, repository, audio) = loaded
-                LaunchedEffect(loaded) {
-                    if (loginRequested && !mac && repository != null) state.requestLogin()
-                }
                 if (audio != null) MacMediaSession(state)
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
