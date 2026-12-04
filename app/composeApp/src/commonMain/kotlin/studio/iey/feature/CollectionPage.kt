@@ -8,21 +8,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -37,7 +30,6 @@ import studio.iey.data.TrackSummary
 import studio.iey.navigation.request
 import studio.iey.navigation.Feed
 import studio.iey.navigation.PlayerState
-import studio.iey.navigation.editingPlaybackText
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
@@ -128,7 +120,6 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
         if (previousSource != source) state.requestScrollToItem(0)
         previousSource = source
     }
-    var filterFocused by remember { mutableStateOf(false) }
     val compact = t.size == SizeClass.Compact
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -174,42 +165,45 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                 Label(title, if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge, maxLines = 2)
                 if (tracks.isNotEmpty()) Label(detail, MaterialTheme.typography.bodyMedium, muted = true)
             }
-            val focusFilter = editing && filterFocused && LocalMobileUi.current &&
-                this@BoxWithConstraints.maxHeight < 420.dp && WindowInsets.ime.getBottom(LocalDensity.current) > 0
-            if (!focusFilter) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val shortInput = editing && LocalMobileUi.current && this@BoxWithConstraints.maxHeight < 280.dp &&
+                WindowInsets.ime.getBottom(LocalDensity.current) > 0
+            val add = if (route == "device") studio.iey.data.LocalImportMusic.current else null
+            Row(Modifier.fillMaxWidth().padding(vertical = if (shortInput) 2.dp else 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (editing) {
+                    ListFilter(query, { query = it }, Modifier.weight(1f).testTag("collection-filter")) {
+                        query = ""; editing = false
+                    }
+                } else {
                     DetailBack(s)
                     if (shortWide) {
                         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            Label(title, MaterialTheme.typography.titleMedium, maxLines = 1)
-                            if (tracks.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true, maxLines = 1)
+                            Label(title, MaterialTheme.typography.titleMedium)
+                            if (tracks.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
                         }
                         if (tracks.isNotEmpty()) playback()
                         Spacer(Modifier.width(8.dp))
                     } else Spacer(Modifier.weight(1f))
-                    if (route == "device") studio.iey.data.LocalImportMusic.current?.let { add ->
-                        FilledTonalButton(onClick = add) { Text("添加音乐") }
-                    }
-                    if (tracks.isNotEmpty()) {
-                        if (!editing) Action(Glyph.Search, "在列表中查找", { editing = true }, ActionTone.Ghost, size = 48.dp)
-                        var menu by remember { mutableStateOf(false) }
-                        fun orderLabel(value: TrackOrder) = when (value) {
-                            TrackOrder.Original -> if (liked) "收藏顺序" else if (recent) "最近优先" else "默认顺序"
-                            else -> value.label
-                        }
-                        Box {
-                            Action(Glyph.Sort, orderLabel(order), { menu = true }, ActionTone.Ghost, size = 48.dp)
-                            IeyMenu(menu, onDismissRequest = { menu = false }) {
-                                listOf(TrackOrder.Original, TrackOrder.Title, TrackOrder.Artist).forEach { option ->
-                                    DropdownMenuItem(text = { Text(orderLabel(option)) },
-                                        trailingIcon = if (option == order) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
-                                        onClick = { order = option; menu = false })
-                                }
-                            }
-                        }
+                    if (add != null) FilledTonalButton(onClick = add) { Text("添加音乐") }
+                    if (tracks.isNotEmpty()) Action(Glyph.Search, "在列表中查找", { editing = true }, ActionTone.Ghost, size = 48.dp)
+                }
+                if (tracks.isNotEmpty()) {
+                    val original = if (liked) "收藏顺序" else if (recent) "最近优先" else "默认顺序"
+                    fun label(value: TrackOrder) = if (value == TrackOrder.Original) original else value.label
+                    SortMenu(order, listOf(TrackOrder.Original, TrackOrder.Title, TrackOrder.Artist), ::label, { order = it }) {
+                        Action(Glyph.Sort, label(order), it, ActionTone.Ghost, size = 48.dp)
                     }
                 }
-                if (banner) {
+            }
+            if (!shortInput) {
+                if (editing) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Label(detail, MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.weight(1f), maxLines = 2)
+                        if (add != null) FilledTonalButton(onClick = add) { Text("添加音乐") }
+                        playback()
+                    }
+                } else if (banner) {
                     val cs = MaterialTheme.colorScheme
                     val size = if (compact) 64.dp else 116.dp
                     Surface(shape = RoundedCornerShape(28.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
@@ -243,20 +237,8 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                     heading()
                     if (tracks.isNotEmpty()) playback()
                 }
-                if (!shortWide) Spacer(Modifier.height(16.dp))
+                if (!shortWide && !editing) Spacer(Modifier.height(16.dp))
                 if (cloud != null) CloudTools(s, cloud, retry)
-            }
-            if (editing) {
-                val focus = remember { FocusRequester() }
-                val manager = LocalFocusManager.current
-                TextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = if (focusFilter) 0.dp else 8.dp)
-                    .onFocusChanged { filterFocused = it.isFocused }.focusRequester(focus).editingPlaybackText().testTag("collection-filter"), singleLine = true,
-                    shape = RoundedCornerShape(16.dp), placeholder = { Text("查找歌名、歌手或专辑") },
-                    leadingIcon = { Symbol(Glyph.Search) },
-                    trailingIcon = { Action(Glyph.Close, "退出查找", { query = ""; editing = false }, ActionTone.Ghost, size = 48.dp) },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { manager.clearFocus() }))
-                LaunchedEffect(Unit) { focus.requestFocus() }
             }
             if (visible.isNotEmpty()) {
                 LazyColumn(Modifier.fillMaxSize().testTag("collection-list"), state = state,
@@ -279,10 +261,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                     result == null -> LoadingTracks("正在整理曲目")
                     tracks.isEmpty() && status != null && (!liked || authenticated) ->
                         StatusLine(status, loading = { LoadingTracks(it) }, retry = retry)
-                    needle.isNotEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Label("没有匹配的曲目", MaterialTheme.typography.titleMedium)
-                        TextButton(onClick = { query = "" }) { Text("清除筛选") }
-                    }
+                    needle.isNotEmpty() -> Label("没有匹配的曲目", MaterialTheme.typography.titleMedium)
                     route.startsWith("heart/") && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后使用心动模式") }
                     route == "cloud" && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后查看音乐云盘") }
                     liked && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后查看喜欢的音乐") }

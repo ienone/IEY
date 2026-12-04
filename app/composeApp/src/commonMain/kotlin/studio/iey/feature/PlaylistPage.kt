@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import studio.iey.navigation.editingPlaybackText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -234,17 +233,9 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                             if (tools) {
                                 Row(line.padding(horizontal = gutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(query, { query = it }, Modifier.weight(1f).editingPlaybackText().testTag("playlist-filter"),
-                                        singleLine = true, placeholder = { Text("歌名、歌手或专辑") },
-                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-                                    var menu by remember { mutableStateOf(false) }
-                                    Box {
-                                        FilledTonalButton(onClick = { menu = true }) { Text(order.label); Symbol(Glyph.Down) }
-                                        IeyMenu(menu, onDismissRequest = { menu = false }) {
-                                            TrackOrder.entries.forEach { option ->
-                                                DropdownMenuItem(text = { Text(option.label) }, onClick = { order = option; menu = false })
-                                            }
-                                        }
+                                    ListFilter(query, { query = it }, Modifier.weight(1f).testTag("playlist-filter"), "歌名、歌手或专辑")
+                                    SortMenu(order, TrackOrder.entries, TrackOrder::label, { order = it }) { open ->
+                                        FilledTonalButton(onClick = open) { Text(order.label); Symbol(Glyph.Down) }
                                     }
                                 }
                             }
