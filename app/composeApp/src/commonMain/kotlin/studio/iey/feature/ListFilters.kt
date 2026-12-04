@@ -6,27 +6,39 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import studio.iey.navigation.editingPlaybackText
 
 @Composable
-internal fun ListFilter(query: String, change: (String) -> Unit, modifier: Modifier,
+internal fun rememberListFilter(key: Any?): MutableState<TextFieldValue> {
+    // Save the last displayed selection. The field sends a collapsed cursor while detaching.
+    val saved = rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val input = remember(saved) { mutableStateOf(saved.value) }
+    val displayed = input.value
+    SideEffect { saved.value = displayed }
+    return input
+}
+
+@Composable
+internal fun ListFilter(input: MutableState<TextFieldValue>, modifier: Modifier,
     hint: String = "查找歌名、歌手或专辑", exitLabel: String = "退出查找", exit: (() -> Unit)? = null) {
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
-    OutlinedTextField(query, change, modifier.focusRequester(focus).editingPlaybackText(),
+    OutlinedTextField(input.value, { input.value = it }, modifier.focusRequester(focus).editingPlaybackText(),
         singleLine = true, shape = CircleShape, placeholder = { Label(hint) },
         leadingIcon = {
             if (exit == null) Symbol(Glyph.Search)
-            else Action(Glyph.Back, exitLabel, exit, ActionTone.Ghost, size = 48.dp)
+            else Action(Glyph.Back, exitLabel, { input.value = TextFieldValue(); exit() }, ActionTone.Ghost, size = 48.dp)
         },
-        trailingIcon = if (query.isEmpty()) null else ({
-            Action(Glyph.Close, "清除搜索词", { change(""); focus.requestFocus() }, ActionTone.Ghost, size = 48.dp)
+        trailingIcon = if (input.value.text.isEmpty()) null else ({
+            Action(Glyph.Close, "清除搜索词", { input.value = TextFieldValue(); focus.requestFocus() }, ActionTone.Ghost, size = 48.dp)
         }),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { manager.clearFocus() }))

@@ -63,8 +63,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     val editable = !s.fmActive && upcoming.isNotEmpty()
     var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
     var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
-    var query by rememberSaveable(searching) { mutableStateOf("") }
-    val needle = query.trim()
+    val inputFilter = rememberListFilter(searching)
+    val needle = inputFilter.value.text.trim()
     val matches = if (needle.isEmpty()) null else remember(upcoming, needle) {
         upcoming.indices.filter { upcoming[it].song.matchesQuery(needle) }
     }
@@ -122,8 +122,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (searching) {
-                        ListFilter(query, { query = it }, Modifier.weight(1f)) { searching = false }
-                        LaunchedEffect(query) { list.scrollToItem(0) }
+                        ListFilter(inputFilter, Modifier.weight(1f)) { searching = false }
+                        LaunchedEffect(needle) { list.scrollToItem(0) }
                         if (wide && song != null && !s.fmActive) QueueMode(s)
                     } else Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                     if (togglePin != null && !pinned) PinAction(false, togglePin)

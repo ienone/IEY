@@ -98,9 +98,9 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
     val liked = route == "liked"
     val recent = route == "recent"
     var editing by rememberSaveable(route) { mutableStateOf(false) }
-    var query by rememberSaveable(route) { mutableStateOf("") }
+    val inputFilter = rememberListFilter(route)
     var order by rememberSaveable(route) { mutableStateOf(TrackOrder.Original) }
-    val needle = query.trim()
+    val needle = inputFilter.value.text.trim()
     val result = filteredTracks(tracks, needle, order)
     val visible = result.orEmpty()
     val source = if (needle.isEmpty() && order == TrackOrder.Original) route else "$route/${order.name}/$needle"
@@ -171,8 +171,8 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             Row(Modifier.fillMaxWidth().padding(vertical = if (shortInput) 2.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (editing) {
-                    ListFilter(query, { query = it }, Modifier.weight(1f).testTag("collection-filter")) {
-                        query = ""; editing = false
+                    ListFilter(inputFilter, Modifier.weight(1f).testTag("collection-filter")) {
+                        editing = false
                     }
                 } else {
                     DetailBack(s)

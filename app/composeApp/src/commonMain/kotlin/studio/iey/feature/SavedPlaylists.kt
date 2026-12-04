@@ -35,8 +35,8 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
     var category by rememberSaveable(owner) { mutableStateOf<PlaylistKind?>(null) }
     var order by rememberSaveable(owner) { mutableStateOf(PlaylistOrder.Original) }
     var editing by rememberSaveable(owner) { mutableStateOf(false) }
-    var query by rememberSaveable(owner) { mutableStateOf("") }
-    val needle = query.trim()
+    val inputFilter = rememberListFilter(owner)
+    val needle = inputFilter.value.text.trim()
     val counts = remember(lists) { lists.groupingBy { it.libraryKind }.eachCount() }
     val results = remember(lists, category, needle, order) {
         val filtered = lists.filter { playlist ->
@@ -70,8 +70,8 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
             Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (editing) {
-                    ListFilter(query, { query = it }, Modifier.weight(1f).testTag("playlist-filter"),
-                        "查找歌单或创建者", "结束查找") { query = ""; editing = false }
+                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"),
+                        "查找歌单或创建者", "结束查找") { editing = false }
                 } else {
                     DetailBack(s)
                     Label("我的歌单", if (compact || short) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
