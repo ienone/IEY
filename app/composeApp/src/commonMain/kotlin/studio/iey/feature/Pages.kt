@@ -260,10 +260,51 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
     }
 }
 
-internal fun groupedRowShape(first: Boolean, last: Boolean): RoundedCornerShape {
-    val top = if (first) 16.dp else 4.dp
-    val bottom = if (last) 16.dp else 4.dp
+internal fun groupedRowShape(first: Boolean, last: Boolean, radius: Dp = 16.dp): RoundedCornerShape {
+    val top = if (first) radius else 4.dp
+    val bottom = if (last) radius else 4.dp
     return RoundedCornerShape(top, top, bottom, bottom)
+}
+
+@Composable
+internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks: List<TrackSummary>,
+    source: String, compact: Boolean, modifier: Modifier, release: CatalogEntry? = null) {
+    val cs = MaterialTheme.colorScheme
+    val current = s.track?.id == song.id
+    val album = release != null
+    val sleeve = Sleeve(song.id, song.coverUrl ?: release?.coverUrl)
+    val subtitle = when {
+        release == null -> song.album.trim().takeUnless { it.equals(song.name.trim(), ignoreCase = true) }
+        song.artists != release.artists -> song.artist
+        else -> null
+    }
+    val shape = if (album) groupedRowShape(index == 0, index == tracks.lastIndex, 20.dp) else RoundedCornerShape(14.dp)
+    val gap = if (album) 14.dp else 10.dp
+    SongActions(s, song, modifier) { menu ->
+        Row(Modifier.fillMaxWidth().clip(shape)
+            .background(if (current) currentSongColor() else if (album) cs.surfaceContainer else Color.Transparent)
+            .artCombinedClickable(sleeve, menu) { s.selectSong(song, tracks, source) }
+            .then(if (album) Modifier.testTag("album-track-${song.id}") else Modifier)
+            .heightIn(min = if (album) 56.dp else 72.dp).padding(horizontal = gap, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) {
+                val rank = Modifier.widthIn(min = if (album) 24.dp else 20.dp)
+                if (current && (!album || s.playing)) Box(rank, contentAlignment = Alignment.Center) {
+                    if (album) Symbol(Glyph.Stats, Modifier.size(18.dp), playbackScheme.primary)
+                    else TrackSignal(s.playing, s.reduced)
+                } else Text((index + 1).toString(), rank, style = MaterialTheme.typography.labelLarge,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = if (current) playbackScheme.primary else cs.onSurfaceVariant)
+            }
+            SongCover(s, sleeve, Modifier.size(if (album) 42.dp else if (compact) 44.dp else 52.dp), source, signal = compact)
+            Column(Modifier.weight(1f)) {
+                TrackTitle(song.name, current, maxLines = if (compact) 2 else 1)
+                if (!subtitle.isNullOrBlank()) Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
+            }
+            if (!compact) TimeLabel(song.seconds)
+            SongActionButton(song, menu)
+        }
+    }
 }
 
 @Composable

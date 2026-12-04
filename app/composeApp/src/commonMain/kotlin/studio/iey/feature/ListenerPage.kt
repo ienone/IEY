@@ -213,27 +213,20 @@ private fun ProfilePlaylists(s: PlayerState, lists: List<PlaylistSummary>) {
                 width < 200.dp -> 1
                 else -> 2
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (group in lists.take(columns).chunked(columns)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        group.forEach { playlist ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .artClickable(playlist.sleeve) { s.openPlaylist(playlist) }
-                                .testTag("listener-list-${playlist.id}")) {
-                                Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp, listTint = true)
-                                Column(Modifier.padding(start = 4.dp, top = 7.dp, end = 4.dp, bottom = 5.dp)) {
-                                    Label(playlist.name, MaterialTheme.typography.titleSmall, maxLines = 2)
-                                    val kind = when (playlist.libraryKind) {
-                                        PlaylistKind.Created -> "自建"
-                                        PlaylistKind.Saved -> "收藏"
-                                        null -> null
-                                    }
-                                    Label(listOfNotNull(kind, "${playlist.trackCount} 首").joinToString("　"),
-                                        MaterialTheme.typography.labelMedium, muted = true)
-                                }
-                            }
+            TileRow(lists.take(columns), columns, 12.dp) { _, playlist, cell ->
+                Column(cell.clip(RoundedCornerShape(14.dp))
+                    .artClickable(playlist.sleeve) { s.openPlaylist(playlist) }
+                    .testTag("listener-list-${playlist.id}")) {
+                    Artwork(playlist.sleeve, Modifier.fillMaxWidth().aspectRatio(1f), radius = 14.dp, listTint = true)
+                    Column(Modifier.padding(start = 4.dp, top = 7.dp, end = 4.dp, bottom = 5.dp)) {
+                        Label(playlist.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                        val kind = when (playlist.libraryKind) {
+                            PlaylistKind.Created -> "自建"
+                            PlaylistKind.Saved -> "收藏"
+                            null -> null
                         }
-                        repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                        Label(listOfNotNull(kind, "${playlist.trackCount} 首").joinToString("　"),
+                            MaterialTheme.typography.labelMedium, muted = true)
                     }
                 }
             }

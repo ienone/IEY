@@ -16,6 +16,23 @@ internal suspend fun PlayerState.loadLibrary() = coroutineScope {
 }
 
 class MusicWorkspaceTest {
+    @Test fun gridRowsReadOnlyVisibleItemsAndKeepTheLastPartialRow() {
+        var reads = 0
+        val catalog = object : AbstractList<Int>() {
+            override val size = 10_001
+            override fun get(index: Int) = index.also { reads++ }
+        }
+        val rows = catalog.gridRows(4)
+        assertEquals(2501, rows.size)
+        assertEquals(listOf(400, 401, 402, 403), rows[100])
+        assertEquals(listOf(10_000), rows.last())
+        assertEquals(5, reads)
+        assertFailsWith<IndexOutOfBoundsException> { rows[rows.size] }
+        assertFailsWith<IllegalArgumentException> { catalog.gridRows(0) }
+        assertTrue(emptyList<Int>().gridRows(2).isEmpty())
+        assertEquals(listOf(listOf(1, 2)), listOf(1, 2).gridRows(2))
+    }
+
     @Test fun listeningExcludesPausesSeeksAndOtherAccounts() {
         val heard = studio.iey.navigation.HeardTime()
         heard.sample(1, 1u, 0, true)

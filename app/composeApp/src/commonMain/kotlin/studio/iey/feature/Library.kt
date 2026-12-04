@@ -156,21 +156,18 @@ private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Bool
             val columns = if (wide || width >= 320.dp) 2 else 1
             val side = if (wide) 96.dp else 48.dp
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                lists.take(6).chunked(columns).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { list ->
-                            Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                .artClickable(list.sleeve) { s.openPlaylist(list) }
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp, listTint = true)
-                                Column(Modifier.weight(1f)) {
-                                    Label(list.name, MaterialTheme.typography.titleSmall, modifier = sharedArt("title${list.id}"), maxLines = 2)
-                                    Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
-                                }
+                lists.take(6).gridRows(columns).forEach { row ->
+                    TileRow(row, columns, 12.dp) { _, list, cell ->
+                        Row(cell.clip(RoundedCornerShape(12.dp))
+                            .artClickable(list.sleeve) { s.openPlaylist(list) }
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Artwork(list.sleeve, sharedArt("cover${list.id}").size(side).testTag("playlist-art-${list.id}"), radius = 8.dp, listTint = true)
+                            Column(Modifier.weight(1f)) {
+                                Label(list.name, MaterialTheme.typography.titleSmall, modifier = sharedArt("title${list.id}"), maxLines = 2)
+                                Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
                             }
                         }
-                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

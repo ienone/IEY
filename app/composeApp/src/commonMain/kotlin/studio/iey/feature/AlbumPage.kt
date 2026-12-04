@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,8 +61,8 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
                             .padding(start = gutter, top = 20.dp, bottom = 8.dp))
                     }
                     itemsIndexed(tracks, key = { index, track -> "$index/${track.id}" }) { index, song ->
-                        AlbumTrack(s, song, index, tracks.lastIndex, release?.artists.orEmpty(), release?.coverUrl, source, t.size == SizeClass.Compact,
-                            Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp)) { s.selectSong(song, tracks, source) }
+                        DetailTrack(s, song, index, tracks, source, t.size == SizeClass.Compact,
+                            Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp), release)
                     }
                 } else item {
                     Box(Modifier.fillMaxWidth().padding(gutter), contentAlignment = Alignment.Center) {
@@ -142,35 +141,5 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                 }
             }
             CollectionHero(s, t, colors, art, actions, details)
-    }
-}
-
-@Composable
-private fun AlbumTrack(s: PlayerState, song: TrackSummary, index: Int, last: Int, credits: List<String>, albumCover: String?, source: String, compact: Boolean,
-    modifier: Modifier, play: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val sleeve = Sleeve(song.id, song.coverUrl ?: albumCover)
-    val active = s.track?.id == song.id
-    val top = if (index == 0) 20.dp else 4.dp
-    val bottom = if (index == last) 20.dp else 4.dp
-    SongActions(s, song, modifier) { openMenu ->
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom))
-            .background(if (active) currentSongColor() else cs.surfaceContainer)
-            .artCombinedClickable(sleeve, onLongClick = openMenu, onClick = play).testTag("album-track-${song.id}")
-            .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!compact) Box(Modifier.widthIn(min = 24.dp), contentAlignment = Alignment.Center) {
-                if (active && s.playing) Symbol(Glyph.Stats, Modifier.size(18.dp), playbackScheme.primary)
-                else Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    color = if (active) playbackScheme.primary else cs.onSurfaceVariant)
-            }
-            SongCover(s, sleeve, Modifier.size(42.dp), source, signal = compact)
-            Column(Modifier.weight(1f)) {
-                TrackTitle(song.name, active, maxLines = if (compact) 2 else 1)
-                if (song.artists.isNotEmpty() && song.artists != credits) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-            }
-            if (!compact) TimeLabel(song.seconds)
-            SongActionButton(song, openMenu)
-        }
     }
 }
