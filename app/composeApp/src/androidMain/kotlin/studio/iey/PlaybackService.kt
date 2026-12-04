@@ -68,6 +68,8 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaSession.Builder(this, sessionPlayer).setSessionActivity(open).build()
+        // Playback starts directly in the app, before any external controller binds.
+        addSession(session)
         transport.attach(engine)
     }
 
@@ -75,6 +77,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         transport.detach(engine)
+        removeSession(session)
         session.release()
         engine.release()
         super.onDestroy()
