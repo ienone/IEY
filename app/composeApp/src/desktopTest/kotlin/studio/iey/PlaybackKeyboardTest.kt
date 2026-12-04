@@ -20,6 +20,16 @@ import studio.iey.navigation.*
 
 class PlaybackKeyboardTest {
     @Test
+    fun headerSwipeIgnoresJitterAndMomentum() {
+        val swipe = HeaderSwipe()
+        assertEquals(null, swipe.scroll(10, -1f))
+        assertEquals(null, swipe.scroll(20, 1f))
+        assertEquals(true, swipe.scroll(30, -4f))
+        assertEquals(null, swipe.scroll(90, -9f))
+        assertEquals(false, swipe.scroll(500, 5f))
+    }
+
+    @Test
     fun windowShortcutsRespectEditorsRepeatsAndFocusedButtons() = runBlocking {
         val keyboard = PlaybackKeyboard(mac = true)
         val focus = FocusRequester()
@@ -76,6 +86,12 @@ class PlaybackKeyboardTest {
             assertEquals(before, player.track)
             press(Key.Comma, meta = true)
             frame { player.stack.last() == "settings" && find { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text -> text.text == "键盘快捷键" } } != null }
+            focus.requestFocus()
+            press(Key.LeftBracket, meta = true)
+            frame { player.stack.last() != "settings" }
+            focus.requestFocus()
+            press(Key.RightBracket, meta = true)
+            frame { player.stack.last() == "settings" }
             focus.requestFocus()
             press(Key.DirectionDown, meta = true)
             assertEquals(.95f, player.volume, .001f)

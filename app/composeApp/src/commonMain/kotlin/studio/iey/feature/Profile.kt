@@ -160,14 +160,16 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
                 SettingsGroup(if (navigation) "导航" else "播放控制") {
                     PlayerShortcut.entries.filter { it.navigation == navigation }.forEachIndexed { index, command ->
                         if (index > 0) RowDivider()
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Label(command.title, MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                            if (command.modified) KeyboardCap(keyboard.modifierLabel)
-                            KeyboardCap(command.cap)
-                        }
+                        ShortcutRow(command.title, listOfNotNull(keyboard.modifierLabel.takeIf { command.modified }, command.cap))
                     }
                 }
+            }
+            if (keyboard.mac) SettingsGroup("窗口") {
+                listOf("关闭窗口" to "W", "最小化" to "M", "切换全屏" to "F", "隐藏应用" to "H", "退出应用" to "Q")
+                    .forEachIndexed { index, (title, key) ->
+                        if (index > 0) RowDivider()
+                        ShortcutRow(title, listOfNotNull(if (key == "F") "⌃" else null, "⌘", key))
+                    }
             }
         }
         SettingsPane.Appearance -> {
@@ -273,6 +275,15 @@ internal fun LyricPreview(s: PlayerState) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShortcutRow(title: String, keys: List<String>) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Label(title, MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        keys.forEach { KeyboardCap(it) }
     }
 }
 
