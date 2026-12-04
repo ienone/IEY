@@ -195,7 +195,7 @@ val localSigningFingerprint = providers.fileContents(localSigningFile).asText.or
     Properties().apply { load(text.reader()) }.getProperty("ieyLocalSigningFingerprint")?.trim()
 }
 if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningIdentity").isPresent) {
-    val signer = rootProject.file("../scripts/sign-local-mac.sh")
+    val signer = project.file("packaging/macos/sign-local-mac.sh")
     val bundle = layout.buildDirectory.dir("compose/binaries/main/app/IEY.app")
     tasks.matching { it.name == "createDistributable" }.configureEach {
         inputs.property("localSigningFingerprint", localSigningFingerprint)
@@ -208,7 +208,7 @@ if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningI
     }
     // jpackage signs its staging copy ad hoc even when the input app is signed.
     // Keep its Finder layout, but put the verified app back into the disk image.
-    val repack = rootProject.file("../scripts/package-local-mac.sh")
+    val repack = project.file("packaging/macos/package-local-mac.sh")
     val dmgDirectory = layout.buildDirectory.dir("compose/binaries/main/dmg")
     tasks.matching { it.name == "packageDmg" }.configureEach {
         inputs.property("localSigningFingerprint", localSigningFingerprint)
@@ -218,14 +218,6 @@ if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningI
                 bundle.get().asFile.absolutePath, dmgDirectory.get().asFile.absolutePath)
                 .inheritIO().start().waitFor()
             check(result == 0) { "Failed to preserve IEY local signing in the DMG." }
-        }
-    }
-}
-
-tasks.register("resolveFrontend") {
-    doLast {
-        listOf("desktopRuntimeClasspath", "debugCompileClasspath").forEach {
-            println("$it: " + configurations.getByName(it).resolve().size + " artifacts")
         }
     }
 }

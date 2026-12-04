@@ -1,7 +1,0 @@
-version,run,full_collections,total_gc_pause_ms
-after,gpu0,0,79.973
-after,gpu1,1,123.368
-after,gpu2,1,122.689
-before,gpu0,6,235.337
-before,gpu1,6,254.467
-before,gpu2,6,226.532
