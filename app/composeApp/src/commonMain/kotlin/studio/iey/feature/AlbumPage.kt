@@ -85,8 +85,8 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
         "${d.year}年${d.month.ordinal + 1}月${d.day}日"
     } }
     val count = detail?.tracks?.size ?: release.trackCount
-    val info = remember(count, data, date) {
-        listOfNotNull(date, count?.takeIf { it > 0 }?.let { "$it 首" },
+    val info = remember(count, data) {
+        listOfNotNull(count?.takeIf { it > 0 }?.let { "$it 首" },
             data.sumOf { it.durationMs }.takeIf { it > 0L }?.let { listeningDuration(it / 1000) }).joinToString("　")
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -119,6 +119,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                             }
                         }
                     }
+                    if (date != null) Text(date, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
                     if (info.isNotEmpty()) Text(info, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.testTag("album-metadata"))
                 }

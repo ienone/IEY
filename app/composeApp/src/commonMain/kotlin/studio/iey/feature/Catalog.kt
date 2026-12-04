@@ -36,7 +36,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
     when {
         (s.facet == 0 || s.facet == 4) && recent.isNotEmpty() -> {
             Label("最近播放", MaterialTheme.typography.titleLarge)
-            TonalGroup { TrackRows(recent.take(6), s, t, sequence = recent, source = "recent") }
+            TonalGroup(contentPadding = PaddingValues(10.dp)) { TrackRows(recent.take(6), s, t, sequence = recent, source = "recent") }
         }
         s.facet == 1 && s.playlists.isNotEmpty() -> {
             Label("推荐歌单", MaterialTheme.typography.titleLarge)
@@ -173,21 +173,6 @@ internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> U
                 IeyMenuItem(text = { Text(artist.name) }, onClick = { choose = false; navigate(artist) })
             }
         }
-    }
-}
-
-@Composable
-internal fun HotSearchTerms(s: PlayerState) {
-    val api = s.repository as? SearchSuggestions ?: return
-    if (s.query.isNotBlank()) return
-    var terms by remember(api) { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(api) {
-        request({ api.searchTerms("") }, { terms = it.filter(String::isNotBlank).distinct() }, {})
-    }
-    if (terms.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Label("热搜", MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
-        terms.forEach { term -> SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Text(term) }) }
     }
 }
 

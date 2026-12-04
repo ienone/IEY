@@ -48,15 +48,27 @@ internal fun SharedTransitionScope.LibraryPage(s: PlayerState, t: IeyDensityToke
         }
     }
     if (s.repository is TrackCollections || s.deviceMusic != null) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { s.open("userplaylists") }) { Text("歌单") }
-            if (s.savedCatalog != null) SavedMedia.entries.forEach { kind ->
-                FilledTonalButton(onClick = { s.open(kind.route) }) { Text(kind.label) }
+        val links = buildList {
+            add(Triple("歌单", Glyph.Playlist, "userplaylists"))
+            if (s.savedCatalog != null) SavedMedia.entries.forEach {
+                add(Triple(it.label, if (it == SavedMedia.Albums) Glyph.Cover else Glyph.Profile, it.route))
             }
-            if (s.repository is TrackCollections)
-                FilledTonalButton(onClick = { if (s.account == null) s.requestLogin() else s.open("cloud") },
-                    modifier = Modifier.testTag("library-cloud")) { Text("音乐云盘") }
-            if (s.deviceMusic != null) FilledTonalButton(onClick = { s.open("device") }) { Text("本地音乐") }
+            if (s.repository is TrackCollections) add(Triple("云盘", Glyph.Storage, "cloud"))
+            if (s.deviceMusic != null) add(Triple("本地", Glyph.Library, "device"))
+        }
+        Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            links.forEach { (label, icon, route) ->
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(colors.secondaryContainer)
+                    .then(if (route == "cloud") Modifier.testTag("library-cloud") else Modifier)
+                    .clickable(role = Role.Button) {
+                        if (route == "cloud" && s.account == null) s.requestLogin() else s.open(route)
+                    }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Symbol(icon, Modifier.size(22.dp), colors.onSecondaryContainer)
+                    Text(label, color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {

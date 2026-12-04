@@ -372,12 +372,18 @@ internal fun Modifier.collectionInset(colors: ColorScheme, pinned: Boolean = fal
 @Composable
 internal fun CollectionHero(s: PlayerState, tokens: IeyDensityTokens, colors: ColorScheme,
     art: @Composable () -> Unit, actions: @Composable () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    val joined = LocalMobileUi.current && !LocalToolbarNavigation.current
+    val rounded = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    val lower = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
+    val paint = Modifier.background(colors.surfaceContainer).background(collectionBrush(colors))
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)
+        .then(if (joined) Modifier.clip(lower).then(paint) else Modifier),
+        horizontalAlignment = Alignment.CenterHorizontally) {
         HeaderBack(s)
-        Column(Modifier.widthIn(max = tokens.maxContent).fillMaxWidth().padding(horizontal = tokens.gutter)) {
+        Column(Modifier.widthIn(max = tokens.maxContent).fillMaxWidth()
+            .padding(horizontal = if (joined) 0.dp else tokens.gutter)) {
             BoxWithConstraints(Modifier.fillMaxWidth()
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                .background(colors.surfaceContainer).background(collectionBrush(colors))) {
+                .then(if (joined) Modifier else Modifier.clip(rounded).then(paint))) {
                 val width = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val narrow = width < 580.dp
                 val split = width >= 820.dp
@@ -397,7 +403,6 @@ internal fun CollectionHero(s: PlayerState, tokens: IeyDensityTokens, colors: Co
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
