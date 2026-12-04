@@ -43,7 +43,18 @@ for directory in sys.argv[1:]:
     if any(row["phase"] == "lyrics" for row in runs[0]):
         scenarios = ("startup", "expand", "lyrics")
     if "queue_ui_bytes=" in logs[0]:
-        scenarios = ("startup", "open_queue", "queue")
+        regions = {match[1] if (match := re.search(r"replay_clip=(.*)", log)) else "null" for log in logs}
+        if len(regions) != 1:
+            raise ValueError("Keep clipped diagnostics and full frames in separate directories")
+        if regions != {"null"}:
+            print("DIAGNOSTIC ONLY: clipped queue replay", next(iter(regions)))
+        scenarios = ["startup", "open_queue"]
+        if len({("panel_ui_bytes=" in log, any(r["phase"] == "edit" for r in run)) for log, run in zip(logs, runs)}) != 1:
+            raise ValueError("Keep panel cycles, touch drags and direct moves in separate directories")
+        if "panel_ui_bytes=" in logs[0]:
+            scenarios.extend(("dismiss", "reopen"))
+            print("panel_ui_bytes", median(int(re.search(r"panel_ui_bytes=(\d+)", log)[1]) for log in logs))
+        scenarios.append("queue")
         for key in ("install_bytes", "queue_ui_bytes"):
             print(key, median(int(re.search(key + r"=(\d+)", log)[1]) for log in logs))
     for phase in scenarios:
@@ -60,3 +71,8 @@ for directory in sys.argv[1:]:
                        for run in runs]
             assert len({len(rows) for rows in samples}) == 1
             print(phase, group, len(samples[0]), medians(map(metrics, samples)))
+            if all("replay_ms" in run[0] for run in samples):
+                rank = math.ceil(len(samples[0]) * .95) - 1
+                print("  replay_p95 submit_wait_p95", medians(
+                    [sorted(float(row[key]) for row in run)[rank] for key in ("replay_ms", "submit_wait_ms")]
+                    for run in samples))
