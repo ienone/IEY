@@ -36,7 +36,7 @@ internal fun LyricExcerpt(s: PlayerState, share: MusicLinkAction, lines: List<Ly
     val song = s.track ?: return
     var selected by remember { mutableStateOf(setOf(start)) }
     var translated by remember { mutableStateOf(s.lyricTranslations) }
-    AlertDialog(onDismissRequest = close, title = { Text("选取歌词 · ${selected.size} 句") }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text("已选 ${selected.size} 句") }, text = {
         Column {
             if (lines.any { !it.line.translation.isNullOrBlank() }) {
                 FilterChip(translated, { translated = !translated }, label = { Text("附上翻译") })

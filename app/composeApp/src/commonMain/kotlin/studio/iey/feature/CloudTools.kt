@@ -84,10 +84,10 @@ internal fun CloudTools(s: PlayerState, cloud: CloudContents, refresh: () -> Uni
         })
     }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (selected != null) Text("《${selected.name}》 · ${selected.artist}")
+            if (selected != null) Text("《${selected.name}》　${selected.artist}")
             when {
                 deleting -> Text("所有设备的云盘都会移除这首歌，无法撤销。")
-                replacement != null -> Text("匹配到《${replacement.name}》 · ${replacement.artist} · ${replacement.album}")
+                replacement != null -> Text("匹配到《${replacement.name}》　${replacement.artist}　${replacement.album}")
                 selected != null && !matching -> {
                     TextButton(onClick = { matching = true; query = selected.name }) { Text("纠正匹配") }
                     TextButton(onClick = { deleting = true }) { Text("从云盘删除", color = MaterialTheme.colorScheme.error) }
@@ -102,7 +102,7 @@ internal fun CloudTools(s: PlayerState, cloud: CloudContents, refresh: () -> Uni
                         items(rows) { item ->
                             TextButton(onClick = { if (matching) target = item else song = item },
                                 modifier = Modifier.fillMaxWidth()) {
-                                Text("${item.name} · ${item.artist} · ${item.album}", Modifier.fillMaxWidth(), maxLines = 2)
+                                Text("${item.name}　${item.artist}　${item.album}", Modifier.fillMaxWidth(), maxLines = 2)
                             }
                         }
                     }

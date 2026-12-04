@@ -969,7 +969,7 @@ class VisualAcceptanceTest {
             open("settings")
         }
         save("phone-lyric-summary", frame(390, 844, settleFrames = 12, verify = {
-            assertTrue(hasText("大字号 · 居中 · 音译"))
+            assertTrue(hasText("大字号　居中　音译"))
         }) { IeyApp(state, runClock = false) })
         state.open("settings/lyrics")
         save("phone-lyric-preview-large", frame(320, 800, settleFrames = 12, verify = {
