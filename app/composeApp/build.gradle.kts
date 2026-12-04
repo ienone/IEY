@@ -67,15 +67,13 @@ val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(','
 require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
 val androidNdkVersion = "28.2.13676358"
 val androidApiFloor = 26
-// A release tag sets both platforms' versions. Keep local builds independently versioned.
+// Android upgrades compare versionCode across both preview and tagged builds.
+val buildNumber = providers.gradleProperty("ieyBuildNumber").orNull?.toInt()
 val distributionVersion = providers.gradleProperty("ieyVersion").orNull
-val distributionCode = distributionVersion?.let { version ->
+distributionVersion?.let { version ->
     require(Regex("""[1-9][0-9]{0,3}(\.(0|[1-9][0-9]{0,2})){2}""").matches(version)) {
         "Expected major.minor.patch with minor and patch below 1000"
     }
-    val (major, minor, patch) = version.split('.').map(String::toInt)
-    require(major <= 2099)
-    major * 1_000_000 + minor * 1_000 + patch
 }
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
@@ -89,8 +87,8 @@ android {
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
-        versionCode = distributionCode ?: 18
-        versionName = distributionVersion ?: "1.0.17"
+        versionCode = buildNumber?.let { 1_000_000 + it } ?: 18
+        versionName = distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.17"
     }
     buildTypes {
         getByName("release") {
