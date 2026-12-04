@@ -250,7 +250,7 @@ class PlayerState(
         trackPalettes[sleeve.sampleKey]
 
     internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
-        trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else appPalette.palette
+        trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else basePalette
 
     private val paletteOrder = ArrayDeque<String>()
 
@@ -270,10 +270,10 @@ class PlayerState(
     internal val sampledPalette get() = track?.sleeve?.let(::trackPalette)
 
     internal val playbackPalette
-        get() = if (style == BackgroundStyle.PureTheme) appPalette.palette else ambientPalette
+        get() = if (style == BackgroundStyle.PureTheme) basePalette else ambientPalette
 
     internal val ambientPalette
-        get() = track?.sleeve?.let(::artworkPalette) ?: appPalette.palette
+        get() = track?.sleeve?.let(::artworkPalette) ?: basePalette
 
     var stream by mutableStateOf<StreamResolution?>(null)
         private set
@@ -1014,7 +1014,17 @@ class PlayerState(
     var style by preference(AppearanceSettings::style) { copy(style = it) }
     var paletteStyle by preference(AppearanceSettings::paletteStyle) { copy(paletteStyle = it) }
 
-    var appPalette by preference(AppearanceSettings::appPalette) { copy(appPalette = it) }
+    var appPalette by preference(AppearanceSettings::appPalette) { copy(appPalette = it, useCustom = false) }
+    internal val customRgb get() = appearance.customRgb
+    internal val usingCustom get() = appearance.useCustom && customRgb != null
+    internal val basePalette by derivedStateOf {
+        val rgb = appearance.customRgb
+        if (appearance.useCustom && rgb != null) AmbientPalette(androidx.compose.ui.graphics.Color(rgb or 0xff000000.toInt()))
+        else appearance.appPalette.palette
+    }
+    internal fun useCustomColor(rgb: Int) {
+        updateAppearance(appearance.copy(customRgb = rgb and 0xffffff, useCustom = true))
+    }
 
     // Subscribe each reader to one setting. For example, adjusting lyric timing
     // should not invalidate every row that reads the motion preference.

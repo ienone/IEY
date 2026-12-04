@@ -381,7 +381,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
 
 @Composable
 private fun AppThemes(s: PlayerState, content: @Composable (AmbientPalette) -> Unit) {
-    IeyTheme(s.appPalette.palette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark) { palette ->
+    IeyTheme(s.basePalette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark) { palette ->
         ProvidePlayback(s.playbackPalette, s.dark) { content(palette) }
     }
 }

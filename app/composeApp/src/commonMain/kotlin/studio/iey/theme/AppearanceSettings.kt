@@ -75,6 +75,8 @@ data class AppearanceSettings(
     val reducedMotion: Boolean = false,
     val paletteStyle: PaletteStyle = PaletteStyle.Cmf,
     val appPalette: AppPalette = AppPalette.Ocean,
+    val customRgb: Int? = null,
+    val useCustom: Boolean = false,
     val startupTab: Tab = Tab.Home,
     val lyricSize: LyricSize = LyricSize.Standard,
     val lyricTranslations: Boolean = true,
@@ -125,6 +127,8 @@ internal fun readAppearance(
     highContrastDark = flag("highContrastDark", false),
     paletteStyle = PaletteStyle.restore(text("colorVariant")),
     appPalette = AppearanceSettings.restoredPalette(text("palette")),
+    customRgb = text("customRgb")?.toIntOrNull(16)?.takeIf { it in 0..0xffffff },
+    useCustom = flag("useCustom", false),
     startupTab = AppearanceSettings.restoredStartup(text("startupTab")),
     lyricSize = AppearanceSettings.restoredLyricSize(text("lyricSize")),
     lyricTranslations = flag("lyricTranslations", true),
@@ -154,6 +158,8 @@ internal fun AppearanceSettings.writeAppearance(
     text("style", style.name)
     flag("reducedMotion", reducedMotion)
     text("palette", appPalette.name)
+    text("customRgb", customRgb?.toString(16).orEmpty())
+    flag("useCustom", useCustom)
     text("startupTab", startupTab.name)
     text("lyricSize", lyricSize.name)
     flag("lyricTranslations", lyricTranslations)

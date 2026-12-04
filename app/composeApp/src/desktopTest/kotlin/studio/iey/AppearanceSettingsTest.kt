@@ -25,6 +25,21 @@ import studio.iey.theme.AmbientPalette
 
 class AppearanceSettingsTest {
     @Test
+    fun customColorSurvivesRestartAndReselectingTheSamePreset() = withTestPreferences { node ->
+        fun reopen() = PlayerState(appearanceStore = DesktopAppearanceStore(node))
+        val state = reopen()
+        val preset = state.appPalette
+        state.useCustomColor(0x0033aa)
+        val custom = reopen()
+        assertTrue(custom.usingCustom)
+        assertEquals(androidx.compose.ui.graphics.Color(0xff0033aa), custom.basePalette.c0)
+        custom.appPalette = preset
+        assertFalse(reopen().usingCustom)
+        assertEquals(preset.palette, reopen().basePalette)
+        assertEquals(0x0033aa, reopen().customRgb)
+    }
+
+    @Test
     fun shortcutsMigrateDefaultsAndPreserveExplicitOrderAndEmptyChoices() {
         assertEquals(PlayerTool.defaults, PlayerTool.restore("v2:Together,Timer,Info,Comments,Favorite,Lyrics,Queue,Volume"))
         assertEquals(listOf(PlayerTool.Queue, PlayerTool.Timer), PlayerTool.restore("v2:Timer,Queue"))

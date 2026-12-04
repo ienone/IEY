@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
@@ -21,8 +22,8 @@ import studio.iey.navigation.PlayerState
 import studio.iey.theme.*
 
 @Composable
-internal fun AppearancePalette(s: PlayerState) {
-    val source = s.appPalette.palette
+internal fun AppearancePalette(s: PlayerState, bottom: androidx.compose.ui.unit.Dp) {
+    val source = s.basePalette
     val light = ambientScheme(source, false, s.paletteStyle)
     val dark = ambientScheme(source, true, s.paletteStyle, s.highContrastDark)
     SettingsGroup("明暗模式") {
@@ -68,7 +69,9 @@ internal fun AppearancePalette(s: PlayerState) {
         }
     }
     SettingsGroup("调色板") {
-        BaseSwatches(s)
+        var picking by remember { mutableStateOf(false) }
+        BaseSwatches(s, picking) { picking = it }
+        if (picking) CustomColorPicker(s, bottom) { picking = false }
         RowDivider()
         StyleChoices(s)
     }
@@ -106,36 +109,56 @@ private fun DrawScope.drawPlayer(cs: ColorScheme) {
 }
 
 @Composable
-private fun BaseSwatches(s: PlayerState) {
+private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).selectableGroup()) {
         val columns = when {
-            maxWidth >= 480.dp -> 10
-            maxWidth >= 240.dp -> 5
+            maxWidth >= 528.dp -> 11
+            maxWidth >= 288.dp -> 6
             else -> (maxWidth / 48.dp).toInt().coerceAtLeast(1)
         }
         val cell = maxWidth / columns
         Column {
-            for (row in AppPalette.entries.chunked(columns)) {
+            for (row in (AppPalette.entries + listOf(null)).chunked(columns)) {
                 Row {
                     for (choice in row) {
-                        val selected = choice == s.appPalette
-                        val colors = paletteScheme(choice.palette, s.dark)
-                        ControlHint(choice.label) {
-                            Box(Modifier.width(cell).height(52.dp).clip(CircleShape)
-                                .testTag("base-palette-${choice.name}").semantics { contentDescription = choice.label }
-                                .selectable(selected, role = Role.RadioButton) { s.appPalette = choice },
+                        var focused by remember { mutableStateOf(false) }
+                        val cellModifier = Modifier.width(cell).height(52.dp)
+                            .onFocusChanged { focused = it.isFocused }
+                            .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                        if (choice == null) {
+                            Box(cellModifier.testTag("custom-color")
+                                .semantics { contentDescription = "自定义颜色"; selected = s.usingCustom }
+                                .clickable(interactionSource = null, indication = null, role = Role.Button) { expand(!picking) },
                                 contentAlignment = Alignment.Center) {
-                                Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
-                                    Canvas(Modifier.fillMaxSize()) {
-                                        drawRect(choice.palette.c0)
-                                        drawRect(colors.primary, Offset(0f, size.height / 2), Size(size.width / 2, size.height / 2))
-                                        drawRect(colors.tertiary, Offset(size.width / 2, size.height / 2), Size(size.width / 2, size.height / 2))
-                                    }
-                                    if (selected) Box(Modifier.size(23.dp).background(colors.onSurface, CircleShape),
-                                        contentAlignment = Alignment.Center) {
-                                        CompositionLocalProvider(LocalContentColor provides colors.surface) {
-                                            SegmentedButtonDefaults.ActiveIcon()
-                                        }
+                                val rgb = s.customRgb
+                                val bg = if (rgb == null) MaterialTheme.colorScheme.surfaceContainerHighest else Color(rgb or 0xff000000.toInt())
+                                Box(Modifier.size(40.dp).background(bg, CircleShape)
+                                    .border(if (s.usingCustom) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    Symbol(Glyph.Palette, color = if (bg.luminance() > .35f) Color.Black else Color.White)
+                                }
+                            }
+                            continue
+                        }
+                        val selected = !s.usingCustom && choice == s.appPalette
+                        val colors = paletteScheme(choice.palette, s.dark)
+                        Box(cellModifier.clip(CircleShape)
+                            .testTag("base-palette-${choice.name}").semantics { contentDescription = choice.label }
+                            .selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton) {
+                                expand(false)
+                                s.appPalette = choice
+                            },
+                            contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    drawRect(choice.palette.c0)
+                                    drawRect(colors.primary, Offset(0f, size.height / 2), Size(size.width / 2, size.height / 2))
+                                    drawRect(colors.tertiary, Offset(size.width / 2, size.height / 2), Size(size.width / 2, size.height / 2))
+                                }
+                                if (selected) Box(Modifier.size(23.dp).background(colors.onSurface, CircleShape),
+                                    contentAlignment = Alignment.Center) {
+                                    CompositionLocalProvider(LocalContentColor provides colors.surface) {
+                                        SegmentedButtonDefaults.ActiveIcon()
                                     }
                                 }
                             }
@@ -150,7 +173,7 @@ private fun BaseSwatches(s: PlayerState) {
 @Composable
 private fun StyleChoices(s: PlayerState) {
     val cs = MaterialTheme.colorScheme
-    val source = s.sampledPalette ?: s.appPalette.palette
+    val source = s.sampledPalette ?: s.basePalette
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val inline = maxWidth >= 508.dp * scale
