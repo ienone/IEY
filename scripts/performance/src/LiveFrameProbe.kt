@@ -3,6 +3,8 @@ package studio.iey
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.navigationevent.compose.*
 import studio.iey.feature.LocalRemoteArtwork
 import studio.iey.data.*
@@ -182,16 +184,41 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         state.queue = true
         sample("open_queue", 0, 90)
         check(node("queue-list").boundsInRoot.height > 0)
-        val startBytes = allocations.currentThreadAllocatedBytes
+        val drag = java.lang.Boolean.getBoolean("iey.dragQueue")
+        if (drag) {
+            val edit = node("queue-panel").tree().first { n ->
+                n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "编辑" }
+            }.boundsInRoot.center
+            view.sendPointerEvent(PointerEventType.Press, edit, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, edit, type = PointerType.Touch)
+            sample("edit", 0, 60)
+        }
+        var bytes = 0L
         repeat(cycles) { cycle ->
+            val start = if (drag) node("queue-handle-${songs[1].id}").boundsInRoot.center else null
+            val end = if (drag) node("queue-handle-${songs[3].id}").boundsInRoot.center else null
+            if (start != null) view.sendPointerEvent(PointerEventType.Press, start, type = PointerType.Touch)
+            val startBytes = allocations.currentThreadAllocatedBytes
             repeat(80) { i ->
                 frame("queue", cycle, i) {
-                    if (i % 2 == 0) state.moveQueuedSong(0, 2) else state.moveQueuedSong(2, 0)
+                    if (start != null && end != null) {
+                        val fraction = (20 - kotlin.math.abs((i + 1) % 40 - 20)) / 20f
+                        view.sendPointerEvent(PointerEventType.Move, start + (end - start) * fraction, type = PointerType.Touch)
+                    } else if (i % 2 == 0) state.moveQueuedSong(0, 2) else state.moveQueuedSong(2, 0)
+                }
+                if (drag && i % 20 == 19) {
+                    check(state.draggingQueue && state.nextInQueue[if (i % 40 == 19) 2 else 0] == songs[1])
                 }
                 delay(6)
             }
+            bytes += allocations.currentThreadAllocatedBytes - startBytes
+            if (start != null) {
+                view.sendPointerEvent(PointerEventType.Release, start, type = PointerType.Touch)
+                sample("release", cycle, 60)
+                check(!state.draggingQueue)
+            }
         }
-        println("queue_ui_bytes=" + (allocations.currentThreadAllocatedBytes - startBytes))
+        println("queue_ui_bytes=$bytes")
         check(state.upcoming == songs)
         check(node("queued-${songs[1].id}").boundsInRoot.height > 0)
     }

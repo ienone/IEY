@@ -20,6 +20,7 @@ python3 scripts/performance/desktop.py /tmp/iey-lyrics --lyrics
 python3 scripts/performance/desktop.py /tmp/iey-flow --lyrics --full-flow
 python3 scripts/performance/desktop.py /tmp/iey-songs --new-songs 18
 python3 scripts/performance/desktop.py /tmp/iey-queue --queue 10000 --cycles 2 --sample-memory
+python3 scripts/performance/desktop.py /tmp/iey-drag --queue 10000 --drag --cycles 2 --sample-memory
 python3 scripts/performance/desktop.py /tmp/iey-library --library 10000 --runs 1
 python3 scripts/performance/desktop.py /tmp/iey-retina --runs 1 --pixels 3840 2100 --cycles 8 --sample-memory
 # 复用上方 current 构建的 classpath。依次输出通知次数、保存耗时中位数、P95 和最大值（纳秒）。
@@ -32,6 +33,8 @@ java -Djava.awt.headless=true -cp "$(cat qa_artifacts/performance/current/classp
 - `--artist` 在 390 × 800 和 1280 × 850 的 Compose 场景切换歌手的歌曲与专辑列表。每类预载 100 或 10,000 条，逐帧检查目标内容。每个方向预热三次、测九次，输出中位毫秒数和 UI 线程分配字节。只比较同规模、同尺寸、同标签的结果。
 - `--selection` 在已建立的顺序歌单中交替点播末尾两首。每个 JVM 分别输出 100 首和 10,000 首的单次耗时中位数（纳秒），并检查队列复用和循环顺序。只测播放器状态更新，排除界面绘制、音频和网络。旧版点歌接口的参数差异见探针注释。
 - `--queue N` 打开 N 首歌的队列，每轮在前面三个位置之间往返移动 80 次，检查最终顺序。计时从修改队列到 Metal 完成，不含指针输入和磁盘保存。日志分别记录建立队列和连续移动时 UI 线程的累计分配量。
+- `--queue N --drag` 点击编辑按钮，向第一首待播歌曲的把手发送触摸事件。每轮用 80 帧往返拖到第三个位置两次，每到端点核对歌曲顺序和拖动状态，松手后检查结束状态。报告的 queue 阶段只统计移动帧，进入编辑和松手回弹另记为 edit 和 release。直接改顺序与触摸拖动的移动次数不同，应分别比较新旧版本。
+- 曲库探针同时校验跨队尾移动、分散位置的短距离移动和整队首尾移动。每批恢复原顺序，比较耗时前先核对校验值。
 - `--artwork` 用内存 JPEG 替代网络传输，保留实际解码和缓存。预热后分别测四个域名轮换和固定域名，输出 96 次请求的取图次数、内存命中次数、缓存字节和总耗时。另用同一张 600 像素封面模拟从缩略图展开、调整窗口再收起，记录实际解码尺寸和缓存占用。
 - `--search` 在桌面 JVM 上用三种视口测综合搜索结果的首次布局和软件绘制。每次更换关键词，预先填入同一批四类结果，跳过网络、输入等待和图片加载。每进程预热三次，随后九次取中位数，同时报告当前线程分配字节和挂载分区数。
 - `--lyrics` 展开播放器，每轮跟随两句带逐字时间、译文和音译的歌词。每句 120 帧，每 200 ms 更新进度，逐句核对高亮位置。
