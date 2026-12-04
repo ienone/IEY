@@ -17,6 +17,7 @@ scenario.add_argument("--artwork", action="store_true", help="Measure JPEG decod
 scenario.add_argument("--search", action="store_true", help="Measure first layout of populated search results")
 scenario.add_argument("--lyrics", action="store_true", help="Follow timed lyrics for two lines per cycle")
 scenario.add_argument("--library", type=int, metavar="TRACKS", help="Measure lookup, queue operations, persistence and sorting")
+scenario.add_argument("--selection", action="store_true", help="Measure choosing rows near the end of an installed playlist")
 scenario.add_argument("--artist", action="store_true", help="Switch between populated artist songs and albums")
 scenario.add_argument("--queue", type=int, default=0, metavar="TRACKS", help="Reorder a visible queue with at least four songs")
 scenario.add_argument("--new-songs", type=int, default=0, help="Open a recommendation list of this size instead of the interaction loop")
@@ -36,8 +37,8 @@ subprocess.run([
 jvm = ["java", *(out / "options").read_text().splitlines(),
        "-Djava.awt.headless=true", "-Dapple.awt.UIElement=true", f"-Duser.home={home}"]
 classpath = ["-cp", (out / "classpath").read_text()]
-if args.search or args.artwork or args.artist:
-    probe = "ArtistProbeKt" if args.artist else "ArtworkProbeKt" if args.artwork else "SearchProbeKt"
+if args.search or args.artwork or args.artist or args.selection:
+    probe = next(name.title() + "ProbeKt" for name in ("search", "artwork", "artist", "selection") if getattr(args, name))
     for _ in range(args.runs):
         subprocess.run([*jvm, *classpath, f"studio.iey.{probe}"], check=True)
     sys.exit(0)
