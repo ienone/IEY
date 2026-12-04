@@ -803,8 +803,8 @@ class PlayerState(
     internal suspend fun observePlaybackSession() {
         val store = sessionStore ?: return
         val owner = resumeOwner ?: return
-        resumeReadyOwner = null
         if (!rememberPosition) {
+            resumeReadyOwner = null
             try { store.clear(owner) } catch (_: okio.IOException) { notice = PlayerNotice("上次播放记录未能清除") }
             return
         }
@@ -1390,6 +1390,9 @@ class PlayerState(
         stoppedAfterSong = false
         if (sleepTimer is SleepTimer.AfterSong && song.id != track?.id) sleepTimer = null
         resumeSeek = null
+        // An explicit selection supersedes a pending restore, even if the app exits
+        // before the read completes. A default queue loaded by the home page does not.
+        resumeReadyOwner = resumeOwner
         selectionVersion++
         val fromPlaylist = source?.startsWith("playlist/") == true
         val reuse = !replaceQueue && source == queueSource && (sequence === upcoming ||
