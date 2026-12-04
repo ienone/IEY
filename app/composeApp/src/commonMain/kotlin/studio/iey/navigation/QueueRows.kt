@@ -3,8 +3,9 @@ package studio.iey.navigation
 import studio.iey.data.SavedQueue
 import studio.iey.data.TrackSummary
 
-// Each occurrence keeps its identity through edits. Only positions need to survive a restart.
-internal class QueueRow(val key: Long, val song: TrackSummary)
+// The source position follows an occurrence when its playback slot changes.
+// Restore sets it before publishing the rows. Manual additions have no source position.
+internal class QueueRow(val key: Long, val song: TrackSummary, var sourceIndex: Int = -1)
 
 internal class QueueSongs(val rows: List<QueueRow>) : AbstractList<TrackSummary>() {
     override val size get() = rows.size

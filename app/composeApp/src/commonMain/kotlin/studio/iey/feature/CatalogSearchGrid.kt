@@ -224,16 +224,17 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
             songs.isNullOrEmpty() -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
                 if (songs == null) LoadingLine("正在读取曲目") else Label("暂无曲目", muted = true)
             }
-            else -> songs.forEach { track ->
+            else -> songs.forEachIndexed { index, track ->
                 val source = "playlist/${list.id}"
-                val active = s.track?.id == track.id && s.queueSource == source
+                val current = s.isCurrentRow(index, songs, source)
+                val active = current && s.queueSource == source
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .then(if (active) Modifier.background(currentSongColor()) else Modifier)
                     .artClickable(track.sleeve, onClickLabel = if (active && s.playing) "暂停" else "播放") {
-                        if (active) s.togglePlayback() else s.play(track, songs, source)
+                        s.selectSong(index, songs, source)
                     }.testTag("playlist-sample-${track.id}").heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SongCover(s, track.sleeve, Modifier.size(36.dp), source)
+                    SongCover(s, track.sleeve, Modifier.size(36.dp), source, current = current)
                     SongCaption(track, highlighted = active)
                 }
             }

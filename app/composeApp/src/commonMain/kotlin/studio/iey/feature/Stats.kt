@@ -126,20 +126,18 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
         itemsIndexed(ranks, key = { index, rank -> "$index/${rank.track.id}" }) { index, entry ->
             val song = entry.track
             val colors = MaterialTheme.colorScheme
-            val active = s.track?.id == song.id
-            val top = if (index == 0) 20.dp else 4.dp
-            val end = if (index == ranks.lastIndex) 20.dp else 4.dp
-            val shape = RoundedCornerShape(top, top, end, end)
+            val active = s.isCurrentRow(index, songs, source)
+            val shape = groupedRowShape(index == 0, index == ranks.lastIndex, 20.dp)
             SongActions(s, song) { menu ->
                 Row(Modifier.fillMaxWidth().clip(shape).background(if (active) currentSongColor() else colors.surfaceContainer)
-                    .artCombinedClickable(song.sleeve, onLongClick = menu) { s.selectSong(song, songs, source) }
+                    .artCombinedClickable(song.sleeve, onLongClick = menu) { s.selectSong(index, songs, source) }
                     .testTag("stats-rank-${song.id}").heightIn(min = 62.dp).padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
                         Label((index + 1).toString(), MaterialTheme.typography.titleMedium,
                             color = if (index == 0) colors.primary else colors.onSurfaceVariant)
                     }
-                    SongCover(s, song.sleeve, Modifier.size(44.dp), source)
+                    SongCover(s, song.sleeve, Modifier.size(44.dp), source, current = active)
                     SongCaption(song, Modifier.weight(1f), active)
                     Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
                     SongActionButton(song, menu)

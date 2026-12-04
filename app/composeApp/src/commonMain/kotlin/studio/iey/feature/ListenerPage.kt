@@ -242,12 +242,12 @@ private fun ListeningShelf(s: PlayerState, compact: Boolean, limit: Int = 4) {
         SectionTitle("最近听过") { s.open("recent") }
         if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无播放记录", loading = { LoadingTracks(it) }) { s.retryFeed(Feed.Recent) }
         else Column(Modifier.clip(RoundedCornerShape(18.dp)), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            songs.take(limit).forEach { song ->
+            songs.take(limit).forEachIndexed { index, song ->
                 Row(Modifier.fillMaxWidth().background(cs.surfaceContainer).artClickable(song.sleeve) {
-                    s.selectSong(song, songs, "recent")
+                    s.selectSong(index, songs, "recent")
                 }.heightIn(min = 60.dp).padding(horizontal = 10.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SongCover(s, song.sleeve, Modifier.size(46.dp), "recent")
+                    SongCover(s, song.sleeve, Modifier.size(46.dp), "recent", current = s.isCurrentRow(index, songs, "recent"))
                     SongCaption(song, Modifier.weight(1f), maxLines = if (compact) 2 else 1)
                     if (!compact) TimeLabel((song.durationMs / 1000).toInt())
                 }
@@ -264,11 +264,11 @@ private fun WeeklyFavorites(s: PlayerState) {
         SectionTitle("本周常听") { s.open("stats") }
         ranking.forEachIndexed { index, entry ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                .artClickable(entry.track.sleeve) { s.selectSong(entry.track, songs, "profile-week") }
+                .artClickable(entry.track.sleeve) { s.selectSong(index, songs, "profile-week") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label((index + 1).toString(), MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                SongCover(s, entry.track.sleeve, Modifier.size(36.dp), "profile-week")
+                SongCover(s, entry.track.sleeve, Modifier.size(36.dp), "profile-week", current = s.isCurrentRow(index, songs, "profile-week"))
                 SongCaption(entry.track, Modifier.weight(1f))
                 if (entry.plays > 0) Label("${entry.plays} 次", MaterialTheme.typography.labelMedium, muted = true)
             }

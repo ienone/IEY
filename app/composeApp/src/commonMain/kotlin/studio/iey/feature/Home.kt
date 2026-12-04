@@ -207,7 +207,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                 .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .testTag("daily-card-$index")
-                                .artCombinedClickable(sleeve, menu) { s.selectSong(track, songs, "daily") }
+                                .artCombinedClickable(sleeve, menu) { s.selectSong(index, songs, "daily") }
                         ) {
                             Artwork(
                                 sleeve,
@@ -220,7 +220,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
                             androidx.compose.animation.AnimatedVisibility(
-                                visible = s.queueSource == "daily" && s.track?.id == track.id,
+                                visible = s.queueSource == "daily" && s.isCurrentRow(index, songs, "daily"),
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                                 enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
                                 exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),

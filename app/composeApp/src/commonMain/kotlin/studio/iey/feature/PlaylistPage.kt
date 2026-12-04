@@ -167,7 +167,14 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         LaunchedEffect(visit.locate, list, visible.size, filtered) {
             val target = visit.locate ?: return@LaunchedEffect
             if (filtered) { inputFilter.value = TextFieldValue(); order = TrackOrder.Original; return@LaunchedEffect }
-            val index = list?.trackIds?.indexOf(target) ?: visible.indexOfFirst { it.id == target }
+            val position = s.currentSourceIndex
+            val index = when {
+                s.queueSource != source || current != target || position < 0 -> null
+                list?.trackIds != null -> position.takeIf { list.trackIds.getOrNull(it) == target }
+                position >= (list?.totalTracks ?: 0) -> null
+                position >= visible.size || visible[position].id == target -> position
+                else -> null
+            } ?: list?.trackIds?.indexOf(target) ?: visible.indexOfFirst { it.id == target }
             if (index in visible.indices) {
                 scroll.scrollToItem(index + 2, -locateInset)
                 visit.locate = null
@@ -248,7 +255,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     }
                     itemsIndexed(visible, key = { index, song -> "$index/${song.id}" }, contentType = { _, _ -> "song" }) { index, song ->
                         Box(line.padding(horizontal = gutter, vertical = 1.dp)) {
-                            TrackRow(song, s, t, if (filtered) visible else tracks, rowSource, index == 0,
+                            TrackRow(index, s, t, if (filtered) visible else tracks, rowSource, index == 0,
                                 index == (if (filtered) visible.lastIndex else list?.totalTracks?.minus(1)),
                                 wideColumns = wide, titleColumnWeight = .49f, ordinal = index + 1)
                         }

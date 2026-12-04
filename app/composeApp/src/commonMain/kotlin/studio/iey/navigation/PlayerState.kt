@@ -140,7 +140,7 @@ class PlayerState(
     internal val together = (repository as? TogetherRepository)?.let { TogetherSession(this, it) }
     internal fun adoptRoomQueue(tracks: List<TrackSummary>) {
         if (tracks.isEmpty()) return
-        rows = tracks.map(::row)
+        rows = tracks.mapIndexed(::sourceRow)
         originalOrder = null
         manualPlaylistTracks.clear()
         playlistOrder = null
@@ -175,6 +175,7 @@ class PlayerState(
     internal var draggingQueue by mutableStateOf(false)
     private var nextRowKey = 0L
     private fun row(song: TrackSummary) = QueueRow(nextRowKey++, song)
+    private fun sourceRow(index: Int, song: TrackSummary) = QueueRow(nextRowKey++, song, index)
     // All edits publish a new immutable order. Readers can keep a snapshot without copying it.
     private var queueSongs by mutableStateOf(QueueSongs(emptyList()), referentialEqualityPolicy())
     private var rows: List<QueueRow>
@@ -206,8 +207,10 @@ class PlayerState(
             val positions = rows.indices.associateBy { rows[it] }
             original.map(positions::getValue)
         }
+        val order = originalOrder ?: rows
+        val positions = if (order.indices.all { order[it].sourceIndex == it }) null else order.map { it.sourceIndex }
         SavedQueue(upcoming, source = queueSource, fetched = playlistTracksFetched, manualIds = manualPlaylistTracks.toSet(),
-            playlistOrder = playlistOrder, originalSlots = slots)
+            playlistOrder = playlistOrder, originalSlots = slots, sourcePositions = positions)
     }
 
     // A song can occur more than once. Keep the exact slot when advancing, but
@@ -840,6 +843,8 @@ class PlayerState(
         val restored = data.tracks.map(::row)
         val current = restored[slot]
         val originals = if (radio) null else data.restoreOrder(restored)
+        val positions = data.sourcePositions?.takeIf { it.size == restored.size }
+        (originals ?: restored).forEachIndexed { index, row -> row.sourceIndex = positions?.get(index) ?: index }
         if (playbackMode == PlaybackMode.Shuffle && originals != null) {
             rows = restored
             originalOrder = originals
@@ -1321,9 +1326,9 @@ class PlayerState(
         visits.removeAt(visits.lastIndex)
     }
 
-    private fun installQueue(songs: List<TrackSummary>, first: TrackSummary, radio: Boolean) {
-        val order = songs.map(::row)
-        val current = order.firstOrNull { it.song.id == first.id }
+    private fun installQueue(songs: List<TrackSummary>, first: TrackSummary, radio: Boolean, index: Int = -1) {
+        val order = songs.mapIndexed(::sourceRow)
+        val current = order.getOrNull(index) ?: order.firstOrNull { it.song.id == first.id }
         if (current == null && !radio && playbackMode == PlaybackMode.Shuffle) {
             val added = row(first)
             setPlaybackOrder(order + added, added, radio)
@@ -1348,21 +1353,37 @@ class PlayerState(
     }
 
     internal fun startShuffled(songs: List<TrackSummary>, source: String) {
-        val first = songs.randomOrNull() ?: return
+        val index = songs.indices.randomOrNull() ?: return
         playbackMode = PlaybackMode.Shuffle
         playbackPreferences?.mode = playbackMode
-        playSelection(first, songs, source, replaceQueue = true)
+        playSelection(songs[index], songs, source, replaceQueue = true, sourceIndex = index)
     }
 
-    internal fun selectSong(song: TrackSummary, sequence: List<TrackSummary>, source: String?) {
-        if (song.id == track?.id && source == queueSource) togglePlayback() else play(song, sequence, source)
+    internal val currentSourceIndex get() = rows.getOrNull(queueIndex)?.sourceIndex ?: -1
+
+    internal fun isCurrentRow(index: Int, songs: List<TrackSummary>, source: String?): Boolean {
+        val id = songs[index].id
+        if (track?.id != id) return false
+        if (source != queueSource) return true
+        val position = currentSourceIndex
+        if (position == index) return true
+        // A refreshed history can move a song. A playlist preview can also be
+        // shorter than the queue, in which case the other copy is still offscreen.
+        if (position >= songs.size && source?.startsWith("playlist/") == true) return false
+        return songs.getOrNull(position)?.id != id && songs.indexOfFirst { it.id == id } == index
+    }
+
+    internal fun selectSong(index: Int, sequence: List<TrackSummary>, source: String?) {
+        val song = sequence[index]
+        if (source == queueSource && isCurrentRow(index, sequence, source)) togglePlayback()
+        else playSelection(song, sequence, source, replaceQueue = false, sourceIndex = index)
     }
 
     fun play(song: TrackSummary, sequence: List<TrackSummary>, source: String? = null) =
         playSelection(song, sequence, source, replaceQueue = false)
 
     private fun playSelection(
-        song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean, slot: Int = -1,
+        song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean, slot: Int = -1, sourceIndex: Int = -1,
     ) {
         pendingFmNext = null
         stoppedAtQueueEnd = false
@@ -1371,14 +1392,21 @@ class PlayerState(
         resumeSeek = null
         selectionVersion++
         val fromPlaylist = source?.startsWith("playlist/") == true
-        val sameQueue = !replaceQueue && source == queueSource && (sequence === upcoming ||
-            originalOrder == null && !fromPlaylist && queueSongs.matches(sequence) ||
-            fromPlaylist && playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id } ||
-            playbackMode == PlaybackMode.Shuffle && originalOrder?.let(::QueueSongs) == sequence)
-        if (sameQueue) {
-            if (slot >= 0) selectedSlot = slot
-            else if (track?.id != song.id) selectedSlot = rows.indexOfFirst { it.song.id == song.id }
-        } else {
+        val reuse = !replaceQueue && source == queueSource && (sequence === upcoming ||
+            if (fromPlaylist) playlistTracksFetched >= sequence.size
+            else originalOrder?.let { QueueSongs(it) == sequence } ?: queueSongs.matches(sequence))
+        // A page may only expose a prefix. Match the original row even after shuffle,
+        // drag or pagination. If it was removed, tapping it starts the source again.
+        val target = when {
+            !reuse -> -1
+            slot >= 0 -> slot
+            sourceIndex < 0 && track?.id == song.id -> queueIndex
+            sourceIndex < 0 -> rows.indexOfFirst { it.song.id == song.id }
+            rows.getOrNull(sourceIndex)?.let { it.sourceIndex == sourceIndex && it.song.id == song.id } == true -> sourceIndex
+            else -> rows.indexOfFirst { it.sourceIndex == sourceIndex && it.song.id == song.id }
+        }
+        if (target >= 0) selectedSlot = target
+        else {
             playlistTracksFetched = sequence.size
             manualPlaylistTracks.clear()
             val playlist = source?.takeIf { it.startsWith("playlist/") }?.substringAfter('/')?.toULongOrNull()
@@ -1389,7 +1417,7 @@ class PlayerState(
                 queuedSummary = page.summary
                 page.pendingOrder(sequence.size)
             }
-            installQueue(sequence, song, radio = source == "fm")
+            installQueue(sequence, song, radio = source == "fm", index = sourceIndex)
         }
         queueSource = source
         fmActive = source == "fm"
@@ -1458,7 +1486,9 @@ class PlayerState(
             if (queueSource != source || playlistQueueVersion != version || offset != playlistTracksFetched) return
             playlistOrder = page.order
             if (page.tracks.isEmpty()) return
-            val added = page.tracks.filterNot { it.id in manualPlaylistTracks }.map(::row)
+            val added = page.tracks.mapIndexedNotNull { index, song ->
+                if (song.id in manualPlaylistTracks) null else sourceRow(offset + index, song)
+            }
             val original = originalOrder
             if (original != null) originalOrder = original + added
             rows += if (original != null) added.shuffled() else added

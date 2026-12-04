@@ -13,6 +13,8 @@ data class SavedQueue(
     val playlistOrder: List<ULong>? = null,
     // Original order expressed as positions in tracks. Older saves only have originalIds.
     val originalSlots: List<Int>? = null,
+    // Only edited queues need explicit source positions, in pre-shuffle order.
+    val sourcePositions: List<Int>? = null,
 )
 
 @Serializable

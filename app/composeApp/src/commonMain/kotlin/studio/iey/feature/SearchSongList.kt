@@ -40,8 +40,8 @@ internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) 
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (wide && tracks.isNotEmpty()) stickyHeader(key = "headings") { SearchSongHeadings() }
             itemsIndexed(tracks, key = { _, song -> song.id.toString() }, contentType = { _, _ -> "song" }) { index, song ->
-                TrackRow(song, s, t, tracks, if (lyrics) "lyric-search/${s.search.query}" else "search/${s.search.query}", first = index == 0,
-                    last = index == tracks.lastIndex, wideColumns = wide, onChoose = s::rememberSearch,
+                TrackRow(index, s, t, tracks, if (lyrics) "lyric-search/${s.search.query}" else "search/${s.search.query}",
+                    wideColumns = wide, onChoose = s::rememberSearch,
                     headline = if (wide) { { SearchSongMetadata(s, song) } } else null)
             }
             item(key = "footer-${search.offset}") { SearchPageFooter(search, "歌曲") }

@@ -204,8 +204,8 @@ internal fun TrackRows(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(if (segmented) 2.dp else 0.dp)) {
         songs.forEachIndexed { index, song ->
-            key(song.id) {
-                TrackRow(song, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
+            key(index, song.id) {
+                TrackRow(index, s, t, sequence, source, index == 0, index == songs.lastIndex, wideColumns, segmented, onChoose)
             }
         }
     }
@@ -238,8 +238,7 @@ internal fun rememberWithoutHoverIndication(source: MutableInteractionSource): M
 @Composable
 internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
     preview: Boolean? = null, signal: Boolean = false, onClick: (() -> Unit)? = null,
-    clickLabel: String? = null) {
-    val current = s.track?.id == sleeve.id
+    clickLabel: String? = null, current: Boolean = s.track?.id == sleeve.id) {
     val playing = current && s.playing
     val shape = playbackShape(current)
     val interactions = if (preview == null || onClick != null) remember { MutableInteractionSource() } else null
@@ -270,7 +269,7 @@ internal fun groupedRowShape(first: Boolean, last: Boolean, radius: Dp = 16.dp):
 internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks: List<TrackSummary>,
     source: String, compact: Boolean, modifier: Modifier, release: CatalogEntry? = null) {
     val cs = MaterialTheme.colorScheme
-    val current = s.track?.id == song.id
+    val current = s.isCurrentRow(index, tracks, source)
     val album = release != null
     val sleeve = Sleeve(song.id, song.coverUrl ?: release?.coverUrl)
     val subtitle = when {
@@ -283,7 +282,8 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
     SongActions(s, song, modifier) { menu ->
         Row(Modifier.fillMaxWidth().clip(shape)
             .background(if (current) currentSongColor() else if (album) cs.surfaceContainer else Color.Transparent)
-            .artCombinedClickable(sleeve, menu) { s.selectSong(song, tracks, source) }
+            .artCombinedClickable(sleeve, menu) { s.selectSong(index, tracks, source) }
+            .semantics { selected = current }
             .then(if (album) Modifier.testTag("album-track-${song.id}") else Modifier)
             .heightIn(min = if (album) 56.dp else 72.dp).padding(horizontal = gap, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +296,7 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = if (current) playbackScheme.primary else cs.onSurfaceVariant)
             }
-            SongCover(s, sleeve, Modifier.size(if (album) 42.dp else if (compact) 44.dp else 52.dp), source, signal = compact)
+            SongCover(s, sleeve, Modifier.size(if (album) 42.dp else if (compact) 44.dp else 52.dp), source, signal = compact, current = current)
             Column(Modifier.weight(1f)) {
                 TrackTitle(song.name, current, maxLines = if (compact) 2 else 1)
                 if (!subtitle.isNullOrBlank()) Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
@@ -309,13 +309,13 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
 
 @Composable
 internal fun TrackRow(
-    song: TrackSummary,
+    index: Int,
     s: PlayerState,
     t: IeyDensityTokens,
     sequence: List<TrackSummary>,
     source: String?,
-    first: Boolean,
-    last: Boolean,
+    first: Boolean = index == 0,
+    last: Boolean = index == sequence.lastIndex,
     wideColumns: Boolean = false,
     segmented: Boolean = t.size != SizeClass.Compact,
     onChoose: (() -> Unit)? = null,
@@ -324,8 +324,9 @@ internal fun TrackRow(
     recommendationReason: String? = null,
     headline: (@Composable () -> Unit)? = null,
 ) {
+    val song = sequence[index]
     val colors = MaterialTheme.colorScheme
-    val current = s.track?.id == song.id
+    val current = s.isCurrentRow(index, sequence, source)
     val shape = groupedRowShape(first, last)
     val sleeve = song.sleeve
     val accent = s.artworkPalette(sleeve).c0
@@ -344,7 +345,7 @@ internal fun TrackRow(
             SegmentedListItem(
                 onClick = {
                     onChoose?.invoke()
-                    s.selectSong(song, sequence, source)
+                    s.selectSong(index, sequence, source)
                 },
                 onLongClick = openMenu,
                 onLongClickLabel = "歌曲操作",
@@ -352,7 +353,7 @@ internal fun TrackRow(
                 modifier =
                     Modifier.fillMaxWidth()
                         .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
-                        .testTag("track-row-${song.id}")
+                        .testTag("track-row-${song.id}").semantics { selected = current }
                         .clip(shape)
                         .drawBehind {
                             drawRect(if (light == null) base else lerp(base, accent, light.value * if (current) .15f else .26f))
@@ -367,7 +368,7 @@ internal fun TrackRow(
                         if (!compact && ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = if (current) playbackScheme.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
                         SongCover(s, sleeve, Modifier.size(40.dp), source,
-                            preview = (hovered || focused) && !openMenu.expanded, signal = true)
+                            preview = (hovered || focused) && !openMenu.expanded, signal = true, current = current)
                     }
                 },
                 supportingContent =

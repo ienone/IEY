@@ -182,15 +182,15 @@ private fun LibraryHistory(s: PlayerState, limit: Int, compact: Boolean) {
     Column {
         SectionTitle("最近播放") { s.open("recent") }
         if (recent.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "播放过的歌曲会出现在这里") { s.retryFeed(Feed.Recent) }
-        recent.take(limit).forEach { track ->
-            val current = track.id == s.track?.id
+        recent.take(limit).forEachIndexed { index, track ->
+            val current = s.isCurrentRow(index, recent, "recent")
             SongActions(s, track) { openMenu ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .then(if (current) Modifier.background(currentSongColor()) else Modifier)
-                    .artCombinedClickable(track.sleeve, onLongClick = openMenu) { s.selectSong(track, recent, "recent") }
+                    .artCombinedClickable(track.sleeve, onLongClick = openMenu) { s.selectSong(index, recent, "recent") }
                     .testTag("library-recent-${track.id}").padding(vertical = 6.dp, horizontal = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SongCover(s, track.sleeve, Modifier.size(42.dp), "recent")
+                    SongCover(s, track.sleeve, Modifier.size(42.dp), "recent", current = current)
                     SongCaption(track, Modifier.weight(1f), current, maxLines = if (compact) 2 else 1)
                     if (current && s.playing) Symbol(Glyph.Stats, Modifier.size(15.dp), playbackScheme.primary)
                     if (!compact && track.durationMs > 0) TimeLabel((track.durationMs / 1000).toInt())

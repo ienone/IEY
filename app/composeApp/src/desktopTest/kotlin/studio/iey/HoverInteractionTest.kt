@@ -146,7 +146,7 @@ class HoverInteractionTest {
         val scene = ImageComposeScene(600, 80, coroutineContext = Dispatchers.Unconfined) {
             MaterialTheme {
                 HoverHost(player) {
-                    TrackRow(song, player, IeyDensityTokens.at(840.dp), listOf(song), "test", true, true)
+                    TrackRow(0, player, IeyDensityTokens.at(840.dp), listOf(song), "test")
                 }
             }
         }

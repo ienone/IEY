@@ -273,7 +273,7 @@ private fun LazyListScope.newSongRows(
                         shared.sharedArt("new-song-${track.id}")
                     } else Modifier
                     Box(Modifier.weight(1f).then(transition)) {
-                        TrackRow(track, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
+                        TrackRow(index, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
                     }
                 }
             }
@@ -507,24 +507,24 @@ private fun ChartPodium(showRunners: Boolean = true, lead: @Composable (Modifier
 @Composable
 private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) {
     val source = "playlist/${chart.playlist.id}"
-    fun select(track: TrackSummary) = s.selectSong(track, chart.tracks, source)
     val first = chart.tracks.first()
     ChartPodium(showRunners = chart.tracks.size > 1, lead = { modifier ->
         SongActions(s, first, modifier) { menu ->
-            ChartLead(s, first, source, tones, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
-                select(first)
+            ChartLead(s, first, source, s.isCurrentRow(0, chart.tracks, source), tones, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
+                s.selectSong(0, chart.tracks, source)
             }
         }
     }, runners = { modifier, wide, compact ->
         Column(modifier, verticalArrangement = Arrangement.Center) {
             chart.tracks.subList(1, minOf(3, chart.tracks.size)).forEachIndexed { index, track ->
                 if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
-                val playing = track.id == s.track?.id && s.playing && s.queueSource == source
+                val current = s.isCurrentRow(index + 1, chart.tracks, source)
+                val playing = current && s.playing && s.queueSource == source
                 SongActions(s, track) { menu ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                         .artCombinedClickable(track.sleeve, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
                             onLongClick = menu) {
-                            select(track)
+                            s.selectSong(index + 1, chart.tracks, source)
                         }
                         .testTag("chart-song-${chart.playlist.id}-${track.id}")
                         .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 2.dp),
@@ -532,12 +532,12 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                         if (!compact) Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
                             color = tones.primary)
                         Box(Modifier.size(if (wide) 54.dp else 42.dp), contentAlignment = Alignment.BottomEnd) {
-                            SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), source)
+                            SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(end = 5.dp, bottom = 2.dp), source, current = current)
                             if (compact) {
                                 Badge(Modifier.align(Alignment.BottomStart), containerColor = tones.primaryContainer,
                                     contentColor = tones.onPrimaryContainer) { Text("${index + 2}") }
                             }
-                            if (track.id == s.track?.id) TrackSignal(s.playing, s.reduced)
+                            if (current) TrackSignal(s.playing, s.reduced)
                         }
                         SongCaption(track, Modifier.weight(1f), current, MaterialTheme.typography.titleMedium, maxLines = 2)
                         SongActionButton(track, menu)
@@ -549,9 +549,8 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 }
 
 @Composable
-private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones: ColorScheme,
+private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, current: Boolean, tones: ColorScheme,
     modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
-    val current = track.id == s.track?.id
     val playing = current && s.playing && s.queueSource == source
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -564,7 +563,7 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, tones
             horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
-                SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source)
+                SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source, current = current)
                 if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(s.playing, s.reduced) }
                 Box(Modifier.size((if (small) 44.dp else 58.dp) * scale.coerceAtMost(1.5f))
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {
