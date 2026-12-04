@@ -211,7 +211,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane) {
             if (s.audio is studio.iey.navigation.EqualizerOutput) EqualizerControls(s)
             if (s.audio != null) SegmentedSettings("播放") {
                 choice("首选音质", Quality.entries, s.preferredQuality, { it.label },
-                    description = "从下一首歌开始生效", choose = s::preferQuality)
+                    description = "从下一首歌开始生效", optionContent = { QualityLabel(it) }, choose = s::preferQuality)
             }
         }
     }
@@ -406,8 +406,8 @@ internal class SettingsRows {
     }
 
     fun <T> choice(label: String, options: List<T>, selected: T, optionLabel: (T) -> String,
-        description: String? = null, choose: (T) -> Unit) = item { shapes ->
-        ChoiceRow(label, options, selected, optionLabel, description, shapes, choose)
+        description: String? = null, optionContent: (@Composable (T) -> Unit)? = null, choose: (T) -> Unit) = item { shapes ->
+        ChoiceRow(label, options, selected, optionLabel, description, shapes, optionContent, choose)
     }
 }
 
@@ -423,7 +423,7 @@ internal fun SegmentedSettings(title: String, rows: SettingsRows.() -> Unit) {
 
 @Composable
 private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLabel: (T) -> String,
-    description: String? = null, shapes: ListItemShapes = ListItemDefaults.shapes(), choose: (T) -> Unit) {
+    description: String? = null, shapes: ListItemShapes = ListItemDefaults.shapes(), optionContent: (@Composable (T) -> Unit)?, choose: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stack = maxWidth < 256.dp * LocalDensity.current.fontScale
@@ -440,7 +440,7 @@ private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLa
                     }
                     IeyMenu(expanded, onDismissRequest = { expanded = false }) {
                         options.forEach { option ->
-                            DropdownMenuItem(text = { Text(optionLabel(option)) },
+                            DropdownMenuItem(text = { if (optionContent == null) Text(optionLabel(option)) else optionContent(option) },
                                 trailingIcon = if (selected == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
                                 onClick = { choose(option); expanded = false })
                         }

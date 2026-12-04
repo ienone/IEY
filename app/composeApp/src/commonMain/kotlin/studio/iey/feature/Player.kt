@@ -644,8 +644,9 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
         Wave(fraction, morph, phase, Modifier.fillMaxWidth(), preview = preview) {
             s.seekMs((it * current.durationMs).toLong())
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             ElapsedTime(s, preview)
+            QualityBadge(s)
             TimeLabel(current.seconds)
         }
         val neighbor = transportNeighbor(s)
@@ -842,13 +843,13 @@ private fun MiniPlayer(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Column(Modifier.weight(1f).testTag("dock-title")) {
-            Label(
-                s.track?.name.orEmpty(),
-                MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
-            )
-            Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                }
+                QualityBadge(s)
+            }
             Wave(
                 fraction,
                 morph.coerceIn(0f, 1f),
@@ -888,7 +889,10 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
         ) {
             if (roomy) DockTitle(s) else {
                 Column(Modifier.weight(1f).padding(end = 6.dp).testTag("dock-title")) {
-                    Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                        QualityBadge(s, compact = true)
+                    }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val artistWidth = maxWidth * .42f
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1048,7 +1052,12 @@ private fun RowScope.DockTitle(s: PlayerState) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 8.dp),
         )
-        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) {
+                PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
+            }
+            QualityBadge(s)
+        }
     }
 }
 

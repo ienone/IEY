@@ -1615,6 +1615,36 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun qualityPanelShowsOnlyRecordedLevelsAndKeepsSizeWithFormat() {
+        val repo = object : IeyRepository by LocalIeyRepository {
+            override suspend fun songQualities(id: ULong) = setOf(Quality.Standard, Quality.Lossless)
+            override suspend fun streamInfo(id: ULong, quality: Quality) =
+                LocalIeyRepository.streamInfo(id, Quality.Lossless).copy(
+                    format = StreamFormat("FLAC", 44100, 914000, 22000000))
+        }
+        val song = runBlocking { repo.dailySongs().first() }
+        for (width in listOf(390, 1280)) {
+            val state = PlayerState(repository = repo).apply {
+                reduced = true
+                play(song, listOf(song), "daily")
+            }
+            val image = frame(width, 850, afterLayout = { tap("切换音质") }, settleFrames = 12, verify = {
+                val panel = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "audio-info-panel" }
+                fun label(text: String) = panel.subtree().firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == text }
+                }
+                assertNotNull(label("标准"))
+                assertNotNull(label("黑胶 VIP"))
+                assertNull(label("Hi-Res"))
+                assertNull(label("专辑"))
+                assertTrue(assertNotNull(label("22 MB")).boundsInRoot.top <
+                    assertNotNull(label("切换并设为首选")).boundsInRoot.top)
+            }) { IeyApp(state, runClock = false) }
+            save("quality-$width", image)
+        }
+    }
+
+    @Test
     fun dockGivesTitlesAndSeekingRoomAtIntermediateWidths() {
         for (width in listOf(390, 700, 1440)) {
             val state = PlayerState()

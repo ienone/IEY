@@ -2756,12 +2756,12 @@ class LiveNeteaseTest {
                         assertNotNull(name(checkNotNull(format.codec)))
                         format.sampleRateHz?.let { assertNotNull(name(studio.iey.feature.kilohertz(it))) }
                         assertNotNull(name("${(checkNotNull(format.bitrateBps).toLong() + 500L) / 1000L} kbps"))
-                        assertNotNull(name(song.album))
+                        format.sizeBytes?.let { assertNotNull(name("文件大小")) }
                         check(ImageIO.write(scene.capture(), "png", File(output, "audio-source-$w.png")))
                         if (scale > 1f) {
                             val scroll = panel.subtree().single { SemanticsActions.ScrollBy in it.config }
                             check(scroll.config[SemanticsActions.ScrollBy].action!!.invoke(0f, 500f))
-                            scene.awaitUiFrame { name(song.album)!!.boundsInRoot.height > 4f }
+                            scene.awaitUiFrame { name("关闭音频信息") != null }
                             assertTrue(name("关闭音频信息")!!.boundsInRoot.height >= 48f)
                         }
                     }
