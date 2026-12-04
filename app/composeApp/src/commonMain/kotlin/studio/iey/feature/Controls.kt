@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import studio.iey.data.TrackSummary
+import studio.iey.data.artist
 import studio.iey.data.timestamp
 
 @Composable
@@ -61,6 +63,16 @@ internal fun TrackTitle(
         modifier = modifier,
         maxLines = maxLines,
     )
+}
+
+@Composable
+internal fun SongCaption(song: TrackSummary, modifier: Modifier = Modifier, highlighted: Boolean? = null,
+    style: TextStyle = MaterialTheme.typography.titleSmall, maxLines: Int = 1) {
+    Column(modifier) {
+        if (highlighted == null) Label(song.name, style, maxLines = maxLines)
+        else TrackTitle(song.name, highlighted, style = style, maxLines = maxLines)
+        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+    }
 }
 
 @Composable

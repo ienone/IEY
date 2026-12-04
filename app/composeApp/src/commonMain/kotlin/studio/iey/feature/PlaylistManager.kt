@@ -99,10 +99,7 @@ internal fun PlaylistManager(s: PlayerState, initial: PlaylistDetail, close: () 
                                     selected = if (it) selected + song.id else selected - song.id
                                 }, verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(checked, null, Modifier.padding(8.dp))
-                                    Column {
-                                        Label(song.name, MaterialTheme.typography.titleSmall)
-                                        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
-                                    }
+                                    SongCaption(song)
                                 }
                                 fun move(to: Int) { tracks = tracks.toMutableList().apply { add(to, removeAt(index)) } }
                                 TextButton({ move(index - 1) }, enabled = !busy && index > 0) { Text("上移") }

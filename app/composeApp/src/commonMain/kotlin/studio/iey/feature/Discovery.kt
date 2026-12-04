@@ -539,10 +539,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                             }
                             if (track.id == s.track?.id) TrackSignal(s.playing, s.reduced)
                         }
-                        Column(Modifier.weight(1f)) {
-                            TrackTitle(track.name, track.id == s.track?.id, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                            Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                        }
+                        SongCaption(track, Modifier.weight(1f), current, MaterialTheme.typography.titleMedium, maxLines = 2)
                         SongActionButton(track, menu)
                     }
                 }

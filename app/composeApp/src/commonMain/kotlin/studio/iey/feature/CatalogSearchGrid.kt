@@ -234,10 +234,7 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
                     }.testTag("playlist-sample-${track.id}").heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SongCover(s, track.sleeve, Modifier.size(36.dp), source)
-                    Column {
-                        TrackTitle(track.name, active, style = MaterialTheme.typography.titleSmall)
-                        Label(track.artist, MaterialTheme.typography.bodySmall, muted = true)
-                    }
+                    SongCaption(track, highlighted = active)
                 }
             }
         }
