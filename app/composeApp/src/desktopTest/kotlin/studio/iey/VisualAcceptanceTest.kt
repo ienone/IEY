@@ -533,6 +533,33 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun desktopPlayerDisplayMenu() = desktopToolPanel("播放器显示选项", "播放器显示")
+
+    @Test
+    fun desktopPlayerShortcutMenu() = desktopToolPanel("编辑快捷按钮", "编辑快捷按钮")
+
+    private fun desktopToolPanel(action: String, heading: String) {
+        val state = PlayerState(expanded = 1f).apply { reduced = true }
+        val view = scene(1280, 850, Gesture()) { IeyApp(state, runClock = false) }
+        var time = 0L
+        fun settle() = repeat(24) { time += 16_666_667L; view.render(time).close() }
+        try {
+            settle()
+            view.tap("更多播放操作")
+            settle()
+            view.chooseItem(action)
+            settle()
+            assertTrue(view.hasText(heading))
+            view.render(time).use { image ->
+                image.encodeToData()!!.use { save("desktop-tool-$action", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+            }
+            view.chooseItem("完成")
+            settle()
+            assertFalse(view.hasText(heading))
+        } finally { view.close() }
+    }
+
+    @Test
     fun calibrateLyricsFromPlayback() = runBlocking {
         val state = PlayerState(expanded = 1f).apply { reduced = true }
         state.loadDaily()

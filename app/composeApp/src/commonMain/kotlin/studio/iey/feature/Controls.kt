@@ -31,6 +31,9 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
 import studio.iey.data.timestamp
@@ -260,9 +263,36 @@ internal fun DetailOptions(title: String, done: String, close: () -> Unit, conte
                 }.verticalScroll(scroll)) { content() }
             }
         }
-    } else AlertDialog(onDismissRequest = close, title = { Text(title) },
-        text = { Column(Modifier.verticalScroll(scroll)) { content() } },
-        confirmButton = { TextButton(onClick = close) { Text(done) } })
+    } else {
+        // DropdownMenu requests intrinsic sizes, which adaptive settings and previews cannot provide.
+        val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
+        Popup(popupPositionProvider = DetailPosition, onDismissRequest = close,
+            properties = PopupProperties(focusable = true)) {
+            Surface(Modifier.padding(8.dp).width(400.dp).heightIn(max = (window.height - 32.dp).coerceAtLeast(1.dp)),
+                shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = 8.dp) {
+                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = close) { Text(done) }
+                    }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) { content() }
+                }
+            }
+        }
+    }
+}
+
+private object DetailPosition : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection,
+        popupContentSize: IntSize): IntOffset {
+        val x = if (layoutDirection == LayoutDirection.Ltr) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        val below = windowSize.height - anchorBounds.bottom
+        val y = if (below >= popupContentSize.height || below >= anchorBounds.top) anchorBounds.bottom
+            else anchorBounds.top - popupContentSize.height
+        return IntOffset(x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+            y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+    }
 }
 
 @Composable
