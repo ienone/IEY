@@ -32,6 +32,27 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun quittingDuringRestoreOnlySavesAnExplicitSelection() = runBlocking {
+        var written: PlaybackSession? = null
+        val store = object : PlaybackSessionStore {
+            override suspend fun read(owner: String): PlaybackSession? = awaitCancellation()
+            override suspend fun save(owner: String, value: PlaybackSession) { written = value }
+            override suspend fun clear(owner: String) = Unit
+        }
+        val player = PlayerState(sessionStore = store)
+        val loading = launch(start = CoroutineStart.UNDISPATCHED) { player.observePlaybackSession() }
+        try {
+            player.loadDaily()
+            player.savePlaybackOnExit()
+            assertNull(written)
+            val songs = LocalIeyRepository.dailySongs()
+            player.selectSong(1, songs, "daily")
+            player.savePlaybackOnExit()
+            assertEquals(songs[1].id, written?.head?.songId)
+        } finally { loading.cancelAndJoin() }
+    }
+
+    @Test
     fun pagedCopiesKeepTheirSourcePositionsAcrossShuffleRemovalAndRestart() = runBlocking {
         val (a, b, c) = LocalIeyRepository.dailySongs()
         val songs = listOf(a, b, a, c)
