@@ -213,7 +213,7 @@ private suspend fun measure(output: File, dispatcher: kotlinx.coroutines.Corouti
         val drag = java.lang.Boolean.getBoolean("iey.dragQueue")
         if (drag) {
             val edit = node("queue-panel").tree().first { n ->
-                n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "编辑" }
+                "编辑待播队列" in n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             }.boundsInRoot.center
             view.sendPointerEvent(PointerEventType.Press, edit, type = PointerType.Touch)
             view.sendPointerEvent(PointerEventType.Release, edit, type = PointerType.Touch)

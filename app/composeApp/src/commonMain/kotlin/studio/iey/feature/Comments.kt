@@ -66,17 +66,21 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val mobile = LocalMobileUi.current
         val current = s.commentsTrack
-        var pinned by remember { mutableStateOf(false) }
-        var lyrics by remember { mutableStateOf(false) }
+        // A pin belongs to this open panel. Closing it must not dock the next one.
+        var queuePinned by remember(s.queue) { mutableStateOf(false) }
+        var commentsPinned by remember(current != null) { mutableStateOf(false) }
+        var lyrics by remember(s.queue) { mutableStateOf(false) }
         val canPin = !mobile && maxWidth >= 1120.dp
-        val docked = canPin && pinned && (s.queue || current != null)
+        val dockQueue = canPin && queuePinned && s.queue
+        val dockComments = canPin && commentsPinned && current != null
+        val docked = dockQueue || dockComments
         val width = (maxWidth * .30f).coerceIn(352.dp, 456.dp)
-        val toggle: (() -> Unit)? = if (canPin) ({ pinned = !pinned }) else null
-        BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (docked) width else 0.dp)) {
+        val toggle: (() -> Unit)? = if (canPin) ({ queuePinned = !queuePinned }) else null
+        BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (docked) width else 0.dp).testTag("listening-main")) {
             canvas(docked, toggle)
         }
         val side = Modifier.align(Alignment.CenterEnd).width(width).fillMaxHeight().safeDrawingPadding()
-        if (docked && current == null && s.queue) {
+        if (dockQueue && !dockComments) {
             val panel = side.padding(top = DesktopContentTop, end = DesktopContentEdge, bottom = DesktopContentEdge)
                 .clip(RoundedCornerShape(ContentCornerRadius)).testTag("listening-sidebar")
             studio.iey.theme.PlaybackTheme { palette ->
@@ -93,7 +97,7 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
                                     text = { Text(title) }, selectedContentColor = cs.primary, unselectedContentColor = cs.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
-                            PinAction(true) { pinned = false; lyrics = false }
+                            PinAction(true) { queuePinned = false; lyrics = false }
                             Action(Glyph.Close, "关闭侧栏", { s.queue = false }, ActionTone.Ghost, size = 48.dp)
                         }
                         if (lyrics) {
@@ -111,11 +115,12 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
         val event = rememberNavigationEventState(NavigationEventInfo.None)
         NavigationBackHandler(event, isBackEnabled = mobile && current != null, onBackCompleted = back)
         val drag = event.transitionState.backEvent
-        val reveal = panelVisibility(current != null, drag.takeIf { thread == null })
+        val reveal = key(dockComments) { panelVisibility(current != null && !dockComments, drag.takeIf { thread == null }) }
         if (current != null || !reveal.visible) SideEffect { retained = current }
-        if (song != null) key(song.id) {
+        if (song != null && (current != null || reveal.visible)) key(song.id) {
             EditableComments(s, song.id) {
-                SongCommentReader(song, s.repository, reveal, thread, drag, s.reduced, { thread = it }, back, close, if (docked) side else null, toggle)
+                SongCommentReader(song, s.repository, reveal, thread, drag, s.reduced, { thread = it }, back, close, if (dockComments) side else null,
+                    if (canPin) ({ commentsPinned = !commentsPinned }) else null)
             }
         }
     }
@@ -459,6 +464,7 @@ private fun QuotedReply(quote: String) {
 
 @Composable
 internal fun PinAction(pinned: Boolean, toggle: () -> Unit) {
-    Action(if (pinned) Glyph.Unpin else Glyph.Pin, if (pinned) "取消固定" else "固定",
-        toggle, ActionTone.Ghost, size = 48.dp)
+    Action(Glyph.Pin, if (pinned) "取消固定" else "固定", toggle,
+        if (pinned) ActionTone.Tonal else ActionTone.Ghost, size = 48.dp, filled = pinned,
+        modifier = Modifier.semantics { selected = pinned })
 }

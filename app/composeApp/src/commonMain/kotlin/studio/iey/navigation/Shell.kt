@@ -319,7 +319,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     s.expansionTarget > .5f,
                             onBackCompleted = { s.expansionTarget = 0f },
                         )
-                        val reveal = panelVisibility(s.queue, queueEvent.transitionState.backEvent)
+                        val reveal = key(docked) { panelVisibility(s.queue && !docked, queueEvent.transitionState.backEvent) }
                         var sheetHeight by remember { mutableIntStateOf(0) }
                         val safeTop = bars.asPaddingValues().calculateTopPadding()
                         if (!docked && (s.queue || reveal.visible)) {
