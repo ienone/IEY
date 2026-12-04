@@ -94,8 +94,6 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     val speed = with(LocalDensity.current) { 680.dp.toPx() }
     val atEdge by remember(sorting, edge) { derivedStateOf { sorting.edgeSpeed(edge) != 0f } }
     LaunchedEffect(sorting, atEdge, speed) { if (atEdge) sorting.scrollAtEdge(edge, speed) }
-    val shape = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-        else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
     val rebound = remember { Animatable(0f) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val threshold = with(LocalDensity.current) { 80.dp.toPx() }
@@ -115,7 +113,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     )
     Surface(modifier.offset { IntOffset(0, if (compact) (drag ?: rebound.value).coerceAtLeast(0f).roundToInt() else 0) }
         .semantics { paneTitle = "待播队列" }.testTag("queue-panel"),
-        shape = if (pinned) androidx.compose.ui.graphics.RectangleShape else shape,
+        shape = if (pinned) androidx.compose.ui.graphics.RectangleShape else listeningPanelShape(compact),
         color = if (pinned) androidx.compose.ui.graphics.Color.Transparent else cs.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             if (!pinned || searching) Column(Modifier.fillMaxWidth().then(handle).testTag("queue-heading").padding(top = 10.dp)) {

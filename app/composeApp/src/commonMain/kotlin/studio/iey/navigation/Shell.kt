@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -94,7 +95,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val stageEvent = rememberNavigationEventState(NavigationEventInfo.None)
                         val queueEvent = rememberNavigationEventState(NavigationEventInfo.None)
                         val active = stageEvent.transitionState.backEvent?.progress
-                        val expansionProgress = interactiveFraction(
+                        val expansionProgress by interactiveFraction(
                             s.expansionTarget, finger ?: active?.let { 1f - it }, scheme.slowSpatialSpec()
                         )
                         val tabsHeight = compactTabsHeight(LocalDensity.current.fontScale)
@@ -318,12 +319,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val reveal = panelVisibility(s.queue, queueEvent.transitionState.backEvent)
                         var sheetHeight by remember { mutableIntStateOf(0) }
                         val safeTop = bars.asPaddingValues().calculateTopPadding()
-                        if (!docked && (s.queue || reveal > 0f)) {
-                            Box(
-                                Modifier.fillMaxSize()
-                                    .background(Color.Black.copy(alpha = .42f * reveal))
-                                    .clickable(interactionSource = null, indication = null, onClickLabel = "关闭队列") { s.queue = false }
-                            )
+                        if (!docked && (s.queue || reveal.visible)) {
+                            reveal.Scrim("关闭队列") { s.queue = false }
                             val wideQueue = LocalMobileUi.current && !compact && maxHeight <= 540.dp
                             val panelW = when {
                                 compact -> maxWidth
@@ -335,11 +332,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     maxHeight - safeTop - bottomInset)
                                 Modifier.align(Alignment.BottomCenter)
                                     .onSizeChanged { sheetHeight = it.height }
-                                    .graphicsLayer { translationY = size.height * (1 - reveal) }
+                                    .slidePanel(reveal, compact)
                                     .width(panelW).heightIn(max = limit.coerceAtLeast(0.dp)).padding(bottom = bottomInset)
                                     .then(if (s.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
                             } else Modifier.align(Alignment.CenterEnd)
-                                .offset(x = panelW * (1 - reveal)).width(panelW).fillMaxHeight()
+                                .slidePanel(reveal, compact).width(panelW).fillMaxHeight()
                             PlaybackTheme {
                                 QueuePanel(s, compact, panel, togglePin, wide = wideQueue)
                             }
@@ -408,20 +405,47 @@ private fun navigationBarFraction(visit: PageVisit, scrolled: Float, preview: Fl
 internal val NavigationEventTransitionState?.backEvent: NavigationEvent?
     get() = (this as? NavigationEventTransitionState.InProgress)?.latestEvent
 
+// Composition only needs to know when an exiting panel can be removed.
+// Draw and layer callbacks follow the continuous fraction without rebuilding the page.
+internal class PanelMotion(progress: State<Float>) {
+    val fraction by progress
+    val visible by derivedStateOf { fraction > 0f }
+
+    @Composable
+    fun Scrim(label: String, opacity: Float = .42f, close: () -> Unit) {
+        Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Color.Black, alpha = opacity * fraction)
+        }.clickable(interactionSource = null, indication = null, onClickLabel = label, onClick = close))
+    }
+}
+
 @Composable
-internal fun panelVisibility(open: Boolean, gesture: NavigationEvent?): Float =
-    interactiveFraction(if (open) 1f else 0f, gesture?.let { 1f - it.progress },
+internal fun Modifier.slidePanel(motion: PanelMotion, compact: Boolean): Modifier {
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+    return graphicsLayer {
+        val travel = 1f - motion.fraction
+        translationY = if (compact) size.height * travel else 0f
+        translationX = if (compact) 0f else size.width * travel * direction
+    }
+}
+
+@Composable
+internal fun panelVisibility(open: Boolean, gesture: NavigationEvent?): PanelMotion {
+    val progress = interactiveFraction(if (open) 1f else 0f, gesture?.let { 1f - it.progress },
         MaterialTheme.motionScheme.defaultSpatialSpec())
+    return remember(progress) { PanelMotion(progress) }
+}
 
 // Drag frames follow the pointer directly. On release both cancellation and completion
 // settle the same value from the last sampled position, without a second rebound clock.
 @Composable
-internal fun interactiveFraction(target: Float, dragged: Float?, settle: AnimationSpec<Float>): Float {
+private fun interactiveFraction(target: Float, dragged: Float?, settle: AnimationSpec<Float>): State<Float> {
     val position = remember { Animatable(target) }
     LaunchedEffect(dragged, target, settle) {
         if (dragged != null) position.snapTo(dragged) else position.animateTo(target, settle)
     }
-    return (dragged ?: position.value).coerceIn(0f, 1f)
+    val input = rememberUpdatedState(dragged)
+    return remember { derivedStateOf { (input.value ?: position.value).coerceIn(0f, 1f) } }
 }
 
 @Composable

@@ -2361,19 +2361,26 @@ class VisualAcceptanceTest {
                 scene.render(time).close()
             }
         }
+        fun panel(tag: String) = scene.nodes().singleOrNull {
+            it.config.getOrNull(SemanticsProperties.TestTag) == tag
+        }?.boundsInRoot
         try {
             advance()
+            val queue = assertNotNull(panel("queue-panel"))
             gesture.start()
             gesture.progress(.6f)
             advance()
+            assertEquals(queue.top + .6f * queue.height, assertNotNull(panel("queue-panel")).top, 1f)
             gesture.cancel()
-            advance()
+            advance(45)
             assertTrue(state.queue)
+            assertEquals(queue, panel("queue-panel"))
             gesture.finish()
             advance()
             assertFalse(state.queue)
             assertEquals(1f, state.expansionTarget)
             advance(45)
+            assertNull(panel("queue-panel"))
             assertFalse(scene.nodes().any {
                 "收起舞台" in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
             })
@@ -2387,9 +2394,7 @@ class VisualAcceptanceTest {
             scene.tap("歌曲评论")
             advance(45)
             assertNotNull(state.commentsTrack)
-            fun commentTop() = scene.nodes().single {
-                it.config.getOrNull(SemanticsProperties.TestTag) == "comments-panel"
-            }.boundsInRoot.top
+            fun commentTop() = assertNotNull(panel("comments-panel")).top
             val top = commentTop()
             gesture.start()
             gesture.progress(.5f)
@@ -2401,21 +2406,26 @@ class VisualAcceptanceTest {
             gesture.finish()
             advance(45)
             assertNull(state.commentsTrack)
+            assertNull(panel("comments-panel"))
             assertEquals(1f, state.expansionTarget)
             scene.tap("更多播放操作")
             advance(30)
             scene.chooseItem("音频信息")
             advance(30)
             assertTrue(state.audioInfo)
+            val audio = assertNotNull(panel("audio-info-panel"))
             gesture.start()
             gesture.progress(.7f)
             advance()
+            assertTrue(assertNotNull(panel("audio-info-panel")).top > audio.top)
             gesture.cancel()
-            advance(30)
+            advance(45)
+            assertEquals(audio, panel("audio-info-panel"))
             assertTrue(state.audioInfo)
             gesture.finish()
             advance(30)
             assertFalse(state.audioInfo)
+            assertNull(panel("audio-info-panel"))
             assertEquals(1f, state.expansionTarget)
             gesture.start()
             gesture.progress(.7f)
