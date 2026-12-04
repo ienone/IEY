@@ -146,6 +146,8 @@ internal fun Modifier.artHover(sleeve: Sleeve): Modifier {
     }
 }
 
+internal val LocalMenuOpen = compositionLocalOf { false }
+
 @Composable
 internal fun ControlHint(label: String, content: @Composable () -> Unit) {
     val position = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above)
@@ -169,7 +171,7 @@ internal fun ControlHint(label: String, content: @Composable () -> Unit) {
         }
     }) {
         content()
-        if (hovering || (focused && input.inputMode == InputMode.Keyboard)) {
+        if (!LocalMenuOpen.current && (hovering || (focused && input.inputMode == InputMode.Keyboard))) {
             var visible by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
                 delay(550)

@@ -118,7 +118,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             val stack = s.tabStacks.getValue(s.tab)
                             val previous = stack.getOrNull(stack.lastIndex - 1)
                             val preview = if (previous != null && progress != null && s.expansionTarget == 0f &&
-                                !s.queue && !s.audioInfo && s.commentsTrack == null) {
+                                !s.queue && s.commentsTrack == null) {
                                 androidx.compose.ui.util.lerp(visit.collapsedBar, previous.collapsedBar, progress)
                             } else null
                             navigationBarFraction(visit, barScroll.state.collapsedFraction.coerceIn(0f, 1f), preview)
@@ -146,7 +146,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val header = if (!showHeader) 0.dp else if (compact) 56.dp else DesktopContentTop
                         val stageCoversPage = expansionProgress >= 1f && song != null
                         if (!mobile) WorkspaceFlow(s, palette, Modifier.fillMaxSize().placeUnlessCovered(stageCoversPage))
-                        val panelOpen = s.audioInfo || (!docked && (s.queue || s.commentsTrack != null))
+                        val panelOpen = (!docked && (s.queue || s.commentsTrack != null))
                         if (!compact && !shortIme) {
                             val resize = maxWidth >= 960.dp
                             val scroll = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -349,7 +349,6 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             isBackEnabled = s.queue,
                             onBackCompleted = { s.queue = false },
                         )
-                        AudioInfoOverlay(s, compact)
                         LaunchedEffect(s.notice) {
                             s.notice?.let { notice ->
                                 val result = host.showSnackbar(notice.message,

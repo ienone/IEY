@@ -48,7 +48,7 @@ internal class PlayerWarmup(private val quietMillis: Long = 800) {
             SideEffect { finished = true }
             return
         }
-        if (!LocalVisualActivity.current || s.queue || s.commentsTrack != null || s.audioInfo || s.loginVisible) return
+        if (!LocalVisualActivity.current || s.queue || s.commentsTrack != null || s.loginVisible) return
         val lyrics = !s.verses?.lines.isNullOrEmpty()
         val state = remember { SubcomposeLayoutState() }
         val density = LocalDensity.current
