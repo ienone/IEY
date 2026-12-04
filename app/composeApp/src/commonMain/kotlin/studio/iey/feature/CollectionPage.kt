@@ -131,7 +131,9 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             } else null
             val detail = listOfNotNull(origin, count, if (duration > 0) listeningDuration(duration) else null)
                 .joinToString("　")
-            val banner = (liked || recent) && !editing && this@BoxWithConstraints.maxHeight >= 490.dp
+            val heartMode = route.startsWith("heart/")
+            val banner = (liked || recent || heartMode) && !editing && this@BoxWithConstraints.maxHeight >= 490.dp
+            val labeledPlay = banner && compact && this@BoxWithConstraints.maxWidth >= 300.dp * LocalDensity.current.fontScale
             val playback: @Composable () -> Unit = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (visible.isNotEmpty()) {
@@ -140,7 +142,14 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                         val label = if (playing) "暂停" else if (current) "继续播放" else if (needle.isBlank()) "播放全部" else "播放结果"
                         val play = { if (current) s.togglePlayback() else s.play(visible.first(), visible, source); Unit }
                         val icon = if (playing) Glyph.Pause else Glyph.Play
-                        if (banner && !compact) {
+                        if (labeledPlay) {
+                            Button(onClick = play, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                Symbol(icon, Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(label)
+                            }
+                        } else if (banner && !compact) {
                             ControlHint(label) {
                                 FilledIconButton(onClick = play, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
                                     Symbol(icon)
@@ -153,10 +162,14 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                     }
                     if (liked && !editing && s.repository is studio.iey.data.ListeningServices) {
                         s.userLists.firstOrNull { it.isLikedPlaylist }?.let { list ->
-                            Action(Glyph.Sparkle, "心动模式", {
+                            FilledTonalButton(onClick = {
                                 val seed = tracks.firstOrNull { it.id == s.track?.id } ?: tracks.first()
                                 s.open("heart/${list.id}/${seed.id}")
-                            }, ActionTone.Tonal, size = 48.dp)
+                            }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                                Symbol(Glyph.Heart, Modifier.size(18.dp), filled = true)
+                                Spacer(Modifier.width(6.dp))
+                                Text("心动模式")
+                            }
                         }
                     }
                 }
@@ -211,7 +224,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
                             Box(Modifier.size(size).background(cs.primary, RoundedCornerShape(32, 32, 32, 10)),
                                 contentAlignment = Alignment.Center) {
-                                Symbol(if (liked) Glyph.Heart else Glyph.History, Modifier.size(size * .52f), cs.onPrimary, filled = liked)
+                                Symbol(if (liked || heartMode) Glyph.Heart else Glyph.History, Modifier.size(size * .52f), cs.onPrimary, filled = liked || heartMode)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(title, style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
@@ -232,10 +245,16 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             }
                         }
                     }
-                    if (compact && tracks.isNotEmpty()) playback()
+                    if (compact && tracks.isNotEmpty()) {
+                        Spacer(Modifier.height(16.dp))
+                        playback()
+                    }
                 } else if (!shortWide) {
                     heading()
-                    if (tracks.isNotEmpty()) playback()
+                    if (tracks.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        playback()
+                    }
                 }
                 if (!shortWide && !editing) Spacer(Modifier.height(16.dp))
                 if (cloud != null) CloudTools(s, cloud, retry)

@@ -158,7 +158,6 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             }
             return@Column
         }
-        HotSearchTerms(s)
         if (s.query.isNotBlank()) {
             key(s.search, s.facet) {
                 if (s.facet == 4) CombinedSearch(s, t, dockInset)

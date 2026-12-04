@@ -231,9 +231,9 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                     Symbol(if (s.playing) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), colors.onTertiary)
                                 }
                             }
-                            // Keep the cover centered in its crop, but typeset the caption inside
-                            // the visible slice. Fade it out before the slice becomes a sliver.
-                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                            // Anchor the full caption to the visible start and crop it with the card.
+                            Column(Modifier.align(Alignment.BottomStart)
+                                .wrapContentWidth(Alignment.Start, unbounded = true).width(fullWidth)
                                 .graphicsLayer {
                                     alpha = ((info.maskRect.width - 64.dp.toPx()) / 44.dp.toPx()).coerceIn(0f, 1f)
                                 }

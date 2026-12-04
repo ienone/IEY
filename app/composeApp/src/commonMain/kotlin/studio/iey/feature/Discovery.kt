@@ -425,7 +425,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                     Row(Modifier.heightIn(min = 48.dp).testTag("chart-tab-${list.id}")
                         .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.openPlaylist(list); true }) }
                         .selectable(active, interactionSource = tabInteractions, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
-                        .padding(horizontal = if (small) 4.dp else 12.dp),
+                        .padding(start = 12.dp, end = if (small) 6.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
                         if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${list.id}"),
