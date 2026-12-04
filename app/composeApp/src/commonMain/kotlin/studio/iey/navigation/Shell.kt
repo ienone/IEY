@@ -543,22 +543,22 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
                     WideNavigationRailItem(
                         selected = selectedRoute == tab.name,
                         onClick = { s.selectTab(tab) },
-                        icon = { Symbol(tab.icon) },
+                        icon = { Symbol(tab.icon, filled = selectedRoute == tab.name) },
                         label = { Text(if (tab == Tab.Library) "音乐库" else tab.label) },
                         railExpanded = false,
                     )
                 }
                 WideNavigationRailItem(selected = selectedRoute == Tab.Profile.name, onClick = { s.selectTab(Tab.Profile) },
-                    icon = { Symbol(Glyph.Profile) }, label = { Text("我的") }, railExpanded = false)
+                    icon = { Symbol(Glyph.Profile, filled = selectedRoute == Tab.Profile.name) }, label = { Text("我的") }, railExpanded = false)
                 WideNavigationRailItem(
                     selected = selectedRoute == playlistRoute,
                     onClick = { s.open(playlistRoute) },
-                    icon = { Symbol(Glyph.Queue) },
+                    icon = { Symbol(Glyph.Playlist, filled = selectedRoute == playlistRoute) },
                     label = { Text("歌单") },
                     railExpanded = false,
                 )
             }
-            Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp)
+            Action(Glyph.Settings, "设置", { s.open("settings") }, ActionTone.Ghost, size = 48.dp, filled = s.stack.last().startsWith("settings"))
             if (canResize) RailToggle(false, Modifier.padding(vertical = 1.dp)) { s.compactRail = false }
         }
         return
