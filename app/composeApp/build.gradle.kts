@@ -69,14 +69,17 @@ val androidNdkVersion = "28.2.13676358"
 val androidApiFloor = 26
 // Android upgrades compare versionCode across both preview and tagged builds.
 val buildNumber = providers.gradleProperty("ieyBuildNumber").orNull?.toInt()
+val revision = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()
 val distributionVersion = providers.gradleProperty("ieyVersion").orNull
 distributionVersion?.let { version ->
     require(Regex("""[1-9][0-9]{0,3}(\.(0|[1-9][0-9]{0,2})){2}""").matches(version)) {
         "Expected major.minor.patch with minor and patch below 1000"
     }
 }
+val appVersion = distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.19"
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
+    buildFeatures { buildConfig = true }
     namespace = "studio.iey"
     testBuildType = "profile"
     compileSdk = 37
@@ -87,8 +90,9 @@ android {
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
+        buildConfigField("String", "REVISION", "\"$revision\"")
         versionCode = buildNumber?.let { 1_000_000 + it } ?: 18
-        versionName = distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.17"
+        versionName = appVersion
     }
     buildTypes {
         getByName("release") {
@@ -118,11 +122,21 @@ android {
 }
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
+// Cache the linked library as well as Cargo dependencies. A fresh checkout
+// changes source timestamps even when only the Compose UI changed.
+fun Exec.nativeInputs() {
+    inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    val compiler = providers.environmentVariable("IEY_RUST_TOOLCHAIN")
+    inputs.property("compiler", compiler.orElse("local"))
+    outputs.cacheIf { compiler.isPresent }
+}
+
 val androidRust = requestedAbis.associateWith { abi ->
     val triple = nativeTargets.getValue(abi)
     val library = rustRoot.resolve("target/$triple/release/libiey_ffi.so")
     tasks.register<Exec>("buildIeyRust" + abi.replace("-", "").replace("_", "")) {
-        inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c") })
+        nativeInputs()
         inputs.property("androidToolchain", "$androidNdkVersion/$androidApiFloor/$triple")
         outputs.file(library)
         workingDir(rustRoot)
@@ -153,7 +167,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile
 val appResources = layout.buildDirectory.dir("trialResources")
 val buildDesktopRust = tasks.register<Exec>("buildDesktopRust") {
-    inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**/*.toml", "crates/**/*.rs", "crates/**/*.h", "crates/**/*.c", "crates/**/*.m") })
+    nativeInputs()
     outputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
     workingDir(rustRoot)
     commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
@@ -168,7 +182,8 @@ compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
         jvmArgs += listOf(
-            "-Diey.version=${distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.19"}",
+            "-Diey.revision=$revision",
+            "-Diey.version=$appVersion",
             "-Dskiko.gpu.resourceCacheLimit=48M", "-Dskiko.buffering=DOUBLE",
             // Leave room for the first screens before a full collection. The code cache
             // reservation is virtual, and the Java heap retains its existing upper bound.

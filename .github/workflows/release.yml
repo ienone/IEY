@@ -41,6 +41,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Identify native toolchain
+        run: echo "IEY_RUST_TOOLCHAIN=$(rustc -V)-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_ENV"
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
@@ -50,7 +52,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.lock', 'app/**/*.gradle.kts', 'app/gradle/**') }}-${{ github.sha }}
+          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'app/**/*.gradle.kts', 'app/gradle/**') }}-${{ env.IEY_RUST_TOOLCHAIN }}
           restore-keys: |
             build-${{ matrix.task }}-
 
