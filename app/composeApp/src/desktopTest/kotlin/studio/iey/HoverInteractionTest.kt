@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
@@ -262,7 +264,7 @@ class HoverInteractionTest {
     fun tooltipWaitsAgainAfterCrossingTheGap() {
         val player = PlayerState()
         val scene = ImageComposeScene(300, 150, coroutineContext = Dispatchers.Unconfined) {
-            MaterialTheme(colorScheme = lightColorScheme(inverseSurface = Color.Magenta)) {
+            MaterialTheme {
                 HoverHost(player) {
                     Box(Modifier.fillMaxSize().background(Color.White).padding(start = 20.dp, top = 65.dp)) {
                         Box {
@@ -276,45 +278,48 @@ class HoverInteractionTest {
                 }
             }
         }
-        var time = 0L
-        fun render(ms: Long = 16) {
-            time += ms * 1_000_000
-            scene.render(time).close()
-        }
-        fun move(x: Float, y: Float = 85f) {
-            scene.sendPointerEvent(PointerEventType.Move, Offset(x, y), type = PointerType.Mouse)
+        fun render() = scene.render(System.nanoTime()).close()
+        fun move(x: Float) {
+            scene.sendPointerEvent(PointerEventType.Move, Offset(x, 85f), type = PointerType.Mouse)
             render()
         }
-        fun bubbleX(): Int? = scene.render(time).use { frame ->
-            frame.encodeToData()!!.use { data ->
-                val image = ImageIO.read(ByteArrayInputStream(data.bytes))
-                (0 until image.width).firstOrNull { x ->
-                    (0 until 65).any { y -> image.getRGB(x, y) == 0xffff00ff.toInt() }
+        fun hints() = scene.semanticsOwners.flatMap { it.unmergedRootSemanticsNode.subtree() }
+            .filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+
+        fun awaitHint(label: String): Float {
+            val deadline = System.nanoTime() + 3_000_000_000L
+            while (System.nanoTime() < deadline) {
+                render()
+                val hint = hints().singleOrNull()
+                if (hint != null && hint.boundsInWindow.width > 0f) {
+                    assertEquals(label, hint.config[SemanticsProperties.Text].single().text)
+                    return hint.boundsInWindow.center.x
                 }
+                Thread.sleep(10)
             }
+            fail("未显示悬停提示 $label")
         }
+
         try {
             render()
             move(52f)
-            assertNull(bubbleX())
-            Thread.sleep(620)
-            repeat(3) { render() }
-            val first = assertNotNull(bubbleX())
+            assertTrue(hints().isEmpty())
+            val first = awaitHint("上一首")
             move(90f)
-            Thread.sleep(200)
             render()
-            assertNull(bubbleX())
+            assertTrue(hints().isEmpty())
             move(126f)
-            render(75)
-            assertNull(bubbleX())
-            Thread.sleep(620)
-            repeat(3) { render() }
-            val end = assertNotNull(bubbleX())
-            assertTrue(first < end)
-            move(230f, 120f)
-            Thread.sleep(150)
-            repeat(2) { render() }
-            assertNull(bubbleX())
+            // Pump real frames during the early part of the new hover delay.
+            val early = System.nanoTime() + 75_000_000L
+            do {
+                render()
+                assertTrue(hints().isEmpty())
+                Thread.sleep(10)
+            } while (System.nanoTime() < early)
+            assertTrue(first < awaitHint("下一首"))
+            move(230f)
+            render()
+            assertTrue(hints().isEmpty())
         } finally {
             scene.close()
         }
