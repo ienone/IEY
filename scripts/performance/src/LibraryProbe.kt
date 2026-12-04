@@ -67,6 +67,27 @@ fun main(args: Array<String>) = runBlocking {
             check(player.upcoming == songs)
             player.upcoming.hashCode().toLong()
         }
+        measure("reselect_same_queue_200") {
+            (0 until 200).sumOf {
+                player.play(songs[it % count], songs, "device")
+                player.track!!.id.toLong()
+            }
+        }
+        measure("skip_only_200") {
+            player.play(songs[count / 2], player.upcoming, "device")
+            (0 until 200).sumOf {
+                player.skip(1)
+                player.track!!.id.toLong()
+            }
+        }
+        measure("preview_after_skip_200") {
+            player.play(songs[count / 2], player.upcoming, "device")
+            (0 until 200).sumOf {
+                player.skip(1)
+                player.nextInQueue.first().id.toLong()
+            }
+        }
+        if (java.lang.Boolean.getBoolean("iey.queueOnly")) return@runBlocking
         val session = PlaybackSession(SavedQueue(songs), Playhead(songs.first().id, 1234))
         val path = directory.toOkioPath()
         measure("queue_round_trip", includeWorkers = true) {
