@@ -168,6 +168,7 @@ compose.desktop {
     application {
         mainClass = "studio.iey.MainKt"
         jvmArgs += listOf(
+            "-Diey.version=${distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.19"}",
             "-Dskiko.gpu.resourceCacheLimit=48M", "-Dskiko.buffering=DOUBLE",
             // Leave room for the first screens before a full collection. The code cache
             // reservation is virtual, and the Java heap retains its existing upper bound.
@@ -177,7 +178,13 @@ compose.desktop {
             "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=2",
         )
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg)
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            linux { packageName = "iey" }
+            windows {
+                upgradeUuid = "f71a9107-2652-42ac-b4e3-85c43888aa35"
+                menu = true
+                shortcut = true
+            }
             packageName = "IEY"
             packageVersion = distributionVersion ?: "1.0.19"
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
