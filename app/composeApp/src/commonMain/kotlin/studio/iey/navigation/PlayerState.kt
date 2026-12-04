@@ -176,8 +176,11 @@ class PlayerState(
     private var nextRowKey = 0L
     private fun row(song: TrackSummary) = QueueRow(nextRowKey++, song)
     // All edits publish a new immutable order. Readers can keep a snapshot without copying it.
-    private var rows by mutableStateOf(emptyList<QueueRow>(), referentialEqualityPolicy())
-    val upcoming by derivedStateOf(referentialEqualityPolicy()) { rows.songs() }
+    private var queueSongs by mutableStateOf(QueueSongs(emptyList()), referentialEqualityPolicy())
+    private var rows: List<QueueRow>
+        get() = queueSongs.rows
+        set(value) { queueSongs = QueueSongs(value) }
+    val upcoming: List<TrackSummary> get() = queueSongs
     var playbackMode by mutableStateOf(playbackPreferences?.mode ?: PlaybackMode.ListLoop)
         private set
     private var originalOrder by mutableStateOf<List<QueueRow>?>(null)
@@ -218,7 +221,7 @@ class PlayerState(
 
     // A queue is replaced on edit. Keep a read-only view of that snapshot so preloading
     // one cover never copies the entire tail and prefix of a long playlist.
-    internal val nextInQueue by derivedStateOf { pendingRows.songs() }
+    internal val nextInQueue: List<TrackSummary> get() = QueueSongs(pendingRows)
     internal val pendingRows by derivedStateOf {
         val songs = rows
         val start = queueIndex + 1
@@ -1071,7 +1074,7 @@ class PlayerState(
 
     internal suspend fun playlistPage(id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int): PlaylistDetail {
         val loaded = if (queuedSummary != null && snapshot?.summary === queuedSummary && queueSource == "playlist/$id")
-            originalOrder?.songs() ?: upcoming else emptyList()
+            originalOrder?.let(::QueueSongs) ?: upcoming else emptyList()
         return repository.playlistPage(id, snapshot, offset, limit, loaded)
     }
 
@@ -1367,11 +1370,15 @@ class PlayerState(
         if (sleepTimer is SleepTimer.AfterSong && song.id != track?.id) sleepTimer = null
         resumeSeek = null
         selectionVersion++
+        val fromPlaylist = source?.startsWith("playlist/") == true
         val sameQueue = !replaceQueue && source == queueSource && (sequence === upcoming ||
-            source?.startsWith("playlist/") == true && playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id } ||
-            playbackMode == PlaybackMode.Shuffle && originalOrder?.songs() == sequence)
-        if (slot >= 0 || !sameQueue || track?.id != song.id) selectedSlot = slot
-        if (!sameQueue) {
+            originalOrder == null && !fromPlaylist && queueSongs.matches(sequence) ||
+            fromPlaylist && playlistTracksFetched >= sequence.size && upcoming.any { it.id == song.id } ||
+            playbackMode == PlaybackMode.Shuffle && originalOrder?.let(::QueueSongs) == sequence)
+        if (sameQueue) {
+            if (slot >= 0) selectedSlot = slot
+            else if (track?.id != song.id) selectedSlot = rows.indexOfFirst { it.song.id == song.id }
+        } else {
             playlistTracksFetched = sequence.size
             manualPlaylistTracks.clear()
             val playlist = source?.takeIf { it.startsWith("playlist/") }?.substringAfter('/')?.toULongOrNull()
@@ -1423,7 +1430,7 @@ class PlayerState(
         val source = "playlist/$id"
         val version = playlistQueueVersion
         if (queueSource != source || playlistOrder?.isEmpty() == true) return
-        val order = originalOrder?.songs() ?: upcoming
+        val order = originalOrder?.let(::QueueSongs) ?: upcoming
         val cached = if (playlistTracksFetched == order.size) matchingPage(id, order) else null
         while (queueSource == source && playlistQueueVersion == version) {
             val offset = playlistTracksFetched

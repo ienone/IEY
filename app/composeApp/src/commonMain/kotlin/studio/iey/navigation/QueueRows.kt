@@ -6,9 +6,15 @@ import studio.iey.data.TrackSummary
 // Each occurrence keeps its identity through edits. Only positions need to survive a restart.
 internal class QueueRow(val key: Long, val song: TrackSummary)
 
-internal fun List<QueueRow>.songs(): List<TrackSummary> = object : AbstractList<TrackSummary>() {
-    override val size get() = this@songs.size
-    override fun get(index: Int) = this@songs[index].song
+internal class QueueSongs(val rows: List<QueueRow>) : AbstractList<TrackSummary>() {
+    override val size get() = rows.size
+    override fun get(index: Int) = rows[index].song
+
+    fun matches(songs: List<TrackSummary>): Boolean {
+        if (songs.size != size) return false
+        var index = 0
+        return songs.all { it === rows[index++].song }
+    }
 }
 
 internal fun SavedQueue.restoreOrder(rows: List<QueueRow>): List<QueueRow>? {

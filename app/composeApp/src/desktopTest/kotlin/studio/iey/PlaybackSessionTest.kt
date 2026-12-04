@@ -12,6 +12,26 @@ import kotlin.test.*
 
 class PlaybackSessionTest {
     @Test
+    fun selectingFromSameLibraryReusesRowsButDetectsReordersAndMetadataChanges() = runBlocking {
+        val (a, b, c) = LocalIeyRepository.dailySongs()
+        val library = mutableListOf(a, b, c)
+        val player = PlayerState()
+        player.play(a, library, "device")
+        val snapshot = player.upcoming
+        player.play(b, library, "device")
+        assertSame(snapshot, player.upcoming)
+        assertEquals(c, player.nextInQueue.first())
+
+        library.reverse()
+        player.play(b, library, "device")
+        assertEquals(a, player.nextInQueue.first())
+        library[0] = c.copy(name = "Updated")
+        player.play(a, library, "device")
+        assertEquals("Updated", player.nextInQueue.first().name)
+        assertEquals(listOf(a, b, c), snapshot)
+    }
+
+    @Test
     fun legacyShuffleConsumesEachCopyOnceAndRejectsBrokenPermutations() = runBlocking {
         val (a, b) = LocalIeyRepository.dailySongs()
         val songs = listOf(a, a, b)
