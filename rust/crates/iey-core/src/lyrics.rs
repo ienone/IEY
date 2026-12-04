@@ -14,6 +14,7 @@ pub struct LyricLine {
     pub text: String,
     pub words: Vec<WordTiming>,
     pub translation: Option<String>,
+    pub romanization: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LyricDocument {
@@ -49,6 +50,7 @@ fn timed_line(start_ms: u64, text: &str) -> LyricLine {
         text: text.into(),
         words: vec![],
         translation: None,
+        romanization: None,
     }
 }
 // lyric_new also sends JSON metadata lines (credits, not timed lyrics).
@@ -162,6 +164,8 @@ struct Payload {
     yrc: Option<Section>,
     tlyric: Option<Section>,
     ytlrc: Option<Section>,
+    romalrc: Option<Section>,
+    yromalrc: Option<Section>,
     #[serde(default)]
     nolyric: bool,
     #[serde(default)]
@@ -190,10 +194,34 @@ fn document(body: Value) -> Result<LyricDocument> {
             line.translation = by_time.get(&line.start_ms).cloned();
         }
     }
+    let romanized = if nonempty(p.yrc.as_ref()).is_some() {
+        nonempty(p.yromalrc.as_ref()).or(nonempty(p.romalrc.as_ref()))
+    } else {
+        nonempty(p.romalrc.as_ref())
+    };
+    if let Some(rows) = romanized.and_then(|text| lrc(text).ok()) {
+        let by_time: BTreeMap<_, _> = rows
+            .into_iter()
+            .map(|line| (line.start_ms, line.text))
+            .collect();
+        for line in &mut lines {
+            line.romanization = by_time
+                .get(&line.start_ms)
+                .filter(|r| r.trim() != line.text.trim())
+                .cloned();
+        }
+    }
     lines.sort_by_key(|l| l.start_ms);
     Ok(LyricDocument { lines })
 }
 impl IeyCore {
+    pub async fn cloud_lyrics(&self, owner: u64, id: u64) -> Result<LyricDocument> {
+        let (epoch, q) = self.owned_snapshot(owner)?;
+        let q = q
+            .param("uid", &owner.to_string())
+            .param("sid", &id.to_string());
+        document(self.response(epoch, self.client.cloud_lyric_get(&q).await)?)
+    }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument> {
         let (epoch, q) = self.snapshot()?;
         document(self.response(
@@ -218,6 +246,15 @@ mod tests {
         assert_eq!(doc.lines[1].translation.as_deref(), Some("second"));
         assert!(doc.lines[0].words.is_empty());
     }
+    #[test]
+    fn romanization_keeps_timestamp_and_does_not_duplicate_the_original() {
+        let doc = document(json!({"lrc":{"lyric":"[00:01.00]光\n[00:04.00]hello"},
+            "romalrc":{"lyric":"[00:01.00]hikari\n[00:04.00]hello"}}))
+        .unwrap();
+        assert_eq!(doc.lines[0].romanization.as_deref(), Some("hikari"));
+        assert_eq!(doc.lines[1].romanization, None);
+    }
+
     #[test]
     fn yrc_word_timing_and_exact_translation() {
         let doc=document(json!({"yrc":{"lyric":"{\"t\":0}\n[1000,800](1000,300,0)海(1300,500,0)阔\n[3000,500](3000,500,0)天"},"lrc":{"lyric":"[00:00]fallback"},"ytlrc":{"lyric":"[00:01.000]Sea\n[00:03.010]Late"}})).unwrap();

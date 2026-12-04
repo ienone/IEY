@@ -5,6 +5,8 @@ package studio.iey.feature
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.material3.carousel.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -23,38 +26,99 @@ import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
 
+internal val IeyDensityTokens.homeTopPadding: Dp
+    get() = if (size == SizeClass.Compact || viewportHeight < 308.dp) 12.dp else 24.dp
+
 @Composable
-internal fun HomePage(s: PlayerState, t: IeyDensityTokens) {
+internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens, scroll: ScrollState) {
     val compact = t.size == SizeClass.Compact
-    DailyCarousel(s, compact)
-    LaunchedEffect(s, s.nickname, s.retry) { s.prepareFm() }
-    if (compact) {
-        Row(
-            Modifier.fillMaxWidth().height(94.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
-            LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+    val atTop = remember(scroll) { scroll.value == 0 }
+    val sections = rememberShelfStage(LocalShortTabMotion.current && atTop && !s.reduced)
+    val unavailable = compact && s.recommendationsUnavailable
+    if (unavailable) {
+        TonalGroup(contentPadding = PaddingValues(20.dp)) {
+            val retrying = s.retryingRecommendations
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Label(if (retrying) "正在加载推荐" else "暂时无法加载推荐", MaterialTheme.typography.titleLarge)
+                if (retrying && loadingAnimationEnabled) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+            Spacer(Modifier.height(12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = !retrying, onClick = {
+                    s.dailyRetry++
+                    s.playlistsRetry++
+                }) { Text("重试") }
+                if (s.deviceMusic != null) FilledTonalButton(onClick = { s.open("device") }) { Text("本地音乐") }
+                else FilledTonalButton(onClick = { s.selectTab(Tab.Library) }) { Text("打开音乐库") }
+                if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
+            }
         }
-        RecentPanel(s, t)
-    } else
+    } else DailyCarousel(s, t)
+    val pinned = s.pinnedPlaylists
+    if (pinned.isNotEmpty()) {
+        SectionTitle("已固定") { s.open("userplaylists") }
+        LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(pinned, key = { it.id.toString() }) { list ->
+                Surface(onClick = { s.openPlaylist(list) }, shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Row(Modifier.width(192.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Artwork(list.sleeve, Modifier.size(44.dp), radius = 8.dp)
+                        Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(s, s.nickname, s.accountGeneration, s.dailyRetry) { s.prepareFm() }
+    if (compact && sections > 0) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 650.dp) {
+            if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FmHeading(Modifier.weight(.58f), compact = true)
+                        Box(Modifier.weight(.42f).heightIn(min = 32.dp), contentAlignment = Alignment.CenterStart) {
+                            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
+                        LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
+                    }
+                }
+            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FmHeading()
+                RadioTile(s)
+                LikedTile(s, Modifier.fillMaxWidth(), horizontal = true)
+            }
+        }
+        val guest = s.nickname == null && s.repository is QrLoginRepository
+        val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] != null
+        if (sections < 2) return
+        if (!guest && showRecent) RecentPanel(s, t)
+        if (!unavailable) CompactPlaylistShelf(s)
+        if (guest && showRecent) RecentPanel(s, t)
+    } else if (sections > 0)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth >= 650.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) && s.recent.size >= 3) {
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    RadioTile(s, Modifier.weight(.43f).fillMaxHeight())
+                    Column(Modifier.weight(.43f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FmHeading()
+                        RadioTile(s, Modifier.weight(1f))
+                    }
                     Box(Modifier.weight(.57f)) { RecentPanel(s, t) }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(30.dp)) {
-                    RadioTile(s)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { FmHeading(); RadioTile(s) }
                     RecentPanel(s, t)
                 }
             }
         }
-    PlaylistPreview(s, t)
+    if (!compact && sections == 2) PlaylistPreview(s, t)
 }
 
 @Composable
@@ -74,7 +138,7 @@ internal fun SectionPlay(
     Transport(
         playing,
         morph,
-        0f,
+        { 0f },
         size,
         description = (if (playing) "暂停" else "播放") + name,
         modifier = modifier,
@@ -87,129 +151,98 @@ internal fun SectionPlay(
 }
 
 @Composable
-private fun DailyCarousel(s: PlayerState, compact: Boolean) {
+private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
+    val compact = t.size == SizeClass.Compact
     val songs = s.daily
-    val date = s.date
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
         val narrow = width < 520.dp
+        val largeText = compact && width < 300.dp * LocalDensity.current.fontScale
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SectionTitle(
-                    "今日推荐",
+                    heading,
                     MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 ) { s.open("daily") }
-                SectionPlay(s, songs, "daily", "今日推荐", 48.dp, Modifier.testTag("daily-play"))
                 Spacer(Modifier.weight(1f))
-                if (s.nickname == null && s.repository is QrLoginRepository) {
-                    TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
-                } else Label(
-                    "${date.month.ordinal + 1}月${date.day}日  星期${"一二三四五六日"[date.dayOfWeek.ordinal]}",
-                    MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    muted = true,
-                )
+                if (guest && !compact) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+                SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
+            // Leave room for the section heading and a gap above the dock in landscape.
+            val height = when {
+                largeText -> 228.dp
+                compact -> 168.dp
+                else -> (t.viewportHeight - t.homeTopPadding - 68.dp).coerceIn(112.dp, 216.dp)
+            }
+            val short = height < 160.dp
+            val leadWidth =
+                if (largeText) width else if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
             if (songs.isEmpty()) {
-                StatusLine(s.songsStatus) { s.retry++ }
+                StatusLine(s.songsStatus, loading = { LoadingCarousel(it, leadWidth, height) }) { s.dailyRetry++ }
                 return@Column
             }
             val state = rememberCarouselState { songs.size }
-            // Multi-browse can expose two focal keylines of equal size. Overlap those
-            // slots, then inset each follower so the first sleeve reads as the lead.
-            val spacing = if (narrow) 8.dp else (-46).dp
-            val height = if (compact) 168.dp else 244.dp
-            val leadWidth =
-                if (compact) minOf(220.dp, width * .62f) else width * if (narrow) .82f else .38f
-            val peek = minOf(leadWidth * .66f, width - leadWidth - 8.dp)
+            val peek = if (largeText) 40.dp else minOf(leadWidth * .66f, width - leadWidth - 8.dp)
             HorizontalMultiBrowseCarousel(
                 state = state,
                 preferredItemWidth = leadWidth,
                 modifier = Modifier.fillMaxWidth().height(height),
-                itemSpacing = if (compact) 8.dp else spacing,
+                itemSpacing = 8.dp,
                 minSmallItemWidth = if (compact) peek else if (narrow) 40.dp else 114.dp,
                 maxSmallItemWidth = if (compact) peek else if (narrow) 62.dp else 138.dp,
             ) { index ->
                 val track = songs[index]
                 val sleeve = track.sleeve
                 val info = carouselItemDrawInfo
-                val inset =
-                    animateDpAsState(
-                        if (compact || narrow || state.currentItem == index) 0.dp
-                        else 8.dp - spacing,
-                        MaterialTheme.motionScheme.fastSpatialSpec(),
-                    )
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val fullWidth = maxWidth
-                    Box(
-                        Modifier.fillMaxSize()
-                            .layout { measurable, constraints ->
-                                val rect = info.maskRect
-                                val cut =
-                                    inset.value
-                                        .roundToPx()
-                                        .coerceIn(0, (rect.width.roundToInt() - 1).coerceAtLeast(0))
-                                val visibleWidth =
-                                    (rect.width.roundToInt() - cut).coerceIn(
-                                        1,
-                                        constraints.maxWidth,
-                                    )
-                                val child =
-                                    measurable.measure(
-                                        constraints.copy(
-                                            minWidth = visibleWidth,
-                                            maxWidth = visibleWidth,
-                                        )
-                                    )
-                                layout(constraints.maxWidth, child.height) {
-                                    child.placeRelative(rect.left.roundToInt() + cut, 0)
+                    SongActions(s, track, Modifier.fillMaxSize()) { menu ->
+                        Box(
+                            Modifier.fillMaxSize()
+                                .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .testTag("daily-card-$index")
+                                .artCombinedClickable(sleeve, menu) { s.selectSong(index, songs, "daily") }
+                        ) {
+                            Artwork(
+                                sleeve,
+                                Modifier.align(Alignment.Center)
+                                    .wrapContentSize(unbounded = true)
+                                    .requiredSize(fullWidth, height)
+                                    .testTag("hero-cover-$index"),
+                                radius = 0.dp,
+                                captionPalette = s.artworkPalette(sleeve),
+                                onPalette = { s.cacheTrackPalette(sleeve, it) },
+                            )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = s.queueSource == "daily" && s.isCurrentRow(index, songs, "daily"),
+                                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                                enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                exit = androidx.compose.animation.scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()),
+                            ) {
+                                val colors = MaterialTheme.colorScheme
+                                Box(Modifier.size(30.dp).background(colors.tertiary, MaterialShapes.Cookie7Sided.toShape()),
+                                    contentAlignment = Alignment.Center) {
+                                    Symbol(if (s.playing) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), colors.onTertiary)
                                 }
                             }
-                            .clip(RoundedCornerShape(19.dp))
-                            .testTag("daily-card-$index")
-                            .clickable(role = Role.Button) { s.play(track, songs, "daily") }
-                    ) {
-                        Artwork(
-                            sleeve,
-                            Modifier.align(Alignment.Center)
-                                .wrapContentSize(unbounded = true)
-                                .requiredSize(fullWidth, height)
-                                .testTag("hero-cover-$index")
-                                .progressiveBottomBlur(s.trackPalette(sleeve) ?: sleeve.palette),
-                            radius = 0.dp,
-                            onPalette = { s.cacheTrackPalette(sleeve, it) },
-                        )
-                        val lead = state.currentItem == index
-                        Column(
-                            Modifier.align(Alignment.BottomStart)
-                                .fillMaxWidth()
+                            // Keep the cover centered in its crop, but typeset the caption inside
+                            // the visible slice. Fade it out before the slice becomes a sliver.
+                            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()
                                 .graphicsLayer {
-                                    alpha = ((size.width - 37.dp.toPx()) / 26.dp.toPx()).coerceIn(0f, 1f)
+                                    alpha = ((info.maskRect.width - 64.dp.toPx()) / 44.dp.toPx()).coerceIn(0f, 1f)
                                 }
-                                .padding(
-                                    horizontal = if (lead) 16.dp else 12.dp,
-                                    vertical = if (lead && !compact) 12.dp else 7.dp,
-                                )
-                        ) {
-                            if (lead) {
-                                Label(
-                                    track.name,
-                                    MaterialTheme.typography.headlineLarge.copy(
-                                        fontSize = if (compact) 24.sp else 32.sp,
-                                        lineHeight = if (compact) 28.sp else 36.sp,
-                                        fontWeight = FontWeight.Black,
-                                    ),
-                                    color = Color.White,
-                                    maxLines = 2,
-                                )
+                                .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 12.dp)) {
+                                Label(track.name, MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = if (largeText) 22.sp else if (compact || short) 24.sp else 32.sp,
+                                    lineHeight = if (largeText) 26.sp else if (compact || short) 28.sp else 36.sp,
+                                    fontWeight = FontWeight.Black), color = Color.White, maxLines = if (short) 1 else 2)
                                 Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
-                            } else {
-                                Label(track.name, MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold), color = Color.White)
-                                Label(track.artist, MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = .94f))
                             }
                         }
                     }
@@ -220,14 +253,16 @@ private fun DailyCarousel(s: PlayerState, compact: Boolean) {
 }
 
 @Composable
-private fun LikedTile(s: PlayerState, modifier: Modifier) {
+private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = false) {
     val cs = MaterialTheme.colorScheme
+    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val subtitle = if (guest) "登录后同步" else "${s.likedCount} 首"
     Box(
         modifier
             .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
             .background(cs.secondaryContainer)
-            .clickable { s.open("liked") }
+            .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
     ) {
         Box(
             Modifier.align(Alignment.BottomEnd)
@@ -236,16 +271,15 @@ private fun LikedTile(s: PlayerState, modifier: Modifier) {
                 .rotate(-16f)
                 .background(cs.secondary.copy(alpha = .21f), MaterialShapes.Heart.toShape())
         )
-        Column(
-            Modifier.fillMaxHeight().padding(horizontal = 13.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer)
-            Label(
-                "${s.likedCount} 首",
-                MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = cs.onSecondaryContainer,
-            )
+        if (horizontal) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer,
+                modifier = Modifier.weight(1f), maxLines = 2)
+            Label(subtitle, MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+        } else Row(Modifier.fillMaxSize().padding(horizontal = 12.dp).semantics { contentDescription = "我喜欢的音乐" },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Symbol(Glyph.Heart, Modifier.size(20.dp), cs.onSecondaryContainer)
+            Label(subtitle, MaterialTheme.typography.titleSmall, color = cs.onSecondaryContainer)
         }
     }
 }
@@ -259,11 +293,11 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             Arrangement.spacedBy(if (t.size == SizeClass.Compact) 8.dp else 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("最近听过") { s.open("recent") }
+            SectionTitle("最近听过", modifier = Modifier.testTag("recent-heading")) { s.open("recent") }
             Spacer(Modifier.weight(1f))
-            SectionPlay(s, songs, "recent", "最近听过")
+            if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近听过")
         }
-        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放") { s.retry++ }
+        if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retryFeed(Feed.Recent) }
         else
             TrackRows(
                 songs.take(4),
@@ -275,3 +309,12 @@ private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
             )
     }
 }
+
+// Match pointer, semantics and indication bounds to the slice drawn by the carousel.
+internal fun Modifier.visibleCarouselItem(mask: () -> androidx.compose.ui.geometry.Rect): Modifier =
+    layout { measurable, constraints ->
+        val rect = mask()
+        val width = rect.width.roundToInt().coerceIn(1, constraints.maxWidth)
+        val body = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+        layout(constraints.maxWidth, body.height) { body.place(rect.left.roundToInt(), 0) }
+    }

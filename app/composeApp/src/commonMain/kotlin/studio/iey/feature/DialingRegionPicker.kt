@@ -41,7 +41,7 @@ internal fun DialingRegionPicker(
             Spacer(Modifier.width(4.dp))
             ExposedDropdownMenuDefaults.TrailingIcon(expanded)
         }
-        DropdownMenu(
+        IeyMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
             modifier = Modifier.width(268.dp),
@@ -97,7 +97,7 @@ internal fun DialingRegionPicker(
                         Modifier.width(268.dp).height((48 * matches.size.coerceAtMost(5)).dp)
                     ) {
                         items(matches) { region ->
-                            DropdownMenuItem(
+                            IeyMenuItem(
                                 text = { Text(region.name) },
                                 trailingIcon = { Text("+${region.code}") },
                                 onClick = {

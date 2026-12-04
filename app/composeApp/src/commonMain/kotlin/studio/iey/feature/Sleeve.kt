@@ -4,22 +4,22 @@ import androidx.compose.ui.graphics.Color
 import studio.iey.data.*
 import studio.iey.theme.AmbientPalette
 
+// Only the display size may vary. Other query parameters can select different art.
+internal val publicCover = Regex("""(https?://)p[0-9]+\.music\.126\.net(/[^?#]+)(\?param=[0-9]+y[0-9]+)?""")
+
+internal fun artworkIdentity(url: String): String =
+    publicCover.matchEntire(url)?.let { "netease:" + it.groupValues[2] } ?: url
+
 data class Sleeve(val id: ULong, val url: String?) {
-    // NetEase rotates CDN hosts for the same image between catalog requests.
-    internal val sampleKey: Sleeve
-        get() {
-            val source = url ?: return this
-            val path = source.substringAfter("://", "")
-            if (!neteaseCdn.matches(path.substringBefore('/'))) return this
-            return copy(url = "netease:" + path.substringAfter('/').substringBefore('?'))
-        }
+    // Tracks on an album share artwork. Generated offline sleeves depend on the track.
+    internal val sampleKey: String get() = if (url.isNullOrBlank()) "demo:$id" else artworkIdentity(url)
+
+    internal companion object { val designCount get() = palettes.size }
 
     val design = (id % palettes.size.toUInt()).toInt()
-    val palette
-        get() = palettes[design]
+    internal val printColors get() = palettes[design]
+    val palette get() = demoSeeds[design]
 }
-
-private val neteaseCdn = Regex("""p[0-9]+\.music\.126\.net""")
 
 val TrackSummary.sleeve
     get() = Sleeve(id, coverUrl)
@@ -27,7 +27,7 @@ val PlaylistSummary.sleeve
     get() = Sleeve(id, coverUrl)
 
 private fun colors(vararg values: Long) =
-    values.map { Color(it or 0xff000000) }.let { AmbientPalette(it[0], it[1], it[2], it[3]) }
+    values.map { Color(it or 0xff000000) }
 
 private val palettes =
     listOf(
@@ -44,3 +44,5 @@ private val palettes =
         colors(0xefd4a2, 0xa88464, 0x8f5061, 0x382f47),
         colors(0xc3b6db, 0x876776, 0x757f98, 0x403e59),
     )
+
+private val demoSeeds = palettes.map { AmbientPalette(it[0], it[1], it[2]) }

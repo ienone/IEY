@@ -5,14 +5,19 @@ pub use comments::{SongComment, SongComments};
 mod lyrics;
 mod session;
 mod stream;
+mod together;
+pub use together::{RoomSnapshot, TogetherMember, TogetherPlay, TogetherRoom};
 
 pub use catalog::{
-    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, PlayRecordEntry, PlaylistDetail,
-    PlaylistSummary, TrackSummary,
+    AlbumDetail, ArtistDetail, ArtistRef, CatalogEntry, CatalogKind, DailySelection, NewRelease,
+    PlayRecordEntry, PlaylistAddition, PlaylistCategory, PlaylistDetail, PlaylistPage,
+    PlaylistSummary, RecentPlay, SavedCatalogPage, TrackSummary,
 };
 pub use lyrics::{LyricDocument, LyricLine, WordTiming};
-pub use session::{Credentials, DialingRegion, QrChallenge, QrLoginState, UserProfile};
-pub use stream::{Availability, Quality, StreamResolution, TrialRange};
+pub use session::{
+    Credentials, DialingRegion, ListenerDetails, QrChallenge, QrLoginState, UserProfile,
+};
+pub use stream::{Availability, Quality, StreamFormat, StreamResolution, TrialRange};
 
 use ncm_api_rs::{ApiClient, ApiResponse, NcmError, Query};
 use serde::{de::DeserializeOwned, Deserialize};
@@ -133,6 +138,19 @@ impl IeyCore {
         let (epoch, query) = self.snapshot()?;
         if query.cookie.is_none() {
             return Err(IeyError::LoginRequired);
+        }
+        Ok((epoch, query))
+    }
+    fn owned_snapshot(&self, owner: u64) -> Result<(u64, Query)> {
+        let (epoch, query) = self.authenticated_snapshot()?;
+        if self
+            .current(epoch)?
+            .account
+            .as_ref()
+            .map(|(_, profile)| profile.user_id)
+            != Some(owner)
+        {
+            return Err(IeyError::StaleSession);
         }
         Ok((epoch, query))
     }

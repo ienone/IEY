@@ -45,16 +45,23 @@ fn waveform_follows_consumed_pcm_before_mute_and_rejects_stale_epochs() {
     let signals = Arc::new(Signals::default());
     signals.gate.store(3, Ordering::SeqCst);
     signals.volume.store(0f32.to_bits(), Ordering::Relaxed);
-    let (mut producer, consumer) = RingBuffer::new(4);
+    let (mut producer, consumer) = RingBuffer::new(8);
     let mut renderer = Renderer::new(signals.clone(), consumer);
-    for block in 0..4 {
-        producer.push(packet(1, block * 240, 240, 0.5)).unwrap();
+    for block in 0..8 {
+        let mut p = packet(1, (block * BLOCK) as u64, BLOCK, 0.);
+        for (i, sample) in p.pcm.iter_mut().enumerate() {
+            let value = (std::f32::consts::TAU * (block * BLOCK + i) as f32 / 8.).sin() * 0.5;
+            *sample = [value, -value];
+        }
+        producer.push(p).unwrap();
     }
     assert!(signals.waveform().is_empty());
-    let mut out = [[0.; 2]; 960];
+    let mut out = [[0.; 2]; 8 * BLOCK];
     renderer.render(&mut out);
     assert_eq!(out[959], [0.; 2]);
-    assert_eq!(signals.waveform().last(), Some(&128));
+    let bands = signals.waveform();
+    let peak = (0..bands.len()).max_by_key(|&i| bands[i]).unwrap();
+    assert!(peak > bands.len() / 2 && bands[peak] > 210);
     signals.gate.store(5, Ordering::SeqCst);
     assert!(signals.waveform().is_empty());
     renderer.render(&mut out);
@@ -234,4 +241,52 @@ fn http_failure_does_not_become_successful_eof() {
         .to_string()
         .contains("403"));
     server.join().unwrap();
+}
+
+#[test]
+fn interrupted_response_resumes_from_cached_byte() {
+    use std::io::Read;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/song", listener.local_addr().unwrap());
+    let serving = thread::spawn(move || {
+        for part in 0..2 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let headers: Vec<_> = BufReader::new(&socket)
+                .lines()
+                .map(|line| line.unwrap())
+                .take_while(|line| !line.is_empty())
+                .collect();
+            if part == 0 {
+                socket
+                    .write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\nConnection: close\r\n\r\nhello ",
+                    )
+                    .unwrap();
+            } else {
+                assert!(headers
+                    .iter()
+                    .any(|h| h.to_lowercase() == "range: bytes=6-"));
+                socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 6-11/12\r\nContent-Length: 6\r\n\r\nworld!").unwrap();
+            }
+        }
+    });
+    let mut source = source::HttpSource::open(&url, Arc::new(AtomicBool::new(false))).unwrap();
+    let mut bytes = Vec::new();
+    source.read_to_end(&mut bytes).unwrap();
+    assert_eq!(bytes, b"hello world!");
+    serving.join().unwrap();
+}
+
+#[test]
+fn local_file_metadata_decode_and_seek_are_independent_of_http() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&wav(RATE * 2)).unwrap();
+    let path = file.path().to_str().unwrap();
+    assert_eq!(local_tags(path).unwrap().duration_ms, 2000);
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    assert!(engine.load_url(path).is_err());
+    engine.load_file(path).unwrap();
+    assert_eq!(engine.snapshot().duration_ms, Some(2000));
+    engine.seek_ms(500).unwrap();
+    engine.play().unwrap();
 }

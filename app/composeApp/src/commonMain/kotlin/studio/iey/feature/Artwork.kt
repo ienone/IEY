@@ -3,25 +3,31 @@ package studio.iey.feature
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter.State
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.Scale
-import coil3.size.Precision
+import coil3.transform.Transformation
+import androidx.compose.ui.platform.LocalDensity
+import studio.iey.theme.motionEnabled
+import studio.iey.theme.ArtworkFade
+import studio.iey.theme.progressiveBottomBlur
 import kotlin.math.*
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
@@ -31,19 +37,25 @@ import kotlinx.coroutines.withContext
 import studio.iey.theme.AmbientPalette
 
 internal val LocalRemoteArtwork = staticCompositionLocalOf { true }
+internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 
-// Scoped to a window. The key includes the URL so a refreshed cover replaces its print fallback.
+// Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache {
-    private val samples = LinkedHashMap<Sleeve, AmbientPalette>()
+    val previews = ArtworkPreviews()
+    private val samples = LinkedHashMap<String, AmbientPalette>()
     private val lock = Mutex()
 
     suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
+        sample(source) { painter }
+
+    suspend fun sample(source: Sleeve, painter: () -> Painter?): AmbientPalette? =
         withContext(Dispatchers.Default) {
+            val key = source.sampleKey
             lock.withLock {
-                samples[source]
-                    ?: extractAmbientPalette(painter)?.also {
+                samples[key]
+                    ?: painter()?.let(::extractAmbientPalette)?.also {
                         if (samples.size >= 512) samples.remove(samples.keys.first())
-                        samples[source] = it
+                        samples[key] = it
                     }
             }
         }
@@ -51,15 +63,24 @@ internal class ArtworkPaletteCache {
 
 internal val LocalArtworkPalettes = staticCompositionLocalOf { ArtworkPaletteCache() }
 
-private val thumbnailSize = Regex("([?&])param=\\d+y\\d+(?=&|#|$)")
+// Keep the visible preview through a failed upgrade even if Coil evicts its cache entry.
+// This holder belongs to one request and releases the preview when the full image arrives.
+private class CoverPreview {
+    private var visible: Painter? = null
 
-internal fun playerCoverUrl(url: String, pixels: Int): String {
-    val host = url.substringAfter("://").substringBefore('/').lowercase()
-    if (!host.endsWith(".music.126.net")) return url
-    return thumbnailSize.replace(url) { "${it.groupValues[1]}param=${pixels}y${pixels}" }
+    fun apply(state: State, fallback: Painter): State {
+        when (state) {
+            is State.Loading -> visible = state.painter
+            is State.Success -> visible = null
+            is State.Error -> return state.copy(painter = visible ?: fallback)
+            State.Empty -> visible = null
+        }
+        return state
+    }
 }
 
-// Normalized print coordinates keep the same artwork at thumbnail and sleeve sizes.
+internal expect fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation?
+
 @Composable
 fun Artwork(
     sleeve: Sleeve,
@@ -70,79 +91,176 @@ fun Artwork(
     onAspectRatio: ((Float) -> Unit)? = null,
     sampleFallback: Boolean = true,
     cropArtistMatte: Boolean = false,
+    captionPalette: AmbientPalette? = null,
+    listTint: Boolean = false,
+    previewUrl: String? = null,
     onPalette: ((AmbientPalette) -> Unit)? = null,
 ) {
-    val print = remember(sleeve.design) { PrintedSleeve(sleeve) }
+    val scheme = MaterialTheme.colorScheme
+    val demo = LocalDemoArtwork.current
+    val fallback = if (demo) remember(sleeve.design) { PrintedSleeve(sleeve) }
+        else remember(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, cropArtistMatte) {
+            MissingArtwork(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, portrait = cropArtistMatte)
+        }
     val remote = LocalRemoteArtwork.current && !sleeve.url.isNullOrBlank()
     val cache = LocalArtworkPalettes.current
-    var decoded by remember(sleeve, remote) { mutableStateOf<Pair<Sleeve, Painter>?>(null) }
-    val accept by rememberUpdatedState(onPalette)
-    if (onPalette != null) {
-        val source = if (remote) decoded else if (sampleFallback) Sleeve(sleeve.id, null) to print else null
+    val decoded = if (onPalette != null && remote) remember(sleeve) {
+        mutableStateOf<Pair<Sleeve, Painter>?>(null)
+    } else null
+    val sampler = if (listTint) LocalListSampler.current else null
+    val shouldSample = onPalette != null
+    if (shouldSample) {
+        val accept by rememberUpdatedState(onPalette)
+        val source = if (remote) decoded?.value else if (demo && sampleFallback) Sleeve(sleeve.id, null) to fallback else null
         LaunchedEffect(cache, source) {
-            if (source != null)
-                cache.sample(source.first.sampleKey, source.second)?.let { accept?.invoke(it) }
+            if (source != null) cache.sample(source.first, source.second)?.let { accept(it) }
         }
     }
-    Box(modifier.clip(shape ?: RoundedCornerShape(radius))) {
+    val caption = if (remote && captionPalette != null) {
+        val radiusPx = with(LocalDensity.current) { ArtworkFade.Caption.radius.toPx().coerceAtMost(48f) }
+        remember(radiusPx, cache, sleeve, onPalette != null) {
+            val sample: (suspend (Painter) -> Unit)? = if (onPalette == null) null else { painter ->
+                cache.sample(sleeve, painter)
+                Unit
+            }
+            captionArtworkTransformation(radiusPx, sample)
+        }
+    } else null
+    val fade = if (captionPalette == null) Modifier else Modifier.progressiveBottomBlur(captionPalette, caption != null)
+    Box(modifier.then(fade).clip(shape ?: RoundedCornerShape(radius))) {
         if (remote) {
+            // The displayed image stays hardware eligible. Only sample the item that
+            // received input, using its already decoded image without a second request.
             val context = LocalPlatformContext.current
+            val deferred = if (listTint) remember(sleeve) { mutableStateOf<coil3.Image?>(null) } else null
+            if (listTint && needsListSample(sleeve)) {
+                val player = listPlayer()
+                val image = deferred?.value
+                LaunchedEffect(image, sleeve, player) {
+                    if (image != null && player != null) {
+                        kotlinx.coroutines.delay(100)
+                        cache.sample(sleeve) { if (sampler == null) image.asPainter(context) else sampler(image) }
+                            ?.let { player.cacheTrackPalette(sleeve, it) }
+                    }
+                }
+            }
+            val url = requireNotNull(sleeve.url)
+            // Coil skips memory hits. Keep the travelling player cover on its own
+            // transition and avoid rebuilding requests when the window loses focus.
+            val fadeIn = LocalMobileUi.current && decodePixels == null && motionEnabled
             val request =
-                remember(context, sleeve.url, decodePixels, onPalette != null, cropArtistMatte) {
+                remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, caption, fadeIn) {
                     ImageRequest.Builder(context)
-                        .data(if (decodePixels != null) playerCoverUrl(sleeve.url, decodePixels) else sleeve.url)
-                        .crossfade(180)
+                        .data(url)
+                        .placeholderMemoryCacheKey(
+                            cache.previews.cached(url, context)
+                                ?: previewUrl?.let { cache.previews.cached(it, context) }
+                        )
                         .apply {
+                            if (fadeIn) crossfade(140)
+                            if (!cropArtistMatte) extras[NetEaseCoverThumbnail.enabled] = true
+                            if (caption != null) transformations(caption)
                             if (cropArtistMatte) {
                                 scale(Scale.FIT)
                                 transformations(ArtistCoverCrop)
                                 enablePaletteSampling()
                             }
-                            if (decodePixels != null) {
-                                size(decodePixels, decodePixels)
-                                precision(Precision.EXACT)
-                                memoryCacheKeyExtra("player-cover-pixels", decodePixels.toString())
-                            }
-                            if (onPalette != null) enablePaletteSampling()
+                            if (decodePixels != null) coverSize(decodePixels)
+                            if (shouldSample) enablePaletteSampling()
                         }
                         .build()
                 }
-            key(sleeve, request) {
+            key(sleeve, request, shouldSample) {
+                val preview = remember { CoverPreview() }
                 AsyncImage(
                     request,
                     null,
                     Modifier.fillMaxSize(),
-                    placeholder = remember(sleeve.design) { ColorPainter(sleeve.palette.c3) },
-                    error = print,
+                    transform = { preview.apply(it, fallback) },
                     contentScale = ContentScale.Crop,
-                    onError = { if (sampleFallback && onPalette != null) decoded = Sleeve(sleeve.id, null) to print },
-                    onSuccess = {
-                        val image = it.result.image
-                        if (onAspectRatio != null && image.width > 0 && image.height > 0)
-                            onAspectRatio(image.width.toFloat() / image.height)
-                        if (onPalette != null) decoded = sleeve to image.asPainter(context)
+                    onState = { state ->
+                        when (state) {
+                            is State.Success -> {
+                                if (caption == null && !cropArtistMatte) cache.previews.record(url, state.result)
+                                val image = state.result.image
+                                deferred?.value = image
+                                if (onAspectRatio != null && image.width > 0 && image.height > 0)
+                                    onAspectRatio(image.width.toFloat() / image.height)
+                                decoded?.value = sleeve to image.asPainter(context)
+                            }
+                            is State.Error -> decoded?.value = if (demo && sampleFallback && state.painter === fallback)
+                                Sleeve(sleeve.id, null) to fallback else null
+                            else -> Unit
+                        }
                     },
                 )
             }
+        } else if (demo) {
+            Spacer(Modifier.fillMaxSize().drawWithCache {
+                // Rasterize the static offline illustration once per visible size, instead
+                // of rebuilding its paths on every player or navigation frame.
+                val scale = minOf(1f, 640f / size.maxDimension.coerceAtLeast(1f))
+                val bitmap = ImageBitmap((size.width * scale).roundToInt().coerceAtLeast(1),
+                    (size.height * scale).roundToInt().coerceAtLeast(1))
+                val rasterSize = Size(bitmap.width.toFloat(), bitmap.height.toFloat())
+                CanvasDrawScope().draw(this, layoutDirection, Canvas(bitmap), rasterSize) {
+                    with(fallback) { draw(rasterSize) }
+                }
+                val dest = IntSize(size.width.roundToInt(), size.height.roundToInt())
+                onDrawBehind { drawImage(bitmap, dstSize = dest) }
+            })
         } else {
-            Image(print, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            Image(fallback, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        }
+    }
+}
+
+private class MissingArtwork(private val surface: Color, private val ink: Color, private val portrait: Boolean) : Painter() {
+    override val intrinsicSize = Size.Unspecified
+
+    override fun DrawScope.onDraw() {
+        drawRect(surface)
+        val unit = (size.minDimension * .36f).coerceAtMost(72.dp.toPx()) / 24f
+        translate(center.x - 12f * unit, center.y - 12f * unit) {
+            scale(unit, unit, Offset.Zero) {
+                val stroke = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                if (portrait) {
+                    drawCircle(ink, 3.5f, Offset(12f, 7f), style = stroke)
+                    drawArc(ink, 185f, 170f, false, Offset(4f, 14f), Size(16f, 12f), style = stroke)
+                } else {
+                    drawOval(ink, Offset(2f, 16f), Size(6.5f, 4.5f))
+                    drawOval(ink, Offset(14f, 13f), Size(6.5f, 4.5f))
+                    drawPath(Path().apply {
+                        moveTo(7.6f, 18f)
+                        lineTo(7.6f, 6.5f)
+                        lineTo(19.6f, 3.5f)
+                        lineTo(19.6f, 15f)
+                    }, ink, style = stroke)
+                }
+            }
+        }
+    }
+}
+
+// Geometry is identical wherever the same offline cover is used. Painters still belong
+// to individual composables; only the immutable paper grain is shared.
+private val printedGrain = List(Sleeve.designCount) { index ->
+    lazy {
+        Random(index + 71).let { random ->
+            List(2) { List(2000) { Offset(random.nextFloat() * 400, random.nextFloat() * 400) } }
         }
     }
 }
 
 private class PrintedSleeve(private val sleeve: Sleeve) : Painter() {
     private val index = sleeve.design
-    private val grain by lazy {
-        Random(index + 71).let { random ->
-            List(2) { List(2000) { Offset(random.nextFloat() * 400, random.nextFloat() * 400) } }
-        }
-    }
+    private val grain get() = printedGrain[index].value
     override val intrinsicSize = Size.Unspecified
 
     override fun DrawScope.onDraw() {
         val w = size.width
         val h = size.height
-        val (a, b, c, d) = sleeve.palette
+        val (a, b, c, d) = sleeve.printColors
         val rng = Random(71 + index)
         drawRect(Brush.verticalGradient(listOf(c, b, a)))
         scale(w / 400f, h / 400f, Offset.Zero) {

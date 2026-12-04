@@ -1,4 +1,35 @@
+#[cfg(target_os = "macos")]
+mod mac_media;
 uniffi::setup_scaffolding!();
+#[uniffi::export]
+pub fn spectrum_from_pcm16(sample_rate: u32, pcm: Vec<u8>) -> Vec<u8> {
+    iey_audio::spectrum_from_pcm16(sample_rate, &pcm)
+}
+#[derive(uniffi::Record)]
+pub struct LocalAudioTags {
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration_ms: u64,
+    pub artwork: Option<Vec<u8>>,
+}
+#[uniffi::export]
+pub fn read_local_audio(path: String) -> Result<LocalAudioTags, BridgeError> {
+    let t = iey_audio::local_tags(&path)?;
+    Ok(LocalAudioTags {
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        duration_ms: t.duration_ms,
+        artwork: t.artwork,
+    })
+}
+#[derive(uniffi::Record)]
+pub struct CloudLibrary {
+    pub tracks: Vec<TrackSummary>,
+    pub used: Option<u64>,
+    pub capacity: Option<u64>,
+}
 mod models;
 pub use models::*;
 use std::sync::Arc;
@@ -75,16 +106,141 @@ impl IeyCore {
         Ok(self.inner.logout()?)
     }
 }
+
+// Only identical signatures belong here. Methods that borrow, convert or
+// validate arguments stay explicit below.
+macro_rules! forward_core {
+    ($(fn $name:ident($($arg:ident: $ty:ty),*) -> $result:ty;)*) => {
+        #[uniffi::export(async_runtime = "tokio")]
+        impl IeyCore {
+            $(
+                pub async fn $name(&self, $($arg: $ty),*) -> Result<$result, BridgeError> {
+                    Ok(self.inner.$name($($arg),*).await?)
+                }
+            )*
+        }
+    };
+}
+
+forward_core! {
+    fn add_playlist_song(owner: u64, playlist: u64, song: u64) -> PlaylistAddition;
+    fn album_detail(album_id: u64) -> AlbumDetail;
+    fn artist_albums(id: u64, offset: u32, limit: u32) -> Vec<CatalogEntry>;
+    fn artist_top_songs(artist_id: u64) -> ArtistDetail;
+    fn catalog_saved(kind: CatalogKind, id: u64) -> bool;
+    fn change_playlist_tracks(owner: u64, id: u64, operation: String, ids: Vec<u64>) -> ();
+    fn change_song_comment(owner: u64, song: u64, comment: Option<u64>, action: String, content: String) -> ();
+    fn cloud_lyrics(owner: u64, id: u64) -> LyricDocument;
+    fn comment_replies(id: u64, parent: u64, after_ms: Option<i64>) -> SongComments;
+    fn daily_recommend_songs() -> Vec<TrackSummary>;
+    fn delete_cloud_song(owner: u64, song: u64) -> ();
+    fn delete_playlist(owner: u64, id: u64) -> ();
+    fn dialing_regions() -> Vec<DialingRegion>;
+    fn discard_fm_track(song_id: u64, listened_seconds: u32) -> ();
+    fn dislike_daily(owner: u64, song: u64) -> ();
+    fn edit_playlist_info(owner: u64, id: u64, name: String, description: String) -> ();
+    fn heart_tracks(owner: u64, playlist: u64, song: u64) -> Vec<TrackSummary>;
+    fn like_track(song_id: u64, like: bool) -> ();
+    fn likelist(user_id: u64) -> Vec<u64>;
+    fn listener_details(owner: u64) -> ListenerDetails;
+    fn lyrics(id: u64) -> LyricDocument;
+    fn match_cloud_song(owner: u64, song: u64, target: u64) -> ();
+    fn new_releases(region: u32) -> Vec<NewRelease>;
+    fn personal_fm() -> Vec<TrackSummary>;
+    fn playlist_categories() -> Vec<PlaylistCategory>;
+    fn playlist_songs(ids: Vec<u64>) -> Vec<TrackSummary>;
+    fn radio_mode(owner: u64, mode: String) -> Vec<TrackSummary>;
+    fn recommendation_dates() -> Vec<String>;
+    fn report_listen(owner: u64, song: u64, source: Option<u64>, seconds: u32) -> ();
+    fn resolve_stream(id: u64, quality: Quality) -> StreamResolution;
+    fn saved_catalog(kind: CatalogKind, offset: u32, limit: u32) -> SavedCatalogPage;
+    fn search_terms(keywords: String) -> Vec<String>;
+    fn set_catalog_saved(owner: u64, kind: CatalogKind, id: u64, saved: bool) -> ();
+    fn set_playlist_saved(playlist_id: u64, saved: bool) -> ();
+    fn similar_tracks(song: u64) -> Vec<TrackSummary>;
+    fn song_qualities(id: u64) -> Vec<Quality>;
+    fn today_selection() -> DailySelection;
+    fn together_create(owner: u64) -> TogetherRoom;
+    fn together_status(owner: u64) -> Option<TogetherRoom>;
+    fn together_tracks(owner: u64, ids: Vec<u64>) -> Vec<TrackSummary>;
+    fn toplists() -> Vec<PlaylistSummary>;
+    fn track_detail(song: u64) -> TrackSummary;
+    fn user_play_record(user_id: u64, week: bool) -> Vec<PlayRecordEntry>;
+    fn user_playlists(user_id: u64) -> Vec<PlaylistSummary>;
+}
+
 #[uniffi::export(async_runtime = "tokio")]
 impl IeyCore {
+    pub async fn together_join(
+        &self,
+        owner: u64,
+        room: String,
+        inviter: u64,
+    ) -> Result<TogetherRoom, BridgeError> {
+        Ok(self.inner.together_join(owner, &room, inviter).await?)
+    }
+    pub async fn together_leave(&self, owner: u64, room: String) -> Result<(), BridgeError> {
+        Ok(self.inner.together_leave(owner, &room).await?)
+    }
+    pub async fn together_poll(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        ids: Vec<u64>,
+    ) -> Result<RoomSnapshot, BridgeError> {
+        Ok(self.inner.together_poll(owner, &room, song, ids).await?)
+    }
+    pub async fn together_queue(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        ids: Vec<u64>,
+        sequence: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_queue(owner, &room, song, ids, sequence)
+            .await?)
+    }
+    pub async fn together_beat(
+        &self,
+        owner: u64,
+        room: String,
+        song: u64,
+        playing: bool,
+        progress: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_beat(owner, &room, song, playing, progress)
+            .await?)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub async fn together_report(
+        &self,
+        owner: u64,
+        room: String,
+        former: u64,
+        song: u64,
+        action: String,
+        playing: bool,
+        progress: u64,
+        sequence: u64,
+    ) -> Result<(), BridgeError> {
+        Ok(self
+            .inner
+            .together_report(
+                owner, &room, former, song, &action, playing, progress, sequence,
+            )
+            .await?)
+    }
     pub async fn restore(&self, stored: String) -> Result<UserProfile, BridgeError> {
         Ok(self
             .inner
             .restore(iey_core::Credentials::deserialize(&stored)?)
             .await?)
-    }
-    pub async fn dialing_regions(&self) -> Result<Vec<DialingRegion>, BridgeError> {
-        Ok(self.inner.dialing_regions().await?)
     }
     pub async fn send_login_code(&self, phone: String, country: String) -> Result<(), BridgeError> {
         Ok(self.inner.send_login_code(&phone, &country).await?)
@@ -128,6 +284,14 @@ impl IeyCore {
         challenge: Arc<QrChallenge>,
     ) -> Result<QrLoginState, BridgeError> {
         Ok(self.inner.poll_qr_login(&challenge.inner).await?.into())
+    }
+    pub async fn cloud_tracks(&self, owner: u64) -> Result<CloudLibrary, BridgeError> {
+        let (tracks, used, capacity) = self.inner.cloud_tracks(owner).await?;
+        Ok(CloudLibrary {
+            tracks,
+            used,
+            capacity,
+        })
     }
     pub async fn search_tracks(
         &self,
@@ -188,47 +352,43 @@ impl IeyCore {
     ) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.personalized_new_songs(limit as usize).await?)
     }
-    pub async fn user_playlists(&self, user_id: u64) -> Result<Vec<PlaylistSummary>, BridgeError> {
-        Ok(self.inner.user_playlists(user_id).await?)
+    pub async fn create_playlist(
+        &self,
+        owner: u64,
+        name: String,
+        private: bool,
+    ) -> Result<PlaylistSummary, BridgeError> {
+        Ok(self.inner.create_playlist(owner, &name, private).await?)
     }
-    pub async fn daily_recommend_songs(&self) -> Result<Vec<TrackSummary>, BridgeError> {
-        Ok(self.inner.daily_recommend_songs().await?)
+    pub async fn past_selection(&self, date: String) -> Result<DailySelection, BridgeError> {
+        Ok(self.inner.past_selection(&date).await?)
     }
-    pub async fn personal_fm(&self) -> Result<Vec<TrackSummary>, BridgeError> {
-        Ok(self.inner.personal_fm().await?)
+    pub async fn lyric_search(
+        &self,
+        keywords: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>, BridgeError> {
+        Ok(self.inner.lyric_search(&keywords, offset, limit).await?)
     }
-    pub async fn toplists(&self) -> Result<Vec<PlaylistSummary>, BridgeError> {
-        Ok(self.inner.toplists().await?)
+    pub async fn browse_playlists(
+        &self,
+        category: String,
+        featured: bool,
+        offset: u32,
+        before: u64,
+        limit: u32,
+    ) -> Result<PlaylistPage, BridgeError> {
+        Ok(self
+            .inner
+            .browse_playlists(&category, featured, offset, before, limit)
+            .await?)
     }
     pub async fn recent_songs(&self, limit: u32) -> Result<Vec<TrackSummary>, BridgeError> {
         Ok(self.inner.recent_songs(limit as usize).await?)
     }
-    pub async fn user_play_record(
-        &self,
-        user_id: u64,
-        week: bool,
-    ) -> Result<Vec<PlayRecordEntry>, BridgeError> {
-        Ok(self.inner.user_play_record(user_id, week).await?)
-    }
-    pub async fn likelist(&self, user_id: u64) -> Result<Vec<u64>, BridgeError> {
-        Ok(self.inner.likelist(user_id).await?)
-    }
-    pub async fn like_track(&self, song_id: u64, like: bool) -> Result<(), BridgeError> {
-        Ok(self.inner.like_track(song_id, like).await?)
-    }
-    pub async fn artist_albums(
-        &self,
-        id: u64,
-        offset: u32,
-        limit: u32,
-    ) -> Result<Vec<CatalogEntry>, BridgeError> {
-        Ok(self.inner.artist_albums(id, offset, limit).await?)
-    }
-    pub async fn album_detail(&self, album_id: u64) -> Result<AlbumDetail, BridgeError> {
-        Ok(self.inner.album_detail(album_id).await?)
-    }
-    pub async fn artist_top_songs(&self, artist_id: u64) -> Result<ArtistDetail, BridgeError> {
-        Ok(self.inner.artist_top_songs(artist_id).await?)
+    pub async fn recent_history(&self, limit: u32) -> Result<Vec<RecentPlay>, BridgeError> {
+        Ok(self.inner.recent_history(limit as usize).await?)
     }
     pub async fn song_comments(
         &self,
@@ -238,16 +398,6 @@ impl IeyCore {
         cursor: String,
     ) -> Result<SongComments, BridgeError> {
         Ok(self.inner.song_comments(id, latest, page, &cursor).await?)
-    }
-    pub async fn lyrics(&self, id: u64) -> Result<LyricDocument, BridgeError> {
-        Ok(self.inner.lyrics(id).await?)
-    }
-    pub async fn resolve_stream(
-        &self,
-        id: u64,
-        quality: Quality,
-    ) -> Result<StreamResolution, BridgeError> {
-        Ok(self.inner.resolve_stream(id, quality).await?)
     }
 }
 
@@ -263,6 +413,9 @@ impl DesktopAudioEngine {
             inner: iey_audio::DesktopAudioEngine::new()?,
         }))
     }
+    pub fn load_file(&self, path: String) -> Result<(), BridgeError> {
+        Ok(self.inner.load_file(&path)?)
+    }
     pub fn load_url(&self, url: String) -> Result<(), BridgeError> {
         Ok(self.inner.load_url(&url)?)
     }
@@ -274,6 +427,9 @@ impl DesktopAudioEngine {
     }
     pub fn seek_ms(&self, ms: u64) -> Result<(), BridgeError> {
         Ok(self.inner.seek_ms(ms)?)
+    }
+    pub fn set_equalizer(&self, bands: Vec<i8>, balance: i8) -> Result<(), BridgeError> {
+        Ok(self.inner.set_equalizer(bands, balance)?)
     }
     pub fn set_volume(&self, volume: f32) -> Result<(), BridgeError> {
         Ok(self.inner.set_volume(volume)?)

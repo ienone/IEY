@@ -167,3 +167,59 @@ async fn song_comments_browse_hot_and_latest_pages() -> Result<(), IeyError> {
     }
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn comment_thread_follows_server_time_to_distinct_replies() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    let song = 347230;
+    let hot = core.song_comments(song, false, 1, "0").await?;
+    let parent = hot
+        .comments
+        .iter()
+        .find(|row| row.reply_count > 20)
+        .expect("active discussion");
+    let first = core.comment_replies(song, parent.id, None).await?;
+    assert!(first.has_more && first.total_count >= 20);
+    let cursor = first.cursor.as_deref().unwrap().parse::<i64>().unwrap();
+    let next = core.comment_replies(song, parent.id, Some(cursor)).await?;
+    assert!(next
+        .comments
+        .iter()
+        .any(|reply| first.comments.iter().all(|seen| seen.id != reply.id)));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn related_tracks_return_catalog_entries() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    assert_eq!(core.track_detail(347230).await?.id, 347230);
+    let tracks = core.similar_tracks(347230).await?;
+    assert!(!tracks.is_empty());
+    assert!(tracks
+        .iter()
+        .all(|s| s.id > 0 && s.id != 347230 && !s.name.is_empty()));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn search_terms_cover_trending_and_suggestions() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    for query in ["", "陈奕"] {
+        let terms = core.search_terms(query.into()).await?;
+        assert!(!terms.is_empty(), "empty terms for {query}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn lyric_search_returns_playable_metadata() -> Result<(), IeyError> {
+    let songs = IeyCore::new().lyric_search("故事的小黄花", 0, 10).await?;
+    assert!(songs
+        .iter()
+        .any(|song| song.name.contains("晴天") && song.id > 0));
+    Ok(())
+}

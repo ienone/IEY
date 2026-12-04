@@ -11,6 +11,9 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 private val coverProgram by lazy { RuntimeEffect.makeForShader(coverKernel) }
 
 internal actual fun coverBlurEffect(size: IntSize, fade: ArtworkFade, radiusPx: Float, sourceLeftPx: Float): RenderEffect? =
+    coverImageFilter(size, fade, radiusPx, sourceLeftPx).asComposeRenderEffect()
+
+internal fun coverImageFilter(size: IntSize, fade: ArtworkFade, radiusPx: Float, sourceLeftPx: Float): ImageFilter =
     RuntimeShaderBuilder(coverProgram).use { shader ->
         shader.uniform("viewport", size.width.toFloat(), size.height.toFloat())
         val slope = fade.slope(size)
@@ -21,6 +24,6 @@ internal actual fun coverBlurEffect(size: IntSize, fade: ArtworkFade, radiusPx: 
         ImageFilter.makeRuntimeShader(shader, "artwork", null).use { horizontal ->
             shader.uniform("sourceLeft", 0f)
             shader.uniform("axis", 0f, 1f)
-            ImageFilter.makeRuntimeShader(shader, "artwork", horizontal).asComposeRenderEffect()
+            ImageFilter.makeRuntimeShader(shader, "artwork", horizontal)
         }
     }

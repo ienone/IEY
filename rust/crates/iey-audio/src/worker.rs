@@ -46,11 +46,17 @@ impl DecodeState {
             },
         );
     }
-    fn load(&mut self, shared: &Shared, url: &str) -> Result<()> {
+    fn load(&mut self, shared: &Shared, url: &str, local: bool) -> Result<()> {
         self.reset(shared, 0, true);
         self.track = None;
-        let source = source::HttpSource::open(url, shared.stop.clone())?;
-        let mut track = Track::open(Box::new(source))?;
+        let mut track = if local {
+            Track::open(Box::new(std::fs::File::open(url)?))?
+        } else {
+            Track::open(Box::new(source::HttpSource::open(
+                url,
+                shared.stop.clone(),
+            )?))?
+        };
         self.pcm = track
             .next_pcm()?
             .ok_or_else(|| AudioError::Media("empty audio stream".into()))?;
@@ -89,9 +95,10 @@ impl DecodeState {
         Ok(())
     }
     fn command(&mut self, shared: &Shared, command: Command) {
+        let local = matches!(command, Command::File(..));
         let (reply, result) = match command {
-            Command::Load(url, reply) => {
-                let result = self.load(shared, &url);
+            Command::Load(url, reply) | Command::File(url, reply) => {
+                let result = self.load(shared, &url, local);
                 if let Err(error) = &result {
                     self.fail(shared, error);
                 }

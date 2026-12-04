@@ -643,6 +643,12 @@ internal object IntegrityCheckingUniffiLib {
         uniffiCheckContractApiVersion(this)
         uniffiCheckApiChecksums(this)
     }
+    external fun uniffi_iey_ffi_checksum_func_read_local_audio(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_pause(
@@ -651,11 +657,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_seek_ms(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_equalizer(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_volume(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_snapshot(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
     ): Int
@@ -663,15 +673,45 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_browse_playlists(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_catalog_saved(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_change_playlist_tracks(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_change_song_comment(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_lyrics(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_tracks(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_comment_replies(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_create_playlist(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_delete_cloud_song(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_delete_playlist(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_dislike_daily(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_edit_playlist_info(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_export_credentials(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_heart_tracks(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_listener_details(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_login_email(
     ): Int
@@ -681,7 +721,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_logout(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_lyric_search(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_lyrics(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_match_cloud_song(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_new_releases(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_past_selection(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personal_fm(
     ): Int
@@ -689,17 +737,31 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_categories(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_detail(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_radio_mode(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_recent_songs(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_report_listen(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_saved_catalog(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_albums(
     ): Int
@@ -707,17 +769,49 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_playlists(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_search_terms(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_search_tracks(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_send_login_code(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_set_catalog_saved(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_similar_tracks(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_song_qualities(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_beat(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_create(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_join(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_leave(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_poll(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_queue(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_report(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_status(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_together_tracks(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_toplists(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_track_detail(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_user_play_record(
     ): Int
@@ -753,6 +847,8 @@ external fun uniffi_iey_ffi_fn_free_desktopaudioengine(`handle`: Long,uniffi_out
 ): Unit
 external fun uniffi_iey_ffi_fn_constructor_desktopaudioengine_new(uniffi_out_err: UniffiRustCallStatus, 
 ): Long
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_load_url(`ptr`: Long,`url`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_pause(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
@@ -761,11 +857,13 @@ external fun uniffi_iey_ffi_fn_method_desktopaudioengine_play(`ptr`: Long,uniffi
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_seek_ms(`ptr`: Long,`ms`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_equalizer(`ptr`: Long,`bands`: RustBuffer.ByValue,`balance`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_set_volume(`ptr`: Long,`volume`: Float,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_desktopaudioengine_snapshot(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus,
+external fun uniffi_iey_ffi_fn_method_desktopaudioengine_waveform(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_clone_ieycore(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
@@ -773,21 +871,53 @@ external fun uniffi_iey_ffi_fn_free_ieycore(`handle`: Long,uniffi_out_err: Uniff
 ): Unit
 external fun uniffi_iey_ffi_fn_constructor_ieycore_new(uniffi_out_err: UniffiRustCallStatus, 
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_add_playlist_song(`ptr`: Long,`owner`: Long,`playlist`: Long,`song`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_album_detail(`ptr`: Long,`albumId`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_artist_albums(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_artist_top_songs(`ptr`: Long,`artistId`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_browse_playlists(`ptr`: Long,`category`: RustBuffer.ByValue,`featured`: Byte,`offset`: Int,`before`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_catalog_saved(`ptr`: Long,`kind`: RustBuffer.ByValue,`id`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_change_playlist_tracks(`ptr`: Long,`owner`: Long,`id`: Long,`operation`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_change_song_comment(`ptr`: Long,`owner`: Long,`song`: Long,`comment`: RustBuffer.ByValue,`action`: RustBuffer.ByValue,`content`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_cloud_lyrics(`ptr`: Long,`owner`: Long,`id`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_cloud_tracks(`ptr`: Long,`owner`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_comment_replies(`ptr`: Long,`id`: Long,`parent`: Long,`afterMs`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_create_playlist(`ptr`: Long,`owner`: Long,`name`: RustBuffer.ByValue,`private`: Byte,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_daily_recommend_songs(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_delete_cloud_song(`ptr`: Long,`owner`: Long,`song`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_delete_playlist(`ptr`: Long,`owner`: Long,`id`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_dialing_regions(`ptr`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(`ptr`: Long,`songId`: Long,`listenedSeconds`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_dislike_daily(`ptr`: Long,`owner`: Long,`song`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_edit_playlist_info(`ptr`: Long,`owner`: Long,`id`: Long,`name`: RustBuffer.ByValue,`description`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_heart_tracks(`ptr`: Long,`owner`: Long,`playlist`: Long,`song`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_listener_details(`ptr`: Long,`owner`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_login_email(`ptr`: Long,`email`: RustBuffer.ByValue,`password`: RustBuffer.ByValue,
 ): Long
@@ -797,7 +927,15 @@ external fun uniffi_iey_ffi_fn_method_ieycore_login_phone_password(`ptr`: Long,`
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_logout(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
+external fun uniffi_iey_ffi_fn_method_ieycore_lyric_search(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_lyrics(`ptr`: Long,`id`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_match_cloud_song(`ptr`: Long,`owner`: Long,`song`: Long,`target`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_new_releases(`ptr`: Long,`region`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_past_selection(`ptr`: Long,`date`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_personal_fm(`ptr`: Long,
 ): Long
@@ -805,17 +943,31 @@ external fun uniffi_iey_ffi_fn_method_ieycore_personalized_new_songs(`ptr`: Long
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_personalized_playlists(`ptr`: Long,`limit`: Int,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_playlist_categories(`ptr`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_playlist_songs(`ptr`: Long,`ids`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challenge`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_radio_mode(`ptr`: Long,`owner`: Long,`mode`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_recent_history(`ptr`: Long,`limit`: Int,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_recent_songs(`ptr`: Long,`limit`: Int,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_recommendation_dates(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_report_listen(`ptr`: Long,`owner`: Long,`song`: Long,`source`: RustBuffer.ByValue,`seconds`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_saved_catalog(`ptr`: Long,`kind`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_albums(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
@@ -823,17 +975,49 @@ external fun uniffi_iey_ffi_fn_method_ieycore_search_artists(`ptr`: Long,`keywor
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_playlists(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_search_terms(`ptr`: Long,`keywords`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_search_tracks(`ptr`: Long,`keywords`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_send_login_code(`ptr`: Long,`phone`: RustBuffer.ByValue,`country`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_set_catalog_saved(`ptr`: Long,`owner`: Long,`kind`: RustBuffer.ByValue,`id`: Long,`saved`: Byte,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(`ptr`: Long,`playlistId`: Long,`saved`: Byte,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_similar_tracks(`ptr`: Long,`song`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_song_qualities(`ptr`: Long,`id`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_start_qr_login(`ptr`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_today_selection(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_beat(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`playing`: Byte,`progress`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_create(`ptr`: Long,`owner`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_join(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`inviter`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_leave(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_poll(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`ids`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_queue(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`song`: Long,`ids`: RustBuffer.ByValue,`sequence`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_report(`ptr`: Long,`owner`: Long,`room`: RustBuffer.ByValue,`former`: Long,`song`: Long,`action`: RustBuffer.ByValue,`playing`: Byte,`progress`: Long,`sequence`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_status(`ptr`: Long,`owner`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_together_tracks(`ptr`: Long,`owner`: Long,`ids`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_toplists(`ptr`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_track_detail(`ptr`: Long,`song`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_user_play_record(`ptr`: Long,`userId`: Long,`week`: Byte,
 ): Long
@@ -844,6 +1028,10 @@ external fun uniffi_iey_ffi_fn_clone_qrchallenge(`handle`: Long,uniffi_out_err: 
 external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_read_local_audio(`path`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -964,6 +1152,15 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
+    if (lib.uniffi_iey_ffi_checksum_func_read_local_audio() != 43752) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file() != 22636) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url() != 44726) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -976,6 +1173,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_seek_ms() != 24266) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_set_equalizer() != 11568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_set_volume() != 13363) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -983,6 +1183,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform() != 37291) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song() != 9316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_album_detail() != 41993) {
@@ -994,19 +1197,64 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs() != 52579) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_browse_playlists() != 62064) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_catalog_saved() != 26741) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_change_playlist_tracks() != 21287) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_change_song_comment() != 29409) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_cloud_lyrics() != 34831) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_cloud_tracks() != 55714) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_comment_replies() != 61477) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_create_playlist() != 9864) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs() != 25202) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_delete_cloud_song() != 21370) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_delete_playlist() != 31792) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_dialing_regions() != 44611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track() != 13328) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_dislike_daily() != 42384) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_edit_playlist_info() != 57371) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_export_credentials() != 36604) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_heart_tracks() != 11449) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_like_track() != 5162) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_likelist() != 48065) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_listener_details() != 26430) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_login_email() != 22941) {
@@ -1021,7 +1269,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_logout() != 59998) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_lyric_search() != 40307) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_lyrics() != 63026) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_match_cloud_song() != 57376) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_new_releases() != 32691) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_past_selection() != 35720) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_personal_fm() != 20248) {
@@ -1033,7 +1293,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists() != 56386) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_categories() != 16592) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_detail() != 185) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_songs() != 35758) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login() != 37097) {
@@ -1042,13 +1308,28 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_profile() != 55848) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_radio_mode() != 24018) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_recent_history() != 21751) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_recent_songs() != 60958) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates() != 25475) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_report_listen() != 24035) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_resolve_stream() != 36650) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_restore() != 39980) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_saved_catalog() != 13645) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_albums() != 42863) {
@@ -1060,6 +1341,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_playlists() != 18383) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_terms() != 55488) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_search_tracks() != 29432) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1069,13 +1353,58 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_session_epoch() != 52575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_catalog_saved() != 31582) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved() != 27011) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_similar_tracks() != 979) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_comments() != 29042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_qualities() != 22647) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_start_qr_login() != 29923) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_today_selection() != 52223) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_beat() != 43793) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_create() != 19587) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_join() != 2286) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_leave() != 53789) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_poll() != 36848) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_queue() != 51926) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_report() != 52025) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_status() != 26908) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_together_tracks() != 15534) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_toplists() != 6053) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_track_detail() != 8818) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_user_play_record() != 64786) {
@@ -1288,6 +1617,29 @@ private class JavaLangRefCleanable(
     val cleanable: java.lang.ref.Cleaner.Cleanable
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterByte: FfiConverter<Byte, Byte> {
+    override fun lift(value: Byte): Byte {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Byte {
+        return buf.get()
+    }
+
+    override fun lower(value: Byte): Byte {
+        return value
+    }
+
+    override fun allocationSize(value: Byte) = 1UL
+
+    override fun write(value: Byte, buf: ByteBuffer) {
+        buf.put(value)
+    }
 }
 
 /**
@@ -1579,6 +1931,8 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 
 public interface DesktopAudioEngineInterface {
     
+    fun `loadFile`(`path`: kotlin.String)
+    
     fun `loadUrl`(`url`: kotlin.String)
     
     fun `pause`()
@@ -1587,12 +1941,14 @@ public interface DesktopAudioEngineInterface {
     
     fun `seekMs`(`ms`: kotlin.ULong)
     
+    fun `setEqualizer`(`bands`: List<kotlin.Byte>, `balance`: kotlin.Byte)
+    
     fun `setVolume`(`volume`: kotlin.Float)
     
     fun `snapshot`(): PlaybackSnapshot
     
     fun `waveform`(): kotlin.ByteArray
-
+    
     companion object
 }
 
@@ -1701,6 +2057,19 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
     }
 
     
+    @Throws(BridgeException::class)override fun `loadFile`(`path`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_desktopaudioengine_load_file(
+        it,
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(BridgeException::class)override fun `loadUrl`(`url`: kotlin.String)
         = 
     callWithHandle {
@@ -1753,6 +2122,19 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
     
 
     
+    @Throws(BridgeException::class)override fun `setEqualizer`(`bands`: List<kotlin.Byte>, `balance`: kotlin.Byte)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_desktopaudioengine_set_equalizer(
+        it,
+        FfiConverterSequenceByte.lower(`bands`),FfiConverterByte.lower(`balance`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(BridgeException::class)override fun `setVolume`(`volume`: kotlin.Float)
         = 
     callWithHandle {
@@ -1789,7 +2171,7 @@ open class DesktopAudioEngine: Disposable, AutoCloseable, DesktopAudioEngineInte
     }
     )
     }
-
+    
 
     
 
@@ -1927,21 +2309,53 @@ public object FfiConverterTypeDesktopAudioEngine: FfiConverter<DesktopAudioEngin
 
 public interface IeyCoreInterface {
     
+    suspend fun `addPlaylistSong`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): PlaylistAddition
+    
     suspend fun `albumDetail`(`albumId`: kotlin.ULong): AlbumDetail
     
     suspend fun `artistAlbums`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
     
     suspend fun `artistTopSongs`(`artistId`: kotlin.ULong): ArtistDetail
     
+    suspend fun `browsePlaylists`(`category`: kotlin.String, `featured`: kotlin.Boolean, `offset`: kotlin.UInt, `before`: kotlin.ULong, `limit`: kotlin.UInt): PlaylistPage
+    
+    suspend fun `catalogSaved`(`kind`: CatalogKind, `id`: kotlin.ULong): kotlin.Boolean
+    
+    suspend fun `changePlaylistTracks`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `operation`: kotlin.String, `ids`: List<kotlin.ULong>)
+    
+    suspend fun `changeSongComment`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `comment`: kotlin.ULong?, `action`: kotlin.String, `content`: kotlin.String)
+    
+    suspend fun `cloudLyrics`(`owner`: kotlin.ULong, `id`: kotlin.ULong): LyricDocument
+    
+    suspend fun `cloudTracks`(`owner`: kotlin.ULong): CloudLibrary
+    
+    suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?): SongComments
+    
+    suspend fun `createPlaylist`(`owner`: kotlin.ULong, `name`: kotlin.String, `private`: kotlin.Boolean): PlaylistSummary
+    
     suspend fun `dailyRecommendSongs`(): List<TrackSummary>
+    
+    suspend fun `deleteCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong)
+    
+    suspend fun `deletePlaylist`(`owner`: kotlin.ULong, `id`: kotlin.ULong)
     
     suspend fun `dialingRegions`(): List<DialingRegion>
     
+    suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
+    
+    suspend fun `dislikeDaily`(`owner`: kotlin.ULong, `song`: kotlin.ULong)
+    
+    suspend fun `editPlaylistInfo`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `name`: kotlin.String, `description`: kotlin.String)
+    
     fun `exportCredentials`(): kotlin.String?
+    
+    suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): List<TrackSummary>
     
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
+    
+    suspend fun `listenerDetails`(`owner`: kotlin.ULong): ListenerDetails
     
     suspend fun `loginEmail`(`email`: kotlin.String, `password`: kotlin.String): UserProfile
     
@@ -1951,7 +2365,15 @@ public interface IeyCoreInterface {
     
     fun `logout`()
     
+    suspend fun `lyricSearch`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
+    
     suspend fun `lyrics`(`id`: kotlin.ULong): LyricDocument
+    
+    suspend fun `matchCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `target`: kotlin.ULong)
+    
+    suspend fun `newReleases`(`region`: kotlin.UInt): List<NewRelease>
+    
+    suspend fun `pastSelection`(`date`: kotlin.String): DailySelection
     
     suspend fun `personalFm`(): List<TrackSummary>
     
@@ -1959,17 +2381,31 @@ public interface IeyCoreInterface {
     
     suspend fun `personalizedPlaylists`(`limit`: kotlin.UInt): List<PlaylistSummary>
     
+    suspend fun `playlistCategories`(): List<PlaylistCategory>
+    
     suspend fun `playlistDetail`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): PlaylistDetail
+    
+    suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>): List<TrackSummary>
     
     suspend fun `pollQrLogin`(`challenge`: QrChallenge): QrLoginState
     
     fun `profile`(): UserProfile?
     
+    suspend fun `radioMode`(`owner`: kotlin.ULong, `mode`: kotlin.String): List<TrackSummary>
+    
+    suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
+    
     suspend fun `recentSongs`(`limit`: kotlin.UInt): List<TrackSummary>
+    
+    suspend fun `recommendationDates`(): List<kotlin.String>
+    
+    suspend fun `reportListen`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `source`: kotlin.ULong?, `seconds`: kotlin.UInt)
     
     suspend fun `resolveStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
     
     suspend fun `restore`(`stored`: kotlin.String): UserProfile
+    
+    suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt): SavedCatalogPage
     
     suspend fun `searchAlbums`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
     
@@ -1977,17 +2413,49 @@ public interface IeyCoreInterface {
     
     suspend fun `searchPlaylists`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<PlaylistSummary>
     
+    suspend fun `searchTerms`(`keywords`: kotlin.String): List<kotlin.String>
+    
     suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<TrackSummary>
     
     suspend fun `sendLoginCode`(`phone`: kotlin.String, `country`: kotlin.String)
     
     fun `sessionEpoch`(): kotlin.ULong
     
+    suspend fun `setCatalogSaved`(`owner`: kotlin.ULong, `kind`: CatalogKind, `id`: kotlin.ULong, `saved`: kotlin.Boolean)
+    
+    suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
+    
+    suspend fun `similarTracks`(`song`: kotlin.ULong): List<TrackSummary>
+    
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
+    
+    suspend fun `songQualities`(`id`: kotlin.ULong): List<Quality>
     
     suspend fun `startQrLogin`(): QrChallenge
     
+    suspend fun `todaySelection`(): DailySelection
+    
+    suspend fun `togetherBeat`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `playing`: kotlin.Boolean, `progress`: kotlin.ULong)
+    
+    suspend fun `togetherCreate`(`owner`: kotlin.ULong): TogetherRoom
+    
+    suspend fun `togetherJoin`(`owner`: kotlin.ULong, `room`: kotlin.String, `inviter`: kotlin.ULong): TogetherRoom
+    
+    suspend fun `togetherLeave`(`owner`: kotlin.ULong, `room`: kotlin.String)
+    
+    suspend fun `togetherPoll`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>): RoomSnapshot
+    
+    suspend fun `togetherQueue`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sequence`: kotlin.ULong)
+    
+    suspend fun `togetherReport`(`owner`: kotlin.ULong, `room`: kotlin.String, `former`: kotlin.ULong, `song`: kotlin.ULong, `action`: kotlin.String, `playing`: kotlin.Boolean, `progress`: kotlin.ULong, `sequence`: kotlin.ULong)
+    
+    suspend fun `togetherStatus`(`owner`: kotlin.ULong): TogetherRoom?
+    
+    suspend fun `togetherTracks`(`owner`: kotlin.ULong, `ids`: List<kotlin.ULong>): List<TrackSummary>
+    
     suspend fun `toplists`(): List<PlaylistSummary>
+    
+    suspend fun `trackDetail`(`song`: kotlin.ULong): TrackSummary
     
     suspend fun `userPlayRecord`(`userId`: kotlin.ULong, `week`: kotlin.Boolean): List<PlayRecordEntry>
     
@@ -2103,6 +2571,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `addPlaylistSong`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong) : PlaylistAddition {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_add_playlist_song(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`playlist`),FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistAddition.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `albumDetail`(`albumId`: kotlin.ULong) : AlbumDetail {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2166,6 +2655,176 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `browsePlaylists`(`category`: kotlin.String, `featured`: kotlin.Boolean, `offset`: kotlin.UInt, `before`: kotlin.ULong, `limit`: kotlin.UInt) : PlaylistPage {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_browse_playlists(
+                uniffiHandle,
+                FfiConverterString.lower(`category`),FfiConverterBoolean.lower(`featured`),FfiConverterUInt.lower(`offset`),FfiConverterULong.lower(`before`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistPage.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `catalogSaved`(`kind`: CatalogKind, `id`: kotlin.ULong) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_catalog_saved(
+                uniffiHandle,
+                FfiConverterTypeCatalogKind.lower(`kind`),FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `changePlaylistTracks`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `operation`: kotlin.String, `ids`: List<kotlin.ULong>) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_change_playlist_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`id`),FfiConverterString.lower(`operation`),FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `changeSongComment`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `comment`: kotlin.ULong?, `action`: kotlin.String, `content`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_change_song_comment(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`song`),FfiConverterOptionalULong.lower(`comment`),FfiConverterString.lower(`action`),FfiConverterString.lower(`content`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cloudLyrics`(`owner`: kotlin.ULong, `id`: kotlin.ULong) : LyricDocument {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_cloud_lyrics(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeLyricDocument.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `cloudTracks`(`owner`: kotlin.ULong) : CloudLibrary {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_cloud_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeCloudLibrary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `commentReplies`(`id`: kotlin.ULong, `parent`: kotlin.ULong, `afterMs`: kotlin.Long?) : SongComments {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_comment_replies(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterULong.lower(`parent`),FfiConverterOptionalLong.lower(`afterMs`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `createPlaylist`(`owner`: kotlin.ULong, `name`: kotlin.String, `private`: kotlin.Boolean) : PlaylistSummary {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_create_playlist(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`name`),FfiConverterBoolean.lower(`private`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePlaylistSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `dailyRecommendSongs`() : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2179,6 +2838,50 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deleteCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_delete_cloud_song(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `deletePlaylist`(`owner`: kotlin.ULong, `id`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_delete_playlist(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2206,6 +2909,72 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(
+                uniffiHandle,
+                FfiConverterULong.lower(`songId`),FfiConverterUInt.lower(`listenedSeconds`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `dislikeDaily`(`owner`: kotlin.ULong, `song`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_dislike_daily(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `editPlaylistInfo`(`owner`: kotlin.ULong, `id`: kotlin.ULong, `name`: kotlin.String, `description`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_edit_playlist_info(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`id`),FfiConverterString.lower(`name`),FfiConverterString.lower(`description`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
     @Throws(BridgeException::class)override fun `exportCredentials`(): kotlin.String? {
             return FfiConverterOptionalString.lift(
     callWithHandle {
@@ -2218,6 +2987,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     )
     }
     
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_heart_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`playlist`),FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
 
     
     @Throws(BridgeException::class)
@@ -2257,6 +3047,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceULong.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `listenerDetails`(`owner`: kotlin.ULong) : ListenerDetails {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_listener_details(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeListenerDetails.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2341,6 +3152,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `lyricSearch`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_lyric_search(
+                uniffiHandle,
+                FfiConverterString.lower(`keywords`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `lyrics`(`id`: kotlin.ULong) : LyricDocument {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2354,6 +3186,70 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeLyricDocument.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `matchCloudSong`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `target`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_match_cloud_song(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`song`),FfiConverterULong.lower(`target`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `newReleases`(`region`: kotlin.UInt) : List<NewRelease> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_new_releases(
+                uniffiHandle,
+                FfiConverterUInt.lower(`region`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeNewRelease.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `pastSelection`(`date`: kotlin.String) : DailySelection {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_past_selection(
+                uniffiHandle,
+                FfiConverterString.lower(`date`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeDailySelection.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2425,6 +3321,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `playlistCategories`() : List<PlaylistCategory> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_playlist_categories(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypePlaylistCategory.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `playlistDetail`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : PlaylistDetail {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2438,6 +3355,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypePlaylistDetail.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_playlist_songs(
+                uniffiHandle,
+                FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2481,6 +3419,48 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `radioMode`(`owner`: kotlin.ULong, `mode`: kotlin.String) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_radio_mode(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`mode`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `recentHistory`(`limit`: kotlin.UInt) : List<RecentPlay> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_recent_history(
+                uniffiHandle,
+                FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeRecentPlay.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `recentSongs`(`limit`: kotlin.UInt) : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2494,6 +3474,49 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `recommendationDates`() : List<kotlin.String> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_recommendation_dates(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `reportListen`(`owner`: kotlin.ULong, `song`: kotlin.ULong, `source`: kotlin.ULong?, `seconds`: kotlin.UInt) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_report_listen(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`song`),FfiConverterOptionalULong.lower(`source`),FfiConverterUInt.lower(`seconds`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2536,6 +3559,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeUserProfile.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : SavedCatalogPage {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_saved_catalog(
+                uniffiHandle,
+                FfiConverterTypeCatalogKind.lower(`kind`),FfiConverterUInt.lower(`offset`),FfiConverterUInt.lower(`limit`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeSavedCatalogPage.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2607,6 +3651,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `searchTerms`(`keywords`: kotlin.String) : List<kotlin.String> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_search_terms(
+                uniffiHandle,
+                FfiConverterString.lower(`keywords`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `searchTracks`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2664,6 +3729,71 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setCatalogSaved`(`owner`: kotlin.ULong, `kind`: CatalogKind, `id`: kotlin.ULong, `saved`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_set_catalog_saved(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterTypeCatalogKind.lower(`kind`),FfiConverterULong.lower(`id`),FfiConverterBoolean.lower(`saved`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(
+                uniffiHandle,
+                FfiConverterULong.lower(`playlistId`),FfiConverterBoolean.lower(`saved`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `similarTracks`(`song`: kotlin.ULong) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_similar_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String) : SongComments {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2677,6 +3807,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeSongComments.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `songQualities`(`id`: kotlin.ULong) : List<Quality> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_song_qualities(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeQuality.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -2706,6 +3857,220 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `todaySelection`() : DailySelection {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_today_selection(
+                uniffiHandle,
+                
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeDailySelection.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherBeat`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `playing`: kotlin.Boolean, `progress`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_beat(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterBoolean.lower(`playing`),FfiConverterULong.lower(`progress`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherCreate`(`owner`: kotlin.ULong) : TogetherRoom {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_create(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherJoin`(`owner`: kotlin.ULong, `room`: kotlin.String, `inviter`: kotlin.ULong) : TogetherRoom {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_join(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`inviter`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherLeave`(`owner`: kotlin.ULong, `room`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_leave(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherPoll`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>) : RoomSnapshot {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_poll(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeRoomSnapshot.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherQueue`(`owner`: kotlin.ULong, `room`: kotlin.String, `song`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sequence`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_queue(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`song`),FfiConverterSequenceULong.lower(`ids`),FfiConverterULong.lower(`sequence`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherReport`(`owner`: kotlin.ULong, `room`: kotlin.String, `former`: kotlin.ULong, `song`: kotlin.ULong, `action`: kotlin.String, `playing`: kotlin.Boolean, `progress`: kotlin.ULong, `sequence`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_report(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`room`),FfiConverterULong.lower(`former`),FfiConverterULong.lower(`song`),FfiConverterString.lower(`action`),FfiConverterBoolean.lower(`playing`),FfiConverterULong.lower(`progress`),FfiConverterULong.lower(`sequence`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherStatus`(`owner`: kotlin.ULong) : TogetherRoom? {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_status(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterOptionalTypeTogetherRoom.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `togetherTracks`(`owner`: kotlin.ULong, `ids`: List<kotlin.ULong>) : List<TrackSummary> {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_together_tracks(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterSequenceULong.lower(`ids`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterSequenceTypeTrackSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `toplists`() : List<PlaylistSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -2719,6 +4084,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypePlaylistSummary.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `trackDetail`(`song`: kotlin.ULong) : TrackSummary {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_track_detail(
+                uniffiHandle,
+                FfiConverterULong.lower(`song`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeTrackSummary.lift(it) },
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -3063,6 +4449,10 @@ data class AlbumDetail (
     , 
     val `artists`: List<kotlin.String>
     , 
+    val `artistRefs`: List<ArtistRef>
+    , 
+    val `publishedMs`: kotlin.Long?
+    , 
     val `coverUrl`: kotlin.String?
     , 
     val `tracks`: List<TrackSummary>
@@ -3085,6 +4475,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeArtistRef.read(buf),
+            FfiConverterOptionalLong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterSequenceTypeTrackSummary.read(buf),
         )
@@ -3094,6 +4486,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterSequenceString.allocationSize(value.`artists`) +
+            FfiConverterSequenceTypeArtistRef.allocationSize(value.`artistRefs`) +
+            FfiConverterOptionalLong.allocationSize(value.`publishedMs`) +
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
             FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
     )
@@ -3102,6 +4496,8 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterSequenceString.write(value.`artists`, buf)
+            FfiConverterSequenceTypeArtistRef.write(value.`artistRefs`, buf)
+            FfiConverterOptionalLong.write(value.`publishedMs`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
     }
@@ -3119,7 +4515,7 @@ data class ArtistDetail (
     val `coverUrl`: kotlin.String?
     , 
     val `portraitUrl`: kotlin.String?
-    ,
+    , 
     val `tracks`: List<TrackSummary>
     
 ){
@@ -3207,9 +4603,9 @@ public object FfiConverterTypeArtistRef: FfiConverterRustBuffer<ArtistRef> {
 
 data class CatalogEntry (
     val `publishedMs`: kotlin.Long?
-    ,
+    , 
     val `trackCount`: kotlin.UInt?
-    ,
+    , 
     val `id`: kotlin.ULong
     , 
     val `name`: kotlin.String
@@ -3263,6 +4659,87 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
 
 
 
+data class CloudLibrary (
+    val `tracks`: List<TrackSummary>
+    , 
+    val `used`: kotlin.ULong?
+    , 
+    val `capacity`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCloudLibrary: FfiConverterRustBuffer<CloudLibrary> {
+    override fun read(buf: ByteBuffer): CloudLibrary {
+        return CloudLibrary(
+            FfiConverterSequenceTypeTrackSummary.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CloudLibrary) = (
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`) +
+            FfiConverterOptionalULong.allocationSize(value.`used`) +
+            FfiConverterOptionalULong.allocationSize(value.`capacity`)
+    )
+
+    override fun write(value: CloudLibrary, buf: ByteBuffer) {
+            FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+            FfiConverterOptionalULong.write(value.`used`, buf)
+            FfiConverterOptionalULong.write(value.`capacity`, buf)
+    }
+}
+
+
+
+data class DailySelection (
+    val `tracks`: List<TrackSummary>
+    , 
+    val `reasons`: Map<kotlin.ULong, kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDailySelection: FfiConverterRustBuffer<DailySelection> {
+    override fun read(buf: ByteBuffer): DailySelection {
+        return DailySelection(
+            FfiConverterSequenceTypeTrackSummary.read(buf),
+            FfiConverterMapULongString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DailySelection) = (
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`) +
+            FfiConverterMapULongString.allocationSize(value.`reasons`)
+    )
+
+    override fun write(value: DailySelection, buf: ByteBuffer) {
+            FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+            FfiConverterMapULongString.write(value.`reasons`, buf)
+    }
+}
+
+
+
 data class DialingRegion (
     val `zh`: kotlin.String
     , 
@@ -3311,6 +4788,117 @@ public object FfiConverterTypeDialingRegion: FfiConverterRustBuffer<DialingRegio
 
 
 
+data class ListenerDetails (
+    val `backgroundUrl`: kotlin.String?
+    , 
+    val `signature`: kotlin.String?
+    , 
+    val `follows`: kotlin.UInt?
+    , 
+    val `followeds`: kotlin.UInt?
+    , 
+    val `level`: kotlin.UInt?
+    , 
+    val `listenSongs`: kotlin.UInt?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeListenerDetails: FfiConverterRustBuffer<ListenerDetails> {
+    override fun read(buf: ByteBuffer): ListenerDetails {
+        return ListenerDetails(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ListenerDetails) = (
+            FfiConverterOptionalString.allocationSize(value.`backgroundUrl`) +
+            FfiConverterOptionalString.allocationSize(value.`signature`) +
+            FfiConverterOptionalUInt.allocationSize(value.`follows`) +
+            FfiConverterOptionalUInt.allocationSize(value.`followeds`) +
+            FfiConverterOptionalUInt.allocationSize(value.`level`) +
+            FfiConverterOptionalUInt.allocationSize(value.`listenSongs`)
+    )
+
+    override fun write(value: ListenerDetails, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`backgroundUrl`, buf)
+            FfiConverterOptionalString.write(value.`signature`, buf)
+            FfiConverterOptionalUInt.write(value.`follows`, buf)
+            FfiConverterOptionalUInt.write(value.`followeds`, buf)
+            FfiConverterOptionalUInt.write(value.`level`, buf)
+            FfiConverterOptionalUInt.write(value.`listenSongs`, buf)
+    }
+}
+
+
+
+data class LocalAudioTags (
+    val `title`: kotlin.String
+    , 
+    val `artist`: kotlin.String
+    , 
+    val `album`: kotlin.String
+    , 
+    val `durationMs`: kotlin.ULong
+    , 
+    val `artwork`: kotlin.ByteArray?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalAudioTags: FfiConverterRustBuffer<LocalAudioTags> {
+    override fun read(buf: ByteBuffer): LocalAudioTags {
+        return LocalAudioTags(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalAudioTags) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`artist`) +
+            FfiConverterString.allocationSize(value.`album`) +
+            FfiConverterULong.allocationSize(value.`durationMs`) +
+            FfiConverterOptionalByteArray.allocationSize(value.`artwork`)
+    )
+
+    override fun write(value: LocalAudioTags, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`artist`, buf)
+            FfiConverterString.write(value.`album`, buf)
+            FfiConverterULong.write(value.`durationMs`, buf)
+            FfiConverterOptionalByteArray.write(value.`artwork`, buf)
+    }
+}
+
+
+
 data class LyricDocument (
     val `lines`: List<LyricLine>
     
@@ -3354,6 +4942,8 @@ data class LyricLine (
     val `words`: List<WordTiming>
     , 
     val `translation`: kotlin.String?
+    , 
+    val `romanization`: kotlin.String?
     
 ){
     
@@ -3375,6 +4965,7 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterString.read(buf),
             FfiConverterSequenceTypeWordTiming.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -3383,7 +4974,8 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterOptionalULong.allocationSize(value.`durationMs`) +
             FfiConverterString.allocationSize(value.`text`) +
             FfiConverterSequenceTypeWordTiming.allocationSize(value.`words`) +
-            FfiConverterOptionalString.allocationSize(value.`translation`)
+            FfiConverterOptionalString.allocationSize(value.`translation`) +
+            FfiConverterOptionalString.allocationSize(value.`romanization`)
     )
 
     override fun write(value: LyricLine, buf: ByteBuffer) {
@@ -3392,6 +4984,45 @@ public object FfiConverterTypeLyricLine: FfiConverterRustBuffer<LyricLine> {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterSequenceTypeWordTiming.write(value.`words`, buf)
             FfiConverterOptionalString.write(value.`translation`, buf)
+            FfiConverterOptionalString.write(value.`romanization`, buf)
+    }
+}
+
+
+
+data class NewRelease (
+    val `song`: TrackSummary
+    , 
+    val `albumPublishedMs`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNewRelease: FfiConverterRustBuffer<NewRelease> {
+    override fun read(buf: ByteBuffer): NewRelease {
+        return NewRelease(
+            FfiConverterTypeTrackSummary.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NewRelease) = (
+            FfiConverterTypeTrackSummary.allocationSize(value.`song`) +
+            FfiConverterOptionalLong.allocationSize(value.`albumPublishedMs`)
+    )
+
+    override fun write(value: NewRelease, buf: ByteBuffer) {
+            FfiConverterTypeTrackSummary.write(value.`song`, buf)
+            FfiConverterOptionalLong.write(value.`albumPublishedMs`, buf)
     }
 }
 
@@ -3483,6 +5114,92 @@ public object FfiConverterTypePlaybackSnapshot: FfiConverterRustBuffer<PlaybackS
 
 
 
+data class PlaylistAddition (
+    val `alreadyPresent`: kotlin.Boolean
+    , 
+    val `trackCount`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistAddition: FfiConverterRustBuffer<PlaylistAddition> {
+    override fun read(buf: ByteBuffer): PlaylistAddition {
+        return PlaylistAddition(
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistAddition) = (
+            FfiConverterBoolean.allocationSize(value.`alreadyPresent`) +
+            FfiConverterULong.allocationSize(value.`trackCount`)
+    )
+
+    override fun write(value: PlaylistAddition, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`alreadyPresent`, buf)
+            FfiConverterULong.write(value.`trackCount`, buf)
+    }
+}
+
+
+
+data class PlaylistCategory (
+    val `group`: kotlin.String
+    , 
+    val `name`: kotlin.String
+    , 
+    val `hot`: kotlin.Boolean
+    , 
+    val `featured`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistCategory: FfiConverterRustBuffer<PlaylistCategory> {
+    override fun read(buf: ByteBuffer): PlaylistCategory {
+        return PlaylistCategory(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistCategory) = (
+            FfiConverterString.allocationSize(value.`group`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterBoolean.allocationSize(value.`hot`) +
+            FfiConverterBoolean.allocationSize(value.`featured`)
+    )
+
+    override fun write(value: PlaylistCategory, buf: ByteBuffer) {
+            FfiConverterString.write(value.`group`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterBoolean.write(value.`hot`, buf)
+            FfiConverterBoolean.write(value.`featured`, buf)
+    }
+}
+
+
+
 data class PlaylistDetail (
     val `summary`: PlaylistSummary
     , 
@@ -3493,6 +5210,12 @@ data class PlaylistDetail (
     val `offset`: kotlin.ULong
     , 
     val `tracks`: List<TrackSummary>
+    , 
+    val `creatorName`: kotlin.String?
+    , 
+    val `description`: kotlin.String?
+    , 
+    val `trackIds`: List<kotlin.ULong>?
     
 ){
     
@@ -3514,6 +5237,9 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterSequenceTypeTrackSummary.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalSequenceULong.read(buf),
         )
     }
 
@@ -3522,7 +5248,10 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
             FfiConverterULong.allocationSize(value.`totalTracks`) +
             FfiConverterULong.allocationSize(value.`offset`) +
-            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`) +
+            FfiConverterOptionalString.allocationSize(value.`creatorName`) +
+            FfiConverterOptionalString.allocationSize(value.`description`) +
+            FfiConverterOptionalSequenceULong.allocationSize(value.`trackIds`)
     )
 
     override fun write(value: PlaylistDetail, buf: ByteBuffer) {
@@ -3531,6 +5260,52 @@ public object FfiConverterTypePlaylistDetail: FfiConverterRustBuffer<PlaylistDet
             FfiConverterULong.write(value.`totalTracks`, buf)
             FfiConverterULong.write(value.`offset`, buf)
             FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
+            FfiConverterOptionalString.write(value.`creatorName`, buf)
+            FfiConverterOptionalString.write(value.`description`, buf)
+            FfiConverterOptionalSequenceULong.write(value.`trackIds`, buf)
+    }
+}
+
+
+
+data class PlaylistPage (
+    val `items`: List<PlaylistSummary>
+    , 
+    val `more`: kotlin.Boolean
+    , 
+    val `before`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaylistPage: FfiConverterRustBuffer<PlaylistPage> {
+    override fun read(buf: ByteBuffer): PlaylistPage {
+        return PlaylistPage(
+            FfiConverterSequenceTypePlaylistSummary.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlaylistPage) = (
+            FfiConverterSequenceTypePlaylistSummary.allocationSize(value.`items`) +
+            FfiConverterBoolean.allocationSize(value.`more`) +
+            FfiConverterOptionalULong.allocationSize(value.`before`)
+    )
+
+    override fun write(value: PlaylistPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypePlaylistSummary.write(value.`items`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
+            FfiConverterOptionalULong.write(value.`before`, buf)
     }
 }
 
@@ -3546,6 +5321,12 @@ data class PlaylistSummary (
     val `trackCount`: kotlin.ULong
     , 
     val `coverUrl`: kotlin.String?
+    , 
+    val `creatorId`: kotlin.ULong?
+    , 
+    val `creatorName`: kotlin.String?
+    , 
+    val `subscribed`: kotlin.Boolean?
     
 ){
     
@@ -3567,6 +5348,9 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalBoolean.read(buf),
         )
     }
 
@@ -3575,7 +5359,10 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterULong.allocationSize(value.`trackCount`) +
-            FfiConverterOptionalString.allocationSize(value.`coverUrl`)
+            FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
+            FfiConverterOptionalULong.allocationSize(value.`creatorId`) +
+            FfiConverterOptionalString.allocationSize(value.`creatorName`) +
+            FfiConverterOptionalBoolean.allocationSize(value.`subscribed`)
     )
 
     override fun write(value: PlaylistSummary, buf: ByteBuffer) {
@@ -3584,12 +5371,138 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
             FfiConverterString.write(value.`name`, buf)
             FfiConverterULong.write(value.`trackCount`, buf)
             FfiConverterOptionalString.write(value.`coverUrl`, buf)
+            FfiConverterOptionalULong.write(value.`creatorId`, buf)
+            FfiConverterOptionalString.write(value.`creatorName`, buf)
+            FfiConverterOptionalBoolean.write(value.`subscribed`, buf)
+    }
+}
+
+
+
+data class RecentPlay (
+    val `track`: TrackSummary
+    , 
+    val `playedAtMs`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
+    override fun read(buf: ByteBuffer): RecentPlay {
+        return RecentPlay(
+            FfiConverterTypeTrackSummary.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RecentPlay) = (
+            FfiConverterTypeTrackSummary.allocationSize(value.`track`) +
+            FfiConverterOptionalLong.allocationSize(value.`playedAtMs`)
+    )
+
+    override fun write(value: RecentPlay, buf: ByteBuffer) {
+            FfiConverterTypeTrackSummary.write(value.`track`, buf)
+            FfiConverterOptionalLong.write(value.`playedAtMs`, buf)
+    }
+}
+
+
+
+data class RoomSnapshot (
+    val `play`: TogetherPlay?
+    , 
+    val `order`: List<kotlin.ULong>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRoomSnapshot: FfiConverterRustBuffer<RoomSnapshot> {
+    override fun read(buf: ByteBuffer): RoomSnapshot {
+        return RoomSnapshot(
+            FfiConverterOptionalTypeTogetherPlay.read(buf),
+            FfiConverterSequenceULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RoomSnapshot) = (
+            FfiConverterOptionalTypeTogetherPlay.allocationSize(value.`play`) +
+            FfiConverterSequenceULong.allocationSize(value.`order`)
+    )
+
+    override fun write(value: RoomSnapshot, buf: ByteBuffer) {
+            FfiConverterOptionalTypeTogetherPlay.write(value.`play`, buf)
+            FfiConverterSequenceULong.write(value.`order`, buf)
+    }
+}
+
+
+
+data class SavedCatalogPage (
+    val `items`: List<CatalogEntry>
+    , 
+    val `total`: kotlin.UInt?
+    , 
+    val `more`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSavedCatalogPage: FfiConverterRustBuffer<SavedCatalogPage> {
+    override fun read(buf: ByteBuffer): SavedCatalogPage {
+        return SavedCatalogPage(
+            FfiConverterSequenceTypeCatalogEntry.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SavedCatalogPage) = (
+            FfiConverterSequenceTypeCatalogEntry.allocationSize(value.`items`) +
+            FfiConverterOptionalUInt.allocationSize(value.`total`) +
+            FfiConverterBoolean.allocationSize(value.`more`)
+    )
+
+    override fun write(value: SavedCatalogPage, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCatalogEntry.write(value.`items`, buf)
+            FfiConverterOptionalUInt.write(value.`total`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
     }
 }
 
 
 
 data class SongComment (
+    val `authorId`: kotlin.ULong?
+    , 
+    val `liked`: kotlin.Boolean
+    , 
     val `id`: kotlin.ULong
     , 
     val `author`: kotlin.String
@@ -3601,8 +5514,10 @@ data class SongComment (
     val `timeMs`: kotlin.ULong
     , 
     val `quote`: kotlin.String?
-    ,
+    , 
     val `avatarUrl`: kotlin.String?
+    , 
+    val `replyCount`: kotlin.ULong
     
 ){
     
@@ -3619,6 +5534,8 @@ data class SongComment (
 public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
     override fun read(buf: ByteBuffer): SongComment {
         return SongComment(
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
@@ -3626,20 +5543,26 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterULong.read(buf),
         )
     }
 
     override fun allocationSize(value: SongComment) = (
+            FfiConverterOptionalULong.allocationSize(value.`authorId`) +
+            FfiConverterBoolean.allocationSize(value.`liked`) +
             FfiConverterULong.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`author`) +
             FfiConverterString.allocationSize(value.`content`) +
             FfiConverterULong.allocationSize(value.`likes`) +
             FfiConverterULong.allocationSize(value.`timeMs`) +
             FfiConverterOptionalString.allocationSize(value.`quote`) +
-            FfiConverterOptionalString.allocationSize(value.`avatarUrl`)
+            FfiConverterOptionalString.allocationSize(value.`avatarUrl`) +
+            FfiConverterULong.allocationSize(value.`replyCount`)
     )
 
     override fun write(value: SongComment, buf: ByteBuffer) {
+            FfiConverterOptionalULong.write(value.`authorId`, buf)
+            FfiConverterBoolean.write(value.`liked`, buf)
             FfiConverterULong.write(value.`id`, buf)
             FfiConverterString.write(value.`author`, buf)
             FfiConverterString.write(value.`content`, buf)
@@ -3647,6 +5570,7 @@ public object FfiConverterTypeSongComment: FfiConverterRustBuffer<SongComment> {
             FfiConverterULong.write(value.`timeMs`, buf)
             FfiConverterOptionalString.write(value.`quote`, buf)
             FfiConverterOptionalString.write(value.`avatarUrl`, buf)
+            FfiConverterULong.write(value.`replyCount`, buf)
     }
 }
 
@@ -3700,6 +5624,54 @@ public object FfiConverterTypeSongComments: FfiConverterRustBuffer<SongComments>
 
 
 
+data class StreamFormat (
+    val `codec`: kotlin.String?
+    , 
+    val `sampleRateHz`: kotlin.UInt?
+    , 
+    val `bitrateBps`: kotlin.UInt?
+    , 
+    val `sizeBytes`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeStreamFormat: FfiConverterRustBuffer<StreamFormat> {
+    override fun read(buf: ByteBuffer): StreamFormat {
+        return StreamFormat(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: StreamFormat) = (
+            FfiConverterOptionalString.allocationSize(value.`codec`) +
+            FfiConverterOptionalUInt.allocationSize(value.`sampleRateHz`) +
+            FfiConverterOptionalUInt.allocationSize(value.`bitrateBps`) +
+            FfiConverterOptionalULong.allocationSize(value.`sizeBytes`)
+    )
+
+    override fun write(value: StreamFormat, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`codec`, buf)
+            FfiConverterOptionalUInt.write(value.`sampleRateHz`, buf)
+            FfiConverterOptionalUInt.write(value.`bitrateBps`, buf)
+            FfiConverterOptionalULong.write(value.`sizeBytes`, buf)
+    }
+}
+
+
+
 data class StreamResolution (
     val `songId`: kotlin.ULong
     , 
@@ -3712,6 +5684,8 @@ data class StreamResolution (
     val `trialRange`: TrialRange?
     , 
     val `availability`: Availability
+    , 
+    val `format`: StreamFormat
     
 ){
     
@@ -3734,6 +5708,7 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalULong.read(buf),
             FfiConverterOptionalTypeTrialRange.read(buf),
             FfiConverterTypeAvailability.read(buf),
+            FfiConverterTypeStreamFormat.read(buf),
         )
     }
 
@@ -3743,7 +5718,8 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalTypeQuality.allocationSize(value.`actualQuality`) +
             FfiConverterOptionalULong.allocationSize(value.`expiresAtEpochMs`) +
             FfiConverterOptionalTypeTrialRange.allocationSize(value.`trialRange`) +
-            FfiConverterTypeAvailability.allocationSize(value.`availability`)
+            FfiConverterTypeAvailability.allocationSize(value.`availability`) +
+            FfiConverterTypeStreamFormat.allocationSize(value.`format`)
     )
 
     override fun write(value: StreamResolution, buf: ByteBuffer) {
@@ -3753,6 +5729,136 @@ public object FfiConverterTypeStreamResolution: FfiConverterRustBuffer<StreamRes
             FfiConverterOptionalULong.write(value.`expiresAtEpochMs`, buf)
             FfiConverterOptionalTypeTrialRange.write(value.`trialRange`, buf)
             FfiConverterTypeAvailability.write(value.`availability`, buf)
+            FfiConverterTypeStreamFormat.write(value.`format`, buf)
+    }
+}
+
+
+
+data class TogetherMember (
+    val `userId`: kotlin.ULong
+    , 
+    val `nickname`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherMember: FfiConverterRustBuffer<TogetherMember> {
+    override fun read(buf: ByteBuffer): TogetherMember {
+        return TogetherMember(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherMember) = (
+            FfiConverterULong.allocationSize(value.`userId`) +
+            FfiConverterOptionalString.allocationSize(value.`nickname`)
+    )
+
+    override fun write(value: TogetherMember, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`userId`, buf)
+            FfiConverterOptionalString.write(value.`nickname`, buf)
+    }
+}
+
+
+
+data class TogetherPlay (
+    val `song`: kotlin.ULong
+    , 
+    val `user`: kotlin.ULong
+    , 
+    val `playing`: kotlin.Boolean
+    , 
+    val `progress`: kotlin.ULong
+    , 
+    val `sequence`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay> {
+    override fun read(buf: ByteBuffer): TogetherPlay {
+        return TogetherPlay(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherPlay) = (
+            FfiConverterULong.allocationSize(value.`song`) +
+            FfiConverterULong.allocationSize(value.`user`) +
+            FfiConverterBoolean.allocationSize(value.`playing`) +
+            FfiConverterULong.allocationSize(value.`progress`) +
+            FfiConverterULong.allocationSize(value.`sequence`)
+    )
+
+    override fun write(value: TogetherPlay, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`song`, buf)
+            FfiConverterULong.write(value.`user`, buf)
+            FfiConverterBoolean.write(value.`playing`, buf)
+            FfiConverterULong.write(value.`progress`, buf)
+            FfiConverterULong.write(value.`sequence`, buf)
+    }
+}
+
+
+
+data class TogetherRoom (
+    val `roomId`: kotlin.String
+    , 
+    val `roomUsers`: List<TogetherMember>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTogetherRoom: FfiConverterRustBuffer<TogetherRoom> {
+    override fun read(buf: ByteBuffer): TogetherRoom {
+        return TogetherRoom(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeTogetherMember.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TogetherRoom) = (
+            FfiConverterString.allocationSize(value.`roomId`) +
+            FfiConverterSequenceTypeTogetherMember.allocationSize(value.`roomUsers`)
+    )
+
+    override fun write(value: TogetherRoom, buf: ByteBuffer) {
+            FfiConverterString.write(value.`roomId`, buf)
+            FfiConverterSequenceTypeTogetherMember.write(value.`roomUsers`, buf)
     }
 }
 
@@ -4171,6 +6277,40 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
 
 
 
+
+enum class CatalogKind {
+    
+    ALBUM,
+    ARTIST;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCatalogKind: FfiConverterRustBuffer<CatalogKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CatalogKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CatalogKind) = 4UL
+
+    override fun write(value: CatalogKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class PlaybackState {
     
     object Idle : PlaybackState()
@@ -4556,6 +6696,38 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -4578,6 +6750,102 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay?> {
+    override fun read(buf: ByteBuffer): TogetherPlay? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTogetherPlay.read(buf)
+    }
+
+    override fun allocationSize(value: TogetherPlay?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTogetherPlay.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TogetherPlay?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTogetherPlay.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeTogetherRoom: FfiConverterRustBuffer<TogetherRoom?> {
+    override fun read(buf: ByteBuffer): TogetherRoom? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeTogetherRoom.read(buf)
+    }
+
+    override fun allocationSize(value: TogetherRoom?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeTogetherRoom.allocationSize(value)
+        }
+    }
+
+    override fun write(value: TogetherRoom?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeTogetherRoom.write(value, buf)
         }
     }
 }
@@ -4674,6 +6942,66 @@ public object FfiConverterOptionalTypeQuality: FfiConverterRustBuffer<Quality?> 
         } else {
             buf.put(1)
             FfiConverterTypeQuality.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.ULong>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceULong.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.ULong>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.ULong>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceByte: FfiConverterRustBuffer<List<kotlin.Byte>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Byte> {
+        val len = buf.getInt()
+        return List<kotlin.Byte>(len) {
+            FfiConverterByte.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Byte>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterByte.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Byte>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterByte.write(it, buf)
         }
     }
 }
@@ -4852,6 +7180,34 @@ public object FfiConverterSequenceTypeLyricLine: FfiConverterRustBuffer<List<Lyr
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeNewRelease: FfiConverterRustBuffer<List<NewRelease>> {
+    override fun read(buf: ByteBuffer): List<NewRelease> {
+        val len = buf.getInt()
+        return List<NewRelease>(len) {
+            FfiConverterTypeNewRelease.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<NewRelease>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeNewRelease.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<NewRelease>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeNewRelease.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePlayRecordEntry: FfiConverterRustBuffer<List<PlayRecordEntry>> {
     override fun read(buf: ByteBuffer): List<PlayRecordEntry> {
         val len = buf.getInt()
@@ -4870,6 +7226,34 @@ public object FfiConverterSequenceTypePlayRecordEntry: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePlayRecordEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePlaylistCategory: FfiConverterRustBuffer<List<PlaylistCategory>> {
+    override fun read(buf: ByteBuffer): List<PlaylistCategory> {
+        val len = buf.getInt()
+        return List<PlaylistCategory>(len) {
+            FfiConverterTypePlaylistCategory.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlaylistCategory>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlaylistCategory.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlaylistCategory>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlaylistCategory.write(it, buf)
         }
     }
 }
@@ -4908,6 +7292,34 @@ public object FfiConverterSequenceTypePlaylistSummary: FfiConverterRustBuffer<Li
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeRecentPlay: FfiConverterRustBuffer<List<RecentPlay>> {
+    override fun read(buf: ByteBuffer): List<RecentPlay> {
+        val len = buf.getInt()
+        return List<RecentPlay>(len) {
+            FfiConverterTypeRecentPlay.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RecentPlay>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRecentPlay.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RecentPlay>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRecentPlay.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSongComment: FfiConverterRustBuffer<List<SongComment>> {
     override fun read(buf: ByteBuffer): List<SongComment> {
         val len = buf.getInt()
@@ -4926,6 +7338,34 @@ public object FfiConverterSequenceTypeSongComment: FfiConverterRustBuffer<List<S
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeSongComment.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeTogetherMember: FfiConverterRustBuffer<List<TogetherMember>> {
+    override fun read(buf: ByteBuffer): List<TogetherMember> {
+        val len = buf.getInt()
+        return List<TogetherMember>(len) {
+            FfiConverterTypeTogetherMember.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TogetherMember>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTogetherMember.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TogetherMember>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTogetherMember.write(it, buf)
         }
     }
 }
@@ -4989,8 +7429,96 @@ public object FfiConverterSequenceTypeWordTiming: FfiConverterRustBuffer<List<Wo
 
 
 
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeQuality: FfiConverterRustBuffer<List<Quality>> {
+    override fun read(buf: ByteBuffer): List<Quality> {
+        val len = buf.getInt()
+        return List<Quality>(len) {
+            FfiConverterTypeQuality.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Quality>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeQuality.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Quality>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeQuality.write(it, buf)
+        }
+    }
+}
 
 
 
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULong, kotlin.String>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.ULong, kotlin.String> {
+        val len = buf.getInt()
+        return buildMap<kotlin.ULong, kotlin.String>(len) {
+            repeat(len) {
+                val k = FfiConverterULong.read(buf)
+                val v = FfiConverterString.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.ULong, kotlin.String>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterULong.allocationSize(k) +
+            FfiConverterString.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.ULong, kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterULong.write(k, buf)
+            FfiConverterString.write(v, buf)
+        }
+    }
+}
+
+
+
+
+
+
+
+
+    @Throws(BridgeException::class) fun `readLocalAudio`(`path`: kotlin.String): LocalAudioTags {
+            return FfiConverterTypeLocalAudioTags.lift(
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_read_local_audio(
+    
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+ fun `spectrumFromPcm16`(`sampleRate`: kotlin.UInt, `pcm`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_spectrum_from_pcm16(
+    
+        FfiConverterUInt.lower(`sampleRate`),FfiConverterByteArray.lower(`pcm`),_status)
+}
+    )
+    }
+    
 
 

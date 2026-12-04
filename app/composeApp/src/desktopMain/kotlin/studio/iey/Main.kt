@@ -1,23 +1,55 @@
 package studio.iey
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import studio.iey.navigation.LocalWindowDragArea
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import java.io.File
+import java.awt.EventQueue
+import java.awt.Toolkit
+import java.awt.datatransfer.Clipboard
+import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
+import java.util.concurrent.Executor
+import okio.Path.Companion.toOkioPath
+import kotlinx.coroutines.async
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import studio.iey.bindings.IeyCore
+import studio.iey.feature.LocalMusicLinks
+import studio.iey.feature.MusicLinkAction
+import studio.iey.data.DesktopLoginStore
+import studio.iey.data.FileLoginStore
 import studio.iey.data.MacSessionKeychain
+import studio.iey.data.SearchHistory
+import studio.iey.data.SearchHistoryStore
 import studio.iey.data.PlaybackPreferences
+import studio.iey.data.PlaybackMode
+import studio.iey.data.FilePlaybackSessions
 import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
+import studio.iey.data.recordedDate
 import studio.iey.data.RustIeyRepository
 import studio.iey.navigation.IeyApp
+import studio.iey.navigation.LocalPlaybackKeyboard
+import studio.iey.navigation.PlaybackKeyboard
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
+import studio.iey.theme.readAppearance
+import studio.iey.theme.writeAppearance
+
+internal fun desktopMusicLinks(clipboard: () -> Clipboard = { Toolkit.getDefaultToolkit().systemClipboard }) =
+    MusicLinkAction(copy = true) { url, _ -> clipboard().setContents(StringSelection(url), null) }
 
 internal fun configureRustLibrary(): File? {
     val name = System.mapLibraryName("iey_ffi")
@@ -30,8 +62,9 @@ internal fun configureRustLibrary(): File? {
     val workspace =
         generateSequence(File("").canonicalFile) { it.parentFile }
             .map { it.resolve("rust/target/release") }
+    val packaged = System.getProperty("compose.application.resources.dir")?.let(::File)
     val directory =
-        (configured.asSequence() + workspace).firstOrNull { it.resolve(name).isFile } ?: return null
+        (listOfNotNull(packaged).asSequence() + configured.asSequence() + workspace).firstOrNull { it.resolve(name).isFile } ?: return null
     System.setProperty(
         "jna.library.path",
         (listOf(directory) + configured).distinct().joinToString(File.pathSeparator),
@@ -39,40 +72,69 @@ internal fun configureRustLibrary(): File? {
     return directory.resolve(name)
 }
 
-private class DesktopListeningTime : ListeningTimeStore {
-    private val preferences = Preferences.userRoot().node("studio/iey/listening")
-
+internal class DesktopListeningTime(private val preferences: Preferences = Preferences.userRoot().node("studio/iey/listening")) : ListeningTimeStore {
     override fun seconds(day: LocalDate): Long {
+        val saved = preferences.getLong("day.$day", -1L)
+        if (saved >= 0) return saved
         val slot = preferences.get(day.dayOfWeek.name, "").split('/')
         return if (slot.first() == day.toString()) slot.getOrNull(1)?.toLongOrNull() ?: 0L else 0L
     }
 
     override fun save(day: LocalDate, seconds: Long) {
-        preferences.put(day.dayOfWeek.name, "$day/$seconds")
+        if (seconds <= 0L) return
+        val first = recordedDate(preferences.get("firstDay", null))
+        if (first == null || day < first) preferences.put("firstDay", day.toString())
+        preferences.putLong("day.$day", seconds)
+    }
+
+    override fun firstRecordedDay(): LocalDate? {
+        val old = kotlinx.datetime.DayOfWeek.entries.mapNotNull {
+            recordedDate(preferences.get(it.name, "").substringBefore('/'))
+        }
+        return (old + listOfNotNull(recordedDate(preferences.get("firstDay", null)))).minOrNull()
     }
 }
 
 internal class DesktopAppearanceStore(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/appearance"),
 ) : AppearanceStore {
-    override fun read(defaultDark: Boolean) = AppearanceSettings(
-        dark = preferences.getBoolean("dark", defaultDark),
-        style = AppearanceSettings.restoredStyle(preferences.get("style", null)),
-        reducedMotion = preferences.getBoolean("reducedMotion", false),
-        appPalette = AppearanceSettings.restoredPalette(preferences.get("palette", null)),
-    )
+    private val written = mutableMapOf<String, String>()
+
+    override fun read() = readAppearance(
+        { preferences.get(it, null) }, preferences::getBoolean, preferences.get("dark", null)?.toBooleanStrictOrNull(),
+    ).also { written.clear() }
 
     override fun save(settings: AppearanceSettings) {
-        preferences.putBoolean("dark", settings.dark)
-        preferences.put("style", settings.style.name)
-        preferences.putBoolean("reducedMotion", settings.reducedMotion)
-        preferences.put("palette", settings.appPalette.name)
+        // The first save also migrates legacy defaults. Later edits only cross the
+        // native Preferences boundary for keys that changed since a successful write.
+        fun putChanged(key: String, value: String) {
+            if (written[key] == value) return
+            preferences.put(key, value)
+            written[key] = value
+        }
+        settings.writeAppearance(::putChanged) { key, value -> putChanged(key, value.toString()) }
+    }
+}
+
+internal class DesktopSearchHistory(
+    private val preferences: Preferences = Preferences.userRoot().node("studio/iey/search"),
+) : SearchHistoryStore {
+    override fun read() = SearchHistory.restore(preferences.getBoolean("enabled", true), preferences.get("terms", ""))
+    override fun save(value: SearchHistory) {
+        preferences.put("terms", value.terms.joinToString("\n"))
+        preferences.putBoolean("enabled", value.enabled)
     }
 }
 
 internal class DesktopPlaybackPreferences(
     private val preferences: Preferences = Preferences.userRoot().node("studio/iey/playback"),
 ) : PlaybackPreferences {
+    override var rememberPosition: Boolean
+        get() = preferences.getBoolean("rememberPosition", true)
+        set(value) = preferences.putBoolean("rememberPosition", value)
+    override var mode: PlaybackMode
+        get() = PlaybackMode.restore(preferences.get("mode", null))
+        set(value) = preferences.put("mode", value.name)
     override var quality: Quality?
         get() = Quality.entries.find { it.name == preferences.get("quality", null) }
         set(value) {
@@ -86,52 +148,160 @@ internal class DesktopPlaybackPreferences(
         set(value) = preferences.putBoolean("muted", value)
 }
 
-fun main(args: Array<String>) = runBlocking {
-    val library = configureRustLibrary()
-    val keychain = MacSessionKeychain.takeIf { com.sun.jna.Platform.isMac() }
-    val repository = library?.let {
-        withContext(Dispatchers.IO) { RustIeyRepository(IeyCore(), keychain?.let { it::save }) }
-    }
-    val restored = if (repository != null && keychain != null) {
+// Select exactly one backend. Never silently import credentials or revive a signed-out account.
+internal val desktopLoginStore: DesktopLoginStore by lazy {
+    if (java.lang.Boolean.getBoolean("iey.useKeychain")) MacSessionKeychain
+    else FileLoginStore(desktopDataDirectory().resolve("account").toPath())
+}
+
+internal suspend fun restoreDesktopSession(repository: RustIeyRepository, interactive: Boolean = true): String? {
+    val stored = withContext(Dispatchers.IO) {
         try {
-            withContext(Dispatchers.IO) { keychain.read() }?.let { repository.restoreSession(it) }
+            desktopLoginStore.read(interactive)
+        } catch (error: MacSessionKeychain.InteractionRequired) {
+            throw SessionUnlockRequired(error)
         } catch (error: Exception) {
-            System.err.println("IEY 会话恢复失败（${error.javaClass.simpleName}），保留已存凭证")
-            null
+            throw SessionStorageFailure(error)
         }
-    } else null
+    }
+    return stored?.let { repository.restoreSession(it) }
+}
+
+private fun desktopDataDirectory(): File {
+    val user = File(System.getProperty("user.home"))
+    val root = when {
+        com.sun.jna.Platform.isMac() -> user.resolve("Library/Application Support")
+        com.sun.jna.Platform.isWindows() -> System.getenv("LOCALAPPDATA")?.let(::File) ?: user.resolve("AppData/Local")
+        else -> System.getenv("XDG_STATE_HOME")?.let(::File)?.takeIf(File::isAbsolute) ?: user.resolve(".local/state")
+    }
+    return root.resolve("studio.iey")
+}
+
+private data class DesktopPlayer(
+    val state: PlayerState,
+    val repository: RustIeyRepository?,
+    val audio: DesktopAudioController?,
+    val restoration: AccountRestoration?,
+)
+
+private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
+    studio.iey.feature.configureArtworkCache()
+    val library = configureRustLibrary()
+    val loginStore = if (com.sun.jna.Platform.isMac()) desktopLoginStore else null
+    val repository = library?.let {
+        RustIeyRepository(IeyCore(), loginStore?.let { it::save }, loginStore?.let { it::remove })
+    }
     val audio = repository?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
+    val searches = DesktopSearchHistory()
+    val dataDir = desktopDataDirectory()
+    val sessions = FilePlaybackSessions(dataDir.resolve("playback").toOkioPath())
     val state =
         if (repository == null) {
             System.err.println("IEY 未找到 ${System.mapLibraryName("iey_ffi")}，使用本地离线曲库")
-            PlayerState(appearanceStore = appearance)
+            PlayerState(appearanceStore = appearance, playbackPreferences = DesktopPlaybackPreferences(),
+                searchHistoryStore = searches, sessionStore = sessions)
         } else {
             println("IEY 网易云桌面模式 $library")
             PlayerState(
                 repository = repository,
                 audio = audio,
+                deviceMusic = studio.iey.data.deviceMusicSource(dataDir.resolve("music")),
                 listeningTime = DesktopListeningTime(),
                 appearanceStore = appearance,
                 playbackPreferences = DesktopPlaybackPreferences(),
+                searchHistoryStore = searches,
+                sessionStore = sessions,
             )
         }
-    if (restored != null) state.signedIn(restored)
-    else if ("--login" in args && repository != null) state.requestLogin()
+    val restoration = if (loginStore != null && repository != null) AccountRestoration(
+        state, loginRequested,
+        restore = { restoreDesktopSession(repository, interactive = false) },
+        discardInMemory = repository::abandonRestoration,
+        unlock = { restoreDesktopSession(repository) },
+    ) else null
+    return DesktopPlayer(state, repository, audio, restoration)
+}
+
+fun main(args: Array<String>) = runBlocking {
+    val mac = com.sun.jna.Platform.isMac()
+    if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
+    val loginRequested = "--login" in args
+    val loading = async(Dispatchers.IO) { prepareDesktopPlayer(loginRequested) }
+    // Start restoration alongside window creation. The window can show the result directly
+    // when the local lookup finishes before its first composition.
+    val ui = Executor(EventQueue::invokeLater).asCoroutineDispatcher()
+    val restoring = launch(ui) { loading.await().restoration?.run() }
+    val keyboard = PlaybackKeyboard(mac = mac)
     try {
         awaitApplication {
+            val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
+            val player by produceState<DesktopPlayer?>(null, loading) { value = loading.await() }
+            player?.state?.let { if (it.floatingPlayer) FloatingPlayerWindow(it) }
+            var visible by remember { mutableStateOf(true) }
+            val close = { if (mac) visible = false else exitApplication() }
             Window(
-                onCloseRequest = ::exitApplication,
+                visible = visible,
+                onCloseRequest = close,
                 title = "IEY 音乐",
-                state = rememberWindowState(width = 1280.dp, height = 850.dp),
+                onPreviewKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = true) } ?: false },
+                onKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = false) } ?: false },
+                state = windowState,
             ) {
-                IeyApp(state)
+                DisposableEffect(window) {
+                    window.minimumSize = java.awt.Dimension(600, 480)
+                    val integration = if (mac) installMacWindow(window, close, {
+                        visible = true
+                        windowState.isMinimized = false
+                        window.toFront()
+                    }, ::exitApplication) else null
+                    onDispose { integration?.close() }
+                }
+                val loaded = player
+                if (loaded == null) {
+                    val dark = isSystemInDarkTheme()
+                    androidx.compose.material3.Surface(Modifier.fillMaxSize(),
+                        color = if (dark) androidx.compose.ui.graphics.Color(0xff202023) else androidx.compose.ui.graphics.Color(0xfffaf8fa)) {
+                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator()
+                        }
+                    }
+                    if (mac) {
+                        WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                    }
+                    return@Window
+                }
+                val (state, repository, audio) = loaded
+                LaunchedEffect(loaded) {
+                    if (loginRequested && !mac && repository != null) state.requestLogin()
+                }
+                if (audio != null) MacMediaSession(state)
+                val systemDark = isSystemInDarkTheme()
+                SideEffect { state.systemDark = systemDark }
+                val focused = LocalWindowInfo.current.isWindowFocused
+                LaunchedEffect(focused) { if (!focused) keyboard.lostWindowFocus() }
+                val musicLinks = remember(repository) { repository?.let { desktopMusicLinks() } }
+                val dragArea: (@androidx.compose.runtime.Composable (Modifier) -> Unit)? =
+                    if (mac) { modifier -> WindowDragArea(modifier, windowState, state) } else null
+                val importMusic = desktopMusicPicker(state)
+                CompositionLocalProvider(studio.iey.data.LocalImportMusic provides importMusic, LocalWindowDragArea provides dragArea, LocalPlaybackKeyboard provides keyboard, LocalMusicLinks provides musicLinks,
+                    studio.iey.theme.LocalVisualActivity provides (visible && !windowState.isMinimized),
+                    studio.iey.feature.LocalSystemMediaSettings provides remember {
+                        if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
+                    }) {
+                    val restoration = loaded.restoration
+                    if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
+                    if (mac && !state.sessionChecked) WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
+                }
             }
         }
     } finally {
+        restoring.cancelAndJoin()
+        val loaded = loading.await()
+        loaded.state.savePlaybackOnExit()
         withContext(Dispatchers.IO) {
-            audio?.close()
-            repository?.close()
+            loaded.audio?.close()
+            loaded.repository?.close()
         }
     }
 }
