@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -315,6 +316,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             onBackCompleted = { s.expansionTarget = 0f },
                         )
                         val reveal = panelVisibility(s.queue, queueEvent.transitionState.backEvent)
+                        var sheetHeight by remember { mutableIntStateOf(0) }
+                        val safeTop = bars.asPaddingValues().calculateTopPadding()
                         if (!docked && (s.queue || reveal > 0f)) {
                             Box(
                                 Modifier.fillMaxSize()
@@ -329,8 +332,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             }
                             val panel = if (compact) {
                                 val limit = minOf(maxHeight * .84f, 660.dp,
-                                    maxHeight - WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() - bottomInset)
+                                    maxHeight - safeTop - bottomInset)
                                 Modifier.align(Alignment.BottomCenter)
+                                    .onSizeChanged { sheetHeight = it.height }
                                     .graphicsLayer { translationY = size.height * (1 - reveal) }
                                     .width(panelW).heightIn(max = limit.coerceAtLeast(0.dp)).padding(bottom = bottomInset)
                                     .then(if (s.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
@@ -359,13 +363,15 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         LaunchedEffect(s.playbackError) {
                             s.playbackError?.let { host.showSnackbar(it) }
                         }
-                        SnackbarHost(
-                            host,
-                            Modifier.align(Alignment.BottomCenter)
-                                .padding(
-                                    bottom = bottomInset + if (expansionProgress < .1f) reserved + 4.dp else 12.dp
-                                ),
-                        )
+                        val notice = if (compact && s.queue && !docked) {
+                            // Follow the sheet while it shrinks on removal. Keep Undo below the status bar.
+                            Modifier.layout { measurable, constraints ->
+                                val child = measurable.measure(constraints)
+                                val room = (constraints.maxHeight - safeTop.roundToPx() - child.height).coerceAtLeast(0)
+                                layout(child.width, child.height) { child.place(0, -minOf(sheetHeight, room)) }
+                            }
+                        } else Modifier.padding(bottom = bottomInset + if (expansionProgress < .1f) reserved + 4.dp else 12.dp)
+                        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).then(notice))
                     }
                 }
             }

@@ -3275,7 +3275,12 @@ class VisualAcceptanceTest {
             view.sendPointerEvent(PointerEventType.Release, start - Offset(260f, 0f), type = PointerType.Touch)
             settle()
             assertEquals(listOf(songs[1]), player.nextInQueue)
-            view.chooseItem("撤销")
+            val undo = view.nodes().single { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "撤销" }
+            }.boundsInRoot
+            assertTrue(undo.bottom <= bounds("queue-panel").top)
+            view.sendPointerEvent(PointerEventType.Press, undo.center, type = PointerType.Touch)
+            view.sendPointerEvent(PointerEventType.Release, undo.center, type = PointerType.Touch)
             settle()
             assertEquals(songs.subList(1, 3), player.nextInQueue)
             assertEquals(last, bounds("queued-${songs[2].id}"))
