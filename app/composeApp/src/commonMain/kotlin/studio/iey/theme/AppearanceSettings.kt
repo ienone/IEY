@@ -6,10 +6,10 @@ import studio.iey.navigation.Tab
 
 enum class PlayerTool(val label: String) {
     Together("一起听"), Timer("定时关闭"), Info("音质"), Comments("歌曲评论"),
-    Favorite("喜欢"), Lyrics("歌词视图"), Queue("待播队列"), Volume("音量"), Settings("播放器显示");
+    Favorite("喜欢"), Queue("待播队列"), Volume("音量"), Settings("播放器显示");
 
     companion object {
-        val defaults = listOf(Favorite, Lyrics, Queue, Comments)
+        val defaults = listOf(Favorite, Queue, Comments)
 
         fun restore(value: String?): List<PlayerTool> {
             if (value == null) return defaults
@@ -18,8 +18,8 @@ enum class PlayerTool(val label: String) {
             if (value.startsWith("v3:")) return selected
             // Earlier builds saved every tool by default and displayed them in a fixed order.
             val legacy = if (value.startsWith("v2:")) selected
-                else selected + listOf(Favorite, Lyrics, Queue, Volume)
-            val order = listOf(Favorite, Lyrics, Queue, Info, Comments, Together, Timer, Volume)
+                else selected + listOf(Favorite, Queue, Volume)
+            val order = listOf(Favorite, Queue, Info, Comments, Together, Timer, Volume)
             return if (legacy.containsAll(order)) defaults else order.filter { it in legacy }
         }
     }
@@ -83,7 +83,6 @@ data class AppearanceSettings(
     val lyricTranslations: Boolean = true,
     val lyricRomanization: Boolean = false,
     val systemMedia: Boolean = true,
-    val openWithLyrics: Boolean = false,
     val autoResume: Boolean = false,
     val lyricAlignment: LyricAlignment = LyricAlignment.Left,
     val lyricBlur: Boolean = true,
@@ -136,7 +135,6 @@ internal fun readAppearance(
     lyricTranslations = flag("lyricTranslations", true),
     lyricRomanization = flag("lyricRomanization", false),
     systemMedia = flag("systemMedia", true),
-    openWithLyrics = flag("openWithLyrics", false),
     equalizer = text("equalizer").orEmpty(),
     compactRail = flag("compactRail", false),
     pinnedLists = text("pinnedLists").orEmpty(),
@@ -167,7 +165,6 @@ internal fun AppearanceSettings.writeAppearance(
     flag("lyricTranslations", lyricTranslations)
     flag("lyricRomanization", lyricRomanization)
     flag("systemMedia", systemMedia)
-    flag("openWithLyrics", openWithLyrics)
     text("equalizer", equalizer)
     flag("squareArtistPhoto", squareArtistPhoto)
     flag("systemColors", systemColors)

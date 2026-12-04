@@ -1004,7 +1004,6 @@ class PlayerState(
     var lyricTranslations by preference(AppearanceSettings::lyricTranslations) { copy(lyricTranslations = it) }
     var lyricRomanization by preference(AppearanceSettings::lyricRomanization) { copy(lyricRomanization = it) }
     var systemMedia by preference(AppearanceSettings::systemMedia) { copy(systemMedia = it) }
-    var openWithLyrics by preference(AppearanceSettings::openWithLyrics) { copy(openWithLyrics = it) }
     var autoResume by preference(AppearanceSettings::autoResume) { copy(autoResume = it) }
     var lyricAlignment by preference(AppearanceSettings::lyricAlignment) { copy(lyricAlignment = it) }
     var lyricBlur by preference(AppearanceSettings::lyricBlur) { copy(lyricBlur = it) }
@@ -1060,7 +1059,7 @@ class PlayerState(
     var expansionTarget by mutableFloatStateOf(expanded)
     internal var floatingPlayer by mutableStateOf(false)
     var queue by mutableStateOf(false)
-    var lyrics by mutableStateOf(appearance.openWithLyrics)
+    var lyrics by mutableStateOf(false)
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
 
     private var searchInput by mutableStateOf("")

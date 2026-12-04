@@ -171,7 +171,7 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: P
         }
     }
     if (dock != null) {
-        panel(dock, false)
+        panel(dock.padding(top = studio.iey.navigation.LocalCaptionSize.current.height), false)
         return
     }
     val reader: @Composable () -> Unit = {
@@ -182,7 +182,7 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: P
             val height = if (compact) minOf(maxHeight * .84f, 660.dp) else maxHeight
             val size = Modifier.align(if (compact) Alignment.BottomCenter else Alignment.CenterEnd)
                 .slidePanel(reveal, compact)
-                .size(width, height)
+                .padding(top = studio.iey.navigation.LocalCaptionSize.current.height).size(width, height)
             panel(size, compact)
         }
     }

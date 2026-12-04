@@ -150,7 +150,6 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
                         trailingContent = { Symbol(Glyph.Sort) }) { Text("编辑快捷按钮") }
                     if (editing) PlayerToolEditor(s) { editing = false }
                 }
-                if (desktop) toggle("启动时优先显示歌词", s.openWithLyrics) { s.openWithLyrics = it }
             }
             val system = LocalSystemMediaSettings.current
             if (system != null) SegmentedSettings("系统媒体控制") {

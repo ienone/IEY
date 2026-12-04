@@ -339,7 +339,7 @@ internal fun NowPlayingStage(
     ) {
         val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
         val split = !mobile && !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
-        val showFocusedLyrics = s.lyrics
+        val showFocusedLyrics = !split && s.lyrics
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = focus.coerceIn(0f, 1f)
@@ -359,16 +359,16 @@ internal fun NowPlayingStage(
             mobile -> if (toolsBelow) estimate else estimate - 52.dp
             else -> estimate - (if (s.showPlayerTools && s.showPlayerCredits) 60.dp else 92.dp)
         }
-        val desktopMargin = if (split && !showFocusedLyrics) 40.dp else 64.dp
+        val desktopMargin = if (split) 40.dp else 64.dp
         val stageWidth = when {
             landscape -> minOf(expandedWidth - 48.dp, 1000.dp)
-            split -> lerp(minOf(expandedWidth, 1240.dp), expandedWidth, focusProgress)
+            split -> minOf(expandedWidth, 1240.dp)
             else -> expandedWidth
         }
         val gap = if (landscape) 28.dp else 64.dp
         val lane = when {
             landscape -> (stageWidth - gap) * .45f
-            split -> lerp((minOf(expandedWidth, 1240.dp) - gap) / 2, expandedWidth, focusProgress)
+            split -> (stageWidth - gap) / 2
             else -> expandedWidth
         }
         val stageLeft = (expandedWidth - stageWidth) / 2
@@ -390,8 +390,8 @@ internal fun NowPlayingStage(
             else ((p - .54f) / .46f).coerceIn(0f, 1f)
         val focusLyrics = showFocusedLyrics && expandedAlpha > 0f
         warmup?.Prepare(s, p > 0f || s.expansionTarget > 0f, split,
-            controls = { StageControls(s, current, morph, phase, fraction, short, landscape, split, false, toolsBelow, null) },
-            tools = { PlayerTools(s, current, split, short) },
+            controls = { StageControls(s, current, morph, phase, fraction, short, landscape, false, toolsBelow, null) },
+            tools = { PlayerTools(s, current, short) },
             backdrop = { AmbientFlowBackground(palette, s.dark, s.style, true, true, false) })
         // Prepare the controls during cover travel, before the lyrics enter. Keep the
         // invisible controls out of hit testing and accessibility until the fade begins.
@@ -436,7 +436,7 @@ internal fun NowPlayingStage(
                 translationX = -size.width * .18f * focusProgress
             } else Modifier),
                 contentAlignment = if (landscape) Alignment.Center else Alignment.TopCenter) {
-                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, split, scrollControls, toolsBelow,
+                StageControls(s, current, morph.coerceIn(0f, 1f), phase, fraction, short, landscape, scrollControls, toolsBelow,
                     onMeasured = if (!landscape && (!scrollControls || p >= .999f)) { size -> measuredControls = size } else null)
             }
         }
@@ -452,7 +452,7 @@ internal fun NowPlayingStage(
                 }
                 .testTag("travel-sleeve")
                 .then(
-                    if (coverInteractive)
+                    if (coverInteractive && !split)
                         Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -499,18 +499,31 @@ internal fun NowPlayingStage(
         if (prepareLyrics || (expandedAlpha > 0f && (focusProgress > 0f || focusLyrics))) {
             // Lay out the lyrics at their destination size. Reflowing each line while the
             // dock grows also restarts the scroll that keeps the current lyric in focus.
-            val fullWidth = if (landscape && !mobile) lane else minOf(expandedWidth - 24.dp, 568.dp)
-            val fullLeft = if (landscape && !mobile) stageLeft else (expandedWidth - fullWidth) / 2
-            val fullBottom = if (mobile) expandedHeight - bottomInset - 16.dp else if (landscape) expandedHeight - 12.dp else artTop + artSize
-            val sideLane = (minOf(expandedWidth, 1240.dp) - gap) / 2
-            val sideLeft = (expandedWidth + gap) / 2
-            val amount = if (split) focusProgress else 1f
-            val sideMargin = maxOf(if (mobile) safeTop else 64.dp, (expandedHeight * .075f).coerceAtMost(96.dp))
-            val top = lerp(sideMargin, if (mobile) safeTop + mobileMargin else 64.dp, amount)
-            val lyricWidth = lerp(sideLane, fullWidth, amount)
-            val lyricHeight = (lerp(expandedHeight - sideMargin, fullBottom, amount) - top).coerceAtLeast(0.dp)
+            // A single-column desktop replaces just the sleeve. The transport stays put.
+            val sideMargin = maxOf(64.dp, (expandedHeight * .075f).coerceAtMost(96.dp))
+            val top = when {
+                split -> sideMargin
+                mobile -> safeTop + mobileMargin
+                else -> maxOf(64.dp, artTop)
+            }
+            val lyricWidth = when {
+                split -> lane
+                mobile -> minOf(expandedWidth - 24.dp, 568.dp)
+                else -> artSize
+            }
+            val bottom = when {
+                split -> expandedHeight - sideMargin
+                mobile -> expandedHeight - bottomInset - 16.dp
+                else -> artTop + artSize
+            }
+            val lyricHeight = (bottom - top).coerceAtLeast(0.dp)
+            val left = when {
+                split -> (expandedWidth + gap) / 2
+                mobile -> (expandedWidth - lyricWidth) / 2
+                else -> artLeft
+            }
             val scale = minOf(width / expandedWidth, height / expandedHeight)
-            val center = (lerp(sideLeft, fullLeft, amount) + lyricWidth / 2) * (width / expandedWidth)
+            val center = (left + lyricWidth / 2) * (width / expandedWidth)
             Box(Modifier.offset(center - lyricWidth * scale / 2, top * scale)
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .size(lyricWidth, lyricHeight)
@@ -523,7 +536,12 @@ internal fun NowPlayingStage(
                     if (mobile) translationX = size.width * .18f * (1f - focusProgress)
                     alpha = expandedAlpha * if (split) 1f else focusProgress
                 }, contentAlignment = Alignment.Center) {
-                Lyrics(s, compact = !split)
+                if (!mobile && !split) {
+                    Column(Modifier.fillMaxSize()) {
+                        Action(Glyph.Cover, "显示封面", { s.lyrics = false }, ActionTone.Ghost)
+                        Box(Modifier.weight(1f)) { Lyrics(s, compact = true) }
+                    }
+                } else Lyrics(s, compact = !split)
             }
         }
         if (mobile && expandedAlpha > 0f) {
@@ -541,15 +559,16 @@ internal fun NowPlayingStage(
         }
         if (mobile && !focusLyrics && !toolsBelow && expandedAlpha > 0f) {
             Box(Modifier.align(Alignment.TopEnd).padding(top = safeTop, end = 8.dp).width(48.dp).alpha(expandedAlpha)) {
-                PlayerTools(s, current, split, short)
+                PlayerTools(s, current, short)
             }
         }
         if (!mobile && expandedAlpha > 0f) {
             // Keep secondary actions in the window chrome, outside the centred playback stack.
-            val available = if (split) expandedWidth / 2 else expandedWidth - WindowControlsInset - 24.dp
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 16.dp)
+            val caption = studio.iey.navigation.LocalCaptionSize.current.width
+            val available = (if (split) expandedWidth / 2 else expandedWidth - WindowControlsInset - 24.dp) - caption
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 16.dp + caption)
                 .widthIn(max = available.coerceAtLeast(100.dp)).alpha(expandedAlpha)) {
-                PlayerTools(s, current, split, short)
+                PlayerTools(s, current, short)
             }
         }
         val dockAlpha = if (compact) ((.38f - p) / .20f).coerceIn(0f, 1f) else (1f - p / .16f).coerceIn(0f, 1f)
@@ -623,7 +642,7 @@ private fun transportNeighbor(s: PlayerState): Modifier {
 
 @Composable
 private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, phase: () -> Float,
-    fraction: () -> Float, short: Boolean, landscape: Boolean, split: Boolean, scrollControls: Boolean, toolsBelow: Boolean,
+    fraction: () -> Float, short: Boolean, landscape: Boolean, scrollControls: Boolean, toolsBelow: Boolean,
     onMeasured: ((Int) -> Unit)?) {
     val cs = MaterialTheme.colorScheme
     val largeText = LocalDensity.current.fontScale > 1.25f
@@ -718,14 +737,14 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
                 )
             }
         }
-        if (toolsBelow) PlayerTools(s, current, split, short)
+        if (toolsBelow) PlayerTools(s, current, short)
     }
 }
 
 private class ToolAction(val icon: Glyph, val label: String, val click: () -> Unit)
 
 @Composable
-private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, short: Boolean) {
+private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
     val scope = rememberCoroutineScope()
     val mobile = LocalMobileUi.current
     var more by remember { mutableStateOf(false) }
@@ -739,8 +758,6 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, split: Boolean, s
     val liked = s.isLiked(current.id)
     val actions = buildMap {
         if (!current.id.isDeviceSong) put(PlayerTool.Favorite, ToolAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌") { scope.launch { s.favorite() } })
-        if (!mobile) put(PlayerTool.Lyrics, ToolAction(if (s.lyrics) Glyph.Cover else Glyph.Lyrics,
-            if (s.lyrics) "返回封面" else if (split) "全屏歌词" else "切换歌词") { s.lyrics = !s.lyrics })
         put(PlayerTool.Queue, ToolAction(Glyph.Queue, "待播队列") { s.queue = true })
         if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.commentsTrack = current })
         put(PlayerTool.Info, ToolAction(Glyph.Quality, "音质") { quality = true })
