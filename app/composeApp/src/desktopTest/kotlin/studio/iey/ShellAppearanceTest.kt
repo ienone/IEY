@@ -112,11 +112,6 @@ class ShellAppearanceTest {
             val field = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "custom-hex" }
             assertTrue(field.config[SemanticsActions.SetText].action!!.invoke(androidx.compose.ui.text.AnnotatedString("#03AE96")))
             repeat(4) { frame() }
-            System.getProperty("iey.qa")?.let { dir ->
-                scene.render(time).use { image ->
-                    image.encodeToData()!!.use { java.io.File(dir, "custom-color.png").writeBytes(it.bytes) }
-                }
-            }
             assertTrue(control("应用", Role.Button).config[SemanticsActions.OnClick].action!!.invoke())
             assertEquals(0x03ae96, state.customRgb)
             val detail = nodes().single { it.config.getOrNull(SemanticsProperties.TestTag) == "settings-detail" }

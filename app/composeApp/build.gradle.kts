@@ -222,42 +222,23 @@ if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningI
     }
 }
 
-val qaDirectory = rootProject.file("../qa_artifacts/frontend").canonicalFile
 val desktopTests = tasks.named<Test>("desktopTest") {
     dependsOn(buildDesktopRust)
     systemProperty("jna.library.path", rustRelease)
     inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
     exclude("**/LiveNeteaseTest.class")
-    outputs.files(fileTree(qaDirectory) {
-        include("*.png")
-        exclude("live_*.png", "expanded_dark_home_playlists.png")
-    })
-    systemProperty("iey.qa", qaDirectory)
     systemProperty("java.awt.headless", "true")
 }
 
 tasks.register<Test>("liveNeteaseTest") {
     group = "verification"
-    description = "Verify live NetEase data, artwork and desktop playback"
+    description = "Verify live NetEase data, login QR rendering and desktop playback"
     testClassesDirs = desktopTests.get().testClassesDirs
     classpath = desktopTests.get().classpath
+    dependsOn(buildDesktopRust)
     include("**/LiveNeteaseTest.class")
     systemProperty("jna.library.path", rustRelease)
-    systemProperty("iey.qa", qaDirectory)
     systemProperty("java.awt.headless", "true")
-    filter.excludeTestsMatching("*.account*Preview")
     testLogging.showStandardStreams = true
-    outputs.upToDateWhen { false }
-}
-
-tasks.register<Test>("accountPreview") {
-    group = "verification"
-    description = "Render IEY with the signed-in macOS account and actual artwork"
-    testClassesDirs = desktopTests.get().testClassesDirs
-    classpath = desktopTests.get().classpath
-    filter.includeTestsMatching("studio.iey.LiveNeteaseTest.account*Preview")
-    systemProperty("jna.library.path", rustRelease)
-    systemProperty("iey.qa", qaDirectory.resolve("account"))
-    systemProperty("java.awt.headless", "true")
     outputs.upToDateWhen { false }
 }
