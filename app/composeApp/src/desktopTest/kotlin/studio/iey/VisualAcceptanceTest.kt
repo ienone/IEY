@@ -1885,6 +1885,69 @@ class VisualAcceptanceTest {
     }
 
     @Test
+    fun miniPlayerSwipesOnlyCommitOnReleaseAndPreserveTapAndVerticalDrag() {
+        val songs = runBlocking { LocalIeyRepository.dailySongs().take(3) }
+        val state = PlayerState().apply { play(songs[1], songs, "daily") }
+        val view = scene(390, 844, Gesture()) {
+            CompositionLocalProvider(LocalMobileUi provides true) { IeyApp(state, runClock = false) }
+        }
+        var time = 0L
+        fun advance(count: Int = 36) = repeat(count) { time += 16_666_667L; view.render(time).close() }
+        fun point() = view.nodes().single {
+            it.config.getOrNull(SemanticsProperties.TestTag) == "dock-title"
+        }.boundsInRoot.center
+        fun event(type: PointerEventType, at: Offset, frames: Int = 2) {
+            view.sendPointerEvent(type, at, type = PointerType.Touch, timeMillis = time / 1_000_000L)
+            advance(frames)
+        }
+        fun drag(delta: Offset, inspect: () -> Unit = {}) {
+            val start = point()
+            event(PointerEventType.Press, start)
+            for (step in 1..5) event(PointerEventType.Move, start + delta * (step / 5f))
+            inspect()
+            event(PointerEventType.Release, start + delta)
+            advance(60)
+        }
+        try {
+            advance()
+            drag(Offset(-100f, 0f)) {
+                assertEquals(songs[1].id, state.track?.id)
+                assertTrue(view.hasText("下一首"))
+                view.render(time).use { image ->
+                    image.encodeToData()!!.use { save("phone-swipe-next", ImageIO.read(ByteArrayInputStream(it.bytes))) }
+                }
+            }
+            assertEquals(songs[2].id, state.track?.id)
+            assertEquals(0f, state.expansionTarget)
+            drag(Offset(32f, 0f))
+            assertEquals(songs[2].id, state.track?.id)
+            drag(Offset(100f, 0f)) { assertTrue(view.hasText("上一首")) }
+            assertEquals(songs[1].id, state.track?.id)
+            // A short, fast flick should work even below the distance threshold.
+            val flick = point()
+            event(PointerEventType.Press, flick, 1)
+            event(PointerEventType.Move, flick - Offset(25f, 0f), 1)
+            event(PointerEventType.Move, flick - Offset(51f, 0f), 1)
+            event(PointerEventType.Release, flick - Offset(51f, 0f))
+            advance(60)
+            assertEquals(songs[2].id, state.track?.id)
+            state.changePlaybackMode(PlaybackMode.InOrder)
+            drag(Offset(-100f, 0f)) { assertFalse(view.hasText("下一首")) }
+            assertEquals(songs[2].id, state.track?.id)
+            drag(Offset(100f, 0f))
+            drag(Offset(8f, -310f))
+            assertEquals(songs[1].id, state.track?.id)
+            assertEquals(1f, state.expansionTarget)
+            state.expansionTarget = 0f
+            advance(90)
+            val tap = point()
+            event(PointerEventType.Press, tap)
+            event(PointerEventType.Release, tap)
+            assertEquals(1f, state.expansionTarget)
+        } finally { view.close() }
+    }
+
+    @Test
     fun dockGivesTitlesAndSeekingRoomAtIntermediateWidths() {
         for (width in listOf(390, 700, 1440)) {
             val state = PlayerState()

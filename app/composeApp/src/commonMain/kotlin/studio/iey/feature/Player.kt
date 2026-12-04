@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -846,6 +848,86 @@ private fun ElapsedTime(s: PlayerState, preview: State<Float?>, inDock: Boolean 
     else TimeLabel(seconds)
 }
 
+private class MiniSwipe {
+    var offset by mutableFloatStateOf(0f)
+    var entering by mutableStateOf(false)
+
+    suspend fun track(input: PointerInputScope, s: PlayerState, release: AnimationSpec<Float>) = with(input) {
+        coroutineScope {
+            val velocity = VelocityTracker()
+            val threshold = 54.dp.toPx()
+            val fling = 700.dp.toPx()
+            var distance = 0f
+            var version = 0
+            var settling: Job? = null
+            fun settle(commit: Boolean) {
+                val direction = -distance.sign.toInt()
+                if (commit && version == s.selectionVersion && s.canSwipeTrack(direction)) {
+                    s.skip(direction)
+                    entering = version != s.selectionVersion
+                    if (entering) offset = direction * threshold
+                }
+                if (s.reduced) {
+                    offset = 0f
+                    entering = false
+                } else settling = launch {
+                    val start = offset
+                    animate(start, 0f, animationSpec = release) { x, _ ->
+                        offset = x.coerceIn(min(start, 0f), max(start, 0f))
+                    }
+                    entering = false
+                }
+            }
+            try {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    version = s.selectionVersion
+                    var lastMove = down.uptimeMillis
+                    velocity.resetTracking()
+                    velocity.addPosition(down.uptimeMillis, down.position)
+                    // Leave taps and predominantly vertical motion to the dock's expand gesture.
+                    while (true) {
+                        val change = awaitPointerEvent().changes.singleOrNull() ?: return@awaitEachGesture
+                        if (!change.pressed || change.isConsumed || change.id != down.id) return@awaitEachGesture
+                        lastMove = change.uptimeMillis
+                        velocity.addPosition(lastMove, change.position)
+                        val travel = change.position - down.position
+                        if (travel.getDistance() < viewConfiguration.touchSlop) continue
+                        if (abs(travel.x) <= abs(travel.y)) return@awaitEachGesture
+                        settling?.cancel()
+                        entering = false
+                        change.consume()
+                        distance = travel.x
+                        break
+                    }
+                    fun follow() {
+                        // Keep the hint in view even on a long pull.
+                        val extra = (abs(distance) - threshold).coerceAtLeast(0f)
+                        offset = if (!s.canSwipeTrack(-distance.sign.toInt())) 0f
+                            else distance.sign * (min(abs(distance), threshold) + threshold * extra / (threshold + extra))
+                    }
+                    follow()
+                    val released = horizontalDrag(down.id) { change ->
+                        distance += change.positionChange().x
+                        lastMove = change.uptimeMillis
+                        velocity.addPosition(lastMove, change.position)
+                        change.consume()
+                        follow()
+                    }
+                    // A stationary up sample cancels the measured velocity of a short flick.
+                    val up = currentEvent.changes.firstOrNull()
+                    val speed = if (up != null && up.uptimeMillis - lastMove <= 80) velocity.calculateVelocity().x else 0f
+                    settle(released && (abs(distance) >= threshold ||
+                        (abs(distance) >= threshold / 3 && speed * distance.sign >= fling)))
+                }
+            } finally {
+                offset = 0f
+                entering = false
+            }
+        }
+    }
+}
+
 @Composable
 private fun MiniPlayer(
     s: PlayerState,
@@ -856,28 +938,40 @@ private fun MiniPlayer(
     dockWidth: Dp,
 ) {
     val cs = MaterialTheme.colorScheme
+    val swipe = remember(s) { MiniSwipe() }
+    val release = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     Row(
-        modifier,
+        Modifier.pointerInput(s) { swipe.track(this, s, release) }.then(modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(Modifier.weight(1f).testTag("dock-title")) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
-                    Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                }
+        Box(Modifier.weight(1f).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+            val hint by remember(swipe) { derivedStateOf { if (swipe.entering) 0 else -swipe.offset.sign.toInt() } }
+            if (hint != 0) {
+                Text(if (hint > 0) "下一首" else "上一首",
+                    Modifier.align(if (hint > 0) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft)
+                        .padding(horizontal = 6.dp).graphicsLayer {
+                            translationX = hint * (size.width + 12.dp.toPx() - abs(swipe.offset)).coerceAtLeast(0f)
+                            alpha = (abs(swipe.offset) / 54.dp.toPx()).coerceIn(0f, 1f)
+                        }, style = MaterialTheme.typography.labelMedium, color = cs.primary, maxLines = 1)
             }
-            Wave(
-                fraction,
-                morph.coerceIn(0f, 1f),
-                phase,
-                Modifier.fillMaxWidth().padding(end = 6.dp).testTag("mini-wave"),
-                accent = cs.primary,
-                remaining = cs.onSurfaceVariant.copy(alpha = .38f),
-                amplitudeDp = 1.5.dp,
-                strokeDp = 2.dp,
-            )
+            Column(Modifier.fillMaxWidth().testTag("dock-title").graphicsLayer {
+                translationX = swipe.offset
+                alpha = if (swipe.entering) (1f - abs(swipe.offset) / 64.dp.toPx()).coerceIn(0f, 1f) else 1f
+            }) {
+                Label(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                Wave(
+                    fraction,
+                    morph.coerceIn(0f, 1f),
+                    phase,
+                    Modifier.fillMaxWidth().padding(end = 6.dp).testTag("mini-wave"),
+                    accent = cs.primary,
+                    remaining = cs.onSurfaceVariant.copy(alpha = .38f),
+                    amplitudeDp = 1.5.dp,
+                    strokeDp = 2.dp,
+                )
+            }
         }
         Transport(
             s.playing,
