@@ -182,7 +182,7 @@ private fun SharedTransitionScope.StackedDeck(
         }
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     Column(
-        Modifier.width(cover),
+        Modifier.width(cover).then(if (!LocalMobileUi.current && depth > 0) Modifier.shelfKeys(step) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -307,7 +307,7 @@ private fun SharedTransitionScope.StackedDeck(
                     Box(Modifier.size(cover)) {
                         Artwork(
                             sleeve,
-                            sharedArt("cover${list.id}").fillMaxSize()
+                            sharedArt("cover${list.id}").fillMaxSize().clip(RoundedCornerShape(24.dp))
                                 .testTag("deck-cover-${list.id}"),
                             radius = 0.dp,
                             captionPalette = s.artworkPalette(sleeve),

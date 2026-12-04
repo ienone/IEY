@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
 
 package studio.iey
 
@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.testTag
@@ -3133,6 +3134,49 @@ class VisualAcceptanceTest {
             assertTrue(window.isMinimized)
             press("关闭窗口")
             assertTrue(closed)
+        }
+    }
+
+    @Test
+    fun desktopShelvesNavigateWithKeyboardAndKeepVisibleBoundsOnReturn() {
+        for (home in listOf(true, false)) {
+            val player = PlayerState(root = if (home) Tab.Home else Tab.Discover)
+            val view = scene(1280, 960, Gesture()) { IeyApp(player, runClock = false) }
+            var time = 0L
+            fun frame() { time += 32_000_000L; view.render(time).close() }
+            fun settle() = repeat(36) { frame() }
+            fun key(key: Key) {
+                view.sendKeyEvent(KeyEvent(key, KeyEventType.KeyDown))
+                view.sendKeyEvent(KeyEvent(key, KeyEventType.KeyUp))
+                settle()
+            }
+            fun card(index: Int): SemanticsNode = view.nodes().first {
+                if (home) it.config.getOrNull(SemanticsProperties.TestTag) == "daily-card-$index"
+                else player.playlists[index].name in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() &&
+                    it.config.contains(SemanticsActions.RequestFocus)
+            }
+            AutoCloseable { view.close() }.use {
+                settle()
+                check(card(0).config[SemanticsActions.RequestFocus].action!!.invoke())
+                settle()
+                key(Key.DirectionRight)
+                assertTrue(card(1).config[SemanticsProperties.Focused])
+                key(Key.Enter)
+                if (home) {
+                    assertEquals(player.daily[1].id, player.track?.id)
+                } else {
+                    assertEquals("list/${player.playlists[1].id}", player.stack.last())
+                    player.goBack()
+                    repeat(36) {
+                        frame()
+                        val covers = view.nodes().filter {
+                            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("playlist-art-") == true
+                        }.map { it.boundsInRoot }.filter { it.width > 2f }.sortedBy { it.left }
+                        assertTrue(covers.zipWithNext().all { (a, b) -> a.right <= b.left + 1f }, "Overlapping sleeves $covers")
+                    }
+                    assertTrue(card(1).boundsInRoot.width > 100f)
+                }
+            }
         }
     }
 

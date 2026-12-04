@@ -220,15 +220,19 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                 }
             }
             if (stage >= 1) item("playlists") {
+                val navigation = rememberShelfNavigation(s.playlists.size, s.reduced)
                 Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         itemVerticalAlignment = Alignment.CenterVertically) {
                         SectionTitle("推荐歌单") { s.open("playlists") }
-                        FilledTonalButton(onClick = { s.open("browse-playlists") },
-                            modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                            Symbol(Glyph.Discover, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("歌单广场")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!compact) navigation.Arrows("推荐歌单")
+                            FilledTonalButton(onClick = { s.open("browse-playlists") },
+                                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+                                Symbol(Glyph.Discover, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("歌单广场")
+                            }
                         }
                     }
                     if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus, loading = { label ->
@@ -237,7 +241,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                             else LoadingCarousel(label, 290.dp, 180.dp)
                         }
                     }) { s.playlistsRetry++ }
-                    else RecommendedSleeves(s)
+                    else RecommendedSleeves(s, navigation, compact)
                 }
             }
             if (stage >= 2) {
@@ -285,10 +289,10 @@ private fun LazyListScope.newSongRows(
 private fun shelfCoverWidth(width: Dp) = ((width - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
 
 @Composable
-private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
+private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState, navigation: ShelfNavigation, compact: Boolean) {
     val lists = s.playlists
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 540.dp
+        val narrow = maxWidth < 540.dp && (compact || LocalMobileUi.current)
         if (narrow) {
             val shelf = rememberLazyListState()
             val side = shelfCoverWidth(maxWidth)
@@ -301,26 +305,32 @@ private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState) {
             }
             return@BoxWithConstraints
         }
-        val state = rememberCarouselState { lists.size }
         HorizontalMultiBrowseCarousel(
-            state = state, preferredItemWidth = 290.dp,
+            state = navigation.state, preferredItemWidth = 290.dp,
             modifier = Modifier.fillMaxWidth().height(180.dp).testTag("discover-sleeves"),
             itemSpacing = 8.dp, minSmallItemWidth = 54.dp, maxSmallItemWidth = 86.dp,
         ) { index ->
             val list = lists[index]
             val info = carouselItemDrawInfo
-            BoxWithConstraints(Modifier.fillMaxSize().clip(rememberMaskShape(RoundedCornerShape(20.dp)))) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 val fullWidth = maxWidth
-                Artwork(
-                    list.sleeve,
-                    sharedArt("cover${list.id}").fillMaxSize().testTag("playlist-art-${list.id}"),
-                    radius = 0.dp,
-                    captionPalette = s.artworkPalette(list.sleeve),
-                    onPalette = { s.cacheTrackPalette(list.sleeve, it) },
-                )
-                Box(Modifier.matchParentSize().visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(20.dp))
+                val shape = RoundedCornerShape(20.dp)
+                Box(navigation.item(index).fillMaxSize().visibleCarouselItem { info.maskRect }.clip(shape)
                     .artClickable(list.sleeve) { s.openPlaylist(list) }
                     .semantics { contentDescription = list.name }) {
+                    // Only the selected sleeve travels. Its overlay must own the visible
+                    // bounds and rounded clip, even while detached from the carousel.
+                    val flight = if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier
+                    Box(flight.fillMaxSize().clip(shape).testTag("playlist-art-${list.id}")) {
+                        Artwork(
+                            list.sleeve,
+                            Modifier.align(Alignment.Center).wrapContentSize(unbounded = true)
+                                .requiredSize(fullWidth, 180.dp),
+                            radius = 0.dp,
+                            captionPalette = s.artworkPalette(list.sleeve),
+                            onPalette = { s.cacheTrackPalette(list.sleeve, it) },
+                        )
+                    }
                     Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
                         .graphicsLayer {
                             alpha = ((info.maskRect.width - 148.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f)

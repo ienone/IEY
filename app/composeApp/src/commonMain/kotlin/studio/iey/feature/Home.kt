@@ -154,6 +154,7 @@ internal fun SectionPlay(
 private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
     val compact = t.size == SizeClass.Compact
     val songs = s.daily
+    val navigation = rememberShelfNavigation(songs.size, s.reduced)
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -171,6 +172,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                 ) { s.open("daily") }
                 Spacer(Modifier.weight(1f))
                 if (guest && !compact) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+                if (!compact) navigation.Arrows(heading)
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
             }
             // Leave room for the section heading and a gap above the dock in landscape.
@@ -186,10 +188,9 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                 StatusLine(s.songsStatus, loading = { LoadingCarousel(it, leadWidth, height) }) { s.dailyRetry++ }
                 return@Column
             }
-            val state = rememberCarouselState { songs.size }
             val peek = if (largeText) 40.dp else minOf(leadWidth * .66f, width - leadWidth - 8.dp)
             HorizontalMultiBrowseCarousel(
-                state = state,
+                state = navigation.state,
                 preferredItemWidth = leadWidth,
                 modifier = Modifier.fillMaxWidth().height(height),
                 itemSpacing = 8.dp,
@@ -203,7 +204,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                     val fullWidth = maxWidth
                     SongActions(s, track, Modifier.fillMaxSize()) { menu ->
                         Box(
-                            Modifier.fillMaxSize()
+                            navigation.item(index).fillMaxSize()
                                 .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .testTag("daily-card-$index")
