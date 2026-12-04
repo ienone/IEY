@@ -63,7 +63,7 @@ impl From<CommentRow> for SongComment {
             .find_map(|reply| {
                 let content = reply.content.filter(|s| !s.is_empty())?;
                 Some(match reply.user {
-                    Some(author) => format!("{} · {content}", author.nickname),
+                    Some(author) => format!("{}：{content}", author.nickname),
                     None => content,
                 })
             });

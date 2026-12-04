@@ -22,7 +22,7 @@ internal fun FloatingPlayerWindow(s: PlayerState) {
     var pinned by remember { mutableStateOf(true) }
     val window = rememberWindowState(width = 520.dp, height = 204.dp)
     Window(onCloseRequest = { s.floatingPlayer = false }, state = window, alwaysOnTop = pinned,
-        title = "IEY · 桌面歌词") {
+        title = "IEY　桌面歌词") {
         SideEffect { this.window.minimumSize = java.awt.Dimension(360, 160) }
         IeyTheme(s.playbackPalette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainerLow) {

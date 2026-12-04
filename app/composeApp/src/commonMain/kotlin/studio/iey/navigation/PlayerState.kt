@@ -593,7 +593,7 @@ class PlayerState(
                         fmIndex = 0
                         fmStatus = ""
                         if (fmActive) play(fresh.first(), fresh, "fm")
-                        notice = PlayerNotice("私人 FM · ${mode.label}")
+                        notice = PlayerNotice("私人 FM　${mode.label}")
                     }
                 }, { notice = PlayerNotice("暂时无法切换 FM 模式") })
             } finally { fmLoading = false }
@@ -1617,7 +1617,7 @@ class PlayerState(
             "album" -> id?.let { (track?.album?.takeIf(String::isNotBlank) ?: "专辑") to "album/$it" }
             "artist" -> id?.let { "歌手" to "artist/$it" }
             "similar" -> id?.let { "相似歌曲" to "similar/$it" }
-            "search", "lyric-search" -> "搜索 · ${source.substringAfter('/')}" to Tab.Search.name
+            "search", "lyric-search" -> "搜索：${source.substringAfter('/')}" to Tab.Search.name
             "heart" -> "心动模式" to source.split('/').take(3).joinToString("/")
             "shared-song" -> id?.let { "分享的歌曲" to "shared-song/$it" }
             "device" -> "本地音乐" to "device"

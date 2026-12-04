@@ -120,7 +120,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                 SettingsPane.Keyboard -> "桌面播放与导航"
                 SettingsPane.Appearance -> listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
                 SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
-                    "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString(" · ")
+                    "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString("　")
                 SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
                     if (s.audio == null) "" else "　" + s.preferredQuality.label
             }
@@ -140,7 +140,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
             val desktop = LocalPlaybackKeyboard.current != null
             SegmentedSettings("播放页") {
                 playerLayoutChoices(s, desktop = desktop)
-                toggle("启动时优先显示歌词", s.openWithLyrics, "下次启动后，展开播放器时先看歌词") { s.openWithLyrics = it }
+                toggle("启动时优先显示歌词", s.openWithLyrics) { s.openWithLyrics = it }
             }
             val system = LocalSystemMediaSettings.current
             if (system != null) SegmentedSettings("系统媒体控制") {
@@ -204,7 +204,7 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
                 if (s.canRememberPlayback) {
                     toggle("记住上次播放", s.rememberPosition, "在本机保存队列与进度", s::rememberPlayback)
                     if (s.rememberPosition && s.audio != null) {
-                        toggle("启动时继续播放", s.autoResume, "打开应用后从上次停下的位置开始播放") { s.autoResume = it }
+                        toggle("启动时继续播放", s.autoResume) { s.autoResume = it }
                     }
                 }
             }
@@ -455,13 +455,13 @@ internal fun SettingsRows.lyricChoices(s: PlayerState) {
     toggle("柔化远处歌词", s.lyricBlur) { s.lyricBlur = it }
     choice("歌词字号", LyricSize.entries, s.lyricSize, { it.label }) { s.lyricSize = it }
     toggle("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
-    toggle("显示音译", s.lyricRomanization, "有音译时，在原词下方显示读音") { s.lyricRomanization = it }
+    toggle("显示音译", s.lyricRomanization) { s.lyricRomanization = it }
     toggle("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
 }
 
 internal fun SettingsRows.playerLayoutChoices(s: PlayerState, showWideOptions: Boolean = true, desktop: Boolean = false) {
     if (desktop)
-        toggle("桌面歌词与迷你播放器", s.floatingPlayer, "在独立窗口显示，可置于其他窗口上方") { s.floatingPlayer = it }
+        toggle("桌面歌词与迷你播放器", s.floatingPlayer) { s.floatingPlayer = it }
     toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
     toggle("极简模式", !s.showPlayerTools) { minimal ->
         s.showPlayerTools = !minimal
