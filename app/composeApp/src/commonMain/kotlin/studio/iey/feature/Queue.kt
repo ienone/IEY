@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -50,6 +51,7 @@ import studio.iey.data.PlaybackMode
 import studio.iey.data.TrackSummary
 import studio.iey.data.seconds
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.QueueRow
 
 @Composable
 internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false, wide: Boolean = false) {
@@ -58,18 +60,17 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     val input = LocalInputModeManager.current
     LaunchedEffect(pinned) { if (!pinned && input.inputMode == InputMode.Keyboard) close.requestFocus() }
     val song = s.track
-    val queue = s.upcoming
-    val upcoming = s.pendingRows
-    val editable = !s.fmActive && upcoming.isNotEmpty()
-    var editing by remember(editable, s.queueSource) { mutableStateOf(false) }
+    // A reorder changes the list, but not the heading or the player controls.
+    val count by remember(s) { derivedStateOf(structuralEqualityPolicy()) { s.pendingRows.size } }
+    val editable = !s.fmActive && count > 0
+    var editing by rememberSaveable(editable, s.queueSource) { mutableStateOf(false) }
     var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
     val inputFilter = rememberListFilter(searching)
     val needle = inputFilter.value.text.trim()
-    val matches = if (needle.isEmpty()) null else remember(upcoming, needle) {
-        upcoming.indices.filter { upcoming[it].song.matchesQuery(needle) }
+    val searched = if (needle.isEmpty()) null else s.pendingRows
+    val matches = searched?.let { rows ->
+        remember(rows, needle) { rows.indices.filter { rows[it].song.matchesQuery(needle) } }
     }
-    val visibleCount = matches?.size ?: upcoming.size
-    fun queueSlot(index: Int) = matches?.get(index) ?: index
     var saving by remember { mutableStateOf<List<ULong>?>(null) }
     saving?.let { CopyTracksDialog(s, it) { saving = null } }
     var clearing by remember { mutableStateOf(false) }
@@ -116,7 +117,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
         .semantics { paneTitle = "待播队列" }.testTag("queue-panel"),
         shape = if (pinned) androidx.compose.ui.graphics.RectangleShape else shape,
         color = if (pinned) androidx.compose.ui.graphics.Color.Transparent else cs.surfaceContainerLow) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             if (!pinned || searching) Column(Modifier.fillMaxWidth().then(handle).testTag("queue-heading").padding(top = 10.dp)) {
                 if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp)
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
@@ -127,33 +128,33 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                         if (wide && song != null && !s.fmActive) QueueMode(s)
                     } else Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                     if (togglePin != null && !pinned) PinAction(false, togglePin)
-                    if (upcoming.isNotEmpty() && !editing && !searching)
+                    if (count > 0 && !editing && !searching)
                         Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
                     if (!pinned) Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
                         modifier = Modifier.focusRequester(close))
                 }
             }
             if (wide && searching) Spacer(Modifier.height(8.dp))
-            if (searching && visibleCount == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
+            if (searching && (matches?.size ?: count) == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
             QueueColumns(s, song.takeUnless { searching }, pinned, wide) {
                 val section = when {
-                    upcoming.isNotEmpty() -> "接下来　${upcoming.size} 首"
+                    count > 0 -> "接下来　$count 首"
                     s.fmActive -> "下一首由私人 FM 推荐"
                     else -> "没有待播歌曲"
                 }
                 if (!wide || !searching) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val canSave = editing && s.repository is studio.iey.data.PlaylistManagement &&
-                        s.account != null && queue.none { it.id.isDeviceSong }
+                        s.account != null && s.upcoming.none { it.id.isDeviceSong }
                     val stacked = maxWidth < (if (canSave) 360.dp else 256.dp) * LocalDensity.current.fontScale
                     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
                         if (stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true,
                             modifier = Modifier.padding(top = 8.dp))
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (!stacked) Label(section, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.weight(1f))
-                            if (pinned && upcoming.isNotEmpty() && !editing && !searching)
+                            if (pinned && count > 0 && !editing && !searching)
                                 Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
                             if (editing) {
-                                if (canSave) TextButton(onClick = { saving = queue.map { it.id }.distinct() }) { Text("保存到歌单") }
+                                if (canSave) TextButton(onClick = { saving = s.upcoming.map { it.id }.distinct() }) { Text("保存到歌单") }
                                 TextButton(onClick = { clearing = true }) { Text("清空待播") }
                             } else if (song != null && !s.fmActive) QueueMode(s)
                             if (stacked) Spacer(Modifier.weight(1f))
@@ -162,82 +163,97 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                         }
                     }
                 }
-                LazyColumn(state = list, modifier = Modifier.weight(1f).testTag("queue-list")
+                LazyColumn(state = list, modifier = Modifier.weight(1f, fill = !compact || searching).testTag("queue-list")
                     .then(if (editing) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val upcoming = searched ?: s.pendingRows
+                    val visibleCount = matches?.size ?: upcoming.size
+                    fun queueSlot(index: Int) = matches?.get(index) ?: index
                     items(visibleCount, key = { index -> upcoming[queueSlot(index)].key }) { index ->
                         val slot = queueSlot(index)
-                        val row = upcoming[slot]
-                        val track = row.song
-                        val top = if (index == 0) 18.dp else 4.dp
-                        val bottom = if (index == visibleCount - 1) 18.dp else 4.dp
-                        var actions by remember(editing) { mutableStateOf(false) }
-                        val lifted = sorting.active == row.key
-                        val itemShape = if (lifted) RoundedCornerShape(14.dp) else RoundedCornerShape(top, top, bottom, bottom)
-                        Box(Modifier.zIndex(if (lifted) 1f else 0f)
-                            .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
-                            .then(if (lifted) Modifier.drawBehind {
-                                drawRoundRect(cs.secondaryContainer.copy(alpha = .45f), cornerRadius = CornerRadius(12.dp.toPx()))
-                                val y = 2.dp.toPx()
-                                drawLine(cs.secondary, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 3.dp.toPx())
-                                drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
-                            } else Modifier)) {
-                            fun queuePosition(): Int {
-                                val next = s.pendingRows
-                                return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
-                            }
-                            val remove = { s.removeQueuedSong(queuePosition()) }
-                            val playNext = {
-                                s.moveQueuedSong(queuePosition(), 0)
+                        QueueEntry(s, upcoming[slot], rememberUpdatedState(slot), index == 0, index == visibleCount - 1,
+                            compact, editable, editing, sorting, showStart = { showQueueStart = true }) {
+                            if (searching) {
+                                searching = false
                                 showQueueStart = true
                             }
-                            QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
-                                Row(Modifier.fillMaxWidth().graphicsLayer {
-                                        translationY = sorting.translation(row.key)
-                                        if (lifted) {
-                                            this.shape = itemShape
-                                            shadowElevation = 5.dp.toPx()
-                                            scaleX = .97f
-                                        }
-                                    }
-                                    .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
-                                    .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
-                                        if (editing) actions = true
-                                        else queuePosition().takeIf { it >= 0 }?.let {
-                                            s.skip(it + 1)
-                                            if (searching) {
-                                                searching = false
-                                                showQueueStart = true
-                                            }
-                                        }
-                                    }
-                                    .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null, current = false)
-                                    SongCaption(track, Modifier.weight(1f), maxLines = 2)
-                                    if (!editing) {
-                                        if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
-                                    } else Box {
-                                        IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
-                                            .testTag("queue-handle-${track.id}")
-                                            .semantics { contentDescription = "${track.name}的队列操作" }) {
-                                            Symbol(Glyph.DragHandle, Modifier.size(24.dp), cs.onSurfaceVariant)
-                                        }
-                                        IeyMenu(actions, onDismissRequest = { actions = false }) {
-                                            fun move(to: Int) {
-                                                actions = false
-                                                s.moveQueuedSong(queuePosition(), to)
-                                            }
-                                            if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
-                                            if (index < upcoming.lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
-                                            if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
-                                            if (index < upcoming.lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(upcoming.lastIndex) })
-                                        }
-                                    }
-                                }
-                            }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Keep the moving position out of composition. Only an action or an open menu needs it.
+@Composable
+private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: State<Int>, first: Boolean,
+    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag,
+    showStart: () -> Unit, chosen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val track = row.song
+    var actions by remember(editing) { mutableStateOf(false) }
+    val lifted = sorting.active == row.key
+    val itemShape = if (lifted) RoundedCornerShape(14.dp) else groupedRowShape(first, last, 18.dp)
+    Box(Modifier.zIndex(if (lifted) 1f else 0f)
+        .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
+        .then(if (lifted) Modifier.drawBehind {
+            drawRoundRect(cs.secondaryContainer.copy(alpha = .45f), cornerRadius = CornerRadius(12.dp.toPx()))
+            val y = 2.dp.toPx()
+            drawLine(cs.secondary, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 3.dp.toPx())
+            drawCircle(cs.secondary, 3.dp.toPx(), Offset(3.dp.toPx(), y))
+        } else Modifier)) {
+        fun queuePosition(): Int {
+            val slot = position.value
+            val next = s.pendingRows
+            return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
+        }
+        val remove = { s.removeQueuedSong(queuePosition()) }
+        val playNext = {
+            s.moveQueuedSong(queuePosition(), 0)
+            showStart()
+        }
+        QueueSwipe(editable, itemShape, s.reduced, remove, playNext) {
+            Row(Modifier.fillMaxWidth().graphicsLayer {
+                    translationY = sorting.translation(row.key)
+                    if (lifted) {
+                        this.shape = itemShape
+                        shadowElevation = 5.dp.toPx()
+                        scaleX = .97f
+                    }
+                }
+                .clip(itemShape).background(if (lifted) cs.secondaryContainer else cs.surfaceContainer)
+                .artClickable(track.sleeve, onClickLabel = if (editing) "调整顺序" else "播放${track.name}") {
+                    if (editing) actions = true
+                    else queuePosition().takeIf { it >= 0 }?.let {
+                        s.skip(it + 1)
+                        chosen()
+                    }
+                }
+                .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null, current = false)
+                SongCaption(track, Modifier.weight(1f), maxLines = 2)
+                if (!editing) {
+                    if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
+                } else Box {
+                    IconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
+                        .testTag("queue-handle-${track.id}")
+                        .semantics { contentDescription = "${track.name}的队列操作" }) {
+                        Symbol(Glyph.DragHandle, Modifier.size(24.dp), cs.onSurfaceVariant)
+                    }
+                    IeyMenu(actions, onDismissRequest = { actions = false }) {
+                        val index = queuePosition()
+                        val lastIndex = s.pendingRows.lastIndex
+                        fun move(to: Int) {
+                            actions = false
+                            s.moveQueuedSong(queuePosition(), to)
+                        }
+                        if (index > 0) DropdownMenuItem(text = { Text("上移一位") }, onClick = { move(index - 1) })
+                        if (index < lastIndex) DropdownMenuItem(text = { Text("下移一位") }, onClick = { move(index + 1) })
+                        if (index > 1) DropdownMenuItem(text = { Text("下一首播放") }, onClick = { move(0) })
+                        if (index < lastIndex - 1) DropdownMenuItem(text = { Text("移到队尾") }, onClick = { move(lastIndex) })
                     }
                 }
             }
@@ -248,7 +264,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
 @Composable
 private fun QueueColumns(s: PlayerState, song: TrackSummary?, pinned: Boolean, wide: Boolean,
     content: @Composable ColumnScope.() -> Unit) {
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         if (wide && song != null) {
             Column(Modifier.fillMaxWidth(.39f).verticalScroll(rememberScrollState())) {
                 CurrentQueueSong(s, song, pinned)
@@ -362,19 +378,17 @@ private fun QueueSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boo
         }
     }
     SwipeToDismissBox(state = state, modifier = wheel.clip(shape), onDismiss = { direction ->
-        when (direction) {
-            SwipeToDismissBoxValue.EndToStart -> latestRemove()
-            SwipeToDismissBoxValue.StartToEnd -> scope.launch {
-                state.snapTo(SwipeToDismissBoxValue.Settled)
-                latestNext()
-            }
-            else -> Unit
+        if (direction != SwipeToDismissBoxValue.Settled) scope.launch {
+            // Undo restores the same lazy item key, including its saved swipe offset.
+            state.snapTo(SwipeToDismissBoxValue.Settled)
+            if (direction == SwipeToDismissBoxValue.EndToStart) latestRemove() else latestNext()
         }
     }, backgroundContent = {
         val deleting = wheelOffset < 0 || wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.EndToStart
         val scale by animateFloatAsState(if (state.targetValue != SwipeToDismissBoxValue.Settled || wheelOffset != 0f && abs(wheelOffset) >= threshold) 1.18f
             else if (wheelOffset != 0f || state.dismissDirection != SwipeToDismissBoxValue.Settled) 1f else .65f,
             if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio = .53f))
+        if (wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart) {
             val density = LocalDensity.current
             val offset = when {
