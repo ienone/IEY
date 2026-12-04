@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -2324,6 +2325,92 @@ class VisualAcceptanceTest {
             }
         } finally {
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun idlePlayerPreparationYieldsToInputAndReleasesItsSlots() = runBlocking {
+        val player = PlayerState()
+        val warmup = PlayerWarmup(quietMillis = 40)
+        val prepared = mutableListOf<String>()
+        var live = 0
+        @Composable fun part(name: String) {
+            DisposableEffect(Unit) {
+                prepared.add(name)
+                live++
+                onDispose { live-- }
+            }
+            androidx.compose.material3.Text(name, Modifier.testTag("warm-only"))
+        }
+        val view = scene(320, 240, Gesture(), context = coroutineContext) {
+            Box(Modifier.fillMaxSize().then(warmup.input)) {
+                warmup.Prepare(player, player.expansionTarget > 0f, true,
+                    controls = { part("controls") }, tools = { part("tools") }, backdrop = { part("backdrop") })
+            }
+        }
+        var time = 0L
+        suspend fun tick() {
+            time += 16_666_667L
+            view.render(time).close()
+            yield()
+            assertFalse(view.nodes().any { it.config.getOrNull(SemanticsProperties.TestTag) == "warm-only" })
+        }
+        try {
+            tick()
+            kotlinx.coroutines.delay(60)
+            repeat(20) { if (prepared.isEmpty()) tick() }
+            assertEquals(listOf("controls"), prepared)
+            view.sendPointerEvent(PointerEventType.Move, Offset(12f, 12f))
+            tick()
+            assertEquals(0, live)
+            assertEquals(listOf("controls"), prepared)
+            kotlinx.coroutines.delay(60)
+            repeat(20) { tick() }
+            assertEquals(listOf("controls", "tools", "backdrop"), prepared)
+            assertEquals(0, live)
+            player.expansionTarget = 1f
+            tick()
+            player.expansionTarget = 0f
+            tick()
+            assertEquals(Modifier, warmup.input)
+        } finally { view.close() }
+    }
+
+    @Test
+    fun openingOrClosingDuringPlayerPreparationDisposesPendingWork() = runBlocking {
+        for (open in listOf(true, false)) {
+            val player = PlayerState()
+            val warmup = PlayerWarmup(quietMillis = 0)
+            var started = false
+            var live = 0
+            var later = false
+            val view = scene(320, 240, Gesture(), context = coroutineContext) {
+                warmup.Prepare(player, player.expansionTarget > 0f, true, controls = {
+                    started = true
+                    DisposableEffect(Unit) {
+                        live++
+                        onDispose { live-- }
+                    }
+                }, tools = { SideEffect { later = true } }, backdrop = {})
+            }
+            var time = 0L
+            suspend fun tick() {
+                time += 16_666_667L
+                view.render(time).close()
+                yield()
+            }
+            try {
+                repeat(20) { if (!started) tick() }
+                assertTrue(started)
+                if (open) {
+                    player.expansionTarget = 1f
+                    repeat(8) { tick() }
+                    assertEquals(Modifier, warmup.input)
+                }
+            } finally { view.close() }
+            yield()
+            assertEquals(0, live)
+            assertFalse(later)
         }
     }
 
