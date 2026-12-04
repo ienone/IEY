@@ -9,6 +9,8 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.rememberNavigationEventState
 import studio.iey.navigation.backEvent
+import studio.iey.navigation.PanelMotion
+import studio.iey.navigation.slidePanel
 import studio.iey.navigation.panelVisibility
 import studio.iey.navigation.RouteTravelMillis
 import androidx.compose.foundation.background
@@ -53,6 +55,9 @@ import studio.iey.theme.ContentCornerRadius
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.DistinctRows
 import studio.iey.navigation.request
+
+internal fun listeningPanelShape(compact: Boolean) = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
 
 @Composable
 internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConstraintsScope.(Boolean, (() -> Unit)?) -> Unit) {
@@ -105,7 +110,7 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
         NavigationBackHandler(event, isBackEnabled = mobile && current != null, onBackCompleted = back)
         val drag = event.transitionState.backEvent
         val reveal = panelVisibility(current != null, drag.takeIf { thread == null })
-        SideEffect { if (current != null || reveal == 0f) retained = current }
+        if (current != null || !reveal.visible) SideEffect { retained = current }
         if (song != null) key(song.id) {
             EditableComments(s, song.id) {
                 SongCommentReader(song, s.repository, reveal, thread, drag, s.reduced, { thread = it }, back, close, if (docked) side else null, toggle)
@@ -115,7 +120,7 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
 }
 
 @Composable
-private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: Float, thread: SongComment?,
+private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: PanelMotion, thread: SongComment?,
     drag: NavigationEvent?, reduced: Boolean, select: (SongComment?) -> Unit, back: () -> Unit, close: () -> Unit, dock: Modifier?, toggle: (() -> Unit)?) {
     var latest by remember { mutableStateOf(false) }
     val main = key(latest) { rememberCommentFeed(cursorPaging = latest) { page, cursor ->
@@ -126,14 +131,13 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: F
     val panel: @Composable (Modifier, Boolean) -> Unit = { modifier, compact ->
         LaunchedEffect(thread?.id) { focus.requestFocus() }
         val colors = MaterialTheme.colorScheme
-        val shape = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
         Surface(modifier.testTag("comments-panel").semantics { paneTitle = "歌曲评论" }
             .onPreviewKeyEvent {
                 if (it.key != Key.Escape) false else {
                     if (it.type == KeyEventType.KeyDown) back()
                     true
                 }
-            }.focusRequester(focus).focusable(), shape = shape, color = colors.surfaceContainerLow) {
+            }.focusRequester(focus).focusable(), shape = listeningPanelShape(compact), color = colors.surfaceContainerLow) {
             Column(Modifier.padding(horizontal = if (compact) 18.dp else 20.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,14 +169,13 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: F
             val width = if (compact) maxWidth else minOf(maxWidth, 420.dp)
             val height = if (compact) minOf(maxHeight * .84f, 660.dp) else maxHeight
             val size = Modifier.align(if (compact) Alignment.BottomCenter else Alignment.CenterEnd)
-                .offset(if (compact) 0.dp else width * (1f - reveal), if (compact) height * (1f - reveal) else 0.dp)
+                .slidePanel(reveal, compact)
                 .size(width, height)
             panel(size, compact)
         }
     }
     if (LocalMobileUi.current) {
-        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = .42f * reveal))
-            .pointerInput(close) { detectTapGestures { close() } })
+        reveal.Scrim("关闭歌曲评论", close = close)
         reader()
     } else Dialog(back, properties = DialogProperties(usePlatformDefaultWidth = false), content = reader)
 }

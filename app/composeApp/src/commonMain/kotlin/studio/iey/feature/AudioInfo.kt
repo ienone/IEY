@@ -5,7 +5,6 @@ package studio.iey.feature
 import studio.iey.navigation.backEvent
 import studio.iey.navigation.panelVisibility
 import androidx.compose.foundation.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -37,29 +36,21 @@ internal fun BoxScope.AudioInfoOverlay(s: PlayerState, compact: Boolean) {
         isBackEnabled = s.audioInfo,
         onBackCompleted = { s.audioInfo = false },
     )
-    if (!s.audioInfo && visibility <= 0f) return
+    if (!s.audioInfo && !visibility.visible) return
     val colors = MaterialTheme.colorScheme
     val close = remember { FocusRequester() }
     val input = LocalInputModeManager.current
     LaunchedEffect(Unit) { if (input.inputMode == InputMode.Keyboard) close.requestFocus() }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = .38f * visibility)).clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClickLabel = "关闭音频信息",
-        ) {
-            s.audioInfo = false
-        }
-    )
+    visibility.Scrim("关闭音频信息", .38f) { s.audioInfo = false }
     val shape = if (compact) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp)
-    val travel = if (s.reduced) 0f else 1f - visibility
     Surface(
         modifier = Modifier.align(if (compact) Alignment.BottomCenter else Alignment.Center)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
             .padding(horizontal = if (compact) 0.dp else 16.dp, vertical = if (compact) 0.dp else 12.dp)
             .widthIn(max = if (compact) 600.dp else 450.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).fillMaxWidth()
             .graphicsLayer {
-                alpha = visibility
+                alpha = visibility.fraction
+                val travel = if (s.reduced) 0f else 1f - alpha
                 if (compact) translationY = travel * size.height * .35f
                 else { scaleX = 1f - travel * .045f; scaleY = scaleX }
             }.semantics { paneTitle = "音频信息" }.testTag("audio-info-panel"),
