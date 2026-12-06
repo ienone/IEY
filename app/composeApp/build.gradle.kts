@@ -71,13 +71,24 @@ val androidApiFloor = 26
 // Android upgrades compare versionCode across both preview and tagged builds.
 val buildNumber = providers.gradleProperty("ieyBuildNumber").orNull?.toInt()
 val revision = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()
-val distributionVersion = providers.gradleProperty("ieyVersion").orNull
-distributionVersion?.let { version ->
-    require(Regex("""[1-9][0-9]{0,3}(\.(0|[1-9][0-9]{0,2})){2}""").matches(version)) {
-        "Expected major.minor.patch with minor and patch below 1000"
-    }
+val developmentVersion = providers.gradleProperty("ieyDevelopmentVersion").get()
+val appVersion = providers.gradleProperty("ieyVersion").orNull
+    ?: buildNumber?.let { developmentVersion.substringBeforeLast('.') + ".$it" }
+    ?: developmentVersion
+val number = "(?:0|[1-9][0-9]*)"
+require(Regex("""$number\.$number\.$number(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?""").matches(appVersion)) {
+    "Expected a version such as 0.0.19, 0.0.19-alpha.1, 0.0.19-beta.1 or 0.0.19-rc.1"
 }
-val appVersion = distributionVersion ?: buildNumber?.let { "preview.$it" } ?: "1.0.19"
+// Continue after preview.7. Native installers need numeric versions above the old 1.0.x series.
+val installerBuild = buildNumber?.plus(1) ?: 8
+val nativeVersion = "1.1.$installerBuild"
+tasks.register("writeInstallerVersions") {
+    val metadata = layout.buildDirectory.file("installer-versions.txt")
+    inputs.property("appVersion", appVersion)
+    inputs.property("nativeVersion", nativeVersion)
+    outputs.file(metadata)
+    doLast { metadata.get().asFile.writeText("$appVersion\n$nativeVersion\n") }
+}
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     buildFeatures { buildConfig = true }
@@ -92,7 +103,9 @@ android {
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
         buildConfigField("String", "REVISION", "\"$revision\"")
-        versionCode = buildNumber?.let { 1_000_000 + it } ?: 18
+        // Signed local and CI packages share a UTC clock so either can upgrade the other.
+        versionCode = providers.gradleProperty("ieyAndroidVersionCode").orNull?.toInt()
+            ?: (1_000_000 + installerBuild)
         versionName = appVersion
     }
     buildTypes {
@@ -202,7 +215,7 @@ compose.desktop {
                 shortcut = true
             }
             packageName = "IEY"
-            packageVersion = distributionVersion ?: "1.0.19"
+            packageVersion = nativeVersion
             modules("java.net.http", "java.naming", "java.management", "java.sql", "jdk.crypto.ec", "jdk.unsupported", "jdk.charsets")
             appResourcesRootDir.set(appResources)
             macOS {
