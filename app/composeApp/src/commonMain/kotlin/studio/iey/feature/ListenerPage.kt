@@ -38,19 +38,21 @@ import studio.iey.theme.LocalPaletteStyle
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
+internal val LocalGlobalSearchVisible = staticCompositionLocalOf { false }
 internal val LocalNavigationRailVisible = staticCompositionLocalOf { false }
 
 @Composable
 internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val compact = t.size == SizeClass.Compact
+    val gap = if (LocalSpaciousWindow.current) 16.dp else 24.dp
     val guest = s.nickname == null && s.repository is QrLoginRepository
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val dock = remember(list) { DockedImage(list) }
     var tint by remember(s.listenerDetails?.backgroundUrl, s.dark, LocalPaletteStyle.current) { mutableStateOf<Color?>(null) }
     Box(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag("listener-page"), state = list,
-            contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = t.gutter, bottom = t.gutter + dockInset),
-            verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = minOf(t.gutter, gap), bottom = t.gutter + dockInset),
+            verticalArrangement = Arrangement.spacedBy(gap)) {
             item("identity") { ProfileCover(s, compact, dock) { tint = it } }
             item("library") { LibraryCollections(s, guest) }
             item("saved") { LibrarySavedMedia(s) }
@@ -67,11 +69,11 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
                         .padding(start = if (guest) 0.dp else dock.titleInset() + 10.dp)
                         .arrive(((p - .16f) / .72f).ease()))
             }
-            if (LocalToolbarNavigation.current && LocalNavigationRailVisible.current) return@Row
+            if (LocalGlobalSearchVisible.current && LocalNavigationRailVisible.current) return@Row
             val button = Modifier.background(cs.surfaceContainerHighest.copy(alpha = .88f * (1f - p)), CircleShape)
             Row(Modifier.padding(top = 6.dp + t.gutter * (1f - p), end = 8.dp * (1f - p), bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!LocalToolbarNavigation.current) Action(Glyph.Search, "搜索音乐", s::openSearch,
+                if (!LocalGlobalSearchVisible.current) Action(Glyph.Search, "搜索音乐", s::openSearch,
                     ActionTone.Ghost, modifier = button)
                 if (!LocalNavigationRailVisible.current) Action(Glyph.Settings, "设置", s::showSettings, ActionTone.Ghost,
                     modifier = button.testTag("profile-settings-button"))
@@ -89,7 +91,7 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
     val ink = if (compact && photo) Color.White else if (compact) colors.onSecondaryContainer else colors.onSurface
     val type = MaterialTheme.typography
     val guest = s.nickname == null && s.repository is QrLoginRepository
-    val pad = if (compact) 16.dp else 28.dp
+    val pad = if (compact || LocalSpaciousWindow.current) 16.dp else 28.dp
     val panel = if (compact) colors.secondaryContainer else colors.surfaceContainerHigh
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
         .background(panel).testTag("listener-cover")) {
@@ -127,10 +129,10 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = gutter, end = if (compact) pad else maxOf(112.dp, photoWidth))
-            .heightIn(min = if (compact) 144.dp else 152.dp)
+            .heightIn(min = if (compact) 144.dp else 112.dp)
             .padding(top = if (compact) 56.dp else pad, bottom = pad), verticalArrangement = if (compact) Arrangement.Bottom else Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
-                val avatar = if (compact) 62.dp else 82.dp
+                val avatar = if (compact) 62.dp else 76.dp
                 AccountAvatar(s.account?.avatarUrl, dock.origin(Modifier.size(avatar)).border(2.dp, ink.copy(alpha = .72f), CircleShape),
                     avatar * .45f)
                 Column(Modifier.weight(1f).graphicsLayer { alpha = 1f - (dock.progress * 2f).ease() }) {

@@ -69,7 +69,7 @@ private fun SearchSongHeadings() {
         Spacer(Modifier.width(16.dp))
         Text("时长", Modifier.width(56.dp), style = style, textAlign = TextAlign.End,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(if (LocalMobileUi.current) 96.dp else 48.dp))
+        Spacer(Modifier.width(TrackTimeGap + TrackActionsWidth))
     }
 }
 

@@ -53,9 +53,9 @@ internal fun SharedTransitionScope.LibraryCollections(s: PlayerState, needsLogin
         if (s.deviceMusic != null) add(LibrarySource.Device)
         add(LibrarySource.Stats)
     }
-    val mobile = LocalMobileUi.current
-    Column(verticalArrangement = Arrangement.spacedBy(if (mobile) 16.dp else 24.dp)) {
-        if (mobile) {
+    val shortcuts = LocalMobileUi.current && !LocalSpaciousWindow.current
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (shortcuts) {
             FavoriteCollection(s, needsLogin)
             LibraryShortcuts(s, sources)
         } else BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -95,7 +95,7 @@ private fun LibraryShortcuts(s: PlayerState, sources: List<LibrarySource>) {
 private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, modifier: Modifier = Modifier) {
     var selected by rememberSaveable(s.accountGeneration) { mutableStateOf(LibrarySource.Stats.name) }
     val source = sources.firstOrNull { it.name == selected } ?: LibrarySource.Stats
-    Surface(modifier.fillMaxWidth().heightIn(min = 288.dp), shape = RoundedCornerShape(28.dp),
+    Surface(modifier.fillMaxWidth().heightIn(min = 252.dp), shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,8 +180,7 @@ private fun FavoriteCoverCard(s: PlayerState, needsLogin: Boolean, modifier: Mod
         val strip = minOf(maxWidth * .43f, maxHeight * .55f)
         val title = if (maxWidth >= 370.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
         FavoriteCoverList(covers, Modifier.align(Alignment.CenterEnd).padding(end = 26.dp).width(strip).fillMaxHeight())
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = strip + 30.dp)
-            .widthIn(max = with(LocalDensity.current) { title.fontSize.toDp() * 4.4f }),
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = strip + 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Symbol(Glyph.Heart, Modifier.size(18.dp), colors.onPrimaryContainer, filled = true)
@@ -278,7 +277,7 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
 
 @Composable
 private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Boolean) {
-    PlaylistShelf(s, s.orderedPlaylists, "我的歌单", "userplaylists", "library-playlists", "library-list") {
+    PlaylistShelf(s, s.orderedPlaylists, "我的歌单", "userplaylists", "library-playlists", "library-list", maxSide = 160.dp) {
         if (needsLogin) TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
         else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
     }

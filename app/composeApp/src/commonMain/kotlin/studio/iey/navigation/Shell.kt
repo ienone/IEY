@@ -64,7 +64,9 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     AppThemes(s) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
+        val window = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize
         CompositionLocalProvider(
+            LocalSpaciousWindow provides (window.width >= 780.dp && window.height > 540.dp),
             LocalMotionClock provides rememberWindowMotionClock(),
             LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s, artworkContext) {
@@ -79,7 +81,8 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             if (s.loginVisible) LoginDialog(s)
             HoverTransitionLayout(s) {
                 val shared = this
-                ListeningWorkspace(s) { docked, togglePin ->
+                ListeningWorkspace(s) { queueDocked, commentsDocked, togglePin ->
+                    val docked = queueDocked || commentsDocked
                     // On phones the flow extends under the system bars, outside the inset page.
                     val mobile = LocalMobileUi.current
                     if (mobile) WorkspaceFlow(s, palette, Modifier.fillMaxSize())
@@ -155,7 +158,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         val header = if (!showHeader) 0.dp else if (compact) 56.dp else DesktopContentTop
                         val stageCoversPage = expansionProgress >= 1f && song != null
                         if (!mobile) WorkspaceFlow(s, palette, Modifier.fillMaxSize().placeUnlessCovered(stageCoversPage))
-                        val panelOpen = (!docked && (s.queue || s.commentsTrack != null))
+                        val panelOpen = (s.queue && !queueDocked) || (s.commentsTrack != null && !commentsDocked)
                         if (showRail) {
                             val resize = maxWidth >= 960.dp
                             val scroll = maxHeight - header < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -185,7 +188,11 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                             ) {
                                 if (compact && s.stack.last() == Tab.Search.name)
                                     SearchInput(s, Modifier.fillMaxWidth().height(48.dp).testTag("search-input"))
-                                else SearchHeader(s, compact = false)
+                                else if (mobile && LocalSpaciousWindow.current) {
+                                    Box(Modifier.widthIn(max = t.maxContent).fillMaxWidth().padding(horizontal = t.gutter)) {
+                                        SearchHeader(s, compact = false)
+                                    }
+                                } else SearchHeader(s, compact = false)
                             }
                         }
                         // Keep the dock and the full-screen stage in one gesture hierarchy.
@@ -254,6 +261,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     LocalNavigationEventDispatcherOwner provides pageDispatcher,
                                     LocalToolbarNavigation provides desktop,
                                     LocalNavigationRailVisible provides showRail,
+                                    LocalGlobalSearchVisible provides showHeader,
                                     LocalPageWidth provides pageWidth,
                                     LocalVisualActivity provides (LocalVisualActivity.current && s.expansionTarget == 0f),
                                 ) {
@@ -323,10 +331,10 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                                     s.expansionTarget > .5f,
                             onBackCompleted = { if (mobile && s.lyrics) s.lyrics = false else s.expansionTarget = 0f },
                         )
-                        val reveal = key(docked) { panelVisibility(s.queue && !docked, queueEvent.transitionState.backEvent) }
+                        val reveal = key(queueDocked) { panelVisibility(s.queue && !queueDocked, queueEvent.transitionState.backEvent) }
                         var sheetHeight by remember { mutableIntStateOf(0) }
                         val safeTop = bars.asPaddingValues().calculateTopPadding()
-                        if (!docked && (s.queue || reveal.visible)) {
+                        if (!queueDocked && (s.queue || reveal.visible)) {
                             reveal.Scrim("关闭队列") { s.queue = false }
                             val wideQueue = LocalMobileUi.current && !compact && maxHeight <= 540.dp
                             val panelW = when {
@@ -366,7 +374,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
                         LaunchedEffect(s.playbackError) {
                             s.playbackError?.let { host.showSnackbar(it) }
                         }
-                        val notice = if (compact && s.queue && !docked) {
+                        val notice = if (compact && s.queue && !queueDocked) {
                             // Follow the sheet while it shrinks on removal. Keep Undo below the status bar.
                             Modifier.layout { measurable, constraints ->
                                 val child = measurable.measure(constraints)

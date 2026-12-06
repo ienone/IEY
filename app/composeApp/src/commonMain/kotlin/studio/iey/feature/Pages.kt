@@ -137,7 +137,7 @@ private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, 
 internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val searching = !compact && s.stack.lastOrNull() == Tab.Search.name
-    val inlineTabs = searching && LocalMobileUi.current
+    val inlineTabs = searching && LocalMobileUi.current && !LocalSpaciousWindow.current
     Row(
         Modifier.widthIn(max = if (inlineTabs) 1040.dp else Dp.Unspecified).fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -461,7 +461,7 @@ internal fun TrackRow(
                         }
                     },
                 trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TrackTimeGap)) {
                         if (!compact && !stackedTime) TimeLabel(song.seconds, Modifier.widthIn(min = if (wideColumns) 56.dp else 38.dp))
                         TrackActions(s, song, openMenu)
                     }

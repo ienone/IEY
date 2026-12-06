@@ -97,7 +97,7 @@ internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: Laz
     val cs = MaterialTheme.colorScheme
     val dock = remember(list, filtering) { DockedImage(list, fixed = filtering) }
     val p = dock.progress
-    val joined = LocalMobileUi.current && !LocalToolbarNavigation.current
+    val joined = LocalMobileUi.current && !LocalSpaciousWindow.current
     val tint = lerp(cs.surfaceContainer, cs.secondaryContainer, .48f)
     val base = if (joined) Modifier.background(collectionBrush(cs)) else Modifier.background(cs.surface)
     Box(Modifier.fillMaxSize().then(base).background(tint.copy(alpha = p))
@@ -106,9 +106,9 @@ internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: Laz
         CompositionLocalProvider(LocalDock provides dock) {
             Box(Modifier.fillMaxSize().padding(top = bar).background(cs.surface)) { content() }
         }
-        val desktop = LocalToolbarNavigation.current
+        val insetContent = !joined
         Row(Modifier.align(Alignment.TopCenter).widthIn(max = tokens.maxContent).fillMaxWidth().height(bar)
-            .padding(horizontal = if (desktop) tokens.gutter else 8.dp).testTag("collection-toolbar"),
+            .padding(horizontal = if (insetContent) tokens.gutter else 8.dp).testTag("collection-toolbar"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DetailBack(s)
             dock.Slot { modifier -> if (sleeve != null) Artwork(sleeve, modifier, radius = 18.dp,

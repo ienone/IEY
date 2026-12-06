@@ -167,24 +167,25 @@ private fun OpenMetricIcon(icon: Glyph, filled: Boolean, tint: Color, count: Lon
     }
 }
 
+internal val TrackActionsWidth = 96.dp
+internal val TrackTimeGap = 12.dp
+
 @Composable
 internal fun TrackActions(s: PlayerState, song: TrackSummary, open: SongMenuTrigger) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (LocalMobileUi.current) {
-            if (!song.id.isDeviceSong) {
-                val scope = rememberCoroutineScope()
-                val liked = s.isLiked(song.id)
-                SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
-                    if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
-                    { scope.launch { s.favorite(song) } }, checked = liked)
-            } else if (s.track?.id != song.id) {
-                QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
-                    contentDescription = "下一首播放《${song.name}》"
-                }) {
-                    PlayNextIcon(MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+    Row(Modifier.width(TrackActionsWidth), verticalAlignment = Alignment.CenterVertically) {
+        if (!song.id.isDeviceSong) {
+            val scope = rememberCoroutineScope()
+            val liked = s.isLiked(song.id)
+            SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
+                if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
+                { scope.launch { s.favorite(song) } }, checked = liked)
+        } else if (s.track?.id != song.id) {
+            QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
+                contentDescription = "下一首播放《${song.name}》"
+            }) {
+                PlayNextIcon(MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
+        } else Spacer(Modifier.width(48.dp))
         SongActionButton(song, open)
     }
 }

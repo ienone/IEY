@@ -21,40 +21,52 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun SharedTransitionScope.SearchResults(s: PlayerState) {
+internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
     val terms = s.searchHistory.terms
-    if (terms.isNotEmpty()) {
-        Label("最近搜索", MaterialTheme.typography.titleLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            terms.forEach { term ->
-                SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Label(term) },
-                    icon = { Symbol(Glyph.History, Modifier.size(16.dp)) })
-            }
-        }
-    }
     val recent = s.recent
-    when {
-        s.facet == 2 && recent.any { it.artistRefs.isNotEmpty() } -> {
-            Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
-            val artists = remember(recent) { recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6) }
+    val overview = s.facet == 4 && LocalSpaciousWindow.current
+    val artists = remember(recent, overview, s.facet) {
+        if (overview || s.facet == 2) recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6)
+        else emptyList()
+    }
+    val albums = remember(recent, overview, s.facet) {
+        if (overview || s.facet == 3) recent.filter { it.albumId != null && it.album.isNotBlank() }
+            .distinctBy { it.albumId }.take(6)
+            .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
+        else emptyList()
+    }
+    val area = Modifier.fillMaxSize().testTag("search-results")
+    if (terms.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
+        Column(area.padding(bottom = bottom), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Symbol(Glyph.Search, Modifier.size(40.dp), MaterialTheme.colorScheme.primary)
+            Label(if (s.facet == 4) "搜索歌曲、歌手或专辑" else "输入关键词搜索" + searchFacets[s.facet], muted = true)
+        }
+        return
+    }
+    Column(area.verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = bottom),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (terms.isNotEmpty()) {
+            Label("最近搜索", MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                artists.forEach { artist ->
-                    FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) {
-                        Text(artist.name)
-                        Spacer(Modifier.width(6.dp))
-                    }
+                terms.forEach { term ->
+                    SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Label(term) },
+                        icon = { Symbol(Glyph.History, Modifier.size(16.dp)) })
                 }
             }
         }
-        s.facet == 3 && recent.any { it.albumId != null && it.album.isNotBlank() } -> {
-            Label("最近听过的专辑", MaterialTheme.typography.titleLarge)
-            val albums = remember(recent) {
-                recent.filter { it.albumId != null && it.album.isNotBlank() }.distinctBy { it.albumId }.take(6)
-                    .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
+        if (artists.isNotEmpty()) {
+            Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                artists.forEach { artist ->
+                    FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) { Text(artist.name) }
+                }
             }
+        }
+        if (albums.isNotEmpty()) {
+            Label("最近听过的专辑", MaterialTheme.typography.titleLarge)
             AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s::openAlbum)
         }
-        terms.isEmpty() -> Label(if (s.facet == 4) "输入关键词搜索音乐" else "输入关键词搜索" + searchFacets[s.facet], muted = true)
     }
 }
 

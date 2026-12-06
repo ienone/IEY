@@ -184,7 +184,7 @@ internal fun ListeningWeek(s: PlayerState, compact: Boolean = false) {
         Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 16.dp, vertical = if (compact) 4.dp else 14.dp)) {
             val range = "${start.month.ordinal + 1}月${start.day}日 – ${end.month.ordinal + 1}月${end.day}日"
             val duration = listeningDuration(if (day == null) secondsByDay.sum() else secondsByDay[day])
-            Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 68.dp else 48.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (day == null) {
                     val dates = if (earliestWeek == null) range else

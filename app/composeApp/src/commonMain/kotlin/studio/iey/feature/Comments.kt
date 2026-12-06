@@ -66,7 +66,7 @@ internal fun listeningPanelShape(compact: Boolean) = if (compact) RoundedCornerS
     else RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
 
 @Composable
-internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConstraintsScope.(Boolean, (() -> Unit)?) -> Unit) {
+internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConstraintsScope.(queueDocked: Boolean, commentsDocked: Boolean, togglePin: (() -> Unit)?) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val mobile = LocalMobileUi.current
         val current = s.commentsTrack
@@ -74,14 +74,17 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
         var queuePinned by remember(s.queue) { mutableStateOf(false) }
         var commentsPinned by remember(current != null) { mutableStateOf(false) }
         var lyrics by remember(s.queue) { mutableStateOf(false) }
-        val canPin = !mobile && maxWidth >= 1120.dp
+        val canPin = maxWidth >= 1120.dp && (!mobile || LocalSpaciousWindow.current)
         val dockQueue = canPin && queuePinned && s.queue
         val dockComments = canPin && commentsPinned && current != null
         val docked = dockQueue || dockComments
         val width = (maxWidth * .30f).coerceIn(352.dp, 456.dp)
-        val toggle: (() -> Unit)? = if (canPin) ({ queuePinned = !queuePinned }) else null
+        val toggle: (() -> Unit)? = if (canPin) ({
+            if (dockComments) s.commentsTrack = null
+            queuePinned = !dockQueue
+        }) else null
         BoxWithConstraints(Modifier.fillMaxSize().padding(end = if (docked) width else 0.dp).testTag("listening-main")) {
-            canvas(docked, toggle)
+            canvas(dockQueue, dockComments, toggle)
         }
         val side = Modifier.align(Alignment.CenterEnd).width(width).fillMaxHeight().safeDrawingPadding()
         if (dockQueue && !dockComments) {
@@ -117,7 +120,7 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
         val close = { s.commentsTrack = null }
         val back = { if (thread != null) thread = null else close() }
         val event = rememberNavigationEventState(NavigationEventInfo.None)
-        NavigationBackHandler(event, isBackEnabled = mobile && current != null, onBackCompleted = back)
+        NavigationBackHandler(event, isBackEnabled = mobile && current != null && !(dockComments && s.queue), onBackCompleted = back)
         val drag = event.transitionState.backEvent
         val reveal = key(dockComments) { panelVisibility(current != null && !dockComments, drag.takeIf { thread == null }) }
         if (current != null || !reveal.visible) SideEffect { retained = current }
@@ -128,7 +131,10 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
             SurfaceTheme(colors) {
                 EditableComments(s, song.id) {
                     SongCommentReader(song, s, reveal, thread, drag, { thread = it }, back, close, if (dockComments) side else null,
-                        if (canPin) ({ commentsPinned = !commentsPinned }) else null)
+                        if (canPin) ({
+                            if (dockQueue) s.queue = false
+                            commentsPinned = !commentsPinned
+                        }) else null)
                 }
             }
         }

@@ -41,7 +41,7 @@ internal fun DescriptionPreview(
                 color = MaterialTheme.colorScheme.onSurface)
         }
     }
-    if (LocalMobileUi.current) {
+    if (LocalMobileUi.current && !LocalSpaciousWindow.current) {
         DetailOptions(title, "关闭", close, content = body)
     } else {
         val height = minOf(720.dp, LocalWindowInfo.current.containerDpSize.height * .78f)

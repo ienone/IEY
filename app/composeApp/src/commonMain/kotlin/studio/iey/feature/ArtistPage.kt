@@ -188,7 +188,7 @@ private fun SharedTransitionScope.WideArtistPage(s: PlayerState, detail: Catalog
                 contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = tokens.maxContent).fillMaxWidth().heightIn(min = 56.dp)
-                    .padding(start = if (LocalToolbarNavigation.current) tokens.gutter else DetailBackInset, end = tokens.gutter)
+                    .padding(start = if (LocalToolbarNavigation.current || LocalSpaciousWindow.current) tokens.gutter else DetailBackInset, end = tokens.gutter)
                     .testTag("artist-pinned-bar"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DetailBack(s)
@@ -352,7 +352,10 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, photo: String?, 
             Spacer(Modifier.height(12.dp))
             ArtistActions(s, detail, source)
         }
-        HeaderBack(s)
+        if (!LocalToolbarNavigation.current) {
+            val inset = if (LocalSpaciousWindow.current) gutter else DetailBackInset
+            Box(Modifier.padding(start = inset, top = DetailBackInset)) { DetailBack(s) }
+        }
     }
 }
 
@@ -385,8 +388,9 @@ internal fun BoxWithConstraintsScope.FeatheredHeaderCover(photoWidth: Dp, panel:
 
 @Composable
 internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String) {
-    Box(Modifier.fillMaxWidth().testTag("artist-actions"), contentAlignment = if (LocalMobileUi.current) Alignment.Center else Alignment.CenterStart) {
-        CollectionActions(spread = LocalMobileUi.current) { width ->
+    val spread = LocalMobileUi.current && !LocalSpaciousWindow.current
+    Box(Modifier.fillMaxWidth().testTag("artist-actions"), contentAlignment = if (spread) Alignment.Center else Alignment.CenterStart) {
+        CollectionActions(spread = spread) { width ->
             if (detail.tracks.isNotEmpty()) CollectionPlayback(s, detail.tracks, source, "热门歌曲", startLabel = "播放热门歌曲",
                 available = width - if (s.repository is studio.iey.data.SavedCatalogRepository) 56.dp else 0.dp)
             SaveCatalogButton(s, SavedMedia.Artists, detail.entry)

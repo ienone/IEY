@@ -177,6 +177,15 @@ jobs:
             gh api "$api/artifacts/$id/zip" > "$file"
             echo "${digest#sha256:}  $file" | sha256sum -c -
           done
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes --title "IEY $GITHUB_REF_NAME" \
-            ./*.apk ./*.dmg ./*.msi ./*.deb
+          # A rebuilt tag keeps its release notes and stable download URLs.
+          # Don't let a rerun of an older build overwrite a newer revision.
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$ref" = "$GITHUB_SHA"
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber \
+              ./*.apk ./*.dmg ./*.msi ./*.deb
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --generate-notes --title "IEY $GITHUB_REF_NAME" \
+              ./*.apk ./*.dmg ./*.msi ./*.deb
+          fi

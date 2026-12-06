@@ -154,8 +154,9 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
     when (pane) {
         SettingsPane.Player -> {
             val desktop = LocalPlaybackKeyboard.current != null
+            val wide = supportsSideLyrics()
             SegmentedSettings("播放页") {
-                playerLayoutChoices(s, desktop = desktop)
+                playerLayoutChoices(s, wide, desktop)
                 item { shapes ->
                     var editing by remember { mutableStateOf(false) }
                     SegmentedListItem(onClick = { editing = true }, shapes = shapes, colors = settingsColors(),
@@ -505,10 +506,13 @@ internal fun SettingsRows.lyricChoices(s: PlayerState) {
     toggle("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
 }
 
-internal fun SettingsRows.playerLayoutChoices(s: PlayerState, showWideOptions: Boolean = true, desktop: Boolean = false) {
+@Composable
+internal fun supportsSideLyrics() = !LocalMobileUi.current || LocalSpaciousWindow.current
+
+internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean, desktop: Boolean) {
     if (desktop)
         toggle("桌面歌词与迷你播放器", s.floatingPlayer) { s.floatingPlayer = it }
     toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
-    if (showWideOptions) toggle("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
+    if (wide) toggle("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
 
 }

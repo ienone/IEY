@@ -6,13 +6,11 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.onFocusChanged
@@ -141,7 +139,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         // Wide phones keep the facets alongside the global field, leaving the
         // space below it for matches even while the landscape keyboard is open.
-        if (compact || !LocalMobileUi.current) Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
+        if (compact || !LocalMobileUi.current || LocalSpaciousWindow.current) Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.stack.size > 1) DetailBack(s)
             if (compact && LocalWindowDragArea.current == null) SearchInput(s, sharedArt("search-surface").weight(1f).height(50.dp).testTag("search-input"))
@@ -158,7 +156,6 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             }
             return@Column
         }
-        val scroll = key(s.facet, s.query.trim()) { rememberScrollState() }
         if (s.query.isNotBlank()) {
             key(s.search, s.facet) {
                 if (s.facet == 4) CombinedSearch(s, t, dockInset)
@@ -167,11 +164,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             }
             return@Column
         }
-        Column(Modifier.fillMaxSize().testTag("search-results").verticalScroll(scroll)
-            .padding(top = 8.dp, bottom = dockInset + t.gutter),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SearchResults(s)
-        }
+        key(s.facet) { SearchResults(s, dockInset + t.gutter) }
     }
 }
 

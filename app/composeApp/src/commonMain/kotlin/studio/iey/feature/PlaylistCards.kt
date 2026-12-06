@@ -83,11 +83,11 @@ internal fun SharedTransitionScope.RecommendedPlaylists(
 @Composable
 internal fun SharedTransitionScope.PlaylistShelf(
     s: PlayerState, lists: List<PlaylistSummary>, title: String, route: String, tag: String, itemTag: String,
-    empty: @Composable (Dp) -> Unit,
+    maxSide: Dp = 192.dp, empty: @Composable (Dp) -> Unit,
 ) {
     val shelf = rememberListShelf(lists.size, s.reduced)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val side = ((maxWidth - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
+        val side = ((maxWidth - 28.dp) / 2.15f).coerceIn(112.dp, maxSide)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(title) { s.open(route) }
             if (lists.isEmpty()) empty(side)

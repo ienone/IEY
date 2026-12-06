@@ -314,6 +314,8 @@ internal fun IeyMenu(expanded: Boolean, onDismissRequest: () -> Unit, modifier: 
         content = content)
 }
 
+// Based on the window before IME insets, so opening the keyboard keeps the layout stable.
+internal val LocalSpaciousWindow = androidx.compose.runtime.staticCompositionLocalOf { false }
 internal val LocalMobileUi = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 @Composable

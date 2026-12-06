@@ -363,7 +363,7 @@ internal fun CollectionActions(spread: Boolean, content: @Composable (Dp) -> Uni
 @Composable
 internal fun CollectionHero(tokens: IeyDensityTokens, colors: ColorScheme,
     art: @Composable () -> Unit, actions: @Composable (Dp) -> Unit, content: @Composable () -> Unit) {
-    val joined = LocalMobileUi.current && !LocalToolbarNavigation.current
+    val joined = LocalMobileUi.current && !LocalSpaciousWindow.current
     val rounded = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     val lower = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
     val paint = Modifier.background(colors.surfaceContainer).background(collectionBrush(colors))
@@ -403,15 +403,4 @@ internal val LocalToolbarNavigation = staticCompositionLocalOf { false }
 internal fun DetailBack(s: PlayerState) {
     if (LocalToolbarNavigation.current) return
     Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = DetailBackSize)
-}
-
-@Composable
-internal fun HeaderBack(s: PlayerState) {
-    if (LocalToolbarNavigation.current) {
-        Spacer(Modifier.height(20.dp))
-        return
-    }
-    Box(Modifier.fillMaxWidth().padding(start = DetailBackInset, top = DetailBackInset, bottom = DetailBackInset)) {
-        DetailBack(s)
-    }
 }

@@ -339,8 +339,9 @@ internal fun NowPlayingStage(
             .then(if (mobile && p == 1f) Modifier.playerPages(s) else Modifier)
     ) {
         val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
-        val split = !mobile && !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
-        val showFocusedLyrics = !split && s.lyrics
+        val split = supportsSideLyrics() && !landscape && expandedWidth >= 780.dp &&
+            (s.showSideLyrics || (!mobile && !s.showPlayerTools))
+        val showFocusedLyrics = (mobile || !split) && s.lyrics
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = focus.coerceIn(0f, 1f)
@@ -453,7 +454,7 @@ internal fun NowPlayingStage(
                 }
                 .testTag("travel-sleeve")
                 .then(
-                    if (coverInteractive && !split)
+                    if (coverInteractive && (mobile || !split))
                         Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -532,7 +533,7 @@ internal fun NowPlayingStage(
             val lyricHeight = (bottom - top).coerceAtLeast(0.dp)
             val left = when {
                 fullLyrics -> (expandedWidth - lyricWidth + endInset - startInset) / 2
-                split -> (expandedWidth + gap) / 2
+                split -> lerp((expandedWidth + gap) / 2, (expandedWidth - lane) / 2, focusProgress)
                 mobile -> (expandedWidth - lyricWidth) / 2
                 else -> artLeft
             }
@@ -547,7 +548,7 @@ internal fun NowPlayingStage(
                     scaleX = scale
                     scaleY = scale
                     compositingStrategy = CompositingStrategy.ModulateAlpha
-                    if (mobile) translationX = size.width * .18f * (1f - focusProgress)
+                    if (mobile && !split) translationX = size.width * .18f * (1f - focusProgress)
                     alpha = expandedAlpha * if (split) 1f else focusProgress
                 }, contentAlignment = Alignment.Center) {
                 if (!mobile && !split) {
@@ -581,7 +582,7 @@ internal fun NowPlayingStage(
                 .fillMaxWidth().height(dockH).alpha(dockAlpha)) {
                 val controls =
                     Modifier.fillMaxSize()
-                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { if (mobile) s.lyrics = true; s.expansionTarget = 1f }
+                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { if (mobile) s.lyrics = !split; s.expansionTarget = 1f }
                         .padding(start = if (compact) sleeveLeft + sleeve + 12.dp else start + 31.dp, end = if (compact) 7.dp else 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls, dockW, swipe)
                 else FloatingPlayerDock(s, morph, phase, fraction, controls)
@@ -1205,7 +1206,8 @@ private fun PlayerDisplayOptions(s: PlayerState, mobile: Boolean, close: () -> U
     DetailOptions("播放器显示", "完成", close) {
         LyricPreview(s)
         SegmentedSettings("歌词") { lyricChoices(s) }
-        SegmentedSettings("布局") { playerLayoutChoices(s, showWideOptions = !mobile, desktop = !mobile) }
+        val wide = supportsSideLyrics()
+        SegmentedSettings("布局") { playerLayoutChoices(s, wide, desktop = !mobile) }
     }
 }
 
