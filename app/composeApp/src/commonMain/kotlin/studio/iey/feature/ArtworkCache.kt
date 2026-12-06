@@ -19,10 +19,20 @@ import kotlinx.coroutines.withContext
 import okio.Path
 
 internal expect fun artworkCacheDirectory(context: PlatformContext): Path
-internal expect fun openArtworkDiskCache(directory: Path): DiskCache?
+internal enum class CacheLimit(val key: String, val title: String, val defaultBytes: Long, val rangeMB: IntRange) {
+    Disk("disk", "磁盘缓存", 256_000_000L, 16..8192),
+    Memory("memory", "内存缓存", 24L * 1024 * 1024, 4..256);
 
-internal fun buildArtworkDiskCache(directory: Path): DiskCache = DiskCache.Builder()
-    .directory(directory).maxSizeBytes(256_000_000L).build()
+    fun bytes(input: String): Long? = input.toIntOrNull()?.takeIf { it in rangeMB }?.times(1_000_000L)
+    fun restored(value: Long): Long = value.takeIf { it in rangeMB.first * 1_000_000L..rangeMB.last * 1_000_000L } ?: defaultBytes
+}
+
+internal expect fun readCacheLimit(context: PlatformContext, limit: CacheLimit): Long
+internal expect fun saveCacheLimit(context: PlatformContext, limit: CacheLimit, bytes: Long)
+internal expect fun openArtworkDiskCache(directory: Path, capacity: Long = CacheLimit.Disk.defaultBytes): DiskCache?
+
+internal fun buildArtworkDiskCache(directory: Path, capacity: Long): DiskCache = DiskCache.Builder()
+    .directory(directory).maxSizeBytes(capacity).build()
 
 internal fun configureArtworkCache() {
     SingletonImageLoader.setSafe { context ->
@@ -31,8 +41,8 @@ internal fun configureArtworkCache() {
                 add(NetEaseCoverThumbnail)
                 add(NetEaseCoverKeyer)
             }
-            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(24L * 1024 * 1024).weakReferencesEnabled(false).build() }
-            .diskCache { openArtworkDiskCache(artworkCacheDirectory(context)) }.build()
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(readCacheLimit(context, CacheLimit.Memory)).weakReferencesEnabled(false).build() }
+            .diskCache { openArtworkDiskCache(artworkCacheDirectory(context), readCacheLimit(context, CacheLimit.Disk)) }.build()
     }
 }
 

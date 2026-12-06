@@ -22,7 +22,7 @@ internal actual fun artworkCacheDirectory(context: PlatformContext): Path {
     return root.resolve("studio.iey/artwork").toOkioPath()
 }
 
-internal actual fun openArtworkDiskCache(directory: Path): DiskCache? {
+internal actual fun openArtworkDiskCache(directory: Path, capacity: Long): DiskCache? {
     val folder = directory.toFile().toPath()
     // Coil journals require a single writer, including when two desktop windows run in separate processes.
     return try {
@@ -33,7 +33,7 @@ internal actual fun openArtworkDiskCache(directory: Path): DiskCache? {
                 channel.close()
                 null
             } else {
-                val cache = buildArtworkDiskCache(directory)
+                val cache = buildArtworkDiskCache(directory, capacity)
                 object : DiskCache by cache {
                     override fun shutdown() {
                         try { cache.shutdown() } finally { channel.close() }
@@ -45,4 +45,14 @@ internal actual fun openArtworkDiskCache(directory: Path): DiskCache? {
             throw error
         }
     } catch (_: OverlappingFileLockException) { null } catch (_: IOException) { null }
+}
+
+private val cachePreferences by lazy { java.util.prefs.Preferences.userRoot().node("studio/iey/artwork") }
+
+internal actual fun readCacheLimit(context: PlatformContext, limit: CacheLimit): Long =
+    limit.restored(cachePreferences.getLong(limit.key, limit.defaultBytes))
+
+internal actual fun saveCacheLimit(context: PlatformContext, limit: CacheLimit, bytes: Long) {
+    cachePreferences.putLong(limit.key, bytes)
+    cachePreferences.flush()
 }
