@@ -6,17 +6,15 @@
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Compose Multiplatform" src="https://img.shields.io/badge/Compose_Multiplatform-346BC4?logo=jetpackcompose&logoColor=white">
   <img alt="Material 3 Expressive" src="https://img.shields.io/badge/Material_3_Expressive-6750A4?logo=materialdesign&logoColor=white">
-  <br>
-  <a href="https://github.com/ienone/IEY/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ienone/IEY?color=537759"></a>
-  <a href="https://github.com/ienone/IEY/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/ienone/IEY/total"></a>
-  <a href="https://github.com/ienone/IEY/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/ienone/IEY"></a>
-  <a href="https://github.com/ienone/IEY/issues"><img alt="Issues" src="https://img.shields.io/github/issues/ienone/IEY"></a>
 </p>
-<p align="center"><a href="https://github.com/ienone/IEY/releases/latest"><b>下载 IEY</b></a> · <a href="#界面预览">界面预览</a> · <a href="#功能">功能</a> · <a href="https://github.com/ienone/IEY/issues">反馈建议</a></p>
 
-IEY 可以在 Android、macOS、Windows 和 Linux 上使用。网易云音乐接口内置于客户端，无需额外部署服务。
-
-播放页会随专辑封面变换色彩。展开搜索框、滚动歌手页、从播放页回到歌单时，都有相应的动效衔接。Android 还支持预测性返回手势，可以在松手前预览返回的页面。
+## 功能
+- 支持 macOS/Android/Windows/Linux 平台
+- 每日推荐、私人 FM、分类歌单；支持搜索歌曲、歌手、专辑和歌单。
+- 管理曲库　整理音乐、收藏，编辑歌单，播放本地音乐和网易云云盘歌曲。
+- 控制播放　切换音质、查看实际播放音质、拖动调整队列，支持均衡器和定时关闭。
+- 一起听
+- 自定义界面　切换浅色或深色外观，选择主题色，按使用习惯调整播放页的快捷操作。安卓端支持预测性返回手势
 
 ## 界面预览
 
@@ -42,16 +40,6 @@ IEY 可以在 Android、macOS、Windows 和 Linux 上使用。网易云音乐接
 
 </details>
 
-## 功能
-
-- **发现音乐**　每日推荐、私人 FM、分类歌单，也可以搜索歌曲、歌手、专辑和歌单。
-- **管理曲库**　整理喜欢的音乐和收藏，批量编辑歌单，播放本地音乐和网易云云盘歌曲。
-- **控制播放**　切换音质、查看实际播放音质、拖动调整队列，支持均衡器和定时关闭。
-- **跟着歌词听**　支持逐字歌词、译文和时间校准，可以选取多句歌词分享。桌面端还支持悬浮歌词。
-- **一起听**　邀请好友一起听歌，也可以在评论区交流。
-- **回顾听歌记录**　查看最近播放和本地听歌统计。
-- **自定义界面**　切换浅色或深色外观，选择主题色，按使用习惯调整播放页的快捷操作。
-
 ## 下载安装
 
 前往 [GitHub Releases](https://github.com/ienone/IEY/releases/latest) 下载对应的安装包。
@@ -63,21 +51,21 @@ IEY 可以在 Android、macOS、Windows 和 Linux 上使用。网易云音乐接
 | Windows | x64 | MSI |
 | Ubuntu | AMD64 | DEB |
 
-Ubuntu 版本尚未进行功能实测，欢迎反馈使用情况。
+Ubuntu 版本尚未进行功能实测
 
 ## 参与项目
 
-遇到问题或有新想法，欢迎[提交 Issue](https://github.com/ienone/IEY/issues/new)。反馈问题时，请附上系统版本、IEY 版本和复现步骤。
+遇到问题或有新想法，欢迎[提交 Issue](https://github.com/ienone/IEY/issues/new)
 
 也欢迎提交 [Pull Request](https://github.com/ienone/IEY/pulls)，一起完善 IEY。如果你喜欢这个项目，欢迎点个 Star。
 
 ## 灵感与致谢
 
-感谢 [Cirrus Music](https://github.com/Guang233/CirrusMusic) 为 IEY 的界面设计与交互提供灵感。
+灵感源自 [Cirrus Music](https://github.com/Guang233/CirrusMusic)
 
-| 项目 | 在 IEY 中的用途 |
+| 项目 | 用途 |
 | --- | --- |
-| [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) | 网易云音乐 API，使用 0.1.0 的 [`582f7b7`](https://github.com/linyisu/ncm-api-rs/tree/582f7b76b83ac8ce50e3ad760a074c16bf7a0af3) 版本 |
+| [ncm-api-rs](https://github.com/linyisu/ncm-api-rs) | 网易云音乐 API |
 | [Symphonia](https://github.com/pdeljanov/Symphonia) | 桌面端音频解码 |
 | [miniaudio](https://github.com/mackron/miniaudio) | 桌面端音频输出 |
 | [AndroidX Media3](https://github.com/androidx/media) | Android 音频播放 |
@@ -86,4 +74,6 @@ Ubuntu 版本尚未进行功能实测，欢迎反馈使用情况。
 | [MaterialKolor](https://github.com/jordond/MaterialKolor) | 主题配色 |
 | [Material Symbols](https://fonts.google.com/icons) | 界面图标 |
 
-IEY 是独立开发的第三方客户端，与网易云音乐官方无关联。音乐、歌词和封面等内容的版权归各自权利人所有。
+## 声明
+
+IEY 是独立开发的第三方客户端，仅用于个人学习与技术研究，与网易云音乐官方无关联。音乐、歌词和封面等内容的版权归各自权利人所有。
