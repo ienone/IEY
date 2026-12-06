@@ -34,6 +34,8 @@ import androidx.navigation3.ui.NavDisplay
 import kotlin.math.roundToInt
 import androidx.navigationevent.NavigationEvent
 import studio.iey.feature.LocalMobileUi
+import studio.iey.feature.LocalPageTop
+import studio.iey.feature.pageTopInsets
 import studio.iey.feature.Pages
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
@@ -104,6 +106,10 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                     EnterExitState.PostExit -> s.pageMotion.leaving
                 }
             }
+            // Wide layouts already inset the workspace. Artwork headers draw under
+            // the status bar themselves and apply the same inset inside the header.
+            val topInsets = if (phone) pageTopInsets() else WindowInsets(0)
+            val artworkHeader = visit is PageVisit.Artist || visit is PageVisit.Album || visit is PageVisit.Playlist
             Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit).offset {
                 IntOffset((distance * (shift?.value ?: 0f)).roundToInt(), 0)
             }.testTag("route-$route")
@@ -120,10 +126,10 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                         if (amount < 1f) drawRect(surface, alpha = 1f - amount)
                     }
                 }
-                .then(if (phone && visit !is PageVisit.Artist && visit !is PageVisit.Album && visit !is PageVisit.Playlist)
-                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier),
+                .then(if (artworkHeader) Modifier else Modifier.windowInsetsPadding(topInsets)),
                 contentAlignment = Alignment.TopCenter) {
-                CompositionLocalProvider(LocalShortTabMotion provides shortTabMotion, LocalInteractiveRoute provides (interactive && !s.reduced)) {
+                CompositionLocalProvider(LocalPageTop provides topInsets,
+                    LocalShortTabMotion provides shortTabMotion, LocalInteractiveRoute provides (interactive && !s.reduced)) {
                     Pages(visit, s, density.value, inset.value)
                 }
             }

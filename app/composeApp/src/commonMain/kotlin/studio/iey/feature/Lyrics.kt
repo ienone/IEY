@@ -103,7 +103,7 @@ internal fun LyricCue.pauseProgress(timeMs: Long) =
     (timeMs - line.startMs).toFloat() / requireNotNull(line.durationMs)
 
 @Composable
-internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
+internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false, centerCue: Boolean = pinned || !compact) {
     val lines = rememberLyricCues(s, s.lyricRomanization)
     if (lines.isNullOrEmpty()) {
         val scope = rememberCoroutineScope()
@@ -118,11 +118,11 @@ internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false) {
         }
         return
     }
-    key(s.track?.id) { SyncedLyrics(s, lines, compact, pinned) }
+    key(s.track?.id) { SyncedLyrics(s, lines, compact, pinned, centerCue) }
 }
 
 @Composable
-private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean, pinned: Boolean) {
+private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean, pinned: Boolean, centered: Boolean) {
     val position = rememberDisplayPosition(s)
     val current by remember(position, lines) { derivedStateOf {
         val now = position() - s.lyricOffset
@@ -148,7 +148,6 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
     BoxWithConstraints(
         Modifier.fillMaxWidth().heightIn(max = if (compact && !pinned) 540.dp else androidx.compose.ui.unit.Dp.Infinity).fillMaxHeight().clipToBounds().testTag("lyric-stack")
     ) {
-        val centered = pinned || !compact
         val focusHeight = maxHeight * (if (centered) .5f else .38f)
         val alignment = s.lyricAlignment.alignment
         val horizontal = when (alignment) {
@@ -157,7 +156,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
             else -> Alignment.CenterHorizontally
         }
         val scrollSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-        LaunchedEffect(lines, target, following, s.reduced, focusHeight) {
+        LaunchedEffect(lines, target, following, s.reduced, focusHeight, centered) {
             if (!following) return@LaunchedEffect
             fun activeRow() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
             val jump = activeRow() == null

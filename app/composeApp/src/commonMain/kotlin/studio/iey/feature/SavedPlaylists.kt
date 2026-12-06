@@ -3,7 +3,6 @@
 package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,7 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -107,17 +105,16 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
             }
             if (!inline && lists.isNotEmpty()) Categories()
             if (results.isNotEmpty()) {
-                val largeType = LocalDensity.current.fontScale > 1.45f
-                val minimum = if (compact && !largeType) 136.dp else 196.dp
-                val gap = if (compact) 10.dp else 16.dp
+                val minimum = playlistMinimumWidth(compact)
+                val gap = PlaylistGap
                 val columns = if (short) 1 else ((this@BoxWithConstraints.maxWidth + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
                 key(category, needle, order) {
                     LazyColumn(Modifier.fillMaxSize().testTag("saved-playlist-grid"),
-                        verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else if (compact) 14.dp else 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 16.dp),
                         contentPadding = PaddingValues(top = 4.dp, bottom = inset + t.gutter)) {
                         items(results.gridRows(columns), key = { it.first().id.toString() }) { row ->
-                            TileRow(row, columns, gap, if (short) Modifier else Modifier.height(IntrinsicSize.Min)) { _, item, cell ->
-                                SavedPlaylistSleeve(s, item, if (short) cell else cell.fillMaxHeight(), short)
+                            TileRow(row, columns, gap) { _, item, cell ->
+                                PlaylistTile(item, s, cell.testTag("saved-playlist-${item.id}"), short)
                             }
                         }
                     }
@@ -134,36 +131,5 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.SavedPlaylistSleeve(s: PlayerState, playlist: PlaylistSummary, modifier: Modifier, short: Boolean) {
-    val sleeve = playlist.sleeve
-    val palette = s.artworkPalette(sleeve)
-    val tones = paletteScheme(palette, s.dark)
-    val shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 16.dp, bottomEnd = 28.dp)
-    val card = modifier.clip(shape).background(tones.secondaryContainer)
-        .artClickable(sleeve) { s.openPlaylist(playlist) }.testTag("saved-playlist-${playlist.id}")
-    @Composable fun cover(size: Modifier) {
-        Artwork(sleeve, sharedArt("cover${playlist.id}").then(size).testTag("playlist-art-${playlist.id}"),
-            radius = 0.dp, onPalette = { s.cacheTrackPalette(sleeve, it) })
-    }
-    @Composable fun details(space: Modifier) {
-        Column(space.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.SpaceBetween) {
-            Label(playlist.name, MaterialTheme.typography.titleMedium, color = tones.onSecondaryContainer,
-                modifier = sharedArt("title${playlist.id}"), maxLines = 2)
-            val author = playlist.creatorName?.takeIf { it.isNotBlank() && playlist.libraryKind == PlaylistKind.Saved }
-            Label(listOfNotNull("${playlist.trackCount} 首", author).joinToString("　"), MaterialTheme.typography.bodySmall,
-                color = tones.onSecondaryContainer.copy(alpha = .82f), maxLines = 2, modifier = Modifier.padding(top = 3.dp))
-        }
-    }
-    if (short) Row(card, verticalAlignment = Alignment.CenterVertically) {
-        cover(Modifier.size(64.dp))
-        details(Modifier.weight(1f))
-    } else Column(card) {
-        cover(Modifier.fillMaxWidth().aspectRatio(1f))
-        details(Modifier.fillMaxWidth().weight(1f))
     }
 }

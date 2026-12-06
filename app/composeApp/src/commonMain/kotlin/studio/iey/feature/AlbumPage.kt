@@ -1,7 +1,6 @@
 package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -49,24 +48,28 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
         val sampled = release?.let { s.trackPalette(Sleeve(it.id, it.coverUrl)) }
         val colors = collectionColors(sampled, s.dark)
         SurfaceTheme(colors) {
-            LazyColumn(Modifier.fillMaxSize().background(colors.surface).collectionInset(colors).testTag("album-scroll"), horizontalAlignment = Alignment.CenterHorizontally,
-                contentPadding = PaddingValues(bottom = gutter + inset)) {
-                item(key = "sleeve") {
-                    if (release != null) AlbumHeader(s, t, release, detail, source, colors)
-                    else HeaderBack(s)
-                }
-                if (tracks.isNotEmpty()) {
-                    item(key = "tracks") {
-                        Label("曲目", MaterialTheme.typography.titleLarge, modifier = Modifier.widthIn(max = t.maxContent).fillMaxWidth()
-                            .padding(start = gutter, top = 20.dp, bottom = 8.dp))
+            val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+            LocateSong(scroll, tracks, 2)
+            CollectionFrame(s, t, scroll, release?.let { Sleeve(it.id, it.coverUrl) }, release?.name.orEmpty(),
+                release?.artists.orEmpty().joinToString(" / ")) {
+                LazyColumn(Modifier.fillMaxSize().testTag("album-scroll"), state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
+                    contentPadding = PaddingValues(bottom = gutter + inset)) {
+                    item(key = "sleeve") {
+                        if (release != null) AlbumHeader(s, t, release, detail, source, colors)
                     }
-                    itemsIndexed(tracks, key = { index, track -> "$index/${track.id}" }) { index, song ->
-                        DetailTrack(s, song, index, tracks, source, t.size == SizeClass.Compact,
-                            Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp), release)
-                    }
-                } else item {
-                    Box(Modifier.fillMaxWidth().padding(gutter), contentAlignment = Alignment.Center) {
-                        StatusLine(if (detail == null) status else "暂无曲目", loading = { LoadingTracks(it) }) { retry++ }
+                    if (tracks.isNotEmpty()) {
+                        item(key = "tracks") {
+                            Label("曲目", MaterialTheme.typography.titleLarge, modifier = Modifier.widthIn(max = t.maxContent).fillMaxWidth()
+                                .padding(start = gutter, top = 20.dp, bottom = 8.dp))
+                        }
+                        itemsIndexed(tracks, key = { index, track -> "$index/${track.id}" }) { index, song ->
+                            DetailTrack(s, song, index, tracks, source, t.size == SizeClass.Compact,
+                                Modifier.widthIn(max = t.maxContent).padding(horizontal = gutter, vertical = 1.dp), release)
+                        }
+                    } else item {
+                        Box(Modifier.fillMaxWidth().padding(gutter), contentAlignment = Alignment.Center) {
+                            StatusLine(if (detail == null) status else "暂无曲目", loading = { LoadingTracks(it) }) { retry++ }
+                        }
                     }
                 }
             }
@@ -94,7 +97,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
             val side = if (narrow) (maxWidth * .31f).coerceAtMost(136.dp)
                 else (maxWidth * .27f).coerceIn(136.dp, 164.dp)
             val art: @Composable () -> Unit = {
-                Artwork(sleeve, sharedArt("album-art/${release.id}").size(side).testTag("album-cover"), radius = 18.dp,
+                Artwork(sleeve, LocalDock.current.origin(sharedArt("album-art/${release.id}").size(side).testTag("album-cover")), radius = 18.dp,
                     decodePixels = 640, previewUrl = s.albumPreview?.takeIf { it.id == release.id }?.coverUrl,
                     sampleFallback = false, onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
@@ -124,23 +127,14 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                         modifier = Modifier.testTag("album-metadata"))
                 }
             }
-            val actions: @Composable () -> Unit = {
+            val actions: @Composable (Dp) -> Unit = { width ->
                 if (data.isNotEmpty() || s.repository is SavedCatalogRepository) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val current = s.queueSource == source
-                        val playing = current && s.playing
-                        if (data.isNotEmpty()) Action(if (playing) Glyph.Pause else Glyph.Play,
-                            if (playing) "暂停" else if (current) "继续播放" else "播放专辑",
-                            { if (current) s.togglePlayback() else s.play(data.first(), data, source) },
-                            ActionTone.Primary, size = 48.dp)
-                        SaveCatalogButton(s, SavedMedia.Albums, release, colors.onSurface, iconOnly = true)
-                        if (data.size > 1) Action(Glyph.Shuffle, "随机播放专辑", {
-                            s.startShuffled(data, source)
-                        }, tone = ActionTone.Ghost, size = 48.dp, contentColor = colors.onSurface)
-                        MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSurface)
-                    }
+                    if (data.isNotEmpty()) CollectionPlayback(s, data, source, "专辑",
+                        available = width - if (s.repository is SavedCatalogRepository) 56.dp else 0.dp)
+                    SaveCatalogButton(s, SavedMedia.Albums, release)
+                    MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSurface)
                 }
             }
-            CollectionHero(s, t, colors, art, actions, details)
+            CollectionHero(t, colors, art, actions, details)
     }
 }

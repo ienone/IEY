@@ -84,7 +84,7 @@ data class AppearanceSettings(
     val lyricRomanization: Boolean = false,
     val systemMedia: Boolean = true,
     val autoResume: Boolean = false,
-    val lyricAlignment: LyricAlignment = LyricAlignment.Left,
+    val lyricAlignment: LyricAlignment = LyricAlignment.Center,
     val lyricBlur: Boolean = true,
     val showPlayerCredits: Boolean = true,
     val playerTools: List<PlayerTool> = PlayerTool.defaults,
@@ -98,8 +98,9 @@ data class AppearanceSettings(
     val lyricOffsets: String = "",
 ) {
     companion object {
-        val startupTabs = listOf(Tab.Home, Tab.Discover, Tab.Library)
-        internal fun restoredStartup(value: String?) = startupTabs.firstOrNull { it.name == value } ?: Tab.Home
+        val startupTabs = Tab.destinations
+        internal fun restoredStartup(value: String?) =
+            if (value == "Library") Tab.Profile else startupTabs.firstOrNull { it.name == value } ?: Tab.Home
         internal fun restoredLyricSize(value: String?) = LyricSize.entries.firstOrNull { it.name == value } ?: LyricSize.Standard
 
         internal fun restoredStyle(value: String?) =
@@ -141,7 +142,7 @@ internal fun readAppearance(
     syncListens = flag("syncListens", false),
     lyricOffsets = text("lyricOffsets").orEmpty(),
     autoResume = flag("autoResume", false),
-    lyricAlignment = text("lyricAlignment")?.let { name -> LyricAlignment.entries.firstOrNull { it.name == name } } ?: LyricAlignment.Left,
+    lyricAlignment = text("lyricAlignment")?.let { name -> LyricAlignment.entries.firstOrNull { it.name == name } } ?: LyricAlignment.Center,
     lyricBlur = flag("lyricBlur", true),
     showPlayerCredits = flag("showPlayerCredits", true),
     playerTools = PlayerTool.restore(text("playerTools")),

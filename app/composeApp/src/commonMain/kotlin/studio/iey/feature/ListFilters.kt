@@ -27,6 +27,17 @@ internal fun rememberListFilter(key: Any?): MutableState<TextFieldValue> {
 }
 
 @Composable
+internal fun RestoreList(route: String, input: MutableState<TextFieldValue>, apply: (TrackOrder, Boolean) -> Unit) {
+    RestoreSource { source ->
+        val parts = source.removePrefix("$route/").split('/', limit = 2)
+        val order = TrackOrder.entries.find { it.name == parts.first() } ?: TrackOrder.Original
+        val query = if (source.startsWith("$route/")) parts.getOrNull(1).orEmpty() else ""
+        input.value = TextFieldValue(query)
+        apply(order, query.isNotBlank() || order != TrackOrder.Original)
+    }
+}
+
+@Composable
 internal fun ListFilter(input: MutableState<TextFieldValue>, modifier: Modifier,
     hint: String = "查找歌名、歌手或专辑", exitLabel: String = "退出查找", exit: (() -> Unit)? = null) {
     val focus = remember { FocusRequester() }

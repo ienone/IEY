@@ -288,8 +288,10 @@ private fun CurrentQueueSong(s: PlayerState, song: TrackSummary) {
             clickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback)
         Column(Modifier.weight(1f)) {
             Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.primary)
-            Label(song.name, MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2)
-            Label(song.artist, MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            MarqueeGroup {
+                MovingLabel(song.name, MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2)
+                MovingLabel(song.artist, MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
         }
         val position = rememberDisplayPosition(s)
         Transport(s.playing, morph, { 0f }, 48.dp,

@@ -51,6 +51,10 @@ import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
+import studio.iey.theme.BackgroundStyle
+import studio.iey.theme.SurfaceTheme
+import studio.iey.theme.paletteScheme
+import studio.iey.theme.playbackScheme
 import studio.iey.theme.DesktopContentTop
 import studio.iey.theme.DesktopContentEdge
 import studio.iey.theme.ContentCornerRadius
@@ -118,17 +122,22 @@ internal fun ListeningWorkspace(s: PlayerState, canvas: @Composable BoxWithConst
         val reveal = key(dockComments) { panelVisibility(current != null && !dockComments, drag.takeIf { thread == null }) }
         if (current != null || !reveal.visible) SideEffect { retained = current }
         if (song != null && (current != null || reveal.visible)) key(song.id) {
-            EditableComments(s, song.id) {
-                SongCommentReader(song, s.repository, reveal, thread, drag, s.reduced, { thread = it }, back, close, if (dockComments) side else null,
-                    if (canPin) ({ commentsPinned = !commentsPinned }) else null)
+            // Comments can be opened from a list and stay open across track changes.
+            val colors = if (song.id == s.track?.id || s.style == BackgroundStyle.PureTheme) playbackScheme
+                else paletteScheme(s.artworkPalette(song.sleeve), s.dark)
+            SurfaceTheme(colors) {
+                EditableComments(s, song.id) {
+                    SongCommentReader(song, s, reveal, thread, drag, { thread = it }, back, close, if (dockComments) side else null,
+                        if (canPin) ({ commentsPinned = !commentsPinned }) else null)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: PanelMotion, thread: SongComment?,
-    drag: NavigationEvent?, reduced: Boolean, select: (SongComment?) -> Unit, back: () -> Unit, close: () -> Unit, dock: Modifier?, toggle: (() -> Unit)?) {
+private fun SongCommentReader(song: TrackSummary, s: PlayerState, reveal: PanelMotion, thread: SongComment?,
+    drag: NavigationEvent?, select: (SongComment?) -> Unit, back: () -> Unit, close: () -> Unit, dock: Modifier?, toggle: (() -> Unit)?) {
     val actions = LocalCommentActions.current
     val editing = actions?.editor != null
     val dismiss = { if (actions?.editor != null) actions.collapse() else back() }
@@ -136,7 +145,7 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: P
     NavigationBackHandler(editorBack, isBackEnabled = LocalMobileUi.current && editing, onBackCompleted = dismiss)
     var latest by remember { mutableStateOf(false) }
     val main = key(latest) { rememberCommentFeed(cursorPaging = latest) { page, cursor ->
-        repo.comments(song.id, latest, page, cursor ?: "0")
+        s.repository.comments(song.id, latest, page, cursor ?: "0")
     } }
     val mainScroll = key(latest) { rememberLazyListState() }
     val focus = remember { FocusRequester() }
@@ -149,21 +158,24 @@ private fun SongCommentReader(song: TrackSummary, repo: IeyRepository, reveal: P
                     if (it.type == KeyEventType.KeyDown) dismiss()
                     true
                 }
-            }.focusRequester(focus).focusable(), shape = listeningPanelShape(compact), color = colors.surfaceContainerLow) {
+            }.focusRequester(focus).focusable(), shape = listeningPanelShape(compact), color = colors.surfaceContainer) {
             Column(Modifier.padding(horizontal = if (compact) 18.dp else 20.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (thread == null) Artwork(song.sleeve, Modifier.size(52.dp), radius = 10.dp)
+                    if (thread == null) Artwork(song.sleeve, Modifier.size(52.dp), radius = 10.dp,
+                        onPalette = { s.cacheTrackPalette(song.sleeve, it) })
                     else Action(Glyph.Back, "返回评论列表", { actions?.collapse(); select(null) }, tone = ActionTone.Tonal, size = 48.dp)
                     Column(Modifier.weight(1f)) {
-                        Label(if (thread == null) song.name else "评论回复", MaterialTheme.typography.titleLarge, maxLines = 2)
-                        Label(if (thread == null) song.artist else song.name, MaterialTheme.typography.bodyMedium, muted = true)
+                        MarqueeGroup {
+                            MovingLabel(if (thread == null) song.name else "评论回复", MaterialTheme.typography.titleLarge, maxLines = 2)
+                            MovingLabel(if (thread == null) song.artist else song.name, MaterialTheme.typography.bodyMedium, muted = true)
+                        }
                     }
                     if (toggle != null) PinAction(dock != null, toggle)
                     Action(Glyph.Close, "关闭", close, tone = ActionTone.Ghost, size = 48.dp)
                 }
                 HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
-                CommentsContent(song.id, repo, main, mainScroll, latest, { actions?.collapse(); latest = it }, thread, drag, reduced) {
+                CommentsContent(song.id, s.repository, main, mainScroll, latest, { actions?.collapse(); latest = it }, thread, drag, s.reduced) {
                     actions?.collapse()
                     select(it)
                 }
@@ -307,7 +319,7 @@ private fun SharedTransitionScope.CommentList(feed: CommentFeed, scroll: LazyLis
     val colors = MaterialTheme.colorScheme
     val mobile = LocalMobileUi.current
     val actions = LocalCommentActions.current
-    LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().imePadding().background(colors.surfaceContainerLow).testTag(if (parent == null) "comments-list" else "replies-list")) {
+    LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().imePadding().background(colors.surfaceContainer).testTag(if (parent == null) "comments-list" else "replies-list")) {
         if (parent == null && actions?.editor?.let { it.target == null } == true) {
             item(key = "new-comment") { InlineCommentEditor(null) }
         }
@@ -425,7 +437,7 @@ private fun CommentButtons(actions: CommentActions?, comment: SongComment, allow
     }
 }
 
-private fun Long.grouped() = toString().reversed().chunked(3).joinToString(",").reversed()
+internal fun Long.grouped() = toString().reversed().chunked(3).joinToString(",").reversed()
 
 @Composable
 private fun CommentByline(comment: SongComment) {

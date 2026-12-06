@@ -47,8 +47,10 @@ internal fun FloatingPlayerContent(s: PlayerState, pinned: Boolean, togglePin: (
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (song != null && wide) Artwork(song.sleeve, Modifier.size(46.dp), decodePixels = 128)
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Label(song?.name ?: "等待播放", MaterialTheme.typography.titleMedium)
-                    if (song != null) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    MarqueeGroup {
+                        MovingLabel(song?.name ?: "等待播放", MaterialTheme.typography.titleMedium)
+                        if (song != null) MovingLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
                 }
                 if (song != null) {
                     Action(Glyph.Previous, "上一首", { s.skip(-1) }, size = 40.dp)

@@ -4,11 +4,25 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.*
 import studio.iey.data.*
 
-internal class PlaylistDiscovery(private val repository: IeyRepository) {
+internal class PlaylistCategories(private val repository: IeyRepository) {
     var tags by mutableStateOf<List<PlaylistTag>?>(null)
         private set
     var tagsFailed by mutableStateOf(false)
         private set
+
+    suspend fun loadTags() {
+        if (tags != null) return
+        tagsFailed = false
+        request(repository::playlistCategories, { tags = it.distinctBy(PlaylistTag::name) }, { tagsFailed = true })
+    }
+}
+
+internal class PlaylistDiscovery(private val repository: IeyRepository, private val categories: PlaylistCategories) {
+    val tags get() = categories.tags
+    val tagsFailed get() = categories.tagsFailed
+    suspend fun loadTags() = categories.loadTags()
+
+    var recommended by mutableStateOf(true)
     var category by mutableStateOf("全部")
         private set
     var featured by mutableStateOf(false)
@@ -17,12 +31,6 @@ internal class PlaylistDiscovery(private val repository: IeyRepository) {
         private set
     var scroll by mutableStateOf(LazyGridState())
         private set
-
-    suspend fun loadTags() {
-        if (tags != null) return
-        tagsFailed = false
-        request(repository::playlistCategories, { tags = it.distinctBy(PlaylistTag::name) }, { tagsFailed = true })
-    }
 
     fun filter(category: String = this.category, featured: Boolean = this.featured) {
         val selected = if (featured && tags.orEmpty().none { it.featured && it.name == category }) "全部" else category

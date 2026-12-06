@@ -52,16 +52,54 @@ internal fun SharedTransitionScope.Pages(
     t: IeyDensityTokens,
     dockInset: Dp,
 ) {
+    CompositionLocalProvider(LocalPageVisit provides visit) { PageContent(visit, s, t, dockInset) }
+}
+
+internal val LocalPageVisit = staticCompositionLocalOf<PageVisit?> { null }
+
+@Composable
+internal fun RestoreSource(restore: (String) -> Unit) {
+    val visit = LocalPageVisit.current ?: return
+    val source = visit.restoreSource ?: return
+    LaunchedEffect(visit, source) {
+        restore(source)
+        visit.restoreSource = null
+    }
+}
+
+@Composable
+internal fun LocateSong(
+    state: androidx.compose.foundation.lazy.LazyListState, tracks: List<TrackSummary>, header: Int,
+    columns: Int = 1, page: CatalogPage<TrackSummary>? = null,
+) {
+    val visit = LocalPageVisit.current ?: return
+    val target = visit.locate ?: return
+    if (visit.restoreSource != null || tracks.isEmpty()) return
+    LaunchedEffect(target, state, tracks, header, columns, page?.loading, page?.failed) {
+        val index = visit.sourceIndex.takeIf { tracks.getOrNull(it)?.id == target }
+            ?: tracks.indexOfFirst { it.id == target }
+        if (index >= 0) state.scrollToItem(index / columns + header)
+        else if (page != null && !page.complete && tracks.size <= visit.sourceIndex) {
+            if (!page.loading && !page.failed) page.loadMore()
+            return@LaunchedEffect
+        }
+        visit.locate = null
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val route = visit.route
     val compact = t.size == SizeClass.Compact
     val home = route == Tab.Home.name
     val saved = SavedMedia.entries.firstOrNull { it.route == route }
     when {
-        route == "settings" || route.startsWith("settings/") ->
-            SettingsPage(s, SettingsPane.entries.firstOrNull { it.route == route }, t, dockInset)
+        route == "settings" -> SettingsPage(s, null, t, dockInset)
+        route.startsWith("settings/") ->
+            SettingsPage(s, SettingsPane.entries.first { it.route == route }, t, dockInset)
         route == Tab.Profile.name -> ListenerPage(s, t, dockInset)
         route == "daily" -> DailyRecommendationPage(s, t, dockInset)
-        route == "browse-playlists" -> PlaylistDiscoveryPage(s, t, dockInset)
+        visit is PageVisit.Plaza -> PlaylistDiscoveryPage(s, t, dockInset, visit.browser)
         saved != null -> SavedMediaPage(s, saved, t, dockInset)
         route == "stats" -> ListeningStatsPage(s, t, dockInset)
         route == "device" -> DeviceCollectionPage(s, t, dockInset)
@@ -74,22 +112,22 @@ internal fun SharedTransitionScope.Pages(
         visit is PageVisit.Playlist -> PlaylistDetailPage(s, t, visit, dockInset)
         visit is PageVisit.Album -> AlbumPage(s, t, visit, dockInset)
         route == Tab.Discover.name -> DiscoverPage(s, t, dockInset)
-        route == "new" || route == "playlists" -> RecommendationsPage(s, t, dockInset, songs = route == "new")
-        home || route == Tab.Library.name -> {
+        route == "new" -> NewSongsPage(s, t, dockInset)
+        home -> {
             val scroll = rememberScrollState()
             Column(
                 Modifier.widthIn(max = t.maxContent).fillMaxWidth()
-                    .testTag(if (home) "home-scroll" else "library-scroll")
+                    .testTag("home-scroll")
                     .verticalScroll(scroll)
                     .padding(horizontal = t.gutter)
-                    .padding(top = if (home) t.homeTopPadding else if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
+                    .padding(top = t.homeTopPadding, bottom = t.gutter + dockInset),
                 verticalArrangement = Arrangement.spacedBy(
-                    if (home && !compact) 20.dp else if (compact && !home) 12.dp else 16.dp
+                    if (compact) 16.dp else 20.dp
                 ),
             ) {
                 if (compact && LocalWindowDragArea.current == null)
                     SearchHeader(s, compact, sharedArt("search-surface"))
-                if (home) HomePage(s, t, scroll) else LibraryPage(s, t)
+                HomePage(s, t, scroll)
             }
         }
     }
@@ -253,7 +291,7 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
         if (showPreview) {
             Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f))
                 .testTag("track-preview-${sleeve.id}"), contentAlignment = Alignment.Center) {
-                Symbol(if (playing && source == s.queueSource) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
+                Symbol(if (playing && s.ownsQueue(source)) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
             }
         } else if (signal && current) TrackSignal(playing, s.reduced)
     }
@@ -278,14 +316,15 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
         else -> null
     }
     val shape = if (album) groupedRowShape(index == 0, index == tracks.lastIndex, 20.dp) else RoundedCornerShape(14.dp)
-    val gap = if (album) 14.dp else 10.dp
+    val gap = if (compact) 8.dp else if (album) 14.dp else 10.dp
     SongActions(s, song, modifier) { menu ->
         Row(Modifier.fillMaxWidth().clip(shape)
             .background(if (current) currentSongColor() else if (album) cs.surfaceContainer else Color.Transparent)
             .artCombinedClickable(sleeve, menu) { s.selectSong(index, tracks, source) }
             .semantics { selected = current }
             .then(if (album) Modifier.testTag("album-track-${song.id}") else Modifier)
-            .heightIn(min = if (album) 56.dp else 72.dp).padding(horizontal = gap, vertical = 6.dp),
+            .heightIn(min = if (album) 56.dp else 72.dp)
+            .padding(start = if (compact) 10.dp else gap, end = if (compact) 4.dp else gap, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
             if (!compact) {
                 val rank = Modifier.widthIn(min = if (album) 24.dp else 20.dp)
@@ -299,10 +338,46 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
             SongCover(s, sleeve, Modifier.size(if (album) 42.dp else if (compact) 44.dp else 52.dp), source, signal = compact, current = current)
             Column(Modifier.weight(1f)) {
                 TrackTitle(song.name, current, maxLines = if (compact) 2 else 1)
-                if (!subtitle.isNullOrBlank()) Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
+                if (!subtitle.isNullOrBlank()) HoverLabel(subtitle, MaterialTheme.typography.bodySmall, muted = true)
             }
             if (!compact) TimeLabel(song.seconds)
-            SongActionButton(song, menu)
+            TrackActions(s, song, menu)
+        }
+    }
+}
+
+@Composable
+internal fun CompactTrackRow(s: PlayerState, songs: List<TrackSummary>, index: Int, source: String,
+    modifier: Modifier = Modifier, plays: Long? = null, duration: Boolean = false, titleLines: Int = 2) {
+    val song = songs[index]
+    val current = s.isCurrentRow(index, songs, source)
+    val pause = current && s.ownsQueue(source) && s.playing
+    SongActions(s, song) { menu ->
+        Row(modifier.fillMaxWidth().background(if (current) currentSongColor() else Color.Transparent)
+            .artCombinedClickable(song.sleeve, menu, onClickLabel = if (pause) "暂停" else "播放") {
+                s.selectSong(index, songs, source)
+            }.heightIn(min = 56.dp).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (plays != null) {
+                val style = MaterialTheme.typography.labelLarge
+                val digits = songs.size.toString().length.coerceAtLeast(2)
+                val width = with(LocalDensity.current) { style.fontSize.toDp() * (.68f * digits) }
+                Label((index + 1).toString(), style.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    fontFeatureSettings = "tnum"), muted = true, modifier = Modifier.width(width))
+            }
+            SongCover(s, song.sleeve, Modifier.size(40.dp), source, current = current)
+            Column(Modifier.weight(1f)) {
+                TrackTitle(song.name, current, maxLines = titleLines)
+                val subtitle = MaterialTheme.typography.bodySmall
+                if (plays != null && plays > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HoverLabel(song.artist, subtitle, muted = true, modifier = Modifier.weight(1f, fill = false))
+                        Label("$plays 次", subtitle, muted = true)
+                    }
+                } else HoverLabel(song.artist, subtitle, muted = true)
+            }
+            if (duration) TimeLabel(song.seconds)
+            TrackActions(s, song, menu)
         }
     }
 }
@@ -361,7 +436,7 @@ internal fun TrackRow(
                 interactionSource = itemInteractions,
                 verticalAlignment = Alignment.CenterVertically,
                 colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
-                contentPadding = PaddingValues(horizontal = if (segmented || ordinal != null) 10.dp else 4.dp,
+                contentPadding = PaddingValues(horizontal = if (compact && fontScale > 1.2f) 4.dp else if (segmented || ordinal != null) 10.dp else 4.dp,
                     vertical = if (fontScale > 1.05f) 6.dp else 0.dp),
                 leadingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -377,9 +452,9 @@ internal fun TrackRow(
                         {
                             Column {
                                 if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+                                    HoverLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
                                     TimeLabel(song.seconds)
-                                } else if (!wideColumns) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                } else if (!wideColumns) HoverLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true)
                                 if (recommendationReason != null) Label(recommendationReason, MaterialTheme.typography.labelMedium,
                                     color = colors.tertiary, maxLines = 2)
                             }
@@ -388,7 +463,7 @@ internal fun TrackRow(
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!compact && !stackedTime) TimeLabel(song.seconds, Modifier.widthIn(min = if (wideColumns) 56.dp else 38.dp))
-                        SongActionButton(song, openMenu)
+                        TrackActions(s, song, openMenu)
                     }
                 },
             ) {
@@ -400,7 +475,7 @@ internal fun TrackRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TrackTitle(song.name, current, Modifier.weight(titleColumnWeight))
-                        Label(
+                        HoverLabel(
                             song.artist,
                             MaterialTheme.typography.bodySmall,
                             muted = true,

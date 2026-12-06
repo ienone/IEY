@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -23,6 +24,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import studio.iey.data.DeviceMusicSource
 import studio.iey.data.QrLoginRepository
 import studio.iey.data.artist
 import studio.iey.data.TrackCollections
@@ -49,16 +51,21 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
 
 @Composable
 internal fun DeviceCollectionPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    var retry by remember { mutableIntStateOf(0) }
-    var failed by remember(s, retry) { mutableStateOf(false) }
-    val source = s.deviceMusic ?: return
+    DeviceTracks(s.deviceMusic ?: return) { songs, status, retry ->
+        TrackCollection(s, t, inset, "device", "本地音乐", songs, status, "选择设备上的音乐文件", true, retry = retry)
+    }
+}
+
+@Composable
+internal fun DeviceTracks(source: DeviceMusicSource, content: @Composable (List<TrackSummary>, String?, () -> Unit) -> Unit) {
+    var retry by remember(source) { mutableIntStateOf(0) }
+    var failed by remember(source, retry) { mutableStateOf(false) }
     val library = source.library
     if (library == null) LaunchedEffect(source, retry) {
         request(source::open, {}, { failed = true })
     }
     val status = if (library != null) null else if (failed) "读取本地音乐失败" else "正在读取本地音乐"
-    TrackCollection(s, t, inset, "device", "本地音乐", library?.songs.orEmpty(), status,
-        "选择设备上的音乐文件", true) { retry++ }
+    content(library?.songs.orEmpty(), status) { retry++ }
 }
 
 @Composable
@@ -66,6 +73,7 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, route: St
     val api = s.repository as? TrackCollections ?: return
     val owner = s.account?.id
     val cloud = route == "cloud"
+    val reuseCloud = cloud && !LocalMobileUi.current
     val heart = route.startsWith("heart/")
     val shared = route.startsWith("shared-song/")
     key(route, owner) {
@@ -79,7 +87,8 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, route: St
                 when {
                     heart -> (api as studio.iey.data.ListeningServices).heartTracks(requireNotNull(owner),
                         route.substringAfter('/').substringBefore('/').toULong(), route.substringAfterLast('/').toULong())
-                    cloud -> api.cloudTracks(requireNotNull(owner)).also { contents = it }.tracks
+                    cloud -> (if (reuseCloud) s.cloudContents(requireNotNull(owner)) else api.cloudTracks(requireNotNull(owner)))
+                        .also { contents = it }.tracks
                     shared -> listOf(api.trackDetail(route.substringAfter('/').toULong()))
                     else -> api.similarTracks(route.substringAfter('/').toULong())
                 }
@@ -87,7 +96,10 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, route: St
                 { tracks = it; status = null }, { status = "歌曲加载失败" })
         }
         TrackCollection(s, t, inset, route, if (heart) "心动模式" else if (cloud) "音乐云盘" else if (shared) "分享的歌曲" else "相似歌曲", tracks, status,
-            if (cloud) "云盘里还没有歌曲" else "暂时没有相似歌曲", !(cloud || heart) || owner != null, contents) { retry++ }
+            if (cloud) "云盘里还没有歌曲" else "暂时没有相似歌曲", !(cloud || heart) || owner != null, contents) {
+            if (reuseCloud && owner != null) s.invalidateCloud(owner)
+            retry++
+        }
     }
 }
 
@@ -100,6 +112,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
     var editing by rememberSaveable(route) { mutableStateOf(false) }
     val inputFilter = rememberListFilter(route)
     var order by rememberSaveable(route) { mutableStateOf(TrackOrder.Original) }
+    RestoreList(route, inputFilter) { sort, show -> order = sort; editing = show }
     val needle = inputFilter.value.text.trim()
     val result = filteredTracks(tracks, needle, order)
     val visible = result.orEmpty()
@@ -134,33 +147,16 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             val heartMode = route.startsWith("heart/")
             val banner = (liked || recent || heartMode) && !editing && this@BoxWithConstraints.maxHeight >= 490.dp
             val labeledPlay = banner && compact && this@BoxWithConstraints.maxWidth >= 300.dp * LocalDensity.current.fontScale
-            val playback: @Composable () -> Unit = {
+            val playback: @Composable (Boolean) -> Unit = { small ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (visible.isNotEmpty()) {
-                        val current = s.queueSource == source && visible.any { it.id == s.track?.id }
-                        val playing = current && s.playing
-                        val label = if (playing) "暂停" else if (current) "继续播放" else if (needle.isBlank()) "播放全部" else "播放结果"
-                        val play = { if (current) s.togglePlayback() else s.play(visible.first(), visible, source); Unit }
-                        val icon = if (playing) Glyph.Pause else Glyph.Play
-                        if (labeledPlay) {
-                            Button(onClick = play, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                Symbol(icon, Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(label)
-                            }
-                        } else if (banner && !compact) {
-                            ControlHint(label) {
-                                FilledIconButton(onClick = play, modifier = Modifier.size(48.dp).semantics { contentDescription = label }) {
-                                    Symbol(icon)
-                                }
-                            }
-                        } else Action(icon, label, play, ActionTone.Primary, size = 48.dp)
-                        if (visible.size > 1) Action(Glyph.Shuffle, "随机播放", {
-                            s.startShuffled(visible, source)
-                        }, ActionTone.Tonal, size = 48.dp)
+                        val iconOnly = small || compact && !labeledPlay
+                        CollectionPlayback(s, visible, source, title,
+                            shuffle = if (!small && visible.size > 1) ({ s.startShuffled(visible, source) }) else null,
+                            filtered = needle.isNotBlank(), iconOnly = iconOnly,
+                            modifier = if (compact && !iconOnly) Modifier.weight(1f) else Modifier)
                     }
-                    if (liked && !editing && s.repository is studio.iey.data.ListeningServices) {
+                    if (!small && liked && tracks.isNotEmpty() && !editing && s.repository is studio.iey.data.ListeningServices) {
                         s.userLists.firstOrNull { it.isLikedPlaylist }?.let { list ->
                             FilledTonalButton(onClick = {
                                 val seed = tracks.firstOrNull { it.id == s.track?.id } ?: tracks.first()
@@ -174,6 +170,43 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                     }
                 }
             }
+            val dock = remember(state) { DockedImage(state) }
+            val size = if (compact) 64.dp else 116.dp
+            val emblem: @Composable (Modifier) -> Unit = { slot ->
+                Box(slot.background(cs.primary, RoundedCornerShape(32, 32, 32, 10)), contentAlignment = Alignment.Center) {
+                    Symbol(if (recent) Glyph.History else Glyph.Heart, Modifier.fillMaxSize(.52f), cs.onPrimary, filled = !recent)
+                }
+            }
+            val expandedHeader: @Composable () -> Unit = {
+                Surface(shape = RoundedCornerShape(28.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(if (compact) 14.dp else 20.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
+                        emblem(dock.origin(Modifier.size(size)))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(title, style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
+                            if (tracks.isNotEmpty()) {
+                                Text(detail, style = MaterialTheme.typography.bodyMedium)
+                                if (!compact) playback(false)
+                            }
+                        }
+                        if (wide) {
+                            val demo = LocalDemoArtwork.current
+                            val covers = remember(tracks, demo) {
+                                tracks.asSequence().filter { demo || !it.coverUrl.isNullOrBlank() }
+                                    .distinctBy { it.coverUrl ?: it.album }.take(2).toList()
+                            }
+                            covers.forEachIndexed { index, song ->
+                                Artwork(song.sleeve, Modifier.size(size).testTag("collection-accent"), shape = collectionAccentShape(index))
+                            }
+                        }
+                    }
+                }
+                if (compact && tracks.isNotEmpty()) {
+                    Spacer(Modifier.height(16.dp))
+                    playback(false)
+                }
+                Spacer(Modifier.height(14.dp))
+            }
             val heading: @Composable () -> Unit = {
                 Label(title, if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge, maxLines = 2)
                 if (tracks.isNotEmpty()) Label(detail, MaterialTheme.typography.bodyMedium, muted = true)
@@ -181,7 +214,8 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             val shortInput = editing && LocalMobileUi.current && this@BoxWithConstraints.maxHeight < 280.dp &&
                 WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val add = if (route == "device") studio.iey.data.LocalImportMusic.current else null
-            Row(Modifier.fillMaxWidth().padding(vertical = if (shortInput) 2.dp else 8.dp),
+            val collapse = if (banner && visible.isNotEmpty()) state.headerProgress else 0f
+            Row(Modifier.fillMaxWidth().zIndex(1f).topBarBackground(scrollColor(collapse)).testTag("page-toolbar").padding(vertical = if (shortInput) 2.dp else if (LocalToolbarNavigation.current) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (editing) {
                     ListFilter(inputFilter, Modifier.weight(1f).testTag("collection-filter")) {
@@ -194,8 +228,15 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             Label(title, MaterialTheme.typography.titleMedium)
                             if (tracks.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
                         }
-                        if (tracks.isNotEmpty()) playback()
+                        if (tracks.isNotEmpty()) playback(false)
                         Spacer(Modifier.width(8.dp))
+                    } else if (banner && visible.isNotEmpty()) {
+                        dock.Slot(emblem)
+                        val reveal = ((dock.progress - .2f) / .8f).ease()
+                        Box(Modifier.weight(1f).padding(start = dock.titleInset() + 6.dp, end = 4.dp)) {
+                            if (reveal > 0f) Label(title, MaterialTheme.typography.titleMedium, modifier = Modifier.arrive(reveal))
+                        }
+                        if (collapse > .78f) Box(Modifier.arrive(((collapse - .78f) / .20f).ease())) { playback(true) }
                     } else Spacer(Modifier.weight(1f))
                     if (add != null) FilledTonalButton(onClick = add) { Text("添加音乐") }
                     if (tracks.isNotEmpty()) Action(Glyph.Search, "在列表中查找", { editing = true }, ActionTone.Ghost, size = 48.dp)
@@ -214,54 +255,24 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Label(detail, MaterialTheme.typography.bodyMedium, muted = true, modifier = Modifier.weight(1f), maxLines = 2)
                         if (add != null) FilledTonalButton(onClick = add) { Text("添加音乐") }
-                        playback()
+                        playback(false)
                     }
-                } else if (banner) {
-                    val cs = MaterialTheme.colorScheme
-                    val size = if (compact) 64.dp else 116.dp
-                    Surface(shape = RoundedCornerShape(28.dp), color = cs.primaryContainer, contentColor = cs.onPrimaryContainer) {
-                        Row(Modifier.fillMaxWidth().padding(if (compact) 14.dp else 20.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
-                            Box(Modifier.size(size).background(cs.primary, RoundedCornerShape(32, 32, 32, 10)),
-                                contentAlignment = Alignment.Center) {
-                                Symbol(if (liked || heartMode) Glyph.Heart else Glyph.History, Modifier.size(size * .52f), cs.onPrimary, filled = liked || heartMode)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(title, style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                                if (tracks.isNotEmpty()) {
-                                    Text(detail, style = MaterialTheme.typography.bodyMedium)
-                                    if (!compact) playback()
-                                }
-                            }
-                            if (wide) {
-                                val demo = LocalDemoArtwork.current
-                                val covers = remember(tracks, demo) {
-                                    tracks.asSequence().filter { demo || !it.coverUrl.isNullOrBlank() }
-                                        .distinctBy { it.coverUrl ?: it.album }.take(2).toList()
-                                }
-                                covers.forEachIndexed { index, song ->
-                                    Artwork(song.sleeve, Modifier.size(size).testTag("collection-accent"), shape = collectionAccentShape(index))
-                                }
-                            }
-                        }
-                    }
-                    if (compact && tracks.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
-                        playback()
-                    }
-                } else if (!shortWide) {
+                } else if (!shortWide && !banner) {
                     heading()
                     if (tracks.isNotEmpty()) {
                         Spacer(Modifier.height(12.dp))
-                        playback()
+                        playback(false)
                     }
                 }
-                if (!shortWide && !editing) Spacer(Modifier.height(16.dp))
+                if (!shortWide && !editing && !banner) Spacer(Modifier.height(16.dp))
                 if (cloud != null) CloudTools(s, cloud, retry)
             }
+            if (banner && visible.isEmpty()) expandedHeader()
             if (visible.isNotEmpty()) {
+                LocateSong(state, visible, if (banner) 1 else 0)
                 LazyColumn(Modifier.fillMaxSize().testTag("collection-list"), state = state,
                     contentPadding = PaddingValues(bottom = inset + t.gutter), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (banner) item("collection-header") { Column { expandedHeader() } }
                     itemsIndexed(visible, key = { _, item -> item.id.toString() }) { index, song ->
                         val day = days[song.id]
                         val first = index == 0 || dated && day != days[visible[index - 1].id]

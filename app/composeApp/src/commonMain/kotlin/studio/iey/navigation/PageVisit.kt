@@ -5,7 +5,12 @@ import studio.iey.data.CatalogDetail
 import studio.iey.data.PlaylistDetail
 
 internal open class PageVisit(val route: String, val id: Long) {
+    var restoreSource by mutableStateOf<String?>(null)
+    var sourceIndex = -1
+    var locate by mutableStateOf<ULong?>(null)
     var collapsedBar = 0f
+
+    class Plaza(id: Long, val browser: PlaylistDiscovery) : PageVisit("playlists", id)
 
     class Artist(id: Long, val browser: ArtistBrowse) : PageVisit("artist/${browser.id}", id)
 
@@ -15,7 +20,6 @@ internal open class PageVisit(val route: String, val id: Long) {
 
     class Playlist(id: Long, val playlistId: ULong) : PageVisit("list/$playlistId", id) {
         var detail by mutableStateOf<PlaylistDetail?>(null)
-        var locate by mutableStateOf<ULong?>(null)
         var wanted by mutableIntStateOf(PageSize)
         var revision by mutableIntStateOf(0)
         companion object { const val PageSize = 50 }

@@ -44,8 +44,10 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                 Artwork(target.song.sleeve, Modifier.size(60.dp), radius = 10.dp)
                 Column(Modifier.weight(1f)) {
                     Label("收藏到歌单", MaterialTheme.typography.labelLarge, color = colors.primary)
-                    Label(target.song.name, MaterialTheme.typography.headlineSmall, maxLines = 2)
-                    Label(target.song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    MarqueeGroup {
+                        MovingLabel(target.song.name, MaterialTheme.typography.headlineSmall, maxLines = 2)
+                        MovingLabel(target.song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                    }
                 }
                 Action(Glyph.Close, "关闭歌单选择", close, tone = ActionTone.Ghost, size = 48.dp)
             }
@@ -77,7 +79,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, listTint = true)
                             Column(Modifier.weight(1f)) {
-                                Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                HoverLabel(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                 if (failed) Label("收藏失败，点按重试", MaterialTheme.typography.bodySmall, color = colors.error)
                                 else Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
                             }

@@ -48,7 +48,7 @@ internal class PlaybackKeyboard(val mac: Boolean) {
             PlayerShortcut.Search, PlayerShortcut.Settings -> {
                 state.expansionTarget = 0f
                 state.queue = false
-                if (command == PlayerShortcut.Search) state.openSearch() else state.open("settings")
+                if (command == PlayerShortcut.Search) state.openSearch() else state.showSettings()
             }
             PlayerShortcut.Toggle -> state.togglePlayback()
             PlayerShortcut.Previous -> state.skip(-1)

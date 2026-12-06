@@ -25,7 +25,7 @@ internal fun SystemColors.scheme(darkMode: Boolean, contrast: Boolean): ColorSch
 
 enum class BackgroundStyle(val label: String) {
     PlayerStageOnly("仅播放器"),
-    FullAmbientFlow("整个应用"),
+    FullAmbientFlow("整个应用（实验性）"),
     PureTheme("关闭"),
 }
 

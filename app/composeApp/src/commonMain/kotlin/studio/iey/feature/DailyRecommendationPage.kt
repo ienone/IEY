@@ -1,6 +1,5 @@
 package studio.iey.feature
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +29,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
     val guest = s.repository is QrLoginRepository && s.nickname == null
     val archive = if (guest) null else s.repository as? RecommendationArchive
     var chosen by rememberSaveable(s.nickname, s.date) { mutableStateOf<String?>(null) }
+    RestoreSource { chosen = it.substringAfter('/', "").ifEmpty { null } }
     val day = recordedDate(chosen)
     val past = remember(s.nickname) { mutableStateMapOf<LocalDate, DailySelection>() }
     var revision by remember { mutableIntStateOf(0) }
@@ -46,17 +46,20 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
     val date = if (guest) null else day ?: s.dailyDate
     val title = if (day == null) s.recommendationTitle else "往期推荐"
     val state = key(source) { rememberLazyListState() }
-    val pinned by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 } }
+    LocateSong(state, tracks, 1)
+    val progress = state.headerProgress
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         val wide = maxWidth >= 760.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val readingWidth = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(Modifier.fillMaxWidth().topBarBackground(scrollColor(progress)).testTag("page-toolbar").heightIn(min = 56.dp).padding(vertical = if (LocalToolbarNavigation.current) 4.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DetailBack(s)
                 Box(Modifier.weight(1f)) {
-                    Crossfade(pinned, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()) { show ->
-                        if (show) Label(title, MaterialTheme.typography.titleLarge)
+                    val reveal = ((progress - .24f) / .66f).ease()
+                    if (reveal > 0f) Column(Modifier.arrive(reveal)) {
+                        Label(title, MaterialTheme.typography.titleMedium)
+                        if (date != null) Label("${date.month.ordinal + 1}月${date.day}日", MaterialTheme.typography.bodySmall, muted = true)
                     }
                 }
                 if (archive != null) ArchiveDates(archive, s.date, day) { chosen = it?.toString() }
@@ -134,21 +137,10 @@ private fun RecommendationCover(s: PlayerState, songs: List<TrackSummary>, day: 
     }
     val colors = MaterialTheme.colorScheme
     val total = remember(songs) { listeningDuration(songs.sumOf { it.durationMs } / 1000) }
-    val current = s.queueSource == source && songs.any { it.id == s.track?.id }
-    val playing = current && s.playing
     val actions: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { if (current) s.togglePlayback() else songs.firstOrNull()?.let { s.play(it, songs, source) } },
-                enabled = songs.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp).testTag("edition-play"),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary)) {
-                Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(18.dp))
-                Spacer(Modifier.width(7.dp))
-                Text(if (playing) "暂停" else if (current && s.positionMs > 0) "继续播放" else "播放全部")
-            }
-            if (songs.size > 1) IconButton(onClick = { s.startShuffled(songs, source) },
-                modifier = Modifier.size(48.dp).semantics { contentDescription = "随机播放推荐" },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.secondaryContainer,
-                    contentColor = colors.onSecondaryContainer)) { Symbol(Glyph.Shuffle) }
+            CollectionPlayback(s, songs, source, "推荐",
+                ready = songs.isNotEmpty(), tag = "edition-play")
         }
     }
     Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,

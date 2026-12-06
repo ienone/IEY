@@ -22,14 +22,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
+import studio.iey.theme.SizeClass
 import studio.iey.data.PlaylistSummary
 import studio.iey.data.PlaylistTag
 import studio.iey.navigation.*
 import studio.iey.theme.IeyDensityTokens
 
 @Composable
-internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    val browse = s.discovery
+internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyDensityTokens, inset: Dp, browse: PlaylistDiscovery) {
+    val recommendedScroll = rememberLazyGridState()
     val cs = MaterialTheme.colorScheme
     var picker by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(browse) { browse.loadTags() }
@@ -40,12 +41,31 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val split = maxWidth >= 740.dp * scale
-        val stackFilters = maxWidth < 325.dp * scale
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp),
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DetailBack(s)
-                Label("歌单广场", MaterialTheme.typography.headlineLarge)
+                Label("歌单广场", MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                if (!split && !browse.recommended) {
+                    val category = browse.category
+                    TextButton(onClick = { picker = true }, modifier = Modifier
+                        .semantics { contentDescription = "选择歌单分类，$category" }) {
+                        Text(if (category == "全部") "全部分类" else category, maxLines = 1)
+                        Spacer(Modifier.width(4.dp))
+                        Symbol(Glyph.Down, Modifier.size(18.dp))
+                    }
+                }
+            }
+            ConnectedButtonGroup(listOf("推荐", "热门", "精品"),
+                if (browse.recommended) 0 else if (browse.featured) 2 else 1,
+                Modifier.widthIn(max = 420.dp).fillMaxWidth()) { index ->
+                browse.recommended = index == 0
+                if (!browse.recommended) browse.filter(featured = index == 2)
+            }
+            if (browse.recommended) {
+                if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.playlistsRetry++ }
+                else PlazaGrid(s, t, inset, recommendedScroll, s.playlists, "recommended-results")
+                return@Column
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (split) {
@@ -56,34 +76,11 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                 }
                 Column(Modifier.weight(1f)) {
                     val category = browse.category
-                    val choose: @Composable () -> Unit = {
-                        if (split) Label(if (category == "全部") "全部歌单" else category, MaterialTheme.typography.headlineSmall)
-                        else OutlinedButton(onClick = { picker = true }, modifier = Modifier.heightIn(min = 48.dp)
-                            .semantics { contentDescription = "选择歌单分类，$category" }, contentPadding = PaddingValues(horizontal = 14.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.onSurface)) {
-                            Text(if (category == "全部") "全部分类" else category)
-                            Spacer(Modifier.width(6.dp))
-                            Symbol(Glyph.Down, Modifier.size(16.dp))
-                        }
-                    }
-                    val sort: @Composable () -> Unit = {
-                        Box(Modifier.widthIn(max = 172.dp * scale).fillMaxWidth()) {
-                            ConnectedButtonGroup(listOf("热门", "精品"), if (browse.featured) 1 else 0) { browse.filter(featured = it == 1) }
-                        }
-                    }
-                    if (stackFilters) Column { choose(); sort() }
-                    else Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) { choose(); sort() }
+                    if (split) Label(if (category == "全部") "全部歌单" else category, MaterialTheme.typography.headlineSmall)
                     val page = browse.results
                     val scope = rememberCoroutineScope()
                     key(page) {
-                        LazyVerticalGrid(GridCells.Adaptive((if (split) 168.dp else 140.dp) * scale),
-                            state = browse.scroll, modifier = Modifier.fillMaxSize().testTag("discovery-results"),
-                            contentPadding = PaddingValues(top = 8.dp, bottom = inset + t.gutter),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            items(page.items, key = { it.id.toString() }, contentType = { "sleeve" }) {
-                                DiscoverySleeve(s, it)
-                            }
+                        PlazaGrid(s, t, inset, browse.scroll, page.items, "discovery-results") {
                             if (!page.complete || page.items.isEmpty()) item(key = "footer-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
                                 LaunchedEffect(page.offset) { if (!page.failed && !page.complete) page.loadMore() }
                                 Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
@@ -100,6 +97,22 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
             }
         }
         if (picker && !split) PlaylistCategorySheet(browse, groups, s.reduced, close = { picker = false })
+    }
+}
+
+@Composable
+private fun SharedTransitionScope.PlazaGrid(
+    s: PlayerState, t: IeyDensityTokens, inset: Dp, scroll: LazyGridState,
+    lists: List<PlaylistSummary>, tag: String, footer: LazyGridScope.() -> Unit = {},
+) {
+    LazyVerticalGrid(GridCells.Adaptive(playlistMinimumWidth(t.size == SizeClass.Compact)),
+        state = scroll, modifier = Modifier.fillMaxSize().testTag(tag),
+        contentPadding = PaddingValues(top = 8.dp, bottom = inset + t.gutter),
+        horizontalArrangement = Arrangement.spacedBy(PlaylistGap), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        items(lists, key = { it.id.toString() }, contentType = { "sleeve" }) {
+            PlaylistTile(it, s, Modifier.fillMaxWidth().testTag("browse-playlist-${it.id}"))
+        }
+        footer()
     }
 }
 
@@ -152,19 +165,5 @@ private fun DiscoveryCategories(browse: PlaylistDiscovery, groups: Map<String, L
                     exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec())) { content() }
             }
         }
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.DiscoverySleeve(s: PlayerState, list: PlaylistSummary) {
-    val cs = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).artClickable(list.sleeve) { s.openPlaylist(list) }
-        .testTag("browse-playlist-${list.id}")) {
-        Artwork(list.sleeve, sharedArt("cover${list.id}").fillMaxWidth().aspectRatio(1f), radius = 14.dp, listTint = true)
-        Label(list.name, MaterialTheme.typography.titleMedium, maxLines = 2,
-            modifier = sharedArt("title${list.id}").padding(start = 5.dp, end = 5.dp, top = 8.dp))
-        Label(listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString("　"),
-            MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 3.dp, bottom = 5.dp))
     }
 }

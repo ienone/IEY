@@ -10,6 +10,8 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -34,9 +36,80 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import studio.iey.navigation.PlayerState
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
 import studio.iey.data.timestamp
+
+@Composable
+internal fun BookmarkAction(
+    label: String, saved: Boolean, busy: Boolean, modifier: Modifier = Modifier,
+    state: String = if (busy) "正在更新" else if (saved) "已收藏" else "未收藏",
+    click: () -> Unit,
+) {
+    ControlHint(label) {
+        OutlinedIconButton(onClick = click, enabled = !busy,
+            modifier = modifier.size(48.dp).semantics {
+                contentDescription = label
+                stateDescription = state
+            }) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Symbol(Glyph.Bookmark, Modifier.size(22.dp), filled = saved)
+        }
+    }
+}
+
+@Composable
+internal fun CollectionPlayback(
+    s: PlayerState, songs: List<TrackSummary>, source: String, kind: String,
+    shuffle: (() -> Unit)? = if (songs.size > 1) ({ s.startShuffled(songs, source) }) else null,
+    filtered: Boolean = false, ready: Boolean = true, shuffleBusy: Boolean = false,
+    modifier: Modifier = Modifier, startLabel: String = "播放全部", tag: String = "collection-play", iconOnly: Boolean = false,
+    colors: ButtonColors = ButtonDefaults.buttonColors(), available: Dp = Dp.Infinity,
+) {
+    val resume = s.hasQueueFor(source)
+    val playing = resume && s.playing
+    val play = { s.playOrToggle(songs, source) }
+    val icon = if (playing) Glyph.Pause else Glyph.Play
+    val label = when {
+        playing -> "暂停"
+        resume -> "继续播放"
+        filtered -> "播放结果"
+        else -> startLabel
+    }
+    val button = modifier.testTag(tag).semantics {
+        contentDescription = if (playing) "暂停$kind" else "播放$kind"
+    }
+    // Reserve the longest label so pause/resume never moves the other actions.
+    val fits = if (available == Dp.Infinity) true else {
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge
+        val textWidth = remember(measure, style, startLabel) {
+            listOf(startLabel, "继续播放", "播放结果").maxOf { measure.measure(it, style).size.width }
+        }
+        val shuffleWidth = if (shuffle == null) 0.dp else 56.dp
+        with(LocalDensity.current) { textWidth.toDp() } + 76.dp + shuffleWidth <= available
+    }
+    if (iconOnly || !fits) ControlHint(if (playing) "暂停$kind" else "播放$kind") {
+        FilledIconButton(onClick = play, enabled = ready || resume, modifier = button.size(48.dp)) {
+            Symbol(icon, Modifier.size(22.dp))
+        }
+    } else Button(onClick = play, enabled = ready || resume, colors = colors, contentPadding = PaddingValues(horizontal = 24.dp), modifier = button.heightIn(min = 48.dp)) {
+        Symbol(icon, Modifier.size(22.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label)
+    }
+    if (shuffle != null) ControlHint("随机播放") {
+        val colors = MaterialTheme.colorScheme
+        FilledTonalIconButton(onClick = shuffle, enabled = ready && !shuffleBusy,
+            modifier = Modifier.size(48.dp).testTag("collection-shuffle").semantics { contentDescription = "随机播放" },
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.tertiaryContainer,
+                contentColor = colors.onTertiaryContainer)) {
+            if (shuffleBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Symbol(Glyph.Shuffle, Modifier.size(22.dp))
+        }
+    }
+}
 
 @Composable
 fun Label(
@@ -67,24 +140,28 @@ internal fun TrackTitle(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.titleMedium,
     maxLines: Int = 1,
+    auto: Boolean = highlighted,
 ) {
-    Label(
+    MovingLabel(
         name,
         style.copy(fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium),
         color =
             if (highlighted) playbackScheme.primary else MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
+        auto = auto,
         maxLines = maxLines,
     )
 }
 
 @Composable
 internal fun SongCaption(song: TrackSummary, modifier: Modifier = Modifier, highlighted: Boolean? = null,
-    style: TextStyle = MaterialTheme.typography.titleSmall, maxLines: Int = 1) {
+    style: TextStyle = MaterialTheme.typography.titleSmall, maxLines: Int = 1, auto: Boolean = false) {
     Column(modifier) {
-        if (highlighted == null) Label(song.name, style, maxLines = maxLines)
-        else TrackTitle(song.name, highlighted, style = style, maxLines = maxLines)
-        Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+        MarqueeGroup {
+            if (highlighted == null) MovingLabel(song.name, style, auto = auto, maxLines = maxLines)
+            else TrackTitle(song.name, highlighted, style = style, maxLines = maxLines)
+            MovingLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true, auto = auto)
+        }
     }
 }
 
@@ -294,12 +371,27 @@ private object DetailPosition : PopupPositionProvider {
     }
 }
 
+// Both strips can also change selection through a swipe or navigation.
+@Composable
+internal fun rememberTabScroll(index: Int, count: Int): androidx.compose.foundation.ScrollState {
+    val scroll = rememberScrollState()
+    val end = scroll.maxValue
+    LaunchedEffect(index, count, end) {
+        if (end in 1 until Int.MAX_VALUE && count > 1) {
+            scroll.scrollTo(end * index.coerceIn(0, count - 1) / (count - 1))
+        }
+    }
+    return scroll
+}
+
 @Composable
 internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth(),
     tag: String? = null, enabled: Boolean = true, select: (Int) -> Unit) {
     BoxWithConstraints(modifier) {
         val available = maxWidth
-        Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = available)
+        val tight = available < 60.dp * labels.size * LocalDensity.current.fontScale
+        val scroll = rememberTabScroll(selected, labels.size)
+        Row(Modifier.horizontalScroll(scroll).widthIn(min = available)
             .width(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             labels.forEachIndexed { index, name ->
                 val shapes = when (index) {
@@ -308,7 +400,7 @@ internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier:
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 }
                 ToggleButton(checked = index == selected, enabled = enabled, onCheckedChange = { if (index != selected) select(index) },
-                    shapes = shapes, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    shapes = shapes, contentPadding = PaddingValues(horizontal = if (tight) 4.dp else 10.dp, vertical = 8.dp),
                     modifier = Modifier.weight(1f).semantics { this.selected = index == selected; role = Role.RadioButton }
                         .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier)) {
                     Text(name, maxLines = 1)

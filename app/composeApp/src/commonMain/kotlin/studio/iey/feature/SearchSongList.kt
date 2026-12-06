@@ -31,6 +31,7 @@ internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) 
     val list = if (lyrics) s.search.lyricScroll else s.search.songScroll
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        LocateSong(list, tracks, if (wide) 1 else 0, page = search)
         LazyColumn(Modifier.fillMaxSize().testTag("search-results"), state = list,
             contentPadding = PaddingValues(top = 4.dp, bottom = dockInset + t.gutter),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -68,7 +69,7 @@ private fun SearchSongHeadings() {
         Spacer(Modifier.width(16.dp))
         Text("时长", Modifier.width(56.dp), style = style, textAlign = TextAlign.End,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(48.dp))
+        Spacer(Modifier.width(if (LocalMobileUi.current) 96.dp else 48.dp))
     }
 }
 
@@ -92,7 +93,7 @@ private fun SearchMetadataLink(label: String, action: String, tag: String, open:
     val hovered by source.collectIsHoveredAsState()
     val modifier = if (open == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand)
     InlineAction(open, modifier.testTag(tag), actionLabel = action, interactions = source) {
-        Label(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
+        HoverLabel(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
             muted = true, color = if (hovered) MaterialTheme.colorScheme.primary else null)
     }
 }

@@ -67,6 +67,21 @@ internal fun LoadingTracks(label: String, count: Int = 3) {
 }
 
 @Composable
+internal fun LoadingPlaylistShelf(label: String, side: Dp) {
+    val color = MaterialTheme.colorScheme.surfaceContainerHighest
+    Canvas(Modifier.fillMaxWidth().height(side + 56.dp).clipToBounds()
+        .progressSemantics().semantics { contentDescription = label }) {
+        val step = side + PlaylistGap
+        repeat((size.width.toDp() / step).toInt() + 1) { index ->
+            val left = step * index
+            block(color, left, 0.dp, side, side, 14.dp)
+            block(color, left + 4.dp, side + 10.dp, side * .75f, 12.dp, 6.dp)
+            block(color, left + 4.dp, side + 32.dp, side * .35f, 9.dp, 5.dp)
+        }
+    }
+}
+
+@Composable
 internal fun LoadingCarousel(label: String, cardWidth: Dp, height: Dp) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
     val caption = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)

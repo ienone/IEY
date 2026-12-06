@@ -33,30 +33,24 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.material3.carousel.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -100,15 +94,15 @@ internal fun StatusLine(text: String, loading: @Composable (String) -> Unit = { 
 private const val NewSongPreviewSize = 8
 
 @Composable
-internal fun SharedTransitionScope.RecommendationsPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp, songs: Boolean) {
+internal fun SharedTransitionScope.NewSongsPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val compact = t.size == SizeClass.Compact
     val scope = rememberCoroutineScope()
-    if (songs) LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
+    LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
     val scroll = rememberLazyListState()
     // Mount the shared covers together, then fill the viewport on the next frame.
     // Restoring a scrolled page needs all its positions immediately.
     var previewOnly by remember {
-        mutableStateOf(songs && !s.reduced && scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0)
+        mutableStateOf(!s.reduced && scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0)
     }
     if (previewOnly && s.newSongs.isNotEmpty()) LaunchedEffect(Unit) {
         withFrameNanos { previewOnly = false }
@@ -116,77 +110,24 @@ internal fun SharedTransitionScope.RecommendationsPage(s: PlayerState, t: IeyDen
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
         val width = maxWidth - t.gutter * 2
         val songColumns = songColumns(width)
+        if (!previewOnly) LocateSong(scroll, s.newSongs, 1, songColumns)
         LazyColumn(
             state = scroll,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
                 top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
-            verticalArrangement = Arrangement.spacedBy(if (songs) 0.dp else 16.dp),
         ) {
-            item {
-                Box(Modifier.padding(bottom = if (songs) 13.dp else 0.dp)) {
-                    PageTitle(if (songs) "推荐新歌" else "推荐歌单", s)
-                }
-            }
-            if (songs) {
-                newSongRows(this@RecommendationsPage, s, t, songColumns, deferTail = previewOnly) {
-                    scope.launch { s.loadNewSongs() }
-                }
-            } else {
-                val lists = s.playlists
-                if (lists.isEmpty()) item { StatusLine(s.playlistsStatus) { s.playlistsRetry++ } }
-                val gap = 14.dp
-                val columns = ((width + gap) / (182.dp + gap)).toInt().coerceIn(2, 6)
-                val used = minOf(columns, lists.size.coerceAtLeast(1))
-                val available = (width - gap * (used - 1)) / used
-                val tileWidth = if (used < columns - 1) available.coerceAtMost(256.dp) else available
-                items((lists.size + used - 1) / used) { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        for (i in row * used until minOf((row + 1) * used, lists.size)) {
-                            PlaylistTile(lists[i], s, Modifier.width(tileWidth))
-                        }
-                    }
-                }
+            item { Box(Modifier.padding(bottom = 13.dp)) { PageTitle("推荐新歌", s) } }
+            newSongRows(this@NewSongsPage, s, t, songColumns, deferTail = previewOnly) {
+                scope.launch { s.loadNewSongs() }
             }
         }
-    }
-}
-
-@Composable
-private fun SharedTransitionScope.PlaylistTile(
-    list: PlaylistSummary,
-    s: PlayerState,
-    modifier: Modifier,
-) {
-    Column(
-        modifier.clip(RoundedCornerShape(10.dp)).artClickable(list.sleeve) {
-            s.openPlaylist(list)
-        }
-    ) {
-        Artwork(
-            list.sleeve,
-            sharedArt("cover${list.id}")
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .testTag("playlist-art-${list.id}"), listTint = true,
-        )
-        Label(
-            list.name,
-            MaterialTheme.typography.labelLarge,
-            modifier = sharedArt("title${list.id}").fillMaxWidth().padding(top = 6.dp).testTag("playlist-title-${list.id}"),
-            maxLines = 2,
-        )
-        Label(
-            "${list.trackCount} 首",
-            MaterialTheme.typography.bodySmall,
-            muted = true,
-            modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val scope = rememberCoroutineScope()
+    LaunchedEffect(s.discovery) { s.discovery.loadTags() }
     LaunchedEffect(s, s.date, s.accountGeneration) { s.loadCharts() }
     // Fetch while the listener browses the chart. Only compose the rows on scroll.
     LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
@@ -220,28 +161,15 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                 }
             }
             if (stage >= 1) item("playlists") {
-                val navigation = rememberShelfNavigation(s.playlists.size, s.reduced)
-                Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("推荐歌单") { s.open("playlists") }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!compact) navigation.Arrows("推荐歌单")
-                            FilledTonalButton(onClick = { s.open("browse-playlists") },
-                                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                                Symbol(Glyph.Discover, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("歌单广场")
-                            }
+                Column(Modifier.padding(bottom = gap)) {
+                    SectionTitle("歌单广场") { s.browsePlaylists() }
+                    val tags = s.discovery.tags.orEmpty()
+                    val choices = remember(tags) { tags.sortedByDescending { it.hot }.take(8) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        choices.forEach { tag ->
+                            SuggestionChip(onClick = { s.browsePlaylists(tag.name) }, label = { Text(tag.name) })
                         }
                     }
-                    if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus, loading = { label ->
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            if (maxWidth < 540.dp) LoadingCarousel(label, shelfCoverWidth(maxWidth), shelfCoverWidth(maxWidth) + 48.dp)
-                            else LoadingCarousel(label, 290.dp, 180.dp)
-                        }
-                    }) { s.playlistsRetry++ }
-                    else RecommendedSleeves(s, navigation, compact)
                 }
             }
             if (stage >= 2) {
@@ -279,65 +207,6 @@ private fun LazyListScope.newSongRows(
                     } else Modifier
                     Box(Modifier.weight(1f).then(transition)) {
                         TrackRow(index, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun shelfCoverWidth(width: Dp) = ((width - 28.dp) / 2.15f).coerceIn(112.dp, 192.dp)
-
-@Composable
-private fun SharedTransitionScope.RecommendedSleeves(s: PlayerState, navigation: ShelfNavigation, compact: Boolean) {
-    val lists = s.playlists
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 540.dp && (compact || LocalMobileUi.current)
-        if (narrow) {
-            val shelf = rememberLazyListState()
-            val side = shelfCoverWidth(maxWidth)
-            LazyRow(Modifier.fillMaxWidth().testTag("discover-sleeves"), state = shelf,
-                flingBehavior = rememberSnapFlingBehavior(shelf, snapPosition = SnapPosition.Start),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(lists, key = { it.id.toString() }) { list ->
-                    PlaylistTile(list, s, Modifier.width(side).testTag("shelf-playlist-${list.id}"))
-                }
-            }
-            return@BoxWithConstraints
-        }
-        HorizontalMultiBrowseCarousel(
-            state = navigation.state, preferredItemWidth = 290.dp,
-            modifier = Modifier.fillMaxWidth().height(180.dp).testTag("discover-sleeves"),
-            itemSpacing = 8.dp, minSmallItemWidth = 54.dp, maxSmallItemWidth = 86.dp,
-        ) { index ->
-            val list = lists[index]
-            val info = carouselItemDrawInfo
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val fullWidth = maxWidth
-                val shape = RoundedCornerShape(20.dp)
-                Box(navigation.item(index).fillMaxSize().visibleCarouselItem { info.maskRect }.clip(shape)
-                    .artClickable(list.sleeve) { s.openPlaylist(list) }
-                    .semantics { contentDescription = list.name }) {
-                    // Only the selected sleeve travels. Its overlay must own the visible
-                    // bounds and rounded clip, even while detached from the carousel.
-                    val flight = if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier
-                    Box(flight.fillMaxSize().clip(shape).testTag("playlist-art-${list.id}")) {
-                        Artwork(
-                            list.sleeve,
-                            Modifier.align(Alignment.Center).wrapContentSize(unbounded = true)
-                                .requiredSize(fullWidth, 180.dp),
-                            radius = 0.dp,
-                            captionPalette = s.artworkPalette(list.sleeve),
-                            onPalette = { s.cacheTrackPalette(list.sleeve, it) },
-                        )
-                    }
-                    Column(Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).requiredWidth(fullWidth)
-                        .graphicsLayer {
-                            alpha = ((info.maskRect.width - 148.dp.toPx()) / 52.dp.toPx()).coerceIn(0f, 1f)
-                        }.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                        Label(list.name, MaterialTheme.typography.titleSmall, color = Color.White,
-                            maxLines = 2)
-                        Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium, color = Color.White)
                     }
                 }
             }
@@ -440,7 +309,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
                         if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${list.id}"),
                             radius = 6.dp, listTint = true)
-                        Label(list.name, MaterialTheme.typography.labelLarge, color = ink)
+                        HoverLabel(list.name, MaterialTheme.typography.labelLarge, color = ink)
                     }
                     AnimatedVisibility(reveal,
                         enter = expandHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeIn(motion.fastEffectsSpec()),
@@ -555,7 +424,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                             if (current) TrackSignal(s.playing, s.reduced)
                         }
                         SongCaption(track, Modifier.weight(1f), current, MaterialTheme.typography.titleMedium, maxLines = 2)
-                        SongActionButton(track, menu)
+                        TrackActions(s, track, menu)
                     }
                 }
             }
@@ -565,7 +434,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 
 @Composable
 private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, current: Boolean, tones: ColorScheme,
-    modifier: Modifier, openMenu: () -> Unit, play: () -> Unit) {
+    modifier: Modifier, openMenu: SongMenuTrigger, play: () -> Unit) {
     val playing = current && s.playing && s.queueSource == source
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -587,16 +456,18 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, curre
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                HoverLabel(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                     color = tones.onPrimaryContainer, maxLines = 3)
-                Label(track.artist, MaterialTheme.typography.bodyMedium,
+                HoverLabel(track.artist, MaterialTheme.typography.bodyMedium,
                     color = tones.onPrimaryContainer.copy(alpha = .84f), maxLines = 2)
                 Spacer(Modifier.height(if (small) 2.dp else 6.dp))
-                Row(Modifier.background(tones.primary, RoundedCornerShape(50))
-                    .padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), tones.onPrimary)
-                    Label(action, MaterialTheme.typography.labelLarge, color = tones.onPrimary)
+                FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.background(tones.primary, CircleShape).size(42.dp), contentAlignment = Alignment.Center) {
+                        Symbol(if (playing) Glyph.Pause else Glyph.Play, Modifier.size(22.dp), tones.onPrimary)
+                    }
+                    MaterialTheme(colorScheme = tones.copy(onSurfaceVariant = tones.onPrimaryContainer)) {
+                        TrackActions(s, track, openMenu)
+                    }
                 }
             }
         }

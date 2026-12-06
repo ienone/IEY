@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,12 +26,11 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import studio.iey.data.AccountLoginRepository
-import studio.iey.data.Quality
 import studio.iey.data.QrLoginRepository
+import studio.iey.data.Quality
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.LocalPlaybackKeyboard
 import studio.iey.navigation.PlayerShortcut
-import studio.iey.navigation.Tab
 import studio.iey.theme.*
 
 internal enum class SettingsPane(val route: String, val title: String, val icon: Glyph) {
@@ -72,15 +70,29 @@ internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityToke
                     }
                 }
             }
-        } else {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().testTag("settings-list")
-                .verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (pane != null && !LocalToolbarNavigation.current) Action(Glyph.Back, "返回设置", s::pop, ActionTone.Ghost)
-                    SettingsTitle(pane?.title ?: "设置")
-                }
-                if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
-            }
+        } else CompactSettings(s, pane, top, bottom)
+    }
+}
+
+@Composable
+private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom: Dp) {
+    val title = pane?.title ?: "设置"
+    val scroll = rememberScrollState()
+    val distance = with(LocalDensity.current) { 64.dp.toPx() }
+    val p = (scroll.value / distance).ease()
+    val type = MaterialTheme.typography
+    val large = if (LocalDensity.current.fontScale > 1.3f) type.headlineSmall else type.headlineLarge
+    Column(Modifier.widthIn(max = 600.dp).fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().topBarBackground(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = p))
+            .heightIn(min = 56.dp).padding(horizontal = 8.dp * p),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!LocalToolbarNavigation.current) Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost)
+            Label(title, androidx.compose.ui.text.lerp(large, type.titleLarge, p).copy(fontWeight = FontWeight.Medium),
+                maxLines = 2, modifier = Modifier.semantics { heading() })
+        }
+        Column(Modifier.fillMaxSize().testTag("settings-list")
+            .verticalScroll(scroll).padding(top = top - 8.dp, bottom = bottom)) {
+            if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
         }
     }
 }
@@ -125,7 +137,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
                 SettingsPane.Appearance -> if (system) "系统主题色" else listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
                 SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
                     "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString("　")
-                SettingsPane.Playback -> (if (s.startupTab == Tab.Library) "音乐库" else s.startupTab.label) +
+                SettingsPane.Playback -> s.startupTab.label +
                     if (s.audio == null) "" else "　" + s.preferredQuality.label
             }
             item { shapes ->
@@ -187,7 +199,15 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
             SegmentedSettings("界面与动效") {
                 choice("宽屏歌手头图", listOf(true, false), s.squareArtistPhoto,
                     { if (it) "方形头像" else "横版图片" }) { s.squareArtistPhoto = it }
-                choice("动态背景", BackgroundStyle.entries, s.style, { it.label }) { s.style = it }
+                choice("动态背景", BackgroundStyle.entries, s.style, { it.label },
+                    description = if (s.style == BackgroundStyle.FullAmbientFlow) "部分页面和转场仍显示纯色背景" else null,
+                    optionContent = { style ->
+                        Column {
+                            Text(style.label)
+                            if (style == BackgroundStyle.FullAmbientFlow) Text("部分页面和转场仍显示纯色背景",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }) { s.style = it }
                 toggle("减少动态效果", s.reduced) { s.reduced = it }
             }
         }
@@ -203,14 +223,14 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
                 toggle("保存最近搜索", s.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
                     change = s::setSearchHistoryEnabled)
                 if (s.searchHistory.terms.isNotEmpty()) {
-                    action("清空搜索记录", "${s.searchHistory.terms.size} 条", s::clearSearchHistory)
+                    clearHistory("搜索记录", "已保存 ${s.searchHistory.terms.size} 条搜索记录", "将清除本机保存的搜索词。", s::clearSearchHistory)
                 }
             }
         }
         SettingsPane.Playback -> {
             SegmentedSettings("启动") {
                 choice("启动时打开", AppearanceSettings.startupTabs, s.startupTab,
-                    { if (it == Tab.Library) "音乐库" else it.label }) { s.startupTab = it }
+                    { it.label }) { s.startupTab = it }
                 if (s.canRememberPlayback) {
                     toggle("记住上次播放", s.rememberPosition, "在本机保存队列与进度", s::rememberPlayback)
                     if (s.rememberPosition && s.audio != null) {
@@ -231,7 +251,6 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
 private fun LocalHistorySettings(s: PlayerState) {
     val history = s.history
     val count = history.value.plays.size
-    var confirm by remember(history) { mutableStateOf(false) }
     SegmentedSettings("播放记录") {
         if (s.repository is studio.iey.data.ListeningServices)
             toggle("同步到网易云", s.syncListens, "歌曲自然播完后同步实际收听时长") { s.syncListens = it }
@@ -240,15 +259,12 @@ private fun LocalHistorySettings(s: PlayerState) {
         } else {
             toggle("记录本机播放", history.value.enabled, "按账号保存最近听过的 100 首歌", change = history::enable)
             if (count > 0) {
-                action("清空本机播放记录", "$count 首") { confirm = true }
+                clearHistory("本机播放记录", "本机已记录 $count 首歌曲",
+                    if (s.nickname != null) "将清除这个账号在本机的播放记录。网易云同步的记录仍会显示。"
+                    else "将清除本机保存的播放记录。") { history.clear() }
             }
         }
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("清空本机播放记录？") },
-        text = { Text(if (s.nickname != null) "将清除本机为这个账号保存的 $count 首歌。网易云同步的记录仍会显示。"
-            else "将清除本机保存的 $count 首歌。") },
-        confirmButton = { TextButton(onClick = { history.clear(); confirm = false }) { Text("清空") } },
-        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
 }
 
 @Composable
@@ -401,6 +417,22 @@ internal class SettingsRows {
     fun action(title: String, summary: String, open: () -> Unit) = item { shapes ->
         SegmentedListItem(onClick = open, shapes = shapes, colors = settingsColors(), supportingContent = { Text(summary) },
             trailingContent = { Symbol(Glyph.Forward) }) { Text(title) }
+    }
+
+    fun clearHistory(title: String, count: String, explanation: String, clear: () -> Unit) = item { shapes ->
+        var confirm by remember(title) { mutableStateOf(false) }
+        val error = MaterialTheme.colorScheme.error
+        SegmentedListItem(onClick = { confirm = true }, shapes = shapes, colors = settingsColors(),
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Symbol(Glyph.Discard, Modifier.size(18.dp), error)
+                    Text("清空", color = error, style = MaterialTheme.typography.labelLarge)
+                }
+            }) { Text(count) }
+        if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("清空$title？") },
+            text = { Text(explanation) },
+            confirmButton = { TextButton(onClick = { confirm = false; clear() }) { Text("清空", color = error) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
     }
 
     fun toggle(label: String, checked: Boolean, description: String? = null, change: (Boolean) -> Unit) = item { shapes ->

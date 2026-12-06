@@ -6,18 +6,12 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -27,45 +21,6 @@ import kotlin.math.abs
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
-
-@Composable
-internal fun SharedTransitionScope.CompactPlaylistShelf(s: PlayerState) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SectionTitle("推荐歌单") { s.open("playlists") }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val width = (maxWidth - 22.dp).coerceIn(1.dp, 282.dp)
-            val cover = if (LocalDensity.current.fontScale > 1.4f) 76.dp else 92.dp
-            if (s.playlists.isEmpty()) {
-                StatusLine(s.playlistsStatus, loading = { LoadingCarousel(it, width, cover + 12.dp) }) { s.playlistsRetry++ }
-                return@BoxWithConstraints
-            }
-            val state = rememberLazyListState()
-            LazyRow(Modifier.fillMaxWidth().testTag("home-playlists"), state = state,
-                flingBehavior = rememberSnapFlingBehavior(state, snapPosition = SnapPosition.Start),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(s.playlists, key = { it.id.toString() }) { list ->
-                    val sleeve = list.sleeve
-                    var palette by remember(sleeve) { mutableStateOf<AmbientPalette?>(null) }
-                    val colors = collectionColors(palette, s.dark)
-                    Row(Modifier.width(width).clip(RoundedCornerShape(20.dp))
-                        .background(colors.surfaceContainer)
-                        .artClickable(list.sleeve) { s.openPlaylist(list) }
-                        .testTag("home-playlist-${list.id}").padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Artwork(sleeve, (if (s.playlistPreview?.id == list.id) sharedArt("cover${list.id}") else Modifier).size(cover), radius = 15.dp, onPalette = { palette = it; s.cacheTrackPalette(sleeve, it) })
-                        Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val ink = colors.onSurface
-                            Label(list.name, MaterialTheme.typography.titleMedium, color = ink, maxLines = 3, modifier = if (s.playlistPreview?.id == list.id) sharedArt("title${list.id}") else Modifier)
-                            if (list.trackCount > 0) Label("${list.trackCount} 首", MaterialTheme.typography.labelMedium,
-                                color = ink.copy(alpha = .82f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensityTokens) {
@@ -107,7 +62,6 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
             val coverSize = minOf(248.dp, maxWidth)
             val deck: @Composable () -> Unit = {
                 StackedDeck(
-                    s,
                     lists,
                     index,
                     detail?.totalTracks,
@@ -160,7 +114,6 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
 
 @Composable
 private fun SharedTransitionScope.StackedDeck(
-    s: PlayerState,
     lists: List<PlaylistSummary>,
     index: Int,
     count: Int?,
@@ -254,7 +207,7 @@ private fun SharedTransitionScope.StackedDeck(
                 Box(
                     Modifier.offset(y = inset * 2 + reveal * layer)
                         .size(cover - inset * 2)
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .artClickable(list.sleeve) { step(layer) }
                         .semantics { contentDescription = "预览${list.name}" }
                 ) {
@@ -272,7 +225,7 @@ private fun SharedTransitionScope.StackedDeck(
             }
             Box(
                 Modifier.size(cover)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .artClickable(selected.sleeve, onClick = open)
                     .semantics {
                         contentDescription = "打开${selected.name}"
@@ -303,52 +256,40 @@ private fun SharedTransitionScope.StackedDeck(
                     },
                     label = "歌单切换",
                 ) { list ->
-                    val sleeve = list.sleeve
-                    Box(Modifier.size(cover)) {
-                        Artwork(
-                            sleeve,
-                            sharedArt("cover${list.id}").fillMaxSize().clip(RoundedCornerShape(24.dp))
-                                .testTag("deck-cover-${list.id}"),
-                            radius = 0.dp,
-                            captionPalette = s.artworkPalette(sleeve),
-                            onPalette = { s.cacheTrackPalette(sleeve, it) },
-                        )
-                        Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
-                            Label(
-                                list.name,
-                                MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                modifier = sharedArt("title${list.id}"),
-                                maxLines = 2,
-                            )
-                            Label(
-                                "${if (list.id == selected.id) count ?: list.trackCount else list.trackCount} 首",
-                                MaterialTheme.typography.labelSmall.copy(
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = Color.White,
-                            )
-                        }
-                    }
+                    Artwork(
+                        list.sleeve,
+                        sharedArt("cover${list.id}").size(cover).testTag("deck-cover-${list.id}"),
+                        radius = 14.dp,
+                        listTint = true,
+                    )
                 }
             }
         }
-        if (depth > 0) {
-            val progress by
-                animateFloatAsState(
-                    index.toFloat() / lists.lastIndex,
-                    if (reduced) snap() else motion.fastSpatialSpec(),
-                )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 44.dp)
-                Box(Modifier.size(56.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
-                    Spacer(
-                        Modifier.offset(x = 44.dp * progress.coerceIn(0f, 1f))
-                            .size(12.dp, 4.dp)
-                            .background(colors.primary, CircleShape)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PlaylistCaption(
+                selected,
+                Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                    .artClickable(selected.sleeve, onClick = open).padding(horizontal = 4.dp),
+                sharedArt("title${selected.id}"),
+                count = count?.toLong() ?: selected.trackCount,
+            )
+            if (depth > 0) {
+                val progress by
+                    animateFloatAsState(
+                        index.toFloat() / lists.lastIndex,
+                        if (reduced) snap() else motion.fastSpatialSpec(),
                     )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Action(Glyph.Back, "上一张歌单", { step(-1) }, ActionTone.Ghost, size = 44.dp)
+                    Box(Modifier.size(36.dp, 4.dp).background(colors.outlineVariant, CircleShape)) {
+                        Spacer(
+                            Modifier.offset(x = 24.dp * progress.coerceIn(0f, 1f))
+                                .size(12.dp, 4.dp)
+                                .background(colors.primary, CircleShape)
+                        )
+                    }
+                    Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 44.dp)
                 }
-                Action(Glyph.Forward, "下一张歌单", { step(1) }, ActionTone.Ghost, size = 44.dp)
             }
         }
     }

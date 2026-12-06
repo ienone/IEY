@@ -334,8 +334,9 @@ internal fun NowPlayingStage(
             }
             .shadow(if (compact) 0.dp else 12.dp * (1f - 4f * p).coerceAtLeast(0f), shape, clip = true)
             .background(androidx.compose.ui.graphics.lerp(dockColor, cs.surfaceContainerHighest, p))
-            .then(if (mobile && p == 1f) Modifier.playerPages(s) else Modifier)
+            // Keep the vertical pointer node attached when the first drag removes page gestures.
             .draggable(drag, Orientation.Vertical, onDragStopped = { settle(-it / travel) })
+            .then(if (mobile && p == 1f) Modifier.playerPages(s) else Modifier)
     ) {
         val landscape = expandedWidth >= 600.dp && expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
         val split = !mobile && !landscape && expandedWidth >= 780.dp && (s.showSideLyrics || !s.showPlayerTools)
@@ -501,23 +502,36 @@ internal fun NowPlayingStage(
             // dock grows also restarts the scroll that keeps the current lyric in focus.
             // A single-column desktop replaces just the sleeve. The transport stays put.
             val sideMargin = maxOf(64.dp, (expandedHeight * .075f).coerceAtMost(96.dp))
+            // Full-screen phone lyrics have no toolbar. Mirror asymmetric system insets
+            // so the active cue stays on the screen center, clear of the camera and bars.
+            val fullLyrics = mobile && landscape
+            val startInset = outerInsets.calculateStartPadding(direction)
+            val endInset = outerInsets.calculateEndPadding(direction)
+            val sideExtra = maxOf(startInset, endInset) - minOf(startInset, endInset)
+            val insetTop = outerInsets.calculateTopPadding()
+            val insetBottom = outerInsets.calculateBottomPadding() + bottomInset
+            val verticalInset = maxOf(insetTop + safeTop, insetBottom)
             val top = when {
+                fullLyrics -> verticalInset - insetTop
                 split -> sideMargin
                 mobile -> safeTop + mobileMargin
                 else -> maxOf(64.dp, artTop)
             }
             val lyricWidth = when {
+                fullLyrics -> minOf(expandedWidth - sideExtra - 24.dp, 568.dp).coerceAtLeast(0.dp)
                 split -> lane
                 mobile -> minOf(expandedWidth - 24.dp, 568.dp)
                 else -> artSize
             }
             val bottom = when {
+                fullLyrics -> expandedHeight - (verticalInset - insetBottom)
                 split -> expandedHeight - sideMargin
                 mobile -> expandedHeight - bottomInset - 16.dp
                 else -> artTop + artSize
             }
             val lyricHeight = (bottom - top).coerceAtLeast(0.dp)
             val left = when {
+                fullLyrics -> (expandedWidth - lyricWidth + endInset - startInset) / 2
                 split -> (expandedWidth + gap) / 2
                 mobile -> (expandedWidth - lyricWidth) / 2
                 else -> artLeft
@@ -541,20 +555,7 @@ internal fun NowPlayingStage(
                         Action(Glyph.Cover, "显示封面", { s.lyrics = false }, ActionTone.Ghost)
                         Box(Modifier.weight(1f)) { Lyrics(s, compact = true) }
                     }
-                } else Lyrics(s, compact = !split)
-            }
-        }
-        if (mobile && expandedAlpha > 0f) {
-            // The whole sheet already accepts vertical drags. Give the handle the
-            // same destination on tap, with a full touch target above the artwork.
-            val handle = remember { MutableInteractionSource() }
-            Box(Modifier.align(Alignment.TopCenter).padding(top = safeTop)
-                .size(72.dp, 48.dp).alpha(expandedAlpha)
-                .clickable(interactionSource = handle, indication = null, role = Role.Button) { s.expansionTarget = 0f }
-                .semantics { contentDescription = "收起播放器" }, contentAlignment = Alignment.Center) {
-                Spacer(Modifier.size(56.dp, 24.dp).clip(RoundedCornerShape(50))
-                    .indication(handle, ripple(bounded = false)).padding(10.dp)
-                    .background(cs.onSurfaceVariant.copy(alpha = .55f), RoundedCornerShape(2.dp)))
+                } else Lyrics(s, compact = !split, centerCue = split || fullLyrics)
             }
         }
         if (mobile && !focusLyrics && !toolsBelow && expandedAlpha > 0f) {
@@ -651,29 +652,31 @@ private fun StageControls(s: PlayerState, current: TrackSummary, morph: Float, p
             .then(if (onMeasured == null) Modifier else Modifier.onSizeChanged { onMeasured(it.height) }),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TrackTitle(
-            current.name,
-            s.playing,
-            Modifier.fillMaxWidth().testTag("stage-title"),
-            style =
-                (if (landscape || largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
-                    .copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Black),
-            maxLines = if (largeText) 3 else 2,
-        )
-        if (s.showPlayerTools && s.showPlayerCredits) Row(
-            Modifier.fillMaxWidth().testTag("stage-artist"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Box(Modifier.weight(1f, fill = false)) {
-                PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
-            }
-            current.albumId?.let { albumId ->
-                if (current.album.isNotBlank()) {
-                    Box(Modifier.weight(1f, fill = false)) {
-                        PlaybackCredit(current.album, Glyph.Cover, "查看专辑", current.sleeve) {
-                            s.expansionTarget = 0f
-                            s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
+        MarqueeGroup {
+            TrackTitle(
+                current.name,
+                s.playing,
+                Modifier.fillMaxWidth().testTag("stage-title"),
+                style =
+                    (if (landscape || largeText) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
+                        .copy(textAlign = TextAlign.Center, fontWeight = FontWeight.Black),
+                maxLines = if (largeText) 3 else 2, auto = true,
+            )
+            if (s.showPlayerTools && s.showPlayerCredits) Row(
+                Modifier.fillMaxWidth().testTag("stage-artist"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                Box(Modifier.weight(1f, fill = false)) {
+                    PlayerArtistLink(s, current, MaterialTheme.typography.bodySmall)
+                }
+                current.albumId?.let { albumId ->
+                    if (current.album.isNotBlank()) {
+                        Box(Modifier.weight(1f, fill = false)) {
+                            PlaybackCredit(current.album, Glyph.Cover, "查看专辑", current.sleeve) {
+                                s.expansionTarget = 0f
+                                s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
+                            }
                         }
                     }
                 }
@@ -756,6 +759,9 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
     var editing by remember { mutableStateOf(false) }
     var timing by remember(current.id) { mutableStateOf(false) }
     val liked = s.isLiked(current.id)
+    val id = current.id
+    val hearts = if (!id.isDeviceSong && s.expansionTarget > 0f) rememberHearts(s, id) else null
+    val comments = if (!id.isDeviceSong && s.expansionTarget > 0f) rememberCommentCount(s, id) else null
     val actions = buildMap {
         if (!current.id.isDeviceSong) put(PlayerTool.Favorite, ToolAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌") { scope.launch { s.favorite() } })
         put(PlayerTool.Queue, ToolAction(Glyph.Queue, "待播队列") { s.queue = true })
@@ -785,11 +791,9 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
                 visible.forEach { tool -> key(tool) {
                     val item = actions.getValue(tool)
                     if (tool == PlayerTool.Favorite) {
-                        IconToggleButton(checked = liked, onCheckedChange = { item.click() },
-                            modifier = Modifier.size(48.dp).semantics { contentDescription = "喜欢这首歌" }) {
-                            Symbol(Glyph.Heart, Modifier.size(26.dp),
-                                if (liked) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface, filled = liked)
-                        }
+                        SongMetric(item.icon, hearts, "喜欢这首歌", item.click, checked = liked, player = true)
+                    } else if (tool == PlayerTool.Comments) {
+                        SongMetric(item.icon, comments, item.label, item.click, player = true)
                     } else Box {
                         Action(item.icon, item.label, item.click, ActionTone.Ghost, size = 48.dp)
                         if (tool == PlayerTool.Info && quality && levels == null)
@@ -810,17 +814,23 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
                             Action(Glyph.More, "更多播放操作", { more = true }, ActionTone.Ghost, size = 48.dp)
                         }
                     }
-                    val menuScroll = rememberScrollState()
-                    LaunchedEffect(quality && levels != null) { menuScroll.scrollTo(0) }
-                    IeyMenu(more, { more = false; quality = false }, Modifier.width(SongMenuWidth), scroll = menuScroll) {
-                        if (quality && levels != null && PlayerTool.Info !in visible) {
-                            AudioMenu(s, current, levels) { quality = false }
-                            return@IeyMenu
+                    val child = quality && PlayerTool.Info !in visible
+                    val page = if (child && levels != null) SongMenuPage.Quality else SongMenuPage.Actions
+                    val back: (() -> Unit)? = if (child) ({ quality = false }) else null
+                    SongMenuPopup(more, { more = false; quality = false }, back, page, s.reduced) { visiblePage ->
+                        if (visiblePage == SongMenuPage.Quality) {
+                            AudioMenu(s, current, levels.orEmpty()) { quality = false }
+                            return@SongMenuPopup
                         }
                         overflow.forEach { tool ->
                             val item = actions.getValue(tool)
-                            IeyMenuItem(text = { Text(item.label) }, leadingIcon = {
-                                if (tool == PlayerTool.Info && quality) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            val count = when (tool) {
+                                PlayerTool.Favorite -> hearts
+                                PlayerTool.Comments -> comments
+                                else -> null
+                            }
+                            IeyMenuItem(text = { Text(item.label) }, trailingIcon = count?.let { { MenuCount(it) } }, leadingIcon = {
+                                if (tool == PlayerTool.Info && quality && levels == null) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                 else Symbol(item.icon, filled = tool != PlayerTool.Favorite || liked)
                             }, onClick = { if (tool != PlayerTool.Info) { more = false; quality = false }; item.click() })
                         }
@@ -989,8 +999,10 @@ private fun MiniPlayer(
                 translationX = swipe.offset
                 alpha = if (swipe.entering) (1f - abs(swipe.offset) / 64.dp.toPx()).coerceIn(0f, 1f) else 1f
             }) {
-                Label(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
-                Label(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                MarqueeGroup {
+                    MovingLabel(s.track?.name.orEmpty(), MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                    MovingLabel(s.track?.artist.orEmpty(), MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                }
                 Wave(
                     fraction,
                     morph.coerceIn(0f, 1f),
@@ -1033,18 +1045,20 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
         ) {
             if (roomy) DockTitle(s) else {
                 Column(Modifier.weight(1f).padding(end = 6.dp).testTag("dock-title")) {
-                    Label(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val artistWidth = maxWidth * .42f
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.widthIn(max = artistWidth)) {
-                                PlayerArtistLink(s, song, MaterialTheme.typography.bodySmall, inDock = true)
-                            }
-                            Wave(fraction = fraction,
-                                morph = morph.coerceIn(0f, 1f), phase = phase, modifier = Modifier.weight(1f).testTag("dock-seek"),
-                                remaining = cs.onSurfaceVariant.copy(alpha = .65f), amplitudeDp = 2.dp, strokeDp = 3.dp) {
-                                s.seekMs((it * song.durationMs).toLong())
+                    MarqueeGroup {
+                        MovingLabel(song.name, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val artistWidth = maxWidth * .42f
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.widthIn(max = artistWidth)) {
+                                    PlayerArtistLink(s, song, MaterialTheme.typography.bodySmall, inDock = true)
+                                }
+                                Wave(fraction = fraction,
+                                    morph = morph.coerceIn(0f, 1f), phase = phase, modifier = Modifier.weight(1f).testTag("dock-seek"),
+                                    remaining = cs.onSurfaceVariant.copy(alpha = .65f), amplitudeDp = 2.dp, strokeDp = 3.dp) {
+                                    s.seekMs((it * song.durationMs).toLong())
+                                }
                             }
                         }
                     }
@@ -1174,14 +1188,15 @@ private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, modif
 
 @Composable
 private fun RowScope.DockTitle(s: PlayerState) {
-    Column(Modifier.weight(1f).testTag("dock-title")) {
-        Label(
-            s.track?.name.orEmpty(),
-            MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-        PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
+    MarqueeGroup {
+        Column(Modifier.weight(1f).testTag("dock-title")) {
+            MovingLabel(s.track?.name.orEmpty(),
+                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+            PlayerArtistLink(s, s.track, MaterialTheme.typography.bodySmall, inDock = true)
+        }
     }
 }
 

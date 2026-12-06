@@ -9,6 +9,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
@@ -48,9 +50,12 @@ private class RecentDetails<T : Any>(private val limit: Int) {
 enum class Tab(val label: String, val icon: Glyph) {
     Home("首页", Glyph.Home),
     Discover("发现", Glyph.Discover),
-    Library("曲库", Glyph.Library),
     Search("搜索", Glyph.Search),
-    Profile("我的", Glyph.Profile),
+    Profile("我的", Glyph.Profile);
+
+    companion object {
+        val destinations = listOf(Home, Discover, Profile)
+    }
 }
 
 private enum class RecommendationState {
@@ -120,6 +125,7 @@ class PlayerState(
     private var visitSequence = 0L
     private fun visit(route: String): PageVisit {
         val serial = ++visitSequence
+        if (route == "playlists") return PageVisit.Plaza(serial, PlaylistDiscovery(repository, discovery))
         val media = route.substringAfter('/', "").toULongOrNull() ?: return PageVisit(route, serial)
         return when (route.substringBefore('/')) {
             "list" -> PageVisit.Playlist(serial, media).also { it.detail = firstPages[media] }
@@ -401,6 +407,18 @@ class PlayerState(
 
     fun isLiked(id: ULong) = id in likedIds
 
+    private val heartCounts = RecentDetails<Long>(256)
+    private val heartRequests = Semaphore(3)
+
+    internal fun cachedHearts(id: ULong) = heartCounts[id]
+
+    internal suspend fun loadHearts(id: ULong): Long? = heartRequests.withPermit {
+        heartCounts[id] ?: run {
+            val liked = isLiked(id)
+            repository.songHearts(id)?.also { if (liked == isLiked(id)) heartCounts.put(id, it) }
+        }
+    }
+
     internal var notice by mutableStateOf<PlayerNotice?>(null)
 
     var fmActive by mutableStateOf(false)
@@ -501,6 +519,19 @@ class PlayerState(
     }
 
     private var statsRequest: Pair<Long, LocalDate>? = null
+    // The cloud endpoint walks every page. Reuse the desktop preview when opening the collection.
+    private val cloudDetails = RecentDetails<CloudContents>(1)
+
+    internal fun invalidateCloud(owner: ULong) = cloudDetails.remove(owner)
+
+    internal suspend fun cloudContents(owner: ULong): CloudContents {
+        cloudDetails[owner]?.let { return it }
+        val generation = accountGeneration
+        return (repository as TrackCollections).cloudTracks(owner).also {
+            if (generation == accountGeneration) cloudDetails.put(owner, it)
+        }
+    }
+
     private val statsLock = Mutex()
     internal suspend fun loadStats() = statsLock.withLock {
         val key = accountGeneration to date
@@ -910,7 +941,7 @@ class PlayerState(
             originalOrder = originals
             selectedSlot = slot
         } else setPlaybackOrder(originals ?: restored, current, radio)
-        queueSource = data.source
+        queueSource = if (data.source == "profile-week") "stats/week" else data.source
         playlistTracksFetched = data.fetched
         playlistOrder = data.playlistOrder
         manualPlaylistTracks.clear()
@@ -1063,7 +1094,7 @@ class PlayerState(
     var commentsTrack by mutableStateOf<TrackSummary?>(null)
 
     private var searchInput by mutableStateOf("")
-    internal var discovery by mutableStateOf(PlaylistDiscovery(repository))
+    internal var discovery by mutableStateOf(PlaylistCategories(repository))
         private set
     internal var search by mutableStateOf(CatalogSearch("", repository))
         private set
@@ -1366,6 +1397,17 @@ class PlayerState(
         null
     }
 
+    internal fun showSettings() {
+        if (!stack.last().startsWith("settings/")) open("settings")
+    }
+
+    internal fun browsePlaylists(category: String = "全部") {
+        open("playlists")
+        val browser = (currentVisit as PageVisit.Plaza).browser
+        browser.recommended = false
+        browser.filter(category)
+    }
+
     fun open(route: String) {
         if (stack.last() == route) return
         leavingPage()
@@ -1432,10 +1474,22 @@ class PlayerState(
 
     internal val currentSourceIndex get() = rows.getOrNull(queueIndex)?.sourceIndex ?: -1
 
+    // Search overview and singles share a queue but return to distinct tabs.
+    internal fun ownsQueue(source: String?): Boolean =
+        source == queueSource || (source != null && queueSource != null &&
+            source.removePrefix("combined-") == queueSource?.removePrefix("combined-"))
+
+    internal fun hasQueueFor(source: String) = track != null && ownsQueue(source)
+
+    internal fun playOrToggle(songs: List<TrackSummary>, source: String) {
+        if (hasQueueFor(source)) togglePlayback()
+        else songs.firstOrNull()?.let { play(it, songs, source) }
+    }
+
     internal fun isCurrentRow(index: Int, songs: List<TrackSummary>, source: String?): Boolean {
         val id = songs[index].id
         if (track?.id != id) return false
-        if (source != queueSource) return true
+        if (!ownsQueue(source)) return true
         val position = currentSourceIndex
         if (position == index) return true
         // A refreshed history can move a song. A playlist preview can also be
@@ -1446,7 +1500,7 @@ class PlayerState(
 
     internal fun selectSong(index: Int, sequence: List<TrackSummary>, source: String?) {
         val song = sequence[index]
-        if (source == queueSource && isCurrentRow(index, sequence, source)) togglePlayback()
+        if (ownsQueue(source) && isCurrentRow(index, sequence, source)) togglePlayback()
         else playSelection(song, sequence, source, replaceQueue = false, sourceIndex = index)
     }
 
@@ -1466,7 +1520,7 @@ class PlayerState(
         resumeReadyOwner = resumeOwner
         selectionVersion++
         val fromPlaylist = source?.startsWith("playlist/") == true
-        val reuse = !replaceQueue && source == queueSource && (sequence === upcoming ||
+        val reuse = !replaceQueue && ownsQueue(source) && (sequence === upcoming ||
             if (fromPlaylist) playlistTracksFetched >= sequence.size
             else originalOrder?.let { QueueSongs(it) == sequence } ?: queueSongs.matches(sequence))
         // A page may only expose a prefix. Match the original row even after shuffle,
@@ -1626,7 +1680,9 @@ class PlayerState(
             "album" -> id?.let { (track?.album?.takeIf(String::isNotBlank) ?: "专辑") to "album/$it" }
             "artist" -> id?.let { "歌手" to "artist/$it" }
             "similar" -> id?.let { "相似歌曲" to "similar/$it" }
-            "search", "lyric-search" -> "搜索：${source.substringAfter('/')}" to Tab.Search.name
+            "stats" -> "听歌排行" to "stats"
+            "new" -> "推荐新歌" to "new"
+            "search", "combined-search", "lyric-search" -> "搜索：${source.substringAfter('/')}" to Tab.Search.name
             "heart" -> "心动模式" to source.split('/').take(3).joinToString("/")
             "shared-song" -> id?.let { "分享的歌曲" to "shared-song/$it" }
             "device" -> "本地音乐" to "device"
@@ -1641,11 +1697,25 @@ class PlayerState(
     internal fun returnToOrigin(route: String, song: ULong) {
         if (route == Tab.Search.name) {
             val source = queueSource ?: return
-            facet = if (source.startsWith("lyric-search/") && repository is MoreDiscovery) 5 else 0
+            facet = when {
+                source.startsWith("combined-search/") -> 4
+                source.startsWith("lyric-search/") && repository is MoreDiscovery -> 5
+                else -> 0
+            }
             query = source.substringAfter('/')
         }
         open(route)
-        (currentVisit as? PageVisit.Playlist)?.locate = song
+        currentVisit.restoreSource = queueSource?.takeIf {
+            route in setOf("daily", "stats", "liked", "recent", "device", "cloud") ||
+                currentVisit is PageVisit.Playlist || route.startsWith("heart/") ||
+                route.startsWith("similar/") || route.startsWith("shared-song/")
+        }
+        currentVisit.sourceIndex = currentSourceIndex
+        currentVisit.locate = song
+        (currentVisit as? PageVisit.Artist)?.browser?.let { browser ->
+            val section = if (queueSource == "$route/all") ArtistSection.All else ArtistSection.Popular
+            browser.show(section)
+        }
     }
 
     internal fun clearUpcoming() {
@@ -1880,7 +1950,7 @@ class PlayerState(
         playlistsLoad = RecommendationState.Loading
         feedStatus.putAll(initialFeedStatus)
         search = CatalogSearch(query.trim(), repository)
-        discovery = PlaylistDiscovery(repository)
+        discovery = PlaylistCategories(repository)
         radioMode = RadioMode.DEFAULT
         discardedFm.clear()
         fmLoading = false
@@ -1890,6 +1960,7 @@ class PlayerState(
             fmStatus = ""
         }
         qualityOptions.clear()
+        cloudDetails.clear()
         accountGeneration++
     }
 
@@ -2108,6 +2179,7 @@ class PlayerState(
                 { repository.setLiked(song.id, added) },
                 {
                     userLists.firstOrNull { it.isLikedPlaylist }?.let { firstPages.remove(it.id) }
+                    heartCounts.remove(song.id)
                     likedIds = if (added) likedIds + song.id else likedIds - song.id
                     favorites.removeAll { it.id == song.id }
                     if (added) favorites.add(0, song)

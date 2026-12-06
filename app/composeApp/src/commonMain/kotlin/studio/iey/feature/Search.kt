@@ -158,6 +158,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             }
             return@Column
         }
+        val scroll = key(s.facet, s.query.trim()) { rememberScrollState() }
         if (s.query.isNotBlank()) {
             key(s.search, s.facet) {
                 if (s.facet == 4) CombinedSearch(s, t, dockInset)
@@ -166,11 +167,10 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             }
             return@Column
         }
-        val scroll = key(s.facet, s.query.trim()) { rememberScrollState() }
         Column(Modifier.fillMaxSize().testTag("search-results").verticalScroll(scroll)
             .padding(top = 8.dp, bottom = dockInset + t.gutter),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SearchResults(s, t)
+            SearchResults(s)
         }
     }
 }

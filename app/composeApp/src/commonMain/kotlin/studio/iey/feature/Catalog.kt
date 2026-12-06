@@ -21,7 +21,7 @@ import studio.iey.navigation.*
 import studio.iey.theme.*
 
 @Composable
-internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTokens) {
+internal fun SharedTransitionScope.SearchResults(s: PlayerState) {
     val terms = s.searchHistory.terms
     if (terms.isNotEmpty()) {
         Label("最近搜索", MaterialTheme.typography.titleLarge)
@@ -34,14 +34,6 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
     }
     val recent = s.recent
     when {
-        (s.facet == 0 || s.facet == 4) && recent.isNotEmpty() -> {
-            Label("最近播放", MaterialTheme.typography.titleLarge)
-            TonalGroup(contentPadding = PaddingValues(10.dp)) { TrackRows(recent.take(6), s, t, sequence = recent, source = "recent") }
-        }
-        s.facet == 1 && s.playlists.isNotEmpty() -> {
-            Label("推荐歌单", MaterialTheme.typography.titleLarge)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { PlaylistResults(s.playlists, s) }
-        }
         s.facet == 2 && recent.any { it.artistRefs.isNotEmpty() } -> {
             Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
             val artists = remember(recent) { recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6) }
@@ -63,17 +55,6 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, t: IeyDensityTo
             AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s::openAlbum)
         }
         terms.isEmpty() -> Label(if (s.facet == 4) "输入关键词搜索音乐" else "输入关键词搜索" + searchFacets[s.facet], muted = true)
-    }
-}
-
-@Composable
-private fun PlaylistResults(lists: List<PlaylistSummary>, s: PlayerState) {
-    lists.forEachIndexed { index, list ->
-        val detail = listOfNotNull("${list.trackCount} 首", list.creatorName?.takeIf(String::isNotBlank)).joinToString("　")
-        SearchResultRow(list.name, detail, list.sleeve, index, lists.lastIndex) {
-            s.rememberSearch()
-            s.openPlaylist(list)
-        }
     }
 }
 
@@ -100,7 +81,7 @@ private fun SearchResultRow(
             shape = if (round) CircleShape else RoundedCornerShape(8.dp), listTint = true,
         )
         Column(Modifier.weight(1f)) {
-            Label(title, MaterialTheme.typography.titleMedium)
+            HoverLabel(title, MaterialTheme.typography.titleSmall, maxLines = 2)
             if (subtitle.isNotBlank())
                 Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
         }
@@ -129,12 +110,12 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
         state.expansionTarget = 0f
         state.open("artist/${artist.id}")
     }) { open ->
-        if (open == null) Label(label, style, muted = true)
+        if (open == null) MovingLabel(label, style, muted = true)
         else if (inDock) {
             Box(Modifier.widthIn(min = 48.dp).heightIn(min = 32.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "查看歌手主页", onClick = open)
                 .testTag("dock-artist").padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
-                Label(label, style, color = MaterialTheme.colorScheme.primary)
+                MovingLabel(label, style, color = MaterialTheme.colorScheme.primary)
             }
         } else {
             val artist = song?.artistRefs?.firstOrNull()
@@ -155,7 +136,7 @@ internal fun PlaybackCredit(label: String, icon: Glyph, action: String, sleeve: 
             radius = if (icon == Glyph.Profile) 13.dp else 5.dp, decodePixels = 96)
         else Symbol(icon, Modifier.size(17.dp), colors.primary)
         Spacer(Modifier.width(6.dp))
-        Label(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
+        MovingLabel(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
     }
 }
 
@@ -185,24 +166,32 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
         pages.filter { it.items.isEmpty() && !it.complete }.forEach { launch { it.loadMore() } }
     }
     val scope = rememberCoroutineScope()
+    val sections = pages.indices.filter { !pages[it].complete || pages[it].items.isNotEmpty() || pages[it].failed }
+    LocateSong(search.overviewScroll, search.songs.items.take(4), 0, 4)
     LazyColumn(Modifier.fillMaxSize().testTag("search-overview"), state = search.overviewScroll,
         contentPadding = PaddingValues(bottom = inset + t.gutter),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        itemsIndexed(pages) { index, page ->
+        if (sections.isEmpty()) item { Label("没有匹配结果", muted = true) }
+        itemsIndexed(sections, key = { _, index -> index }) { _, index ->
+            val page = pages[index]
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Label(searchFacets[index], MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { s.facet = index }) { Text("查看全部") }
+                    val limit = if (index == 0) 4 else 3
+                    if (page.items.isNotEmpty() && (!page.complete || page.items.size > limit)) {
+                        TextButton(onClick = { s.facet = index }) { Text("查看全部") }
+                    }
                 }
                 when {
-                    page.failed -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
+                    page.failed && page.items.isEmpty() -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
                     page.items.isEmpty() && !page.complete -> LoadingTracks("正在搜索${searchFacets[index]}", if (index == 0) 4 else 3)
-                    page.items.isEmpty() -> Label("没有匹配结果", muted = true)
                     else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         when (index) {
                             0 -> TrackRows(search.songs.items.take(4), s, t, sequence = search.songs.items,
-                                source = "search/${search.query}", segmented = true, onChoose = s::rememberSearch)
-                            1 -> PlaylistResults(search.playlists.items.take(3), s)
+                                source = "combined-search/${search.query}", segmented = true, onChoose = s::rememberSearch)
+                            1 -> search.playlists.items.take(3).forEach { list ->
+                                key(list.id) { PlaylistSearchResult(s, search, list) }
+                            }
                             else -> {
                                 val entries = (if (index == 2) search.artists else search.albums).items.take(3)
                                 entries.forEachIndexed { position, item ->

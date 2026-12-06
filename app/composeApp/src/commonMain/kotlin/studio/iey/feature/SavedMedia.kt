@@ -2,10 +2,9 @@ package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,13 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.*
@@ -36,7 +31,7 @@ private val SavedMedia.title get() = "收藏的$label"
 private fun SavedMedia.count(number: Int) = "$number " + if (this == SavedMedia.Artists) "位" else "张"
 
 @Composable
-internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry, color: Color = MaterialTheme.colorScheme.onSurface, iconOnly: Boolean = false) {
+internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry) {
     if (s.repository !is SavedCatalogRepository) return
     val library = s.savedCatalog
     val id = item.id
@@ -60,37 +55,25 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
         saved == true -> "取消收藏${kind.label}"
         else -> "收藏${kind.label}"
     }
-    ControlHint(action) {
-        OutlinedButton(onClick = {
-            when {
-                guest -> s.requestLogin()
-                retryAccount -> s.retryFeed(Feed.Account)
-                retry -> attempt++
-                library != null && saved != null -> scope.launch {
-                    request({ library.setSaved(kind, id, !saved) }, {
-                        if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
-                    }, {
-                        if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
-                        attempt++
-                    })
-                }
-            }
-        }, enabled = !waiting, colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
-            modifier = (if (iconOnly) Modifier.size(48.dp) else Modifier.heightIn(min = 48.dp)).testTag("save-${kind.route}-$id").semantics {
-                contentDescription = action
-                stateDescription = when {
-                    editing -> "正在更新"
-                    saved == true -> "已收藏"
-                    waiting -> "正在读取"
-                    retry -> "读取失败"
-                    else -> "未收藏"
-                }
-            }, contentPadding = if (iconOnly) PaddingValues(0.dp) else PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
-            if (waiting) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
-            else Symbol(Glyph.Bookmark, Modifier.size(if (iconOnly) 22.dp else 18.dp), filled = saved == true)
-            if (!iconOnly) {
-                Spacer(Modifier.width(6.dp))
-                Text(when { retry -> "重试"; saved == true -> "已收藏"; else -> "收藏${kind.label}" })
+    val status = when {
+        editing -> "正在更新"
+        saved == true -> "已收藏"
+        waiting -> "正在读取"
+        retry -> "读取失败"
+        else -> "未收藏"
+    }
+    BookmarkAction(action, saved == true, waiting, Modifier.testTag("save-${kind.route}-$id"), status) {
+        when {
+            guest -> s.requestLogin()
+            retryAccount -> s.retryFeed(Feed.Account)
+            retry -> attempt++
+            library != null && saved != null -> scope.launch {
+                request({ library.setSaved(kind, id, !saved) }, {
+                    if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
+                }, {
+                    if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
+                    attempt++
+                })
             }
         }
     }
@@ -104,27 +87,27 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
         for (kind in listOf(SavedMedia.Artists, SavedMedia.Albums)) {
             val page = library.pages.getValue(kind)
             LaunchedEffect(page) { if (page.items.isEmpty() && !page.failed) page.loadMore() }
+            val visible = page.items.take(8)
+            val shelf = rememberListShelf(visible.size, s.reduced)
             val hint = page.total ?: page.items.size.takeIf { page.complete }
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(kind.title, modifier = Modifier.testTag("library-${kind.route}")) { s.open(kind.route) }
+                    SectionTitle(if (hint == null) kind.title else "${kind.title}　${kind.count(hint)}", modifier = Modifier.testTag("library-${kind.route}")) { s.open(kind.route) }
                     Spacer(Modifier.weight(1f))
                     if (page.complete && page.items.isEmpty()) {
                         TextButton(onClick = { s.findMedia(kind) }) { Text("查找${kind.label}") }
-                    } else if (hint != null) {
-                        TextButton(onClick = { s.open(kind.route) }) { Text("全部 ${kind.count(hint)}") }
                     }
                 }
                 if (page.items.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-                    val visible = page.items.take(8)
                     val fitWidth = (maxWidth - 8.dp * (visible.size - 1)) / visible.size
                     val artistWidth = if (fitWidth >= 78.dp * scale) minOf(96.dp * scale, fitWidth)
                         else ((maxWidth - 24.dp) / 3.55f).coerceIn(78.dp, 96.dp) * scale
-                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(visible, key = { it.id.toString() }) { item ->
-                            if (kind == SavedMedia.Artists) SavedArtist(s, item, Modifier.width(artistWidth), small = true)
-                            else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
+                    LazyRow(Modifier.fillMaxWidth(), state = shelf.scroll, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(visible, key = { _, item -> item.id.toString() }) { index, item ->
+                            val cell = shelf.item(index)
+                            if (kind == SavedMedia.Artists) ArtistTile(item, cell.width(artistWidth).testTag("saved-artist-${item.id}"), small = true) { s.open("artist/${item.id}") }
+                            else AlbumTile(item, cell.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
                         }
                     }
                 } else if (page.failed) {
@@ -136,15 +119,21 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
 }
 
 @Composable
-private fun SavedArtist(s: PlayerState, item: CatalogEntry, modifier: Modifier, small: Boolean) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).artClickable(Sleeve(item.id, item.coverUrl)) { s.open("artist/${item.id}") }
-        .testTag("saved-artist-${item.id}").padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AccountAvatar(item.coverUrl, Modifier.widthIn(max = if (small) 74.dp else 152.dp).fillMaxWidth().aspectRatio(1f),
-            if (small) 28.dp else 46.dp, Sleeve(item.id, item.coverUrl))
-        Text(item.name, style = if (small) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+internal fun ArtistTile(item: CatalogEntry, modifier: Modifier, small: Boolean = false, open: () -> Unit) {
+    val sleeve = Sleeve(item.id, item.coverUrl)
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.clip(RoundedCornerShape(14.dp)).artClickable(sleeve, onClick = open)
+        .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        val portrait = Modifier.widthIn(max = if (small) 74.dp else 152.dp).fillMaxWidth().aspectRatio(1f)
+        if (item.coverUrl.isNullOrBlank()) {
+            Box(portrait.background(colors.secondaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                Text(item.name.take(1), style = if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                    color = colors.onSecondaryContainer)
+            }
+        } else AccountAvatar(item.coverUrl, portrait, if (small) 28.dp else 46.dp, sleeve)
+        HoverLabel(item.name, MaterialTheme.typography.titleSmall.copy(
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2)
     }
 }
 
@@ -173,7 +162,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
         val heard = remember(recent) {
             recent.mapNotNull { song ->
                 song.albumId?.takeIf { it > 0uL && song.album.isNotBlank() }?.let {
-                    CatalogEntry(it, song.album, song.coverUrl)
+                    CatalogEntry(it, song.album, song.coverUrl, song.artists)
                 }
             }.distinctBy { it.id }.take(6)
         }
@@ -191,12 +180,12 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
                         Label("最近听过的专辑", MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
                     }
                     items(heard, key = { "recent/${it.id}" }) { item ->
-                        AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = false, open = s::openAlbum)
+                        AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s::openAlbum)
                     }
                 }
             }
             items(page.items, key = { it.id.toString() }) { item ->
-                if (artists) SavedArtist(s, item, Modifier.fillMaxWidth(), small = false)
+                if (artists) ArtistTile(item, Modifier.fillMaxWidth().testTag("saved-artist-${item.id}")) { s.open("artist/${item.id}") }
                 else AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s::openAlbum)
             }
             item(key = "more-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
