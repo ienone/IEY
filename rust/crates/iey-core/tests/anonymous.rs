@@ -44,6 +44,17 @@ async fn anonymous_album_detail() -> Result<(), IeyError> {
 
 #[tokio::test]
 #[ignore = "contacts the live NetEase API anonymously"]
+async fn anonymous_artist_song_pages() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    let first = core.artist_songs(2116, 0, 5).await?;
+    let next = core.artist_songs(2116, 5, 5).await?;
+    assert_eq!((first.len(), next.len()), (5, 5));
+    assert_ne!(first[0].id, next[0].id);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
 async fn anonymous_artist_top_songs() -> Result<(), IeyError> {
     let artist = IeyCore::new().artist_top_songs(2116).await?;
     assert_eq!((artist.id, artist.name.as_str()), (2116, "陈奕迅"));
@@ -221,5 +232,14 @@ async fn lyric_search_returns_playable_metadata() -> Result<(), IeyError> {
     assert!(songs
         .iter()
         .any(|song| song.name.contains("晴天") && song.id > 0));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn player_song_counts() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    assert!(core.song_hearts(347230).await? > 0);
+    assert!(core.song_comment_count(347230).await? > 0);
     Ok(())
 }

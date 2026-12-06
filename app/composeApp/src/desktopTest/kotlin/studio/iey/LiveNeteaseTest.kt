@@ -71,7 +71,7 @@ class LiveNeteaseTest {
     fun loginQrCanBeReadFromProfilePage() {
         RustIeyRepository(IeyCore()).use { repo ->
             DesktopAudioController().use { audio ->
-                val player = PlayerState(root = Tab.Profile, repository = repo, audio = audio).apply { open("settings") }
+                val player = PlayerState(root = Tab.Profile, repository = repo, audio = audio)
                 val scene = appScene(player)
                 try {
                     scene.awaitFrame { player.verses != null || player.lyricsFailed }
@@ -80,7 +80,7 @@ class LiveNeteaseTest {
                             .findNode {
                                 it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { text
                                     ->
-                                    text.text == "登录网易云"
+                                    text.text == "登录网易云音乐"
                                 }
                             }!!
                             .boundsInRoot
@@ -183,7 +183,7 @@ class LiveNeteaseTest {
                     clickText("验证码")
                     scene.awaitFrame { contains("+852") && contains("获取验证码") }
                     closeDialog()
-                    assertEquals(listOf(Tab.Profile.name, "settings"), player.stack.toList())
+                    assertEquals(listOf(Tab.Profile.name), player.stack.toList())
 
                     player.selectTab(Tab.Home)
                     scene.awaitFrame { contains("登录看每日推荐") }

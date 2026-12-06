@@ -195,6 +195,9 @@ object LocalIeyRepository : IeyRepository {
 
     override suspend fun albumDetail(id: ULong) = albums.first { it.entry.id == id }
 
+    override suspend fun artistSongs(id: ULong, offset: Int, limit: Int) =
+        artistTopSongs(id).tracks.drop(offset).take(limit)
+
     override suspend fun artistTopSongs(id: ULong) = artists.first { it.entry.id == id }
 
     override suspend fun playlistDetail(id: ULong, offset: Int, limit: Int): PlaylistDetail {

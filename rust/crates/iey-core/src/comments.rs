@@ -126,6 +126,26 @@ impl IeyCore {
         Ok(())
     }
 
+    pub async fn song_hearts(&self, id: u64) -> Result<u64> {
+        let (epoch, query) = self.snapshot()?;
+        let query = query.param("id", &id.to_string());
+        let body = self.response(epoch, self.client.song_red_count(&query).await)?;
+        decode(body["data"]["count"].clone())
+    }
+
+    pub async fn song_comment_count(&self, id: u64) -> Result<u64> {
+        let (epoch, query) = self.snapshot()?;
+        let query = query
+            .param("type", "0")
+            .param("id", &id.to_string())
+            .param("sortType", "3")
+            .param("pageNo", "1")
+            .param("pageSize", "1")
+            .param("cursor", "0");
+        let body = self.response(epoch, self.client.comment_new(&query).await)?;
+        decode(body["data"]["totalCount"].clone())
+    }
+
     pub async fn song_comments(
         &self,
         id: u64,

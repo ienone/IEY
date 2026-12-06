@@ -254,6 +254,22 @@ impl IeyCore {
         })
     }
 
+    pub async fn artist_songs(
+        &self,
+        id: u64,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<TrackSummary>> {
+        let (epoch, query) = self.snapshot()?;
+        let query = query
+            .param("id", &id.to_string())
+            .param("order", "time")
+            .param("offset", &offset.to_string())
+            .param("limit", &limit.to_string());
+        let mut body = self.response(epoch, self.client.artist_songs(&query).await)?;
+        decode(body["songs"].take())
+    }
+
     pub async fn artist_top_songs(&self, artist_id: u64) -> Result<ArtistDetail> {
         #[derive(Deserialize)]
         struct Response {

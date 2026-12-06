@@ -43,21 +43,28 @@ class RustIeyRepository(
     private fun studio.iey.bindings.TogetherRoom.toRoom() = ListeningRoom(roomId,
         roomUsers.map { it.nickname?.takeIf(String::isNotBlank) ?: it.userId.toString() })
 
-    override suspend fun room(owner: ULong) = core.togetherStatus(owner)?.toRoom()
-    override suspend fun createRoom(owner: ULong) = core.togetherCreate(owner).toRoom()
-    override suspend fun joinRoom(owner: ULong, room: String, inviter: ULong) = core.togetherJoin(owner, room, inviter).toRoom()
-    override suspend fun leaveRoom(owner: ULong, room: String) = core.togetherLeave(owner, room)
-    override suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>): RoomSnapshot {
+    // UniFFI polls Rust futures and converts room queues on the caller's dispatcher.
+    override suspend fun room(owner: ULong) = withContext(Dispatchers.IO) { core.togetherStatus(owner)?.toRoom() }
+    override suspend fun createRoom(owner: ULong) = withContext(Dispatchers.IO) { core.togetherCreate(owner).toRoom() }
+    override suspend fun joinRoom(owner: ULong, room: String, inviter: ULong) = withContext(Dispatchers.IO) {
+        core.togetherJoin(owner, room, inviter).toRoom()
+    }
+    override suspend fun leaveRoom(owner: ULong, room: String) = withContext(Dispatchers.IO) {
+        core.togetherLeave(owner, room)
+    }
+    override suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>) = withContext(Dispatchers.IO) {
         val result = core.togetherPoll(owner, room, song, order)
-        return RoomSnapshot(result.play?.let { RoomPlayback(it.song, it.user, it.playing, it.progress.toLong(), it.sequence) }, result.order)
+        RoomSnapshot(result.play?.let { RoomPlayback(it.song, it.user, it.playing, it.progress.toLong(), it.sequence) }, result.order)
     }
     override suspend fun publishQueue(owner: ULong, room: String, song: ULong, order: List<ULong>, sequence: ULong) =
-        core.togetherQueue(owner, room, song, order, sequence)
+        withContext(Dispatchers.IO) { core.togetherQueue(owner, room, song, order, sequence) }
     override suspend fun roomHeartbeat(owner: ULong, room: String, song: ULong, playing: Boolean, position: Long) =
-        core.togetherBeat(owner, room, song, playing, position.coerceAtLeast(0).toULong())
+        withContext(Dispatchers.IO) { core.togetherBeat(owner, room, song, playing, position.coerceAtLeast(0).toULong()) }
     override suspend fun reportRoomPlayback(owner: ULong, room: String, command: RoomCommand, sequence: ULong) =
-        core.togetherReport(owner, room, command.former, command.song, command.action, command.playing,
-            command.position.coerceAtLeast(0).toULong(), sequence)
+        withContext(Dispatchers.IO) {
+            core.togetherReport(owner, room, command.former, command.song, command.action, command.playing,
+                command.position.coerceAtLeast(0).toULong(), sequence)
+        }
     override suspend fun roomTracks(owner: ULong, ids: List<ULong>) = withContext(Dispatchers.IO) { accountTracks(owner, ids) }
 
     private suspend fun accountTracks(owner: ULong, ids: List<ULong>) =
@@ -243,6 +250,10 @@ class RustIeyRepository(
         core.artistAlbums(id, offset.pageValue(), limit.pageValue()).map { it.toEntry() }
     }
 
+    override suspend fun artistSongs(id: ULong, offset: Int, limit: Int) = withContext(Dispatchers.IO) {
+        core.artistSongs(id, offset.pageValue(), limit.pageValue()).map { it.toTrack() }
+    }
+
     override suspend fun artistTopSongs(id: ULong) = withContext(Dispatchers.IO) {
         val detail = core.artistTopSongs(id)
         val portrait = cover(detail.portraitUrl)
@@ -279,6 +290,9 @@ class RustIeyRepository(
 
     override suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String) =
         withContext(Dispatchers.IO) { core.changeSongComment(owner, song, comment, action, content) }
+
+    override suspend fun songHearts(id: ULong) = withContext(Dispatchers.IO) { core.songHearts(id).toLong() }
+    override suspend fun songCommentCount(id: ULong) = withContext(Dispatchers.IO) { core.songCommentCount(id).toLong() }
 
     override suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String) =
         withContext(Dispatchers.IO) {

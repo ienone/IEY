@@ -126,6 +126,7 @@ forward_core! {
     fn add_playlist_song(owner: u64, playlist: u64, song: u64) -> PlaylistAddition;
     fn album_detail(album_id: u64) -> AlbumDetail;
     fn artist_albums(id: u64, offset: u32, limit: u32) -> Vec<CatalogEntry>;
+    fn artist_songs(id: u64, offset: u32, limit: u32) -> Vec<TrackSummary>;
     fn artist_top_songs(artist_id: u64) -> ArtistDetail;
     fn catalog_saved(kind: CatalogKind, id: u64) -> bool;
     fn change_playlist_tracks(owner: u64, id: u64, operation: String, ids: Vec<u64>) -> ();
@@ -158,6 +159,8 @@ forward_core! {
     fn set_catalog_saved(owner: u64, kind: CatalogKind, id: u64, saved: bool) -> ();
     fn set_playlist_saved(playlist_id: u64, saved: bool) -> ();
     fn similar_tracks(song: u64) -> Vec<TrackSummary>;
+    fn song_hearts(id: u64) -> u64;
+    fn song_comment_count(id: u64) -> u64;
     fn song_qualities(id: u64) -> Vec<Quality>;
     fn today_selection() -> DailySelection;
     fn together_create(owner: u64) -> TogetherRoom;

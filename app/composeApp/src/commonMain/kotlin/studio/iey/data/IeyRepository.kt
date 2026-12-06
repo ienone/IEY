@@ -303,6 +303,8 @@ interface IeyRepository {
 
     suspend fun searchAlbums(keywords: String, offset: Int = 0, limit: Int = 32): List<CatalogEntry>
 
+    suspend fun artistSongs(id: ULong, offset: Int, limit: Int): List<TrackSummary>
+
     suspend fun artistTopSongs(id: ULong): CatalogDetail
 
     suspend fun artistAlbums(id: ULong, offset: Int = 0, limit: Int = 24): List<CatalogEntry>
@@ -317,6 +319,9 @@ interface IeyRepository {
         }
 
     suspend fun playlistDetail(id: ULong, offset: Int = 0, limit: Int = 50): PlaylistDetail
+
+    suspend fun songHearts(id: ULong): Long? = null
+    suspend fun songCommentCount(id: ULong): Long? = null
 
     suspend fun comments(id: ULong, latest: Boolean, page: Int, cursor: String): CommentPage =
         CommentPage(emptyList(), 0, false, null)
