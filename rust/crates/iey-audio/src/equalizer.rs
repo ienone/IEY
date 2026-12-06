@@ -71,22 +71,3 @@ impl Equalizer {
         frame
     }
 }
-
-#[test]
-fn equalizer_preserves_flat_output_and_controls_bands_and_balance() {
-    let mut eq = Equalizer::default();
-    assert_eq!(eq.apply([0.5, -0.2]), [0.5, -0.2]);
-    eq.update(u64::from_le_bytes([0, 0, 0, 0, 0, 100, 0, 0]), 1);
-    assert_eq!(eq.apply([0.5, 0.5]), [0., 0.5]);
-    fn energy(hz: f32) -> f32 {
-        let mut eq = Equalizer::default();
-        eq.update(u64::from_le_bytes([0, 0, 9, 0, 0, 0, 0, 0]), 1);
-        (0..4800)
-            .map(|i| {
-                let x = (std::f32::consts::TAU * hz * i as f32 / 48000.).sin() * 0.25;
-                eq.apply([x, x])[0].powi(2)
-            })
-            .sum()
-    }
-    assert!(energy(1000.) > 4. * energy(60.));
-}

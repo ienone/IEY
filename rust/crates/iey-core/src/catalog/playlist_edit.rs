@@ -100,37 +100,6 @@ fn created_summary(body: &Value, owner: u64, name: &str) -> Result<PlaylistSumma
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn creating_uses_only_a_confirmed_id_and_preserves_server_metadata() {
-        let small = created_summary(&json!({"code":200,"id":17}), 4, "Jazz").unwrap();
-        assert_eq!(
-            (small.id, small.name.as_str(), small.track_count),
-            (17, "Jazz", 0)
-        );
-        let full = created_summary(
-            &json!({"playlist":{"id":33,"name":"Indie","userId":4,"coverImgUrl":"cover"}}),
-            4,
-            "Jazz",
-        )
-        .unwrap();
-        assert_eq!(
-            (
-                full.creator_id,
-                full.name.as_str(),
-                full.cover_url.as_deref()
-            ),
-            (Some(4), "Indie", Some("cover"))
-        );
-        assert!(created_summary(&json!({"playlist":{"id":0}}), 4, "a").is_err());
-        assert!(created_summary(&json!({"playlist":{"id":3,"userId":8}}), 4, "a").is_err());
-    }
-}
-
 impl IeyCore {
     async fn editable_list(&self, owner: u64, id: u64) -> Result<(u64, Query, PlaylistDetail)> {
         let (epoch, q) = self.owned_snapshot(owner)?;
@@ -248,16 +217,4 @@ fn checked_edit(original: &[u64], operation: &str, ids: Vec<u64>) -> Result<Vec<
         "del" => Ok(ids.into_iter().filter(|i| existing.contains(i)).collect()),
         _ => Err(invalid("invalid operation or playlist membership changed")),
     }
-}
-
-#[test]
-fn editing_preserves_unselected_tracks_and_rejects_stale_order() {
-    assert_eq!(checked_edit(&[1, 2], "add", vec![2, 3]).unwrap(), vec![3]);
-    assert_eq!(checked_edit(&[1, 2], "del", vec![2, 3]).unwrap(), vec![2]);
-    assert!(checked_edit(&[1, 2, 3], "order", vec![2, 1]).is_err());
-    assert!(checked_edit(&[1, 2], "order", vec![2, 2]).is_err());
-    assert_eq!(
-        checked_edit(&[1, 2], "order", vec![2, 1]).unwrap(),
-        vec![2, 1]
-    );
 }

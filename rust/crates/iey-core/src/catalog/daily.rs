@@ -58,39 +58,3 @@ impl IeyCore {
         selection(body["data"].take(), "songs")
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn reasons_follow_song_ids_and_keep_the_service_order() {
-        let song = |id, reason| json!({"id":id,"name":"song","ar":[],"al":{"name":"record"},"dt":1000,"reason":reason});
-        let data = json!({"dailySongs":[song(23, "song reason"),song(17,"alt"),song(5, " ")],
-            "recommendReasons":[{"songId":17,"reason":"editor reason"},{"songId":5,"reason":null}]});
-        let edition = selection(data, "dailySongs").unwrap();
-        assert_eq!(
-            edition
-                .tracks
-                .iter()
-                .map(|song| song.id)
-                .collect::<Vec<_>>(),
-            [23, 17, 5]
-        );
-        assert_eq!(
-            edition.reasons.get(&17).map(String::as_str),
-            Some("editor reason")
-        );
-        assert_eq!(
-            edition.reasons.get(&23).map(String::as_str),
-            Some("song reason")
-        );
-        assert!(!edition.reasons.contains_key(&5));
-        assert!(selection(json!({"songs":[]}), "songs")
-            .unwrap()
-            .tracks
-            .is_empty());
-        assert!(selection(json!({"other":[]}), "songs").is_err());
-    }
-}

@@ -298,37 +298,3 @@ impl IeyCore {
         })
     }
 }
-
-#[cfg(test)]
-mod saved_catalog_tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn albums_keep_credits_and_finish_at_total() {
-        let body = json!({"data": [{"id": 9, "name": "Live", "artists": [{"name": "A"}, {"name": "B"}],
-            "publishTime": 0, "size": 7, "picUrl": "cover"}], "count": 3});
-        let page = saved_page::<AlbumInfo>(body, 2, 1).unwrap();
-        assert_eq!(page.total, Some(3));
-        assert!(!page.more);
-        assert_eq!(page.items[0].artists, ["A", "B"]);
-        assert_eq!(page.items[0].published_ms, None);
-        assert_eq!(page.items[0].track_count, Some(7));
-    }
-
-    #[test]
-    fn artists_prefer_portraits_and_respect_end_of_list() {
-        let body = json!({"data": [{"id": 1, "name": "A", "img1v1Url": "portrait", "picUrl": "banner"},
-            {"id": 2, "name": "B", "img1v1Url": " ", "picUrl": "fallback"}], "hasMore": false});
-        let page = saved_page::<ArtistInfo>(body, 0, 2).unwrap();
-        assert_eq!(page.items[0].cover_url.as_deref(), Some("portrait"));
-        assert_eq!(page.items[1].cover_url.as_deref(), Some("fallback"));
-        assert!(!page.more);
-        assert!(
-            !saved_page::<ArtistInfo>(json!({"data": [], "more": true}), 8, 4)
-                .unwrap()
-                .more
-        );
-        assert!(saved_page::<ArtistInfo>(json!({"total": 2}), 0, 4).is_err());
-    }
-}

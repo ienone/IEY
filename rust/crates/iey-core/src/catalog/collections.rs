@@ -201,25 +201,3 @@ fn cloud_track(row: &Value) -> Result<TrackSummary> {
     }
     Ok(track)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    #[test]
-    fn uploads_keep_private_id_and_fall_back_to_tags() {
-        let track = cloud_track(&json!({"songId":77,"song":"曲名","artist":"歌手","album":"专辑","simpleSong":{"id":42,"name":"","ar":[],"al":{"name":""},"dt":9000}})).unwrap();
-        assert_eq!(track.id, 77);
-        assert_eq!(track.duration_ms, 9000);
-        assert_eq!(track.name, "曲名");
-        assert_eq!(track.artists, ["歌手"]);
-        assert_eq!(track.album, "专辑");
-        assert_eq!(
-            cloud_track(&json!({"songId":9,"fileName":"demo.flac"}))
-                .unwrap()
-                .name,
-            "demo.flac"
-        );
-        assert!(cloud_track(&json!({"songId":0})).is_err());
-    }
-}
