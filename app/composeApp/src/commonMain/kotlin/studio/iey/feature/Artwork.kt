@@ -40,10 +40,14 @@ internal val LocalRemoteArtwork = staticCompositionLocalOf { true }
 internal val LocalDemoArtwork = staticCompositionLocalOf { false }
 
 // Scoped to a window and keyed by the source, including the cover URL.
-internal class ArtworkPaletteCache {
+internal class ArtworkPaletteCache(
+    private val loadCover: suspend (String) -> Painter? = { null },
+) {
     val previews = ArtworkPreviews()
     private val samples = LinkedHashMap<String, AmbientPalette>()
     private val lock = Mutex()
+    // Coalesce requests for the same cover without holding the cache lock during network I/O.
+    private val loads = Array(32) { Mutex() }
 
     suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
         sample(source) { painter }
@@ -51,12 +55,19 @@ internal class ArtworkPaletteCache {
     suspend fun sample(source: Sleeve, painter: () -> Painter?): AmbientPalette? =
         withContext(Dispatchers.Default) {
             val key = source.sampleKey
-            lock.withLock {
-                samples[key]
-                    ?: painter()?.let(::extractAmbientPalette)?.also {
-                        if (samples.size >= 512) samples.remove(samples.keys.first())
-                        samples[key] = it
-                    }
+            val gate = loads[key.hashCode() and (loads.size - 1)]
+            gate.withLock {
+                val cached = lock.withLock { samples[key] }
+                if (cached != null) return@withLock cached
+                val url = paletteUrl(source.url)
+                val fixed = url?.let { loadCover(it) }?.let(::extractAmbientPalette)
+                val palette = fixed ?: painter()?.let(::extractAmbientPalette)
+                // Offline artwork is still useful, but must not win future online requests.
+                if (palette != null && (url == null || fixed != null)) lock.withLock {
+                    if (samples.size >= 512) samples.remove(samples.keys.first())
+                    samples[key] = palette
+                }
+                palette
             }
         }
 }
@@ -119,7 +130,7 @@ fun Artwork(
     val caption = if (remote && captionPalette != null) {
         val radiusPx = with(LocalDensity.current) { ArtworkFade.Caption.radius.toPx().coerceAtMost(48f) }
         remember(radiusPx, cache, sleeve, onPalette != null) {
-            val sample: (suspend (Painter) -> Unit)? = if (onPalette == null) null else { painter ->
+            val sample: (suspend (Painter) -> Unit)? = if (onPalette == null || paletteUrl(sleeve.url) != null) null else { painter ->
                 cache.sample(sleeve, painter)
                 Unit
             }

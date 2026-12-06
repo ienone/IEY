@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import androidx.navigationevent.*
 import androidx.navigationevent.compose.*
+import coil3.compose.LocalPlatformContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import studio.iey.data.*
@@ -59,13 +60,16 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
     LaunchedEffect(s, song?.id) {
         if (song != null && s.verses == null) s.loadLyrics(song.id)
     }
+    val artworkContext = LocalPlatformContext.current
     AppThemes(s) { palette ->
         val scheme = MaterialTheme.motionScheme
         val cs = MaterialTheme.colorScheme
         CompositionLocalProvider(
             LocalMotionClock provides rememberWindowMotionClock(),
             LocalDemoArtwork provides (s.repository === LocalIeyRepository),
-            LocalArtworkPalettes provides remember(s) { ArtworkPaletteCache() }
+            LocalArtworkPalettes provides remember(s, artworkContext) {
+                ArtworkPaletteCache { loadPaletteCover(artworkContext, it) }
+            }
         ) {
             val transport = rememberTransportMotion(s)
             val draft = s.playlistDraft

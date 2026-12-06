@@ -15,7 +15,7 @@ internal actual fun ImageRequest.Builder.enablePaletteSampling() {
 
 internal actual fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation? = null
 
-// Called on the palette worker. The quantizer already draws into a 32 × 32
+// Called on the palette worker. The quantizer already draws into a small
 // software canvas. Only hardware images need a readable copy. Coil owns the source.
 internal fun listSamplePainter(image: coil3.Image): Painter? {
     val bitmap = (image as? BitmapImage)?.bitmap ?: return null
