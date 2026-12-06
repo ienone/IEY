@@ -75,7 +75,7 @@ fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true
             val draft = s.playlistDraft
             if (draft != null) CreatePlaylistDialog(s, draft)
             else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
-            s.together?.takeIf { it.visible }?.let { TogetherDialog(s, it) }
+            s.together?.takeIf { it.visible }?.let { session -> PlaybackTheme { TogetherDialog(s, session) } }
             if (s.loginVisible) LoginDialog(s)
             HoverTransitionLayout(s) {
                 val shared = this

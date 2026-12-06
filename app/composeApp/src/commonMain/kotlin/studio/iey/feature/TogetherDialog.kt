@@ -24,17 +24,25 @@ internal fun TogetherDialog(s: PlayerState, session: TogetherSession) {
     var link by rememberSaveable { mutableStateOf("") }
     var joining by rememberSaveable { mutableStateOf(false) }
     val invitation = remember(link) { RoomInvitation.parse(link) }
-    LaunchedEffect(owner) { if (owner != null) session.refresh() }
-    AlertDialog(onDismissRequest = { session.visible = false }, icon = { Symbol(Glyph.Together) },
-        title = { Text("一起听") }, text = {
+    // An active room already polls its status. Reopening must leave the exit button available.
+    LaunchedEffect(owner) { if (owner != null && session.room == null) session.refresh() }
+    AlertDialog(onDismissRequest = { session.visible = false }, title = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Symbol(Glyph.Together, Modifier.size(24.dp), MaterialTheme.colorScheme.primary)
+            Text("一起听", Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge)
+            Action(Glyph.Close, "收起一起听", { session.visible = false }, ActionTone.Ghost, size = 48.dp)
+        }
+    }, text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (room != null) {
                     s.track?.let { song ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(song.sleeve, Modifier.size(52.dp), radius = 10.dp)
                             Column {
-                                Label(song.name, MaterialTheme.typography.titleMedium, maxLines = 2)
-                                Label(song.artist, muted = true)
+                                MarqueeGroup {
+                                    MovingLabel(song.name, MaterialTheme.typography.titleMedium, maxLines = 2)
+                                    MovingLabel(song.artist, muted = true)
+                                }
                             }
                         }
                     }
