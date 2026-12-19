@@ -190,6 +190,7 @@ forward_core! {
     fn song_comment_count(id: u64) -> u64;
     fn song_qualities(id: u64) -> Vec<Quality>;
     fn today_selection() -> DailySelection;
+    fn connect_pair(owner:u64, room:Option<String>,inviter:Option<u64>)->PairConnection;
     fn together_create(owner: u64) -> TogetherRoom;
     fn together_status(owner: u64) -> Option<TogetherRoom>;
     fn room_action(owner: u64, action: String, payload: String) -> String;
@@ -541,6 +542,8 @@ mod room;
 pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
     iey_core::search_history(terms, query)
 }
+mod player;
 mod storage;
 mod sync;
 mod timeline;
+mod transport;

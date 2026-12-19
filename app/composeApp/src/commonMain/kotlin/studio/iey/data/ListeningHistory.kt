@@ -27,7 +27,7 @@ internal expect fun createJournal(): HistoryJournal
 
 internal interface HistoryJournal {
     fun restore(saved: LocalPlayHistory, merge: Boolean): LocalPlayHistory
-    fun record(song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory
+    fun record(snapshot: LocalPlayHistory, song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory
     fun credit(song: ULong, seconds: Int): Long?
     fun enable(on: Boolean)
     fun clear()
@@ -56,7 +56,7 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
 
     fun record(song: TrackSummary, at: Long, selection: Int? = null) {
         if (!value.enabled) return
-        value = journal.record(song, at, selection != null && lastSelection == selection)
+        value = journal.record(value, song, at, selection != null && lastSelection == selection)
         lastSelection = selection
     }
 

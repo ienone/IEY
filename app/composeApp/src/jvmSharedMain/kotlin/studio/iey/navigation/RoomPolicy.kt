@@ -23,6 +23,21 @@ internal actual fun MultiRoom.soloSkip(me: ULong, sameSong: Boolean, paused: Boo
 
 internal actual fun createRoomSession(): RoomSessionState = object : RoomSessionState {
     private val core = studio.iey.bindings.RoomSession()
+    override fun resetChat() = core.resetChat()
+    override fun revokeMessage(id: String) = core.revokeMessage(id)
+    override fun mergeMessages(previous: List<Letter>, batch: List<Letter>, history: Boolean, reading: Boolean,
+                               pair: Boolean, cursor: String?, more: Boolean): ChatResult {
+        val rows = batch.map { line ->
+            val key = if (pair) line.messageId ?: line.roomKey else line.roomKey
+            studio.iey.bindings.ChatRow(key, line.time, line.sender?.id, line.songId != null)
+        }
+        val result = core.mergeMessages(studio.iey.bindings.ChatPage(rows, history, reading, pair, cursor, more))
+        val messages = result.slots.map {
+            val slot = it.toInt()
+            if (slot < previous.size) previous[slot] else batch[slot - previous.size]
+        }
+        return ChatResult(messages, result.unread.toInt(), result.cursor)
+    }
     override fun attach(owner: ULong?, room: String?) = core.attach(owner, room)
     override fun begin() = core.begin()
     override fun finish() = core.finish()

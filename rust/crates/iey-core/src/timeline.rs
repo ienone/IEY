@@ -196,6 +196,16 @@ impl Timeline {
         self.radio = false;
         Some(self.order())
     }
+    pub fn has_next(&self) -> bool {
+        if self.radio || self.mode == PlaybackMode::InOrder {
+            (self.slot + 1) < self.rows.len() as i32
+        } else {
+            self.rows.len() > usize::from(self.slot >= 0)
+        }
+    }
+    pub fn pending_entry(&self, i: i32) -> Option<Entry> {
+        self.pending(i).map(|n| self.rows[n])
+    }
     fn pending(&self, i: i32) -> Option<usize> {
         let start = (self.slot + 1) as usize;
         let len = self.rows.len();

@@ -66,7 +66,7 @@ internal expect fun restoreQueue(saved: PlaybackSession): RestoredQueue?
 internal expect fun skipSlot(size: Int, current: Int, delta: Int, radio: Boolean, inOrder: Boolean): Int
 
 internal data class QueueOrder(val rows: List<QueueRow>, val original: List<QueueRow>?, val slot: Int)
-internal data class QueueMove(val start: Int, val originalFrom: Int, val originalTo: Int)
+internal data class QueueMove(val originalFrom: Int, val originalTo: Int)
 internal expect fun createTimeline(): Timeline
 
 internal interface Timeline {

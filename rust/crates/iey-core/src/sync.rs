@@ -6,6 +6,7 @@ use crate::{
 };
 #[derive(Default)]
 pub struct RoomSync {
+    chat: crate::chat::Chat,
     owner: Option<u64>,
     room: Option<String>,
     input: u64,
@@ -229,4 +230,16 @@ fn input_and_rejoin_discard_stale_poll_and_echo() {
     r.attach(None, None);
     r.attach(Some(5), Some("a".into()));
     assert!(!r.applicable(local));
+}
+
+impl RoomSync {
+    pub fn reset_chat(&mut self) {
+        self.chat = Default::default()
+    }
+    pub fn revoke_message(&mut self, id: String) {
+        self.chat.revoke(id)
+    }
+    pub fn merge_messages(&mut self, page: crate::chat::ChatPage) -> crate::chat::ChatUpdate {
+        self.chat.merge(self.owner, page)
+    }
 }

@@ -252,3 +252,40 @@ impl IeyCore {
         Ok(())
     }
 }
+pub struct PairConnection {
+    pub room: TogetherRoom,
+    pub created: bool,
+    pub conflict: bool,
+}
+impl IeyCore {
+    /// Reconcile the listener's other devices before creating a second room.
+    pub async fn connect_pair(
+        &self,
+        owner: u64,
+        room: Option<String>,
+        inviter: Option<u64>,
+    ) -> Result<PairConnection> {
+        let epoch = self.session_epoch()?;
+        if let Some(existing) = self.together_status(owner).await? {
+            drop(self.current(epoch)?);
+            let conflict = room.is_some_and(|target| existing.room_id != target);
+            return Ok(PairConnection {
+                room: existing,
+                created: false,
+                conflict,
+            });
+        }
+        drop(self.current(epoch)?);
+        let (room, created) = match (room, inviter) {
+            (Some(id), Some(inviter)) => (self.together_join(owner, &id, inviter).await?, false),
+            (None, None) => (self.together_create(owner).await?, true),
+            _ => return Err(invalid("incomplete room invitation")),
+        };
+        drop(self.current(epoch)?);
+        Ok(PairConnection {
+            room,
+            created,
+            conflict: false,
+        })
+    }
+}

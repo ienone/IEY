@@ -1974,7 +1974,7 @@ class PlayerState(
 
     internal fun moveQueuedSong(fromIndex: Int, toIndex: Int) {
         val change = timeline.move(fromIndex, toIndex) ?: return
-        rows = rows.moveRow(fromIndex, toIndex, change.start)
+        rows = rows.moveRow(fromIndex, toIndex, queueIndex + 1)
         originalOrder = originalOrder?.moveRow(change.originalFrom, change.originalTo)
     }
 

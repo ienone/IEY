@@ -50,8 +50,13 @@ class AppFlowTest {
         var command: RoomPlayback? = null
         var reports = 0
         override suspend fun room(owner: ULong) = if (owner in members) ListeningRoom("shared", members.map { "听众$it" }) else null
-        override suspend fun createRoom(owner: ULong): ListeningRoom { members.add(owner); return checkNotNull(room(owner)) }
-        override suspend fun joinRoom(owner: ULong, room: String, inviter: ULong) = createRoom(owner)
+        suspend fun createRoom(owner: ULong): ListeningRoom { members.add(owner); return checkNotNull(room(owner)) }
+        suspend fun joinRoom(owner: ULong, room: String, inviter: ULong) = createRoom(owner)
+        override suspend fun connectPair(owner: ULong, room: String?, inviter: ULong?): RoomConnection {
+            val existing = this.room(owner)
+            val joined = existing ?: if (room == null) createRoom(owner) else joinRoom(owner, room, checkNotNull(inviter))
+            return RoomConnection(joined, existing == null && room == null, room != null && joined.id != room)
+        }
         override suspend fun leaveRoom(owner: ULong, room: String) { members.remove(owner) }
         override suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>) =
             RoomSnapshot(command, this.order.takeUnless { it == order }.orEmpty())

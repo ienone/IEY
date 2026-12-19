@@ -1,12 +1,80 @@
 package studio.iey
 
 import java.nio.file.Files
+import okio.Path.Companion.toOkioPath
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import studio.iey.data.*
 import studio.iey.navigation.*
 
 class CoreMigrationTest {
+    @Test
+    fun checkpointsAndHistoryWorkInBothDirections() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("iey-session")
+        try {
+            val files = FilePlaybackSessions(dir.toOkioPath())
+            val song = TrackSummary(8u, "一", listOf("甲"), "专辑", 9000, artistRefs = listOf(ArtistRef(4u, "甲")))
+            val queue = SavedQueue(listOf(song, song.copy(id = 12u), song), originalSlots = listOf(2, 0, 1),
+                source = "playlist/9", fetched = 3, manualIds = setOf(12uL), sourcePositions = listOf(0, 1, -1))
+            val initial = Playhead(8u, 23, 2)
+            val queuePath = dir.resolve("5.queue")
+            Files.writeString(queuePath, """{"revision":"old","queue":""" + Json.encodeToString(queue) +
+                ""","initial":""" + Json.encodeToString(initial) + "}")
+            val session = PlaybackSession(queue, initial)
+            assertEquals(session, files.read("5"))
+            val original = Files.readString(queuePath)
+            val moved = session.copy(head = initial.copy(positionMs = 3000))
+            files.save("5", moved)
+            assertEquals(original, Files.readString(queuePath))
+            assertEquals(moved, FilePlaybackSessions(dir.toOkioPath()).read("5"))
+            val changed = moved.copy(queue = queue.copy(source = "daily"), head = initial.copy(positionMs = 7000))
+            files.save("5", changed)
+            assertEquals(changed, files.read("5"))
+            val raw = Json.parseToJsonElement(Files.readString(queuePath)).jsonObject.getValue("queue")
+            assertEquals(changed.queue, Json.decodeFromString<SavedQueue>(raw.toString()))
+            val history = LocalPlayHistory(plays = listOf(RecentPlay(song, 210, 50, 3, 40)),
+                older = mapOf(44uL to SongStats(22, 1, 7)))
+            Files.writeString(dir.resolve("5.history"), Json.encodeToString(history))
+            assertEquals(history, files.readHistory("5"))
+            files.saveHistory("5", history)
+            assertEquals(history, Json.decodeFromString<LocalPlayHistory>(Files.readString(dir.resolve("5.history"))))
+            files.saveReceipts(5u, mapOf("read/1" to 678L))
+            assertEquals(678L, files.readReceipts(5u)["read/1"])
+            assertNull(files.read("6"))
+            files.clear("5")
+            assertNull(files.read("5"))
+            assertEquals(history, files.readHistory("5"))
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
+    @Test
+    fun headlessClientCanResumeAndEditTheSameCheckpoint() = runBlocking<Unit> {
+        val dir = Files.createTempDirectory("iey-shared")
+        try {
+            val files = FilePlaybackSessions(dir.toOkioPath())
+            val song = TrackSummary(4u, "A", emptyList(), "", 5000)
+            val saved = PlaybackSession(SavedQueue(listOf(song, song.copy(id = 8u), song)), Playhead(4u, 500, 2))
+            files.save("local", saved)
+            studio.iey.bindings.SessionFiles(dir.toString()).use { disk ->
+                studio.iey.bindings.SessionPlayer().use { player ->
+                    val start = player.load(assertNotNull(disk.load("local")), studio.iey.bindings.PlaybackMode.LIST_LOOP)
+                    assertFalse(assertNotNull(start?.intent).playing)
+                    assertEquals(2, player.order().slot)
+                    val next = assertNotNull(player.step(1))
+                    assertEquals(0, player.order().slot)
+                    assertTrue(player.sample(next.selection, 850))
+                    val data = assertNotNull(player.checkpoint())
+                    disk.save("local", data.queue, data.head)
+                }
+            }
+            assertEquals(Playhead(4u, 850, 0), files.read("local")?.head)
+        } finally { dir.toFile().deleteRecursively() }
+    }
+
     @Test
     fun fullPreviewKeepsTheCurrentProfileEvenIfTheRosterIsStale() {
         val me = Listener(1u, "我", null)
@@ -48,15 +116,16 @@ class CoreMigrationTest {
 
     @Test
     fun decoderRequestsPreserveSelectionUntilReplay() {
-        val start = nextRequest(null, AudioCommand.PLAY, 42u, 23L, false)
-        val pause = nextRequest(start, AudioCommand.PAUSE, 42u, null, false)
+        val commands = createTransport()
+        val start = commands.send(null, AudioCommand.PLAY, 42u, 23L, false)
+        val pause = commands.send(start, AudioCommand.PAUSE, 42u, null, false)
         assertSame(start.selection, pause.selection)
         assertFalse(pause.play)
         assertEquals(23L, pause.seekMs)
-        val seek = nextRequest(pause, AudioCommand.SEEK, 42u, 1_000L, false)
+        val seek = commands.send(pause, AudioCommand.SEEK, 42u, 1_000L, false)
         assertEquals(1L, seek.seekVersion)
         assertFalse(seek.play)
-        val replay = nextRequest(seek, AudioCommand.PLAY, 42u, null, false)
+        val replay = commands.send(seek, AudioCommand.PLAY, 42u, null, false)
         assertNotSame(seek.selection, replay.selection)
         assertTrue(replay.play)
         assertNull(replay.seekMs)

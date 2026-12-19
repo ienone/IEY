@@ -80,9 +80,9 @@ class RustIeyRepository(
 
     // UniFFI polls Rust futures and converts room queues on the caller's dispatcher.
     override suspend fun room(owner: ULong) = withContext(Dispatchers.IO) { core.togetherStatus(owner)?.toRoom() }
-    override suspend fun createRoom(owner: ULong) = withContext(Dispatchers.IO) { core.togetherCreate(owner).toRoom() }
-    override suspend fun joinRoom(owner: ULong, room: String, inviter: ULong) = withContext(Dispatchers.IO) {
-        core.togetherJoin(owner, room, inviter).toRoom()
+    override suspend fun connectPair(owner: ULong, room: String?, inviter: ULong?) = withContext(Dispatchers.IO) {
+        val result = core.connectPair(owner, room, inviter)
+        RoomConnection(result.room.toRoom(), result.created, result.conflict)
     }
     override suspend fun leaveRoom(owner: ULong, room: String) = withContext(Dispatchers.IO) {
         core.togetherLeave(owner, room)

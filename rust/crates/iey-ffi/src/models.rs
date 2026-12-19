@@ -551,3 +551,11 @@ struct Favorites {
     ids: Vec<u64>,
     tracks: Vec<TrackSummary>,
 }
+
+pub use iey_core::PairConnection;
+#[uniffi::remote(Record)]
+struct PairConnection {
+    room: TogetherRoom,
+    created: bool,
+    conflict: bool,
+}

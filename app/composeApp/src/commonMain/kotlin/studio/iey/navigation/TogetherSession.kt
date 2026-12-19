@@ -191,17 +191,12 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             }
             return@operation
         }
-        // Reconcile any room on another device before creating a new one.
-        val existing = api.room(id)
-        val joined = existing ?: if (invitation == null) api.createRoom(id) else api.joinRoom(id, invitation.room, invitation.inviter)
+        val connection = api.connectPair(id, invitation?.room, invitation?.inviter)
         if (s.account?.id != id) return@operation
-        setRoom(id, joined)
-        if (invitation != null && invitation.room == joined.id) {
-            this.invitation = null
-        }
-        if (existing != null && invitation != null && existing.id != invitation.room)
-            message = "请先退出当前房间，再加入邀请。"
-        if (existing == null && invitation == null)
+        setRoom(id, connection.room)
+        if (invitation?.room == connection.room.id) this.invitation = null
+        if (connection.conflict) message = "请先退出当前房间，再加入邀请。"
+        if (connection.created)
             s.track?.let { record("GOTO", it.id, s.playing, s.positionMs) }
     }
 
@@ -712,7 +707,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             val target = checkNotNull(pairTarget)
             val receipt = checkNotNull(pairChat).send(target, value)
             if (target === pairTarget && s.account?.id == id) {
-                acceptPair(listOf(receipt), history = false, me = id)
+                acceptPair(listOf(receipt), history = false)
                 if (draft.trim() == value) draft = ""
             }
             return@operation
@@ -748,12 +743,12 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     private fun mergeHistory(data: JsonObject, incoming: List<Letter>, advance: Boolean) {
-        messages = (messages + incoming).distinctBy { it.roomKey }
-            .sortedBy { it.time }.takeLast(500)
-        if (advance) {
-            val page = data.obj("page")
-            historyCursor = page.text("cursor")?.takeIf { page.text("more") == "true" && it != historyCursor }
-        }
+        val page = data.obj("page")
+        val result = sync.mergeMessages(messages, incoming, advance, readingChat, false, page.text("cursor"),
+            page.text("more") == "true")
+        messages = result.messages
+        unread += result.unread
+        historyCursor = result.cursor
     }
 
     suspend fun olderMessages() = operation { me ->
@@ -763,14 +758,11 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         if (room?.id == current) mergeHistory(page, page.rows("records").mapNotNull { it.roomLetter(current, me) }, true)
     }
 
-    private fun acceptPair(items: List<Letter>, history: Boolean, me: ULong) {
+    private fun acceptPair(items: List<Letter>, history: Boolean) {
         if (items.isEmpty()) return
-        fun key(line: Letter) = line.messageId ?: line.roomKey
-        val seen = messages.mapTo(hashSetOf(), ::key)
-        val fresh = items.filter { seen.add(key(it)) }
-        if (fresh.isEmpty()) return
-        if (!history && !readingChat) unread += fresh.count { it.sender?.id != me }
-        messages = (messages + fresh).sortedBy { it.time }.takeLast(500)
+        val result = sync.mergeMessages(messages, items, history, readingChat, true, null, false)
+        messages = result.messages
+        unread += result.unread
     }
 
     private suspend fun followPair(me: ULong, current: String) {
@@ -790,6 +782,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     val self = checkNotNull(s.account)
                     val peer = people.singleOrNull { it.id != me }
                     if (members.any { it.id != me && it.id != peer?.id }) {
+                        sync.resetChat()
                         messages = emptyList()
                         draft = ""
                         unread = 0
@@ -817,8 +810,11 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                                     chatError = "正在重新连接聊天室"
                                 }
                             }
-                            is PairEvent.Lines -> acceptPair(event.items, event.history, me)
-                            is PairEvent.Revoked -> messages = messages.filterNot { it.messageId == event.id }
+                            is PairEvent.Lines -> acceptPair(event.items, event.history)
+                            is PairEvent.Revoked -> {
+                                sync.revokeMessage(event.id)
+                                messages = messages.filterNot { it.messageId == event.id }
+                            }
                         }
                     }
                 } catch (cancel: CancellationException) {
@@ -854,9 +850,6 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     line.time > last && line.sender?.id != me && (line.songId != null ||
                         line.sender != null && members.none { it.id == line.sender.id })
                 }) refreshQueue.trySend(Unit)
-                if (!initial && !readingChat) unread += incoming.count {
-                    it.time > last && !it.roomActivity && it.sender?.id != me
-                }
                 mergeHistory(data, incoming, initial)
                 initial = false
                 chatError = null

@@ -38,7 +38,8 @@ interface AudioController {
 /** A new selection owns each load, even when replaying the same song. Seeking and
  * pausing keep that identity so the decoder can apply them without reopening. */
 abstract class RequestedAudioController internal constructor() : AudioController {
-    internal class Selection(val id: ULong, private var initial: StreamResolution? = null) {
+    private val commands = createTransport()
+    internal class Selection(val id: ULong, private var initial: StreamResolution? = null, val token: ULong = 0uL) {
         // A decoder retry must fetch a fresh URL.
         fun takeInitial() = initial.also { initial = null }
     }
@@ -46,8 +47,8 @@ abstract class RequestedAudioController internal constructor() : AudioController
     internal fun replaceStream(previous: Request?, stream: StreamResolution, position: Long, playing: Boolean): Boolean {
         val current = requests.value
         if (current?.selection !== previous?.selection || current != null && current.selection.id != stream.songId) return false
-        val at = if (current?.seekVersion != previous?.seekVersion) current?.seekMs ?: position else position
-        update(Request(Selection(stream.songId, stream), current?.play ?: playing, at))
+        val next = commands.switchStream(current, previous, stream, position, playing) ?: return false
+        update(next)
         return true
     }
 
@@ -67,18 +68,18 @@ abstract class RequestedAudioController internal constructor() : AudioController
 
     internal open fun update(request: Request?) { requests.value = request }
     private fun send(command: AudioCommand, id: ULong, seek: Long? = null, roomPlaying: Boolean = false) {
-        update(nextRequest(requests.value, command, id, seek, roomPlaying))
+        update(commands.send(requests.value, command, id, seek, roomPlaying))
     }
 
     override fun play(id: ULong) = send(AudioCommand.PLAY, id)
     override fun playFrom(id: ULong, positionMs: Long) = send(AudioCommand.PLAY, id, positionMs)
-    override fun stop() = update(null)
+    override fun stop() { commands.stop(); update(null) }
     internal fun followRoom(id: ULong, position: Long, playing: Boolean) =
         send(AudioCommand.FOLLOW_ROOM, id, position, playing)
 
     override fun pause() {
         val current = requests.value ?: return
-        update(nextRequest(current, AudioCommand.PAUSE, current.selection.id, null, false))
+        update(commands.send(current, AudioCommand.PAUSE, current.selection.id, null, false))
     }
 
     override fun toggle(id: ULong) = send(AudioCommand.TOGGLE, id)
@@ -150,6 +151,11 @@ internal interface EqualizerOutput {
 }
 
 internal enum class AudioCommand { PLAY, PAUSE, TOGGLE, SEEK, FOLLOW_ROOM }
-internal expect fun nextRequest(
-    current: RequestedAudioController.Request?, command: AudioCommand, id: ULong, seek: Long?, roomPlaying: Boolean,
-): RequestedAudioController.Request
+internal expect fun createTransport(): TransportCommands
+internal interface TransportCommands {
+    fun send(current: RequestedAudioController.Request?, command: AudioCommand, id: ULong, seek: Long?,
+             roomPlaying: Boolean): RequestedAudioController.Request
+    fun switchStream(current: RequestedAudioController.Request?, previous: RequestedAudioController.Request?,
+                     stream: StreamResolution, position: Long, playing: Boolean): RequestedAudioController.Request?
+    fun stop()
+}

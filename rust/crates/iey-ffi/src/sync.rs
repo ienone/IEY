@@ -109,3 +109,39 @@ pub fn remote_position(
 ) -> i64 {
     iey_core::sync::remote_position(sequence, position, now, playing, duration)
 }
+use iey_core::chat::{ChatPage, ChatRow, ChatUpdate};
+#[uniffi::remote(Record)]
+struct ChatRow {
+    key: String,
+    time: i64,
+    sender: Option<u64>,
+    recommendation: bool,
+}
+#[uniffi::remote(Record)]
+struct ChatUpdate {
+    slots: Vec<u32>,
+    unread: u32,
+    cursor: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct ChatPage {
+    rows: Vec<ChatRow>,
+    history: bool,
+    reading: bool,
+    pair: bool,
+    cursor: Option<String>,
+    more: bool,
+}
+
+#[uniffi::export]
+impl RoomSession {
+    pub fn reset_chat(&self) {
+        self.0.lock().unwrap().reset_chat()
+    }
+    pub fn revoke_message(&self, id: String) {
+        self.0.lock().unwrap().revoke_message(id)
+    }
+    pub fn merge_messages(&self, page: ChatPage) -> ChatUpdate {
+        self.0.lock().unwrap().merge_messages(page)
+    }
+}

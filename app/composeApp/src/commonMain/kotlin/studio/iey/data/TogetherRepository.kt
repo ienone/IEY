@@ -6,10 +6,11 @@ data class RoomCommand(val former: ULong, val song: ULong, val action: String, v
 
 data class RoomSnapshot(val playback: RoomPlayback?, val order: List<ULong>)
 
+data class RoomConnection(val room: ListeningRoom, val created: Boolean, val conflict: Boolean)
+
 interface TogetherRepository {
     suspend fun room(owner: ULong): ListeningRoom?
-    suspend fun createRoom(owner: ULong): ListeningRoom
-    suspend fun joinRoom(owner: ULong, room: String, inviter: ULong): ListeningRoom
+    suspend fun connectPair(owner: ULong, room: String?, inviter: ULong?): RoomConnection
     suspend fun leaveRoom(owner: ULong, room: String)
     suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>): RoomSnapshot
     suspend fun publishQueue(owner: ULong, room: String, song: ULong, order: List<ULong>, sequence: ULong)

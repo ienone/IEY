@@ -98,7 +98,33 @@ impl PlayEvent {
         })
     }
 }
+// A single play changes at most one recent row and evicts at most one other.
+// Do not serialize the entire archive across the native boundary for a play.
+pub struct HistoryChange {
+    pub recent: Vec<u64>,
+    pub updated: Option<PlayEvent>,
+    pub archived_id: Option<u64>,
+    pub archived: Option<PlayStats>,
+}
 impl Journal {
+    pub fn record_change(&mut self, track: LocalSong, at: i64, resumed: bool) -> HistoryChange {
+        let id = track.id;
+        let tail = self.plays.last().map(|p| p.track.id);
+        self.record(track, at, resumed);
+        let updated = self.plays.iter().find(|p| p.track.id == id).cloned();
+        let archived_id = if updated.is_none() {
+            Some(id)
+        } else {
+            tail.filter(|old| !self.plays.iter().any(|p| p.track.id == *old))
+        };
+        HistoryChange {
+            recent: self.plays.iter().map(|p| p.track.id).collect(),
+            updated,
+            archived_id,
+            archived: archived_id.and_then(|k| self.older.get(&k).cloned()),
+        }
+    }
+
     pub fn stats(&self, id: u64) -> Option<PlayStats> {
         self.older
             .get(&id)

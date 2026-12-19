@@ -98,6 +98,14 @@ impl SessionFiles {
     }
 }
 
+use iey_core::storage::HistoryChange;
+#[uniffi::remote(Record)]
+struct HistoryChange {
+    recent: Vec<u64>,
+    updated: Option<PlayEvent>,
+    archived_id: Option<u64>,
+    archived: Option<PlayStats>,
+}
 #[derive(Default, uniffi::Object)]
 pub struct ListeningJournal(std::sync::Mutex<Journal>);
 #[uniffi::export]
@@ -115,10 +123,8 @@ impl ListeningJournal {
         }
         j.clone()
     }
-    pub fn record(&self, track: LocalSong, at: i64, resumed: bool) -> Journal {
-        let mut j = self.0.lock().unwrap();
-        j.record(track, at, resumed);
-        j.clone()
+    pub fn record(&self, track: LocalSong, at: i64, resumed: bool) -> HistoryChange {
+        self.0.lock().unwrap().record_change(track, at, resumed)
     }
     pub fn credit(&self, id: u64, seconds: i32) -> Option<i64> {
         self.0.lock().unwrap().credit(id, seconds)

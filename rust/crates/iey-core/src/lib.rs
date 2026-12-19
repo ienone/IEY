@@ -187,3 +187,7 @@ pub mod storage;
 pub mod sync;
 pub mod timeline;
 pub use collections::Favorites;
+pub mod chat;
+pub mod player;
+pub mod transport;
+pub use together::PairConnection;

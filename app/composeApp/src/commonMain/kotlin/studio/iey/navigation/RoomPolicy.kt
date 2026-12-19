@@ -16,7 +16,12 @@ internal data class MultiDecision(
     val align: Boolean, val checkPreview: Boolean, val realign: Boolean,
 )
 internal expect fun createRoomSession(): RoomSessionState
+internal data class ChatResult(val messages: List<Letter>, val unread: Int, val cursor: String?)
 internal interface RoomSessionState {
+    fun resetChat()
+    fun revokeMessage(id: String)
+    fun mergeMessages(previous: List<Letter>, batch: List<Letter>, history: Boolean, reading: Boolean,
+                      pair: Boolean, cursor: String?, more: Boolean): ChatResult
     fun attach(owner: ULong?, room: String?): Boolean
     fun begin(): ULong
     fun finish()
