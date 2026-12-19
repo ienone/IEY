@@ -346,3 +346,57 @@ struct ResumePoint {
     position: i64,
     ended: bool,
 }
+
+pub use iey_core::playback::{
+    Completion, PlaybackMode, QualityDecision, Report, TrackEnd, TransportAction,
+};
+#[uniffi::remote(Enum)]
+enum PlaybackMode {
+    ListLoop,
+    InOrder,
+    RepeatTrack,
+    Shuffle,
+}
+#[uniffi::remote(Enum)]
+enum TransportAction {
+    StopTimer,
+    FollowRoom,
+    Replay,
+    Stop,
+    RefillRadio,
+    Next,
+}
+#[uniffi::remote(Enum)]
+enum QualityDecision {
+    Switch,
+    Unavailable,
+    KeepFull,
+    KeepQuality,
+}
+#[uniffi::remote(Record)]
+struct TrackEnd {
+    song: u64,
+    owner: Option<u64>,
+    seconds: u32,
+    sync: bool,
+    trial: bool,
+    source: Option<String>,
+    timer_song: Option<u64>,
+    remaining_ns: Option<i64>,
+    room: bool,
+    radio: bool,
+    mode: PlaybackMode,
+    has_next: bool,
+}
+#[uniffi::remote(Record)]
+struct Completion {
+    action: TransportAction,
+    report: Option<Report>,
+}
+#[uniffi::remote(Record)]
+struct Report {
+    owner: u64,
+    song: u64,
+    source: Option<u64>,
+    seconds: u32,
+}

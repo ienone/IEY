@@ -651,6 +651,16 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
     ): Int
+    external fun uniffi_iey_ffi_checksum_func_change_quality(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_finish_track(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_is_excerpt(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_radio_candidates(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_restart(
+    ): Int
     external fun uniffi_iey_ffi_checksum_func_insertion_slot(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_original_target(
@@ -757,6 +767,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_playback_stream(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_categories(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_detail(
@@ -764,6 +776,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_songs(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_prepare_stream(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
     ): Int
@@ -987,6 +1001,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_personalized_new_songs(`ptr`: Long
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_personalized_playlists(`ptr`: Long,`limit`: Int,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_playback_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_categories(`ptr`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: Long,`offset`: Int,`limit`: Int,
@@ -994,6 +1010,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_playlist_detail(`ptr`: Long,`id`: 
 external fun uniffi_iey_ffi_fn_method_ieycore_playlist_songs(`ptr`: Long,`ids`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challenge`: Long,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_prepare_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1104,6 +1122,16 @@ external fun uniffi_iey_ffi_fn_func_read_local_audio(`path`: RustBuffer.ByValue,
 external fun uniffi_iey_ffi_fn_func_recent_order(`ids`: RustBuffer.ByValue,`times`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_change_quality(`old`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,`next`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,`requested`: RustBuffer.ByValue,`usable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_finish_track(`event`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_is_excerpt(`start`: Long,`end`: Long,`duration`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_func_radio_candidates(`batch`: RustBuffer.ByValue,`discarded`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,`played`: RustBuffer.ByValue,`fallback`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_restart(`afterSong`: Byte,`hasNext`: Byte,`radio`: Byte,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_insertion_slot(`size`: Int,`anchor`: Int,`next`: Byte,`inOrder`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
@@ -1246,6 +1274,21 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_change_quality() != 10576) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_finish_track() != 40776) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_is_excerpt() != 12749) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_radio_candidates() != 53503) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_restart() != 35243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_insertion_slot() != 11472) {
@@ -1407,6 +1450,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists() != 56386) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_playback_stream() != 61030) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_playlist_categories() != 16592) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1417,6 +1463,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login() != 37097) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_prepare_stream() != 32512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_profile() != 55848) {
@@ -2552,6 +2601,8 @@ public interface IeyCoreInterface {
     
     suspend fun `personalizedPlaylists`(`limit`: kotlin.UInt): List<PlaylistSummary>
     
+    suspend fun `playbackStream`(`id`: kotlin.ULong, `quality`: Quality): StreamResolution
+    
     suspend fun `playlistCategories`(): List<PlaylistCategory>
     
     suspend fun `playlistDetail`(`id`: kotlin.ULong, `offset`: kotlin.UInt, `limit`: kotlin.UInt): PlaylistDetail
@@ -2559,6 +2610,8 @@ public interface IeyCoreInterface {
     suspend fun `playlistSongs`(`ids`: List<kotlin.ULong>): List<TrackSummary>
     
     suspend fun `pollQrLogin`(`challenge`: QrChallenge): QrLoginState
+    
+    suspend fun `prepareStream`(`id`: kotlin.ULong, `quality`: Quality)
     
     fun `profile`(): UserProfile?
     
@@ -3544,6 +3597,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `playbackStream`(`id`: kotlin.ULong, `quality`: Quality) : StreamResolution {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_playback_stream(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterTypeQuality.lower(`quality`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeStreamResolution.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `playlistCategories`() : List<PlaylistCategory> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -3620,6 +3694,28 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypeQrLoginState.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `prepareStream`(`id`: kotlin.ULong, `quality`: Quality) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_prepare_stream(
+                uniffiHandle,
+                FfiConverterULong.lower(`id`),FfiConverterTypeQuality.lower(`quality`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
         // Error FFI converter
         BridgeException.ErrorHandler,
     )
@@ -5330,6 +5426,44 @@ public object FfiConverterTypeCloudLibrary: FfiConverterRustBuffer<CloudLibrary>
 
 
 
+data class Completion (
+    val `action`: TransportAction
+    , 
+    val `report`: Report?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCompletion: FfiConverterRustBuffer<Completion> {
+    override fun read(buf: ByteBuffer): Completion {
+        return Completion(
+            FfiConverterTypeTransportAction.read(buf),
+            FfiConverterOptionalTypeReport.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Completion) = (
+            FfiConverterTypeTransportAction.allocationSize(value.`action`) +
+            FfiConverterOptionalTypeReport.allocationSize(value.`report`)
+    )
+
+    override fun write(value: Completion, buf: ByteBuffer) {
+            FfiConverterTypeTransportAction.write(value.`action`, buf)
+            FfiConverterOptionalTypeReport.write(value.`report`, buf)
+    }
+}
+
+
+
 data class DailySelection (
     val `tracks`: List<TrackSummary>
     , 
@@ -6121,6 +6255,54 @@ public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
 
 
 
+data class Report (
+    val `owner`: kotlin.ULong
+    , 
+    val `song`: kotlin.ULong
+    , 
+    val `source`: kotlin.ULong?
+    , 
+    val `seconds`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReport: FfiConverterRustBuffer<Report> {
+    override fun read(buf: ByteBuffer): Report {
+        return Report(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Report) = (
+            FfiConverterULong.allocationSize(value.`owner`) +
+            FfiConverterULong.allocationSize(value.`song`) +
+            FfiConverterOptionalULong.allocationSize(value.`source`) +
+            FfiConverterUInt.allocationSize(value.`seconds`)
+    )
+
+    override fun write(value: Report, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`owner`, buf)
+            FfiConverterULong.write(value.`song`, buf)
+            FfiConverterOptionalULong.write(value.`source`, buf)
+            FfiConverterUInt.write(value.`seconds`, buf)
+    }
+}
+
+
+
 data class ResumePoint (
     val `position`: kotlin.Long
     , 
@@ -6697,6 +6879,94 @@ public object FfiConverterTypeTogetherRoom: FfiConverterRustBuffer<TogetherRoom>
 
 
 
+data class TrackEnd (
+    val `song`: kotlin.ULong
+    , 
+    val `owner`: kotlin.ULong?
+    , 
+    val `seconds`: kotlin.UInt
+    , 
+    val `sync`: kotlin.Boolean
+    , 
+    val `trial`: kotlin.Boolean
+    , 
+    val `source`: kotlin.String?
+    , 
+    val `timerSong`: kotlin.ULong?
+    , 
+    val `remainingNs`: kotlin.Long?
+    , 
+    val `room`: kotlin.Boolean
+    , 
+    val `radio`: kotlin.Boolean
+    , 
+    val `mode`: PlaybackMode
+    , 
+    val `hasNext`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTrackEnd: FfiConverterRustBuffer<TrackEnd> {
+    override fun read(buf: ByteBuffer): TrackEnd {
+        return TrackEnd(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalULong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypePlaybackMode.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TrackEnd) = (
+            FfiConverterULong.allocationSize(value.`song`) +
+            FfiConverterOptionalULong.allocationSize(value.`owner`) +
+            FfiConverterUInt.allocationSize(value.`seconds`) +
+            FfiConverterBoolean.allocationSize(value.`sync`) +
+            FfiConverterBoolean.allocationSize(value.`trial`) +
+            FfiConverterOptionalString.allocationSize(value.`source`) +
+            FfiConverterOptionalULong.allocationSize(value.`timerSong`) +
+            FfiConverterOptionalLong.allocationSize(value.`remainingNs`) +
+            FfiConverterBoolean.allocationSize(value.`room`) +
+            FfiConverterBoolean.allocationSize(value.`radio`) +
+            FfiConverterTypePlaybackMode.allocationSize(value.`mode`) +
+            FfiConverterBoolean.allocationSize(value.`hasNext`)
+    )
+
+    override fun write(value: TrackEnd, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`song`, buf)
+            FfiConverterOptionalULong.write(value.`owner`, buf)
+            FfiConverterUInt.write(value.`seconds`, buf)
+            FfiConverterBoolean.write(value.`sync`, buf)
+            FfiConverterBoolean.write(value.`trial`, buf)
+            FfiConverterOptionalString.write(value.`source`, buf)
+            FfiConverterOptionalULong.write(value.`timerSong`, buf)
+            FfiConverterOptionalLong.write(value.`remainingNs`, buf)
+            FfiConverterBoolean.write(value.`room`, buf)
+            FfiConverterBoolean.write(value.`radio`, buf)
+            FfiConverterTypePlaybackMode.write(value.`mode`, buf)
+            FfiConverterBoolean.write(value.`hasNext`, buf)
+    }
+}
+
+
+
 data class TrackSummary (
     val `id`: kotlin.ULong
     , 
@@ -7165,6 +7435,42 @@ public object FfiConverterTypeCatalogKind: FfiConverterRustBuffer<CatalogKind> {
 
 
 
+
+enum class PlaybackMode {
+    
+    LIST_LOOP,
+    IN_ORDER,
+    REPEAT_TRACK,
+    SHUFFLE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaybackMode: FfiConverterRustBuffer<PlaybackMode> {
+    override fun read(buf: ByteBuffer) = try {
+        PlaybackMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PlaybackMode) = 4UL
+
+    override fun write(value: PlaybackMode, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class PlaybackState {
     
     object Idle : PlaybackState()
@@ -7451,6 +7757,80 @@ public object FfiConverterTypeQuality: FfiConverterRustBuffer<Quality> {
 
 
 
+enum class QualityDecision {
+    
+    SWITCH,
+    UNAVAILABLE,
+    KEEP_FULL,
+    KEEP_QUALITY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQualityDecision: FfiConverterRustBuffer<QualityDecision> {
+    override fun read(buf: ByteBuffer) = try {
+        QualityDecision.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: QualityDecision) = 4UL
+
+    override fun write(value: QualityDecision, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class TransportAction {
+    
+    STOP_TIMER,
+    FOLLOW_ROOM,
+    REPLAY,
+    STOP,
+    REFILL_RADIO,
+    NEXT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTransportAction: FfiConverterRustBuffer<TransportAction> {
+    override fun read(buf: ByteBuffer) = try {
+        TransportAction.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: TransportAction) = 4UL
+
+    override fun write(value: TransportAction, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 /**
  * @suppress
  */
@@ -7678,6 +8058,38 @@ public object FfiConverterOptionalTypeQueueRestore: FfiConverterRustBuffer<Queue
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeReport: FfiConverterRustBuffer<Report?> {
+    override fun read(buf: ByteBuffer): Report? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeReport.read(buf)
+    }
+
+    override fun allocationSize(value: Report?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeReport.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Report?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeReport.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay?> {
     override fun read(buf: ByteBuffer): TogetherPlay? {
         if (buf.get().toInt() == 0) {
@@ -7796,6 +8208,38 @@ public object FfiConverterOptionalTypeUserProfile: FfiConverterRustBuffer<UserPr
         } else {
             buf.put(1)
             FfiConverterTypeUserProfile.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeAvailability: FfiConverterRustBuffer<Availability?> {
+    override fun read(buf: ByteBuffer): Availability? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAvailability.read(buf)
+    }
+
+    override fun allocationSize(value: Availability?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAvailability.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Availability?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAvailability.write(value, buf)
         }
     }
 }
@@ -8566,6 +9010,56 @@ public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULon
     UniffiLib.uniffi_iey_ffi_fn_func_spectrum_from_pcm16(
     
         FfiConverterUInt.lower(`sampleRate`),FfiConverterByteArray.lower(`pcm`),_status)
+}
+    )
+    }
+    
+ fun `changeQuality`(`old`: Availability?, `previous`: Quality?, `next`: Availability, `actual`: Quality?, `requested`: Quality, `usable`: kotlin.Boolean): QualityDecision {
+            return FfiConverterTypeQualityDecision.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_change_quality(
+    
+        FfiConverterOptionalTypeAvailability.lower(`old`),FfiConverterOptionalTypeQuality.lower(`previous`),FfiConverterTypeAvailability.lower(`next`),FfiConverterOptionalTypeQuality.lower(`actual`),FfiConverterTypeQuality.lower(`requested`),FfiConverterBoolean.lower(`usable`),_status)
+}
+    )
+    }
+    
+ fun `finishTrack`(`event`: TrackEnd): Completion {
+            return FfiConverterTypeCompletion.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_finish_track(
+    
+        FfiConverterTypeTrackEnd.lower(`event`),_status)
+}
+    )
+    }
+    
+ fun `isExcerpt`(`start`: kotlin.Long, `end`: kotlin.Long, `duration`: kotlin.Long?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_is_excerpt(
+    
+        FfiConverterLong.lower(`start`),FfiConverterLong.lower(`end`),FfiConverterOptionalLong.lower(`duration`),_status)
+}
+    )
+    }
+    
+ fun `radioCandidates`(`batch`: List<kotlin.ULong>, `discarded`: List<kotlin.ULong>, `current`: kotlin.ULong?, `played`: List<kotlin.ULong>, `fallback`: kotlin.Boolean): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_radio_candidates(
+    
+        FfiConverterSequenceULong.lower(`batch`),FfiConverterSequenceULong.lower(`discarded`),FfiConverterOptionalULong.lower(`current`),FfiConverterSequenceULong.lower(`played`),FfiConverterBoolean.lower(`fallback`),_status)
+}
+    )
+    }
+    
+ fun `restart`(`afterSong`: kotlin.Boolean, `hasNext`: kotlin.Boolean, `radio`: kotlin.Boolean, `mode`: PlaybackMode): TransportAction {
+            return FfiConverterTypeTransportAction.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_restart(
+    
+        FfiConverterBoolean.lower(`afterSong`),FfiConverterBoolean.lower(`hasNext`),FfiConverterBoolean.lower(`radio`),FfiConverterTypePlaybackMode.lower(`mode`),_status)
 }
     )
     }

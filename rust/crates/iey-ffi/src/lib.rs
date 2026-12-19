@@ -172,6 +172,8 @@ forward_core! {
     fn radio_mode(owner: u64, mode: String) -> Vec<TrackSummary>;
     fn recommendation_dates() -> Vec<String>;
     fn report_listen(owner: u64, song: u64, source: Option<u64>, seconds: u32) -> ();
+    fn prepare_stream(id: u64, quality: Quality) -> ();
+    fn playback_stream(id: u64, quality: Quality) -> StreamResolution;
     fn resolve_stream(id: u64, quality: Quality) -> StreamResolution;
     fn saved_catalog(kind: CatalogKind, offset: u32, limit: u32) -> SavedCatalogPage;
     fn search_terms(keywords: String) -> Vec<String>;
@@ -501,4 +503,5 @@ impl ListenClock {
     }
 }
 
+mod playback;
 mod queue;

@@ -673,7 +673,7 @@ class PlayerState(
                 sessionRequest({
                     if (mode == RadioMode.DEFAULT) repository.personalFm() else api.radioMode(owner, mode)
                 }, { batch ->
-                    val fresh = batch.distinctBy { it.id }.filterNot { it.id in discardedFm }
+                    val fresh = radioBatch(batch, discardedFm)
                     if (fresh.isEmpty()) notice = PlayerNotice("这个模式暂时没有推荐")
                     else if (version == selectionVersion) {
                         radioMode = mode
@@ -707,7 +707,7 @@ class PlayerState(
                 sessionRequest(
                     ::nextRadioBatch,
                     { batch ->
-                        fmSongs = batch.distinctBy { it.id }.filterNot { it.id in discardedFm }
+                        fmSongs = radioBatch(batch, discardedFm)
                         fmIndex = 0
                         fmStatus = if (fmSongs.isEmpty()) "暂无 FM 曲目" else ""
                     },
@@ -773,11 +773,9 @@ class PlayerState(
                 if (pending.isEmpty()) {
                     var fresh = emptyList<TrackSummary>()
                     var failed = false
-                    sessionRequest(::nextRadioBatch, { fresh = it.distinctBy(TrackSummary::id) }, { failed = true })
+                    sessionRequest(::nextRadioBatch, { fresh = it }, { failed = true })
                     if (version != selectionVersion || generation != accountGeneration) return
-                    val eligible = fresh.filterNot { it.id == current.id || it.id in discardedFm }
-                    val heard = played.mapTo(mutableSetOf()) { it.id }
-                    pending = eligible.filterNot { it.id in heard }.ifEmpty { eligible }
+                    pending = radioBatch(fresh, discardedFm, current.id, played, fallback = true)
                     if (pending.isEmpty()) {
                         fmStatus = if (failed) "私人 FM 加载失败" else "暂时没有新的 FM 推荐"
                         notice = PlayerNotice(fmStatus)
@@ -801,9 +799,7 @@ class PlayerState(
             if (!atTail()) return
             sessionRequest(::nextRadioBatch, { batch ->
                 if (atTail()) {
-                    val past = fmSongs.mapTo(mutableSetOf()) { it.id }
-                    val eligible = batch.distinctBy { it.id }.filterNot { it.id == id || it.id in discardedFm }
-                    val fresh = eligible.filterNot { it.id in past }
+                    val fresh = radioBatch(batch, discardedFm, id, fmSongs)
                     if (fresh.isNotEmpty()) {
                         fmSongs = fmSongs.takeLast(30) + fresh
                         rows = fmSongs.map(::row)
@@ -872,14 +868,12 @@ class PlayerState(
             val next = repository.streamInfo(change.id, change.quality)
             if (!current()) return
             val old = stream?.takeIf { it.songId == change.id }
-            val full = old?.availability == Availability.Playable
-            qualityMessage = when {
-                next.songId != change.id || next.availability !in listOf(Availability.Playable, Availability.TrialOnly) ||
-                    (audio != null && next.url.isNullOrBlank()) -> "本曲暂时无法切换到该音质"
-                full && next.availability == Availability.TrialOnly -> "未能切换，已保留当前音质"
-                old?.actualQuality != null && next.actualQuality != change.quality && (full || next.availability == old.availability) ->
-                    "未获得所选音质，继续使用${old.actualQuality.label}"
-                else -> {
+            val usable = next.songId == change.id && (audio == null || !next.url.isNullOrBlank())
+            qualityMessage = when (qualityDecision(old, next, change.quality, usable)) {
+                QualityDecision.UNAVAILABLE -> "本曲暂时无法切换到该音质"
+                QualityDecision.KEEP_FULL -> "未能切换，已保留当前音质"
+                QualityDecision.KEEP_QUALITY -> "未获得所选音质，继续使用${old?.actualQuality?.label.orEmpty()}"
+                QualityDecision.SWITCH -> {
                     val controller = audio as? RequestedAudioController
                     if (controller == null || controller.replaceStream(change.previous, next, positionMs, playing)) {
                         stream = next
@@ -1396,29 +1390,11 @@ class PlayerState(
         )
     }
 
-    private data class PreparedStream(val generation: Long, val quality: Quality, val stream: StreamResolution)
-    private var prepared: PreparedStream? = null
-
     internal suspend fun prepareNext(id: ULong) {
-        if (id.isDeviceSong) return
-        val generation = accountGeneration
-        val quality = preferredQuality
-        val stream = try { repository.streamInfo(id, quality) }
-            catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { return }
-        if (generation == accountGeneration && stream.availability == Availability.Playable &&
-            stream.expiresAtEpochMs != null && stream.url != null) prepared = PreparedStream(generation, quality, stream)
+        if (!id.isDeviceSong) optional { repository.prepareStream(id, preferredQuality) }
     }
 
-    internal suspend fun resolvePlayback(id: ULong): StreamResolution {
-        val cached = prepared
-        if (cached?.stream?.songId == id) {
-            prepared = null
-            if (cached.generation == accountGeneration && cached.quality == preferredQuality &&
-                (cached.stream.expiresAtEpochMs ?: 0L) > Clock.System.now().toEpochMilliseconds() + 30_000) return cached.stream
-        }
-        return repository.streamInfo(id, preferredQuality)
-    }
+    internal suspend fun resolvePlayback(id: ULong) = repository.playbackStream(id, preferredQuality)
 
     suspend fun loadStream(id: ULong) =
         sessionRequest(
@@ -1963,9 +1939,8 @@ class PlayerState(
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
-            if (stoppedAfterSong && nextInQueue.isNotEmpty() && (fmActive || playbackMode != PlaybackMode.RepeatTrack)) skip(1)
-            else if (fmActive) pendingFmNext = selectionVersion
-            else track?.let { play(it, upcoming, queueSource) }
+            val action = restartAction(stoppedAfterSong, nextInQueue.isNotEmpty(), fmActive, playbackMode)
+            track?.let { applyTransition(action, it) }
             return
         }
         track?.let { together?.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
@@ -2005,37 +1980,29 @@ class PlayerState(
 
     internal fun finishTrack() {
         val song = track ?: return
-        val owner = account?.id
-        val seconds = heard.finish(selectionVersion, owner)
-        if (!song.id.isDeviceSong && syncListens && owner != null && seconds > 0u && stream?.trialRange == null) {
-            val source = queueSource?.takeIf { it.substringBefore('/') in setOf("playlist", "playlist-view", "album") }
-                ?.substringAfter('/')?.substringBefore('/')?.toULongOrNull()
-            reports.trySend(ListenReport(owner, song.id, source, seconds))
-        }
-        val timer = sleepTimer
-        if (timer is SleepTimer.AfterSong && timer.id == song.id ||
-            timer is SleepTimer.Deadline && timer.remaining() <= kotlin.time.Duration.ZERO) {
-            expireSleepTimer(timer, atEnd = true)
-            return
-        }
-        if (together?.multi != null) {
-            // Retire the decoder before waking the room: the next entry
-            // may be another request for the very same song.
-            audio?.stop()
-            playing = false
-            together.trackEnded(song.id)
-            return
-        }
-        when {
-            !fmActive && playbackMode == PlaybackMode.RepeatTrack -> play(song, upcoming, queueSource)
-            (fmActive || playbackMode == PlaybackMode.InOrder) && nextInQueue.isEmpty() -> {
+        val result = completion(song.id, heard.finish(selectionVersion, account?.id))
+        result.report?.let { reports.trySend(it) }
+        applyTransition(result.action, song)
+    }
+
+    private fun applyTransition(action: TransportAction, song: TrackSummary) {
+        when (action) {
+            TransportAction.STOP_TIMER -> sleepTimer?.let { expireSleepTimer(it, atEnd = true) }
+            TransportAction.FOLLOW_ROOM -> {
+                // The next entry may be another request for this same song.
+                audio?.stop()
+                playing = false
+                together?.trackEnded(song.id)
+            }
+            TransportAction.REPLAY -> play(song, upcoming, queueSource)
+            TransportAction.STOP, TransportAction.REFILL_RADIO -> {
                 audio?.stop()
                 playing = false
                 stoppedAtQueueEnd = true
                 positionMs = stream?.trialRange?.endMs ?: song.durationMs
-                if (fmActive) pendingFmNext = selectionVersion
+                if (action == TransportAction.REFILL_RADIO) pendingFmNext = selectionVersion
             }
-            else -> skip(1)
+            TransportAction.NEXT -> skip(1)
         }
     }
 

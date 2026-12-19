@@ -133,8 +133,7 @@ internal class RoomSeekTiming {
 }
 
 // A preview can be an excerpt whose decoder starts at zero, or a range in the full file.
-internal fun TrialRange.isExcerpt(durationMs: Long?) =
-    durationMs != null && durationMs >= 0 && durationMs < endMs && durationMs <= endMs - startMs + 1000
+internal expect fun TrialRange.isExcerpt(durationMs: Long?): Boolean
 
 internal data class EqualizerSettings(val bands: List<Int> = List(5) { 0 }, val balance: Int = 0) {
     fun encode() = (bands + balance).joinToString(",")

@@ -212,3 +212,66 @@ impl IeyCore {
         )
     }
 }
+
+impl Session {
+    fn take_prepared(&mut self, id: u64, quality: Quality, now: u64) -> Option<StreamResolution> {
+        if self.prepared.as_ref()?.1.song_id != id {
+            return None;
+        }
+        let (requested, stream) = self.prepared.take()?;
+        (requested == quality && stream.expires_at_epoch_ms? > now.saturating_add(30_000))
+            .then_some(stream)
+    }
+}
+
+impl IeyCore {
+    pub async fn prepare_stream(&self, id: u64, quality: Quality) -> Result<()> {
+        let epoch = self.session_epoch()?;
+        let stream = self.resolve_stream(id, quality).await?;
+        if stream.availability == Availability::Playable
+            && stream.url.is_some()
+            && stream.expires_at_epoch_ms.is_some()
+        {
+            self.current(epoch)?.prepared = Some((quality, stream));
+        }
+        Ok(())
+    }
+
+    pub async fn playback_stream(&self, id: u64, quality: Quality) -> Result<StreamResolution> {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| IeyError::Clock)?
+            .as_millis() as u64;
+        let cached = self.state()?.take_prepared(id, quality, now);
+        if let Some(stream) = cached {
+            return Ok(stream);
+        }
+        self.resolve_stream(id, quality).await
+    }
+}
+
+#[test]
+fn prefetch_is_one_shot_and_scoped_to_account_and_quality() {
+    let stream = StreamResolution {
+        song_id: 1,
+        url: Some("example".into()),
+        actual_quality: Some(Quality::Standard),
+        expires_at_epoch_ms: Some(50_000),
+        trial_range: None,
+        availability: Availability::Playable,
+        format: Default::default(),
+    };
+    let mut session = Session::default();
+    let quality = Quality::Standard;
+    session.prepared = Some((quality, stream.clone()));
+    assert!(session.take_prepared(2, quality, 10).is_none());
+    assert!(session.take_prepared(1, quality, 10).is_some());
+    assert!(session.take_prepared(1, quality, 10).is_none());
+    session.prepared = Some((quality, stream.clone()));
+    assert!(session.take_prepared(1, quality, 20_000).is_none());
+    session.prepared = Some((quality, stream.clone()));
+    assert!(session.take_prepared(1, Quality::Lossless, 10).is_none());
+    session.prepared = Some((quality, stream));
+    session.advance().unwrap();
+    assert!(session.take_prepared(1, quality, 10).is_none());
+}

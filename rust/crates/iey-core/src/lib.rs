@@ -92,12 +92,14 @@ struct Session {
     epoch: u64,
     account: Option<(Credentials, UserProfile)>,
     qr: Option<(String, QrLoginState)>,
+    prepared: Option<(Quality, StreamResolution)>,
 }
 
 impl Session {
     fn advance(&mut self) -> Result<()> {
         self.epoch = self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?;
         self.qr = None;
+        self.prepared = None;
         Ok(())
     }
 }
@@ -167,4 +169,6 @@ pub mod history;
 mod song_info;
 pub use lyrics::local_lyrics;
 pub use song_info::{SongFact, SongInfo};
+pub mod library;
+pub mod playback;
 pub mod queue;

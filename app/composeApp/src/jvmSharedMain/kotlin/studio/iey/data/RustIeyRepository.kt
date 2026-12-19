@@ -350,9 +350,19 @@ class RustIeyRepository(
         }
     }
 
-    override suspend fun streamInfo(id: ULong, quality: Quality) =
-        withContext(Dispatchers.IO) {
-            val stream = core.resolveStream(id, RustQuality.valueOf(quality.name.uppercase()))
+    override suspend fun prepareStream(id: ULong, quality: Quality) = withContext(Dispatchers.IO) {
+        core.prepareStream(id, RustQuality.valueOf(quality.name.uppercase()))
+    }
+
+    override suspend fun playbackStream(id: ULong, quality: Quality) = withContext(Dispatchers.IO) {
+        toStream(core.playbackStream(id, RustQuality.valueOf(quality.name.uppercase())))
+    }
+
+    override suspend fun streamInfo(id: ULong, quality: Quality) = withContext(Dispatchers.IO) {
+        toStream(core.resolveStream(id, RustQuality.valueOf(quality.name.uppercase())))
+    }
+
+    private fun toStream(stream: studio.iey.bindings.StreamResolution) =
             StreamResolution(
                 stream.songId,
                 stream.url,
@@ -370,7 +380,6 @@ class RustIeyRepository(
                 StreamFormat(stream.format.codec, stream.format.sampleRateHz?.toInt(), stream.format.bitrateBps?.toInt(),
                     stream.format.sizeBytes?.toLong()),
             )
-        }
 
     internal suspend fun restoreSession(stored: String): String =
         withContext(Dispatchers.IO) { core.restore(stored).nickname }
