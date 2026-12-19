@@ -1,46 +1,21 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/daily.dart';
 import '../core/native.dart';
 import '../core/player.dart';
+import '../core/preferences.dart';
+import '../core/track_view.dart';
+import 'collection_accents.dart';
+import 'collection_frame.dart';
 import 'design.dart';
-import 'workspace.dart';
+import 'login.dart';
 import 'track_row.dart';
-
-class Library extends StatelessWidget {
-  const Library({
-    super.key,
-    required this.title,
-    required this.songs,
-    required this.player,
-    required this.retry,
-    this.header,
-  });
-  final String title;
-  final Future<List<Track>> songs;
-  final Player player;
-  final VoidCallback retry;
-  final Widget? header;
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: songs,
-    builder: (context, snapshot) {
-      final rows = snapshot.data ?? const <Track>[];
-      return TrackList(
-        title: title,
-        rows: rows,
-        player: player,
-        header: header,
-        empty: snapshot.hasError
-            ? Notice('歌曲加载失败', action: '重试', onTap: retry)
-            : snapshot.connectionState == ConnectionState.waiting
-            ? const Busy()
-            : const Notice('没有找到歌曲'),
-      );
-    },
-  );
-}
+import 'track_scroll.dart';
+import 'track_tools.dart';
+import 'workspace.dart';
 
 class TrackList extends StatefulWidget {
   const TrackList({
@@ -49,208 +24,416 @@ class TrackList extends StatefulWidget {
     required this.rows,
     required this.player,
     required this.empty,
+    this.days = const {},
     this.header,
     this.footer,
     this.labels,
     this.refresh,
     this.sourceArgs,
+    this.actions = const [],
   });
+
   final String title;
   final List<Track> rows;
+  final Map<int, DateTime> days;
   final Player player;
   final Widget empty;
   final Widget? header, footer;
+  final List<Widget> actions;
   final List<String>? labels;
   final VoidCallback? refresh;
   final Json? sourceArgs;
+
   @override
   State<TrackList> createState() => _TrackListState();
 }
 
+String _historyDay(DateTime? day, DateTime today) {
+  if (day == null) return '其他播放记录';
+  if (day == today) return '今天';
+  if (day == DateTime(today.year, today.month, today.day - 1)) return '昨天';
+  return '${day.year == today.year ? '' : '${day.year}年'}${day.month}月${day.day}日';
+}
+
 class _TrackListState extends State<TrackList> {
-  bool filtering = false;
-  String query = '', sort = '默认';
-  void filter() => setState(() {
-    filtering = !filtering;
-    query = '';
-    sort = '默认';
-  });
+  final scroll = TrackScroll();
+  late final TrackView view;
+  List<Track>? last;
+  int duration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final entry = context.getInheritedWidgetOfExactType<Workspace>()!.entry;
+    view = entry?.remember(TrackView.new) ?? TrackView();
+    final locate = entry?.locate;
+    if (locate != null) {
+      if (locate.filter.isEmpty) {
+        view.close();
+      } else {
+        view.restore(locate.filter);
+      }
+    }
+    view.show(widget.rows);
+  }
+
+  @override
+  void didUpdateWidget(TrackList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    view.show(widget.rows);
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void top() {
+    if (scroll.hasClients) scroll.jumpTo(0);
+  }
+
+  void edit(bool open) {
+    if (view.query.trim().isNotEmpty) top();
+    view.set(text: '', open: open);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.of(context);
-    final theme = Theme.of(context);
-    final large = MediaQuery.textScalerOf(context).scale(14) > 18;
-    final full = MediaQuery.sizeOf(context).width > 970 && !large;
-
-    final player = widget.player;
-    final title = widget.title;
-    final header = widget.header;
-    final footer = filtering ? null : widget.footer;
-    final labels = widget.labels;
-    final refresh = widget.refresh;
-    final empty = filtering ? const Notice('没有匹配的歌曲') : widget.empty;
-    final base = widget.rows;
-    final slots = filtering
-        ? [
-            for (final (i, t) in base.indexed)
-              if ('${t.title} ${t.artist} ${t.album}'.toLowerCase().contains(
-                query,
-              ))
-                i,
-          ]
-        : null;
-    if (slots != null && sort != '默认') {
-      Comparable key(Track t) => switch (sort) {
-        '歌手' => t.artist,
-        '专辑' => t.album,
-        '时长' => t.duration,
-        _ => t.title,
-      };
-      slots.sort((i, j) {
-        final cmp = key(base[i]).compareTo(key(base[j]));
-        return cmp == 0 ? i.compareTo(j) : cmp;
-      });
+    final w = Workspace.of(context),
+        theme = Theme.of(context),
+        c = theme.colorScheme;
+    final kind = w.page.kind, player = widget.player;
+    final liked = kind == 'likes', recent = kind == 'recent';
+    if ((liked || kind == 'cloud' || kind == 'smart') && w.session.id == null) {
+      return Notice(
+        '登录后查看${widget.title}',
+        action: '登录',
+        onTap: () => login(context, w.session),
+      );
     }
-    final rows = slots == null ? base : [for (final i in slots) base[i]];
-    final padding = full ? 24.0 : 14.0;
-    final origin = PlaySource(
-      w.page.kind,
-      w.page.title,
-      Json.of(widget.sourceArgs ?? w.page.args),
-      filtering ? '$sort/$query' : '',
+    final original = liked
+        ? '收藏顺序'
+        : recent
+        ? '最近优先'
+        : '默认顺序';
+    final scale = math.max(
+      1.0,
+      MediaQuery.textScalerOf(context).scale(14) / 14,
     );
-    final resume = player.owns(origin);
-    final playing = resume && player.playing;
-    void choose({int? index, bool shuffle = false}) =>
-        player.fromSource(origin, rows, at: index, shuffle: shuffle);
-    Widget row(BuildContext context, int i) => TrackRow(
-      rows,
-      i,
-      origin,
-      label: labels?[slots?[i] ?? i],
-      refresh: refresh,
-    );
-    return CustomScrollView(
-      key: PageStorageKey(title),
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(padding, 16, padding, 12),
-          sliver: SliverToBoxAdapter(
-            child: Column(
+    final fromDevice = recent && w.session.id == null;
+    final local = fromDevice && Prefs.of(context).persistent;
+    final today = w.daily?.today ?? calendarDay(DateTime.now());
+    return ListenableBuilder(
+      listenable: view,
+      builder: (context, _) {
+        final rows = view.rows, editing = view.opened, ready = rows.isNotEmpty;
+        if (!identical(last, rows)) {
+          duration = rows.fold<int>(0, (sum, s) => sum + s.duration) ~/ 1000;
+          last = rows;
+        }
+        if (!view.sorting && widget.rows.isNotEmpty) {
+          scroll.locate(w.entry, rows);
+        }
+        final origin = PlaySource(
+          kind,
+          widget.title,
+          Json.of(widget.sourceArgs ?? w.page.args),
+          view.identity,
+        );
+        final filtered = view.query.trim().isNotEmpty;
+        final count = filtered
+            ? '找到 ${rows.length} 首'
+            : '${widget.rows.length} 首';
+        final detail = [
+          if (fromDevice) local ? '本机记录' : '本次使用',
+          if (!view.sorting) count,
+          if (duration > 0) listeningDuration(duration),
+        ].join('　');
+        final dates = widget.days;
+        final dated = dates.isNotEmpty && view.order == TrackOrder.original;
+        final resume = player.owns(origin);
+        final heart = liked && !editing
+            ? w.session.heartSource(player.track)
+            : null;
+        final canShuffle =
+            rows.length > 1 && kind != 'fm' && player.roomSelect == null;
+        Widget play({bool small = false, double width = double.infinity}) =>
+            CollectionPlayback(
+              play: () => player.fromSource(origin, rows),
+              shuffle: small || !canShuffle
+                  ? null
+                  : () => player.fromSource(origin, rows, shuffle: true),
+              filtered: filtered,
+              resume: resume,
+              playing: resume && player.playing,
+              available: small ? 0 : width,
+            );
+        Widget controls() => LayoutBuilder(
+          builder: (context, box) {
+            final limited = box.maxWidth < 260 * scale;
+            return Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                ?header,
-                if (filtering)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          autofocus: true,
-                          decoration: const InputDecoration(
-                            hintText: '查找歌曲、歌手或专辑',
-                            prefixIcon: Icon(Icons.search),
-                          ),
-                          onChanged: (v) =>
-                              setState(() => query = v.toLowerCase().trim()),
+                play(
+                  width:
+                      box.maxWidth -
+                      (heart == null
+                          ? 0
+                          : limited
+                          ? 52
+                          : 136 * scale),
+                ),
+                if (heart != null)
+                  Builder(
+                    builder: (context) {
+                      void start() => w.go('smart', '心动模式', heart);
+                      const icon = Icon(Icons.favorite_rounded, size: 18);
+                      if (limited) {
+                        return IconButton.filledTonal(
+                          tooltip: '心动模式',
+                          onPressed: start,
+                          icon: icon,
+                        );
+                      }
+                      return FilledButton.tonalIcon(
+                        onPressed: start,
+                        icon: icon,
+                        label: const Text('心动模式'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(40, 48),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            );
+          },
+        );
+        return LayoutBuilder(
+          builder: (context, box) {
+            final banner =
+                (liked || recent || kind == 'smart') &&
+                !editing &&
+                box.maxHeight >= 490;
+            final compact = box.maxWidth < 600 * scale;
+            final wide = box.maxWidth - (compact ? 28 : 48) >= 780 * scale;
+            final titleStyle = compact
+                ? theme.textTheme.headlineSmall
+                : theme.textTheme.headlineLarge;
+            final artSize = compact ? 64.0 : 116.0;
+            final hasSongs = widget.rows.isNotEmpty;
+            return CollectionFrame(
+              controller: scroll,
+              title: widget.title,
+              cover: null,
+              dock: banner,
+              emblem: banner ? _Emblem(recent) : null,
+              collapsedAction: banner && ready ? play(small: true) : null,
+              filter: editing
+                  ? TrackTools(
+                      view,
+                      original: original,
+                      changed: top,
+                      close: () => edit(false),
+                      hint: '查找歌名、歌手或专辑',
+                    )
+                  : null,
+              actions: [
+                ...widget.actions,
+                if (hasSongs) ...[
+                  IconButton(
+                    tooltip: '在列表中查找',
+                    onPressed: () => edit(true),
+                    icon: const Icon(Icons.search_rounded),
+                  ),
+                  TrackSortMenu(view, original: original, changed: top),
+                ],
+              ],
+              content: (slot, gutter) {
+                Widget heading({bool colored = false}) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    if (!editing)
+                      Text(
+                        widget.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: titleStyle?.copyWith(
+                          color: colored ? c.onPrimaryContainer : c.onSurface,
                         ),
                       ),
-                      DropdownButton<String>(
-                        value: sort,
-                        items: [
-                          for (final k in ['默认', '歌名', '歌手', '专辑', '时长'])
-                            DropdownMenuItem(value: k, child: Text(k)),
-                        ],
-                        onChanged: (v) => setState(() => sort = v!),
+                    if (hasSongs && detail.isNotEmpty)
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colored
+                              ? c.onPrimaryContainer
+                              : c.onSurfaceVariant,
+                        ),
                       ),
-                      Text('${rows.length} 首'),
-                    ],
-                  ),
-                Row(
+                    if (ready && !(compact && colored) && !editing) controls(),
+                  ],
+                );
+                Widget hero() => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+                    Material(
+                      color: c.primaryContainer,
+                      borderRadius: BorderRadius.circular(28),
+                      child: Padding(
+                        padding: EdgeInsets.all(compact ? 14 : 20),
+                        child: Row(
+                          spacing: compact ? 12 : 20,
+                          children: [
+                            SizedBox.square(key: slot, dimension: artSize),
+                            Expanded(child: heading(colored: true)),
+                            if (wide && hasSongs)
+                              CollectionAccents(
+                                widget.rows,
+                                count: 2,
+                                size: artSize,
+                                spacing: 20,
+                              ),
+                          ],
                         ),
                       ),
                     ),
-                    if (base.isNotEmpty || filtering)
-                      IconButton(
-                        tooltip: filtering ? '结束查找' : '列表内查找',
-                        onPressed: filter,
-                        icon: Icon(
-                          filtering ? Icons.close : Icons.manage_search_rounded,
-                        ),
-                      ),
-                    if (rows.length > 1 &&
-                        origin.kind != 'fm' &&
-                        player.roomSelect == null)
-                      IconButton(
-                        tooltip: '随机播放',
-                        onPressed: () => choose(shuffle: true),
-                        icon: const Icon(Icons.shuffle_rounded),
-                      ),
-                    if (rows.isNotEmpty || resume)
-                      if (!full)
-                        IconButton.filled(
-                          tooltip: playing
-                              ? '暂停'
-                              : resume
-                              ? '继续播放'
-                              : filtering
-                              ? '播放结果'
-                              : '播放全部',
-                          onPressed: () => choose(),
-                          icon: Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
+                    if (compact && ready) ...[
+                      const SizedBox(height: 16),
+                      controls(),
+                    ],
+                    const SizedBox(height: 14),
+                  ],
+                );
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gutter),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (editing)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Row(
+                            spacing: 6,
+                            children: [
+                              Expanded(child: heading()),
+                              ...widget.actions,
+                              if (ready)
+                                play(width: compact ? 0 : box.maxWidth * .4),
+                            ],
                           ),
                         )
-                      else
-                        FilledButton.icon(
-                          onPressed: () => choose(),
-                          icon: Icon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                          ),
-                          label: SizedBox(
-                            width: 68,
-                            child: Center(
-                              child: Text(
-                                playing
-                                    ? '暂停'
-                                    : resume
-                                    ? '继续播放'
-                                    : filtering
-                                    ? '播放结果'
-                                    : '播放全部',
-                              ),
-                            ),
-                          ),
+                      else if (!banner)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: heading(),
                         ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+                      if (widget.header != null) widget.header!,
+                      Expanded(
+                        child: CustomScrollView(
+                          controller: scroll,
+                          key: PageStorageKey(('tracks', kind)),
+                          slivers: [
+                            if (banner) SliverToBoxAdapter(child: hero()),
+                            if (!ready)
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: view.sorting
+                                    ? const Busy()
+                                    : hasSongs && filtered
+                                    ? const Notice('没有匹配的歌曲')
+                                    : widget.empty,
+                              )
+                            else
+                              SliverList.builder(
+                                key: scroll.rowsKey,
+                                itemCount: rows.length,
+                                itemBuilder: (_, i) {
+                                  final day = dates[rows[i].id];
+                                  final first =
+                                      i == 0 ||
+                                      dated && day != dates[rows[i - 1].id];
+                                  final end =
+                                      i == rows.length - 1 ||
+                                      dated && day != dates[rows[i + 1].id];
+                                  final row = TrackRow(
+                                    rows,
+                                    i,
+                                    origin,
+                                    first: first,
+                                    last: end,
+                                    label: widget.labels?[view.slots?[i] ?? i],
+                                    refresh: widget.refresh,
+                                    wideAt: 780,
+                                    titleFlex: 56,
+                                  );
+                                  if (!dated || !first) return row;
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          10,
+                                          10,
+                                          0,
+                                          6,
+                                        ),
+                                        child: Text(
+                                          _historyDay(day, today),
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(color: c.tertiary),
+                                        ),
+                                      ),
+                                      row,
+                                    ],
+                                  );
+                                },
+                              ),
+                            if (!filtered && widget.footer != null)
+                              SliverToBoxAdapter(child: widget.footer),
+                            const SliverToBoxAdapter(
+                              child: SizedBox(height: 20),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _Emblem extends StatelessWidget {
+  const _Emblem(this.recent);
+  final bool recent;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.primary,
+        borderRadius: BorderRadius.circular(164 * .32)
+            .copyWith(bottomLeft: const Radius.circular(164 * .1)),
+      ),
+      child: Center(
+        child: Icon(
+          recent ? Icons.history_rounded : Icons.favorite_rounded,
+          size: 164 * .52,
+          color: c.onPrimary,
         ),
-        if (rows.isEmpty)
-          SliverFillRemaining(hasScrollBody: false, child: empty)
-        else
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(padding, 0, padding, 18),
-            sliver: SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: row,
-            ),
-          ),
-        if (footer != null) SliverToBoxAdapter(child: footer),
-      ],
+      ),
     );
   }
 }

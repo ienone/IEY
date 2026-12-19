@@ -11,9 +11,11 @@ class TrackTools extends StatefulWidget {
     required this.close,
     this.hint = '歌名、歌手或专辑',
     this.exitLabel = '退出查找',
+    this.original,
   });
   final TrackView view;
   final String hint, exitLabel;
+  final String? original;
   final VoidCallback changed, close;
   @override
   State<TrackTools> createState() => _ToolsState();
@@ -86,30 +88,55 @@ class _ToolsState extends State<TrackTools> {
             ),
           ),
         ),
-        PopupMenuButton<TrackOrder>(
-          tooltip: view.order.label,
-          icon: Icon(
-            Icons.sort_rounded,
-            color: view.order == TrackOrder.original
-                ? null
-                : theme.colorScheme.primary,
-          ),
-          onSelected: (o) {
-            view.set(sort: o);
-            widget.changed();
-          },
-          itemBuilder: (_) => [
-            for (final item in TrackOrder.values)
-              CheckedPopupMenuItem(
-                checked: item == view.order,
-                value: item,
-                child: Text(item.label),
-              ),
-          ],
-        ),
+        TrackSortMenu(view, changed: widget.changed, original: widget.original),
       ],
     );
   }
+}
+
+class TrackSortMenu extends StatelessWidget {
+  const TrackSortMenu(
+    this.view, {
+    super.key,
+    required this.changed,
+    this.original,
+  });
+  final TrackView view;
+  final String? original;
+  final VoidCallback changed;
+  String label(TrackOrder order) =>
+      order == TrackOrder.original ? original ?? order.label : order.label;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<TrackOrder>(
+    tooltip: label(view.order),
+    icon: Icon(
+      Icons.sort_rounded,
+      color: view.order == TrackOrder.original
+          ? null
+          : Theme.of(context).colorScheme.primary,
+    ),
+    onSelected: (o) {
+      if (o == view.order) return;
+      view.set(sort: o);
+      changed();
+    },
+    itemBuilder: (_) => [
+      for (final item
+          in original == null
+              ? TrackOrder.values
+              : const [
+                  TrackOrder.original,
+                  TrackOrder.title,
+                  TrackOrder.artist,
+                ])
+        CheckedPopupMenuItem(
+          checked: item == view.order,
+          value: item,
+          child: Text(label(item)),
+        ),
+    ],
+  );
 }
 
 class CollectionPlayback extends StatelessWidget {

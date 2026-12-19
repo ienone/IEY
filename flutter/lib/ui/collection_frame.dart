@@ -99,13 +99,17 @@ class CollectionFrame extends StatefulWidget {
     this.subtitle = '',
     this.playlistId,
     this.filter,
+    this.emblem,
+    this.dock = true,
+    this.collapsedAction,
     this.actions = const [],
   });
   final ScrollController controller;
   final String title, subtitle;
   final String? cover;
   final int? playlistId;
-  final Widget? filter;
+  final Widget? filter, emblem, collapsedAction;
+  final bool dock;
   final List<Widget> actions;
   final Widget Function(GlobalKey slot, double gutter) content;
   @override
@@ -139,7 +143,8 @@ class _FrameState extends State<CollectionFrame> {
                 listenable: widget.controller,
                 builder: (_, child) {
                   final controller = widget.controller;
-                  final p = filter == null && controller.hasClients
+                  final p =
+                      widget.dock && filter == null && controller.hasClients
                       ? (controller.offset / 160).clamp(0.0, 1.0)
                       : 0.0;
                   return ColoredBox(
@@ -161,50 +166,74 @@ class _FrameState extends State<CollectionFrame> {
                       filter ??
                       Row(
                         children: [
-                          Expanded(
-                            child: IgnorePointer(
-                              child: Flow(
-                                key: target,
-                                clipBehavior: Clip.none,
-                                delegate: _DockedArt(
-                                  origin,
-                                  target,
-                                  widget.controller,
-                                  reduced,
-                                ),
-                                children: [
-                                  Artwork(
-                                    widget.cover,
-                                    playlistId: widget.playlistId,
-                                    size: 164,
-                                    radius: 18,
-                                    decodePixels: 640,
+                          if (!widget.dock)
+                            const Spacer()
+                          else
+                            Expanded(
+                              child: IgnorePointer(
+                                child: Flow(
+                                  key: target,
+                                  clipBehavior: Clip.none,
+                                  delegate: _DockedArt(
+                                    origin,
+                                    target,
+                                    widget.controller,
+                                    reduced,
                                   ),
-                                  Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      MovingLabel(
-                                        widget.title,
-                                        style: theme.textTheme.titleMedium,
-                                        hoverOnly: true,
-                                      ),
-                                      if (widget.subtitle.isNotEmpty &&
-                                          MediaQuery.textScalerOf(context)
-                                                  .scale(14) <
-                                              17)
+                                  children: [
+                                    widget.emblem ??
+                                        Artwork(
+                                          widget.cover,
+                                          playlistId: widget.playlistId,
+                                          size: 164,
+                                          radius: 18,
+                                          decodePixels: 640,
+                                        ),
+                                    Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
                                         MovingLabel(
-                                          widget.subtitle,
-                                          style: theme.textTheme.bodySmall,
+                                          widget.title,
+                                          style: theme.textTheme.titleMedium,
                                           hoverOnly: true,
                                         ),
-                                    ],
-                                  ),
-                                ],
+                                        if (widget.subtitle.isNotEmpty &&
+                                            MediaQuery.textScalerOf(context)
+                                                    .scale(14) <
+                                                17)
+                                          MovingLabel(
+                                            widget.subtitle,
+                                            style: theme.textTheme.bodySmall,
+                                            hoverOnly: true,
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
+                          if (widget.collapsedAction case final action?)
+                            ListenableBuilder(
+                              listenable: widget.controller,
+                              child: action,
+                              builder: (_, child) {
+                                final controller = widget.controller;
+                                final p = controller.hasClients
+                                    ? (controller.offset / 170).clamp(0.0, 1.0)
+                                    : 0.0;
+                                final reveal = Curves.easeInOut.transform(
+                                  ((p - .78) / .2).clamp(0, 1),
+                                );
+                                if (reveal == 0) return const SizedBox.shrink();
+                                return Opacity(
+                                  opacity: reduced ? 1 : reveal,
+                                  child: child,
+                                );
+                              },
+                            ),
                           ...widget.actions,
                         ],
                       ),

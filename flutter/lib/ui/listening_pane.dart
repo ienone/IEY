@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/account.dart';
 import '../core/catalog.dart';
-import '../core/native.dart';
 import '../core/preferences.dart';
 import 'design.dart';
 import 'feed.dart';
@@ -179,22 +177,13 @@ class _QueueState extends State<_Queue> {
   );
 }
 
-class _History extends StatefulWidget {
+class _History extends StatelessWidget {
   const _History();
   @override
-  State<_History> createState() => _HistoryState();
-}
-
-class _HistoryState extends State<_History> {
-  late final recent = Workspace.of(context).session.id == null
-      ? Future.value(const [])
-      : library('recent');
-  @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: recent,
+    future: Workspace.of(context).session.recent(),
     builder: (context, snap) {
-      final songs = Prefs.of(context)
-          .mergedRecent((snap.data as List?)?.cast<Json>() ?? const []);
+      final songs = Prefs.of(context).mergedRecent(snap.data ?? const []);
       if (songs.isEmpty) {
         return snap.connectionState == ConnectionState.done
             ? const Notice('暂无播放记录')

@@ -712,11 +712,15 @@ class _HomeState extends State<Home> {
       case 'recent':
         return const RecentMusic();
       case 'local_history':
-        final data = widget.prefs.recent;
+        final data = widget.prefs.history(const []);
+        final counts = {
+          for (final item in widget.prefs.recent) item['id']: item['count'],
+        };
         return TrackList(
           title: page.title,
-          rows: data.map(Track.online).toList(),
-          labels: [for (final t in data) '${t["count"]} 次'],
+          rows: data.songs,
+          days: data.days,
+          labels: [for (final t in data.songs) '${counts[t.id] ?? 1} 次'],
           player: player,
           empty: const Notice('暂无本机播放记录'),
         );
@@ -724,23 +728,22 @@ class _HomeState extends State<Home> {
         return TrackList(
           title: page.title,
           rows: local,
-          header: Wrap(
-            spacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: openFiles,
-                icon: const Icon(Icons.audio_file_outlined),
-                label: const Text('打开文件'),
+          actions: [
+            PopupMenuButton<bool>(
+              tooltip: '添加音乐',
+              onSelected: importMusic,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: false, child: Text('打开文件')),
+                PopupMenuItem(value: true, child: Text('导入文件夹')),
+              ],
+              child: const Chip(
+                avatar: Icon(Icons.add_rounded),
+                label: Text('添加音乐'),
               ),
-              TextButton.icon(
-                onPressed: () => importMusic(true),
-                icon: const Icon(Icons.create_new_folder_outlined),
-                label: const Text('导入文件夹'),
-              ),
-            ],
-          ),
+            ),
+          ],
           player: player,
-          empty: const Notice('选择要播放的音乐'),
+          empty: const Notice('选择设备上的音乐文件'),
         );
       default:
         return Feed(key: ObjectKey(page), page: page, catalog: widget.catalog);

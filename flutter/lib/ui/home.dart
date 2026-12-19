@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/browse.dart';
 import '../core/daily.dart';
-import '../core/account.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
@@ -28,20 +27,20 @@ class RecentMusic extends StatefulWidget {
 }
 
 class _RecentMusicState extends State<RecentMusic> {
-  Future<Object?>? remote;
-  Future<Object?> load() => Workspace.of(context).session.id == null
-      ? Future.value(const <Json>[])
-      : library('recent');
-  void refresh() => setState(() => remote = load());
+  Future<List<Json>>? remote;
+  void refresh() {
+    final session = Workspace.of(context).session;
+    setState(() => remote = session.recent(refresh: true));
+  }
 
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     return FutureBuilder(
-      future: remote ??= load(),
+      future: remote ??= w.session.recent(),
       builder: (context, snap) {
-        final rows = Prefs.of(context)
-            .mergedRecent((snap.data as List?)?.cast<Json>() ?? const []);
+        final entries = Prefs.of(context).history(snap.data ?? const []);
+        final rows = entries.songs;
         final empty = snap.hasError
             ? Notice('无法加载最近播放', action: '重试', onTap: refresh)
             : snap.hasData
@@ -51,6 +50,7 @@ class _RecentMusicState extends State<RecentMusic> {
           return TrackList(
             title: '最近播放',
             rows: rows,
+            days: entries.days,
             player: w.player,
             refresh: refresh,
             empty: empty,

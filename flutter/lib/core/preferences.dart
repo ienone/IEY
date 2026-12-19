@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import 'catalog.dart';
 import 'native.dart';
 
+typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
+
 class Preferences extends ChangeNotifier {
   Preferences(this.persistent);
   static const channel = MethodChannel('studio.iey.music.flutter/player');
@@ -107,18 +109,37 @@ class Preferences extends ChangeNotifier {
   List<Json> get recent => (own('recent') as List? ?? []).cast<Json>();
   // CMP orders both sources by time. Prefer local metadata on a tie
   // and preserve the service's order when timestamps are missing.
-  List<Track> mergedRecent(List<Json> remote) {
+  List<Track> mergedRecent(List<Json> remote) => history(remote).songs;
+
+  PlayHistory? _lastHistory;
+  List? _lastLocal;
+  List<Json>? _lastRemote;
+  PlayHistory history(List<Json> remote) {
+    final local = own('recent') as List?;
+    if (identical(local, _lastLocal) &&
+        identical(remote, _lastRemote) &&
+        _lastHistory != null) {
+      return _lastHistory!;
+    }
+    _lastLocal = local;
+    _lastRemote = remote;
     final entries = [...recent, ...remote].indexed.toList();
     int time(Json e) => e['at'] ?? 0;
     entries.sort((a, b) {
       final order = time(b.$2).compareTo(time(a.$2));
       return order != 0 ? order : a.$1.compareTo(b.$1);
     });
-    final seen = <int>{};
-    return [
-      for (final (_, item) in entries)
-        if (seen.add(item['id'])) Track.online(item),
-    ];
+    final seen = <int>{}, songs = <Track>[], days = <int, DateTime>{};
+    for (final (_, item) in entries) {
+      final id = item['id'] as int;
+      if (!seen.add(id)) continue;
+      songs.add(Track.online(item));
+      if (time(item) > 0) {
+        final played = DateTime.fromMillisecondsSinceEpoch(time(item));
+        days[id] = DateTime(played.year, played.month, played.day);
+      }
+    }
+    return _lastHistory = (songs: songs, days: days);
   }
 
   void record(Track song) {

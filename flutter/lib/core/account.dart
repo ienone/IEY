@@ -99,6 +99,26 @@ class Session extends ChangeNotifier {
   }
 
   // Search's exact match and the artist page use the same top songs.
+  Future<List<Json>>? _recent;
+  Future<List<Json>> recent({bool refresh = false}) {
+    if (refresh) _recent = null;
+    return _recent ??= id == null
+        ? Future.value(const <Json>[])
+        : library('recent').then((value) => (value as List).cast<Json>());
+  }
+
+  Json? get likedPlaylist => lists
+      .where((p) => p['favorites'] == true && p['owner'] == id)
+      .firstOrNull;
+  Json? heartSource(Track? current) {
+    final list = likedPlaylist;
+    if (list == null || favorites.isEmpty) return null;
+    final seed =
+        favorites.where((t) => t.id == current?.id).firstOrNull ??
+        favorites.first;
+    return {'playlist': list['id'], 'song': seed.id};
+  }
+
   final _artists = <int, Future<ArtistInfo>>{};
   Future<ArtistInfo> artist(int id, {bool refresh = false}) {
     final cached = _artists.remove(id);
@@ -178,6 +198,7 @@ class Session extends ChangeNotifier {
     _hearts.clear();
     _previews.clear();
     _artists.clear();
+    _recent = null;
     _revisions.clear();
     error = syncError = null;
     restoring = syncing = false;

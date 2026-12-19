@@ -22,9 +22,6 @@ class _CollectionState extends State<Collection> {
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final s = w.session;
-    final favorites = s.lists
-        .where((p) => p['favorites'] == true && p['owner'] == s.id)
-        .firstOrNull;
     final profile = s.profile;
     final pinned = s.pinned(Prefs.of(context).pins);
     final theme = Theme.of(context);
@@ -137,7 +134,7 @@ class _CollectionState extends State<Collection> {
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (_, box) {
-              final card = _LikedShelf(favorites);
+              const card = _LikedShelf();
               const stats = _LocalOverview();
               return box.maxWidth >= 746 &&
                       MediaQuery.textScalerOf(context).scale(14) < 17
@@ -298,8 +295,7 @@ Future<bool> editList(
 }
 
 class _LikedShelf extends StatelessWidget {
-  const _LikedShelf(this.list);
-  final Json? list;
+  const _LikedShelf();
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
@@ -404,15 +400,12 @@ class _LikedShelf extends StatelessWidget {
                                   : Icons.play_arrow_rounded,
                             ),
                           ),
-                          if (list != null && s.favorites.isNotEmpty)
+                          if (s.heartSource(w.player.track) case final source?)
                             IconButton(
                               tooltip: '心动模式',
                               color: c.onPrimaryFixed,
                               icon: const Icon(Icons.favorite_border_rounded),
-                              onPressed: () => w.go('smart', '心动模式', {
-                                'playlist': list!['id'],
-                                'song': s.favorites.first.id,
-                              }),
+                              onPressed: () => w.go('smart', '心动模式', source),
                             ),
                         ],
                       ),
