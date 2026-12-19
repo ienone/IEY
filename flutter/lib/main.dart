@@ -132,19 +132,25 @@ class _HomeState extends State<Home> {
   late final desktop = Desktop(player);
   final search = TextEditingController();
   final focus = FocusNode();
-  late final history = <Destination>[roots[widget.prefs.get('startup') ?? 0]];
-  final future = <Destination>[];
+  late MusicNavigation navigation = MusicNavigation(
+    roots,
+    roots[widget.prefs.get('startup') ?? 0],
+  );
+  void syncSearch() {
+    search.text = page.kind == 'search' ? page.args['query'] ?? '' : '';
+  }
+
   void settings() => visit(const Destination('settings', '设置'));
   void forward() {
-    if (future.isEmpty || expanded || overlay) return;
+    if (!navigation.canForward || expanded || overlay) return;
     focus.unfocus();
     setState(() {
-      history.add(future.removeLast());
-      search.text = page.kind == 'search' ? page.args['query'] : '';
+      navigation.forward();
+      syncSearch();
     });
   }
 
-  Destination get page => history.last;
+  Destination get page => navigation.entry.page;
   List<Track> local = const [];
   int? displayedUser;
   late Future<List<Chart>> charts = widget.catalog.charts();
@@ -210,18 +216,16 @@ class _HomeState extends State<Home> {
         final starting =
             displayedUser == null &&
             player.track == null &&
-            history.length == 1;
+            navigation.starting;
         dock = null;
         inspected = null;
         expanded = false;
         displayedUser = session.id;
         widget.prefs.owner = session.id;
-        future.clear();
-        history
-          ..clear()
-          ..add(
-            starting ? roots[widget.prefs.get("startup") ?? 0] : roots.first,
-          );
+        navigation = MusicNavigation(
+          roots,
+          starting ? roots[widget.prefs.get('startup') ?? 0] : roots.first,
+        );
         search.clear();
         player.radio.reset();
         player.clear();
@@ -260,12 +264,9 @@ class _HomeState extends State<Home> {
     }
     if (expanded) expand(false);
     if (overlay) closeDock();
-    if (identical(target, page)) return;
     setState(() {
-      future.clear();
-      search.text = target.kind == 'search' ? target.args['query'] : '';
-      if (history.length >= 64) history.removeAt(0);
-      history.add(target);
+      navigation.open(target);
+      syncSearch();
     });
   }
 
@@ -278,11 +279,11 @@ class _HomeState extends State<Home> {
       expand(false);
       return;
     }
-    if (history.length <= 1) return;
+    if (!navigation.canBack) return;
     focus.unfocus();
     setState(() {
-      future.add(history.removeLast());
-      search.text = page.kind == 'search' ? page.args['query'] : '';
+      navigation.back();
+      syncSearch();
     });
   }
 
@@ -422,7 +423,7 @@ class _HomeState extends State<Home> {
       closeDock();
       return;
     }
-    if (page.kind == 'queue' && !expanded && history.length > 1) {
+    if (page.kind == 'queue' && !expanded && navigation.canBack) {
       back();
       return;
     }
@@ -474,6 +475,7 @@ class _HomeState extends State<Home> {
             wide: wide,
             roots: roots,
             selected: page,
+            owner: navigation.owner,
             visit: visit,
             session: session,
             settings: settings,
@@ -495,18 +497,26 @@ class _HomeState extends State<Home> {
                         children: [
                           Padding(
                             padding: EdgeInsets.only(bottom: reserve),
-                            child: Semantics(
-                              key: ObjectKey(page),
-                              container: true,
-                              explicitChildNodes: true,
-                              child: ArtworkSurface(
-                                url: switch (widget.prefs.get('ambient') ?? 1) {
-                                  2 when page.kind == 'artist' =>
-                                    (page.args['item'] as Json?)?['cover'],
-                                  2 => song?.cover,
-                                  _ => null,
-                                },
-                                child: body(),
+                            child: PageStorage(
+                              bucket: navigation.entry.storage,
+                              key: ObjectKey(navigation.entry),
+                              child: Semantics(
+                                container: true,
+                                explicitChildNodes: true,
+                                child: ArtworkSurface(
+                                  url: switch (widget.prefs.get('ambient') ??
+                                      1) {
+                                    2 when page.kind == 'artist' =>
+                                      (page.args['item'] as Json?)?['cover'],
+                                    2 => song?.cover,
+                                    _ => null,
+                                  },
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    clipBehavior: Clip.hardEdge,
+                                    child: body(),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -665,13 +675,13 @@ class _HomeState extends State<Home> {
       children: [
         IconButton.filledTonal(
           tooltip: '返回',
-          onPressed: history.length > 1 ? back : null,
+          onPressed: navigation.canBack ? back : null,
           icon: const Icon(Icons.chevron_left_rounded),
         ),
-        if (wide || future.isNotEmpty)
+        if (wide || navigation.canForward)
           IconButton(
             tooltip: '前进',
-            onPressed: future.isEmpty ? null : forward,
+            onPressed: !navigation.canForward ? null : forward,
             icon: const Icon(Icons.chevron_right_rounded),
           ),
         const SizedBox(width: 10),
@@ -819,6 +829,7 @@ class _HomeState extends State<Home> {
               player: player,
               visit: visit,
               page: page,
+              entry: navigation.entry,
               files: openFiles,
               queue: toggleDock,
               together: () => showPair(context, multi, visit),

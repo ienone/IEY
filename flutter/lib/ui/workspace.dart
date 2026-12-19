@@ -2,15 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
 import '../core/catalog.dart';
-import '../core/native.dart';
 import '../core/player.dart';
+import '../core/native.dart';
 import 'login.dart';
-
-class Destination {
-  const Destination(this.kind, this.title, [this.args = const {}]);
-  final String kind, title;
-  final Json args;
-}
+import 'navigation.dart';
+export 'navigation.dart';
 
 class Workspace extends InheritedWidget {
   const Workspace({
@@ -26,6 +22,7 @@ class Workspace extends InheritedWidget {
     required this.dismissSong,
     required this.local,
     required this.page,
+    this.entry,
     required super.child,
   });
   final Session session;
@@ -35,6 +32,7 @@ class Workspace extends InheritedWidget {
   final ValueChanged<Track> dismissSong, forget;
   final List<Track> local;
   final Destination page;
+  final PageVisit? entry;
   void go(String kind, String title, [Json args = const {}]) =>
       visit(Destination(kind, title, args));
   static Workspace of(BuildContext context) =>

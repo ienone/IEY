@@ -23,11 +23,25 @@ enum _Order {
   final String title;
 }
 
-class _SavedState extends State<SavedPlaylists> {
+class _Filters {
   bool? created;
   _Order order = _Order.original;
   bool editing = false;
   String query = '';
+}
+
+class _SavedState extends State<SavedPlaylists> {
+  late final filters = context
+      .getInheritedWidgetOfExactType<Workspace>()!
+      .entry!
+      .remember(_Filters.new);
+  late final search = TextEditingController(text: filters.query);
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
@@ -41,17 +55,17 @@ class _SavedState extends State<SavedPlaylists> {
     final lists = session.ordered(Prefs.of(context).pins);
     bool mine(Json p) => p['owner'] == session.id;
     final count = lists.where(mine).length;
-    final needle = query.trim().toLowerCase();
+    final needle = filters.query.trim().toLowerCase();
     final results = lists.where((row) {
-      if (created != null && mine(row) != created) return false;
+      if (filters.created != null && mine(row) != filters.created) return false;
       return needle.isEmpty ||
           (row['title'] as String).toLowerCase().contains(needle) ||
           (row['by'] as String? ?? '').toLowerCase().contains(needle);
     }).toList();
-    if (order != _Order.original) {
+    if (filters.order != _Order.original) {
       final positions = {for (final (i, p) in results.indexed) p['id']: i};
       results.sort((a, b) {
-        final cmp = order == _Order.count
+        final cmp = filters.order == _Order.count
             ? (b['size'] as int? ?? 0).compareTo(a['size'] ?? 0)
             : (a['title'] as String).toLowerCase().compareTo(
                 (b['title'] as String).toLowerCase(),
@@ -61,7 +75,7 @@ class _SavedState extends State<SavedPlaylists> {
             : cmp;
       });
     }
-    final filters = SingleChildScrollView(
+    final categories = SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         spacing: 8,
@@ -73,9 +87,9 @@ class _SavedState extends State<SavedPlaylists> {
           ])
             ChoiceChip(
               label: Text('$name  $total'),
-              selected: created == kind,
+              selected: filters.created == kind,
               shape: const StadiumBorder(),
-              onSelected: (_) => setState(() => created = kind),
+              onSelected: (_) => setState(() => filters.created = kind),
             ),
         ],
       ),
@@ -89,10 +103,11 @@ class _SavedState extends State<SavedPlaylists> {
           final inline =
               short &&
               box.maxWidth >= MediaQuery.textScalerOf(context).scale(660);
-          void start() => setState(() => editing = true);
+          void start() => setState(() => filters.editing = true);
           void finish() => setState(() {
-            query = '';
-            editing = false;
+            filters.query = '';
+            search.clear();
+            filters.editing = false;
           });
           void create() => editList(context, session);
           return Column(
@@ -103,8 +118,9 @@ class _SavedState extends State<SavedPlaylists> {
                 spacing: 8,
                 children: [
                   Expanded(
-                    child: editing
+                    child: filters.editing
                         ? TextField(
+                            controller: search,
                             autofocus: true,
                             decoration: InputDecoration(
                               hintText: '查找歌单或创建者',
@@ -115,7 +131,7 @@ class _SavedState extends State<SavedPlaylists> {
                                 icon: const Icon(Icons.close_rounded),
                               ),
                             ),
-                            onChanged: (v) => setState(() => query = v),
+                            onChanged: (v) => setState(() => filters.query = v),
                           )
                         : Text(
                             '我的歌单',
@@ -124,8 +140,8 @@ class _SavedState extends State<SavedPlaylists> {
                                 : Theme.of(context).textTheme.headlineLarge,
                           ),
                   ),
-                  if (inline && lists.isNotEmpty) filters,
-                  if (!editing) ...[
+                  if (inline && lists.isNotEmpty) categories,
+                  if (!filters.editing) ...[
                     if (narrow)
                       IconButton.filled(
                         tooltip: '新建歌单',
@@ -154,14 +170,14 @@ class _SavedState extends State<SavedPlaylists> {
                   ],
                   if (lists.length > 1)
                     PopupMenuButton<_Order>(
-                      tooltip: '排序方式，${order.title}',
-                      initialValue: order,
-                      onSelected: (v) => setState(() => order = v),
+                      tooltip: '排序方式，${filters.order.title}',
+                      initialValue: filters.order,
+                      onSelected: (v) => setState(() => filters.order = v),
                       itemBuilder: (_) => [
                         for (final o in _Order.values)
                           CheckedPopupMenuItem(
                             value: o,
-                            checked: order == o,
+                            checked: filters.order == o,
                             child: Text(o.title),
                           ),
                       ],
@@ -171,18 +187,22 @@ class _SavedState extends State<SavedPlaylists> {
                           spacing: 6,
                           children: [
                             const Icon(Icons.sort_rounded),
-                            if (!narrow && !editing) const Text('排序'),
+                            if (!narrow && !filters.editing) const Text('排序'),
                           ],
                         ),
                       ),
                     ),
                 ],
               ),
-              if (!inline && lists.isNotEmpty) filters,
+              if (!inline && lists.isNotEmpty) categories,
               Expanded(
                 child: results.isNotEmpty
                     ? CatalogRows(
-                        key: ValueKey((created, order, needle)),
+                        key: PageStorageKey((
+                          filters.created,
+                          filters.order,
+                          needle,
+                        )),
                         items: results,
                         kind: 'playlist',
                         short: short,
@@ -194,7 +214,7 @@ class _SavedState extends State<SavedPlaylists> {
                     ? const Notice('没有找到相关歌单')
                     : Notice(
                         session.syncError ??
-                            switch (created) {
+                            switch (filters.created) {
                               true => '还没有自建歌单',
                               false => '还没有收藏歌单',
                               null => '还没有歌单',

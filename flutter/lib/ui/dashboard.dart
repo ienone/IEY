@@ -15,6 +15,7 @@ class Sidebar extends StatelessWidget {
   const Sidebar({
     super.key,
     required this.wide,
+    required this.owner,
     required this.roots,
     required this.selected,
     required this.visit,
@@ -22,6 +23,7 @@ class Sidebar extends StatelessWidget {
     required this.settings,
   });
   final bool wide;
+  final String owner;
   static double widthOf(BuildContext context, bool wide) =>
       !wide || Prefs.of(context).get('compactRail') == true ? 84 : 224;
   final List<Destination> roots;
@@ -131,7 +133,7 @@ class Sidebar extends StatelessWidget {
               row(
                 roots[i].title,
                 Icon(icon),
-                selected.kind == roots[i].kind,
+                owner == roots[i].kind,
                 () => visit(roots[i]),
               ),
             Expanded(
