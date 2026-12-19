@@ -13,6 +13,14 @@ String? audioSize(int? bytes) {
   return '$decimal ${mb ? 'MB' : 'kB'}';
 }
 
+Map<String, String> audioDetails(Map<String, dynamic> format) => {
+  if (format['codec'] case final String value when value.trim().isNotEmpty)
+    '编码': value,
+  if (format['hz'] case int n when n > 0)
+    '采样率': '${(n / 1000).toString().replaceFirst(RegExp(r'\.0$'), '')} kHz',
+  if (format['bps'] case int n when n > 0) '码率': '${(n / 1000).round()} kbps',
+};
+
 class QualityMenu extends StatefulWidget {
   const QualityMenu({
     super.key,
@@ -61,14 +69,7 @@ class _QualityState extends State<QualityMenu> {
     final format = current ? p.format : const <String, dynamic>{};
     final active = current ? format['quality'] : p.quality;
     final size = audioSize(format['bytes']);
-    final details = {
-      if (format['codec'] case final String value when value.trim().isNotEmpty)
-        '编码': value,
-      if (format['hz'] case int n when n > 0)
-        '采样率': '${(n / 1000).toString().replaceFirst(RegExp(r'\.0$'), '')} kHz',
-      if (format['bps'] case int n when n > 0)
-        '码率': '${(n / 1000).round()} kbps',
-    };
+    final details = audioDetails(format);
     final small = t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant);
     final status = widget.song.path != null
         ? '本地文件'
@@ -209,11 +210,6 @@ class _QualityChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
-    final membership = switch (quality.key) {
-      'lossless' || 'hires' || 'jyeffect' => '黑胶 VIP',
-      'sky' || 'vivid' || 'jymaster' => '黑胶 SVIP',
-      _ => null,
-    };
     final shape = BorderRadius.circular(12);
     return Semantics(
       inMutuallyExclusiveGroup: true,
@@ -229,33 +225,7 @@ class _QualityChoice extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                Expanded(
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      Text(quality.value, style: t.textTheme.bodyLarge),
-                      if (membership != null)
-                        Container(
-                          decoration: BoxDecoration(
-                            color: c.tertiaryContainer,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          child: Text(
-                            membership,
-                            style: t.textTheme.labelSmall?.copyWith(
-                              color: c.onTertiaryContainer,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+                Expanded(child: QualityLabel(quality)),
                 if (busy)
                   const SizedBox.square(
                     dimension: 18,
@@ -268,6 +238,42 @@ class _QualityChoice extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class QualityLabel extends StatelessWidget {
+  const QualityLabel(this.quality, {super.key});
+  final MapEntry<String, String> quality;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), c = t.colorScheme;
+    final membership = switch (quality.key) {
+      'lossless' || 'hires' || 'jyeffect' => '黑胶 VIP',
+      'sky' || 'vivid' || 'jymaster' => '黑胶 SVIP',
+      _ => null,
+    };
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 2,
+      children: [
+        Text(quality.value, style: t.textTheme.bodyLarge),
+        if (membership != null)
+          Container(
+            decoration: BoxDecoration(
+              color: c.tertiaryContainer,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text(
+              membership,
+              style: t.textTheme.labelSmall?.copyWith(
+                color: c.onTertiaryContainer,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

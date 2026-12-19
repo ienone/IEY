@@ -129,6 +129,16 @@ class PersonalLibrary {
     );
   }
 
+  // Return to an inspected song with all sections already laid out, so
+  // PageStorage can restore the previous position before the first frame.
+  final _songDetails = <int, Json>{};
+  Json songDetails(int id) {
+    final sections = _songDetails.remove(id) ?? <String, dynamic>{};
+    _songDetails[id] = sections;
+    if (_songDetails.length > 8) _songDetails.remove(_songDetails.keys.first);
+    return sections;
+  }
+
   final _portraits = <int, Future<String?>>{};
   Future<String?> portrait(int id) {
     if (_portraits.length >= 12 && !_portraits.containsKey(id)) {

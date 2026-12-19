@@ -262,7 +262,8 @@ class _HomeState extends State<Home> {
     if (widget.resume) restoreLocal();
     player.addListener(trackChanged);
     player.onPlayed = widget.prefs.record;
-    player.listened = widget.prefs.listened;
+    player.listened = (delta) =>
+        widget.prefs.listened(delta, songId: player.track?.id);
     player.onFinish = (song, seconds) {
       if (widget.prefs.get('sync') == true &&
           session.id != null &&
@@ -798,6 +799,9 @@ class _HomeState extends State<Home> {
         return const SavedMediaPage(SavedMedia.artists);
       case 'listener':
         return const UserProfilePage();
+      case 'info':
+      case 'context':
+        return const SongGroupPage();
       case 'record':
         return const ListeningStatsPage();
       case 'mine':
@@ -837,16 +841,20 @@ class _HomeState extends State<Home> {
           title: page.title,
           rows: local,
           actions: [
-            PopupMenuButton<bool>(
-              tooltip: '添加音乐',
-              onSelected: importMusic,
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: false, child: Text('打开文件')),
-                PopupMenuItem(value: true, child: Text('导入文件夹')),
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  onPressed: () => importMusic(false),
+                  child: const Text('打开文件'),
+                ),
+                MenuItemButton(
+                  onPressed: () => importMusic(true),
+                  child: const Text('导入文件夹'),
+                ),
               ],
-              child: const Chip(
-                avatar: Icon(Icons.add_rounded),
-                label: Text('添加音乐'),
+              builder: (context, menu, _) => FilledButton.tonal(
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                child: const Text('添加音乐'),
               ),
             ),
           ],
@@ -854,7 +862,7 @@ class _HomeState extends State<Home> {
           empty: const Notice('选择设备上的音乐文件'),
         );
       default:
-        return Feed(key: ObjectKey(page), page: page, catalog: widget.catalog);
+        return Feed(key: ObjectKey(page), page: page);
     }
   }
 

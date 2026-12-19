@@ -577,18 +577,11 @@ class _MenuState extends State<_Menu> {
             },
           }),
         ),
-      if (mine || playback && room == null || id != null) divider,
+      if (mine ||
+          playback && room == null ||
+          !playback && w.page.kind == 'cloud')
+        divider,
       if (id != null) ...[
-        item(
-          '收录歌单',
-          Icons.library_music_outlined,
-          () => w.go('context', '收录歌单', {'id': id}),
-        ),
-        item(
-          '制作人员',
-          Icons.groups_outlined,
-          () => w.go('info', '制作人员', {'id': id}),
-        ),
         if (!playback && w.page.kind == 'cloud') ...[
           item(
             '纠正匹配',

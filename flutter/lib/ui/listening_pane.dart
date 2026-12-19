@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/player.dart';
+import 'track_row.dart';
 import '../core/preferences.dart';
 import 'design.dart';
 import 'comments.dart';
@@ -199,7 +201,20 @@ class _Queue extends StatefulWidget {
 }
 
 class _QueueState extends State<_Queue> {
-  bool history = false;
+  static const _tab = 'listening-queue-history';
+  late bool history;
+  @override
+  void initState() {
+    super.initState();
+    history =
+        PageStorage.of(context).readState(context, identifier: _tab) == true;
+  }
+
+  void select(bool next) {
+    PageStorage.of(context).writeState(context, next, identifier: _tab);
+    setState(() => history = next);
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -208,7 +223,7 @@ class _QueueState extends State<_Queue> {
         child: ConnectedChoices<bool>(
           choices: const {false: '待播', true: '历史'},
           selected: history,
-          onSelect: (v) => setState(() => history = v),
+          onSelect: select,
         ),
       ),
       Expanded(
@@ -232,7 +247,10 @@ class _History extends StatelessWidget {
       }
       return ListView.builder(
         itemCount: songs.length,
-        itemBuilder: (_, i) => PanelSong(songs, 'recent', i),
+        key: const PageStorageKey('listening-history'),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemBuilder: (_, i) =>
+            TrackRow(songs, i, const PlaySource('recent', '最近播放')),
       );
     },
   );

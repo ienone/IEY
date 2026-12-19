@@ -21,8 +21,12 @@ class Preferences extends ChangeNotifier {
   int _partMs = 0;
   int seconds(DateTime day) =>
       own('days')?[day.toIso8601String().split('T').first] ?? 0;
-  void listened(int delta) {
+  void listened(int delta, {int? songId}) {
     if (get('record') == false) return;
+    if (songId != null && recent.firstOrNull?['id'] == songId) {
+      final entry = recent.first;
+      entry['heardMs'] = (entry['heardMs'] ?? 0) + delta;
+    }
     _partMs += delta;
     if (_partMs < 1000) return;
     final day = DateTime.now();
@@ -145,14 +149,22 @@ class Preferences extends ChangeNotifier {
 
   void record(Track song) {
     if (get('record') == false || song.id == null) return;
-    final count =
-        recent.where((e) => e['id'] == song.id).firstOrNull?['count'] ?? 0;
+    final previous = recent.where((e) => e['id'] == song.id).firstOrNull;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final entry = <String, dynamic>{
+      ...song.toJson(),
+      'count': (previous?['count'] ?? 0) + 1,
+      'at': now,
+      if (previous == null)
+        'firstAt': now
+      else if (previous['firstAt'] != null)
+        'firstAt': previous['firstAt']
+      else if (previous['count'] == 1 && previous['at'] != null)
+        'firstAt': previous['at'],
+      'heardMs': previous?['heardMs'] ?? 0,
+    };
     save('recent', [
-      {
-        ...song.toJson(),
-        'count': count + 1,
-        'at': DateTime.now().millisecondsSinceEpoch,
-      },
+      entry,
       ...recent.where((e) => e['id'] != song.id).take(99),
     ]);
   }

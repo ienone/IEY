@@ -5,198 +5,200 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
-import 'search.dart';
 import 'library.dart';
+import 'search.dart';
+import 'shelf.dart';
+import 'song_details.dart';
 import 'workspace.dart';
 
+/// Collections that reuse the same toolbar and track rows as the local library.
 class Feed extends StatefulWidget {
-  const Feed({super.key, required this.page, required this.catalog});
+  const Feed({super.key, required this.page});
   final Destination page;
-  final Catalog catalog;
+
   @override
   State<Feed> createState() => _FeedState();
 }
 
+class _Visit {
+  _Visit(Destination page)
+    : kind = page.kind,
+      args = Json.of(page.args)..remove('item') {
+    if (kind == 'fm') args['mode'] ??= 'default';
+    if (kind == 'releases') args['region'] ??= 0;
+    load();
+  }
+  final String kind;
+  final Json args;
+  late Future<List<Track>> songs;
+
+  void load() {
+    songs = library(kind == 'releases' ? 'new' : kind, args).then(tracks);
+  }
+}
+
 class _FeedState extends State<Feed> {
-  String get kind => widget.page.kind;
-  late final args = Json.of(widget.page.args);
-  List<Track> rows = const [];
-  List<Json> items = const [];
-  String? error;
-  int generation = 0, offset = 0;
-  bool more = false, loading = true;
-  String get category => switch (kind) {
-    'context' => 'playlist',
-    _ => 'song',
-  };
+  late final _Visit visit;
   @override
   void initState() {
     super.initState();
-    if (kind == 'fm') args['mode'] ??= 'default';
-    load();
+    final entry = context.getInheritedWidgetOfExactType<Workspace>()!.entry;
+    visit = entry?.remember(() => _Visit(widget.page)) ?? _Visit(widget.page);
   }
 
-  Future<void> load({bool append = false}) async {
-    final attempt = ++generation;
-    setState(() {
-      error = null;
-      loading = true;
-      if (!append) {
-        rows = const [];
-        items = const [];
-        offset = 0;
-        more = false;
-      }
-    });
-    try {
-      final fields = Json.of(args)..remove('item');
-      fields['offset'] = offset;
-      final List<Track> songs;
-      List<Json> cards = const [];
-      bool next = false;
-      {
-        final data = await library(kind == 'releases' ? 'new' : kind, fields);
-        if (!mounted || attempt != generation) return;
-        if (category != 'song') {
-          cards = (data as List).cast<Json>();
-          next = cards.length >= 50;
-          songs = const [];
-        } else if (kind == 'info') {
-          cards = (data as List).cast<Json>();
-          songs = const [];
-        } else {
-          songs = tracks(data);
-        }
-      }
-      if (!mounted || attempt != generation) return;
-      setState(() {
-        rows = append ? [...rows, ...songs] : songs;
-        items = append ? [...items, ...cards] : cards;
-        more = next;
-        offset += 50;
-      });
-    } catch (e) {
-      if (mounted && attempt == generation) {
-        setState(() => error = e.toString());
-      }
-    } finally {
-      if (mounted && attempt == generation) setState(() => loading = false);
-    }
-  }
+  void refresh() => setState(visit.load);
 
-  Widget toolbar() {
-    Widget choices(String key, Map<dynamic, String> values) => Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      children: [
-        for (final entry in values.entries)
-          ChoiceChip(
-            label: Text(entry.value),
-            selected: args[key] == entry.key,
-            showCheckmark: false,
-            onSelected: (_) {
-              args[key] = entry.key;
-              load();
-            },
+  Widget choices<T extends Object>(String key, Map<T, String> values) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 104.0 * values.length),
+            child: ConnectedChoices<T>(
+              choices: values,
+              selected: visit.args[key],
+              onSelect: (value) {
+                if (visit.args[key] == value) return;
+                visit.args[key] = value;
+                refresh();
+              },
+            ),
           ),
-      ],
-    );
-    final controls = <Widget>[
-      if (kind == 'single')
-        IconButton(
-          tooltip: '复制链接',
-          onPressed: () =>
-              copyLink(context, kind == 'single' ? 'song' : kind, args['id']),
-          icon: const Icon(Icons.link_rounded),
         ),
-      if (kind == 'releases')
-        choices('region', {0: '全部', 7: '华语', 96: '欧美', 8: '日本', 16: '韩国'}),
-      if (kind == 'fm')
-        choices('mode', {
-          'default': '默认',
-          'FAMILIAR': '熟悉',
-          'EXPLORE': '探索',
-          'FOCUS': '专注',
-          'EXERCISE': '运动',
-          'NIGHT_EMO': '深夜',
-        }),
-      if (kind == 'fm' || kind == 'smart')
-        TextButton.icon(
-          onPressed: () => load(),
-          icon: const Icon(Icons.refresh),
-          label: const Text('换一批'),
-        ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (controls.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Wrap(spacing: 8, children: controls),
-          ),
-      ],
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final title = widget.page.title;
-    final empty = loading
-        ? const Busy()
-        : error != null
-        ? Notice(error!, action: '重试', onTap: load)
-        : const Notice('没有找到歌曲');
-    final footer = more
-        ? Center(
-            child: TextButton(
-              onPressed: loading ? null : () => load(append: true),
-              child: Text(
-                loading
-                    ? '加载中…'
-                    : error != null
-                    ? '重试'
-                    : '加载更多',
+    final kind = widget.page.kind;
+    return FutureBuilder(
+      future: visit.songs,
+      builder: (context, snap) {
+        final ready = snap.connectionState == ConnectionState.done;
+        return TrackList(
+          title: kind == 'single' ? '分享的歌曲' : widget.page.title,
+          rows: ready ? snap.data ?? const [] : const [],
+          player: w.player,
+          actions: [
+            if (kind == 'single')
+              IconButton(
+                tooltip: '复制歌曲链接',
+                onPressed: () => copyLink(context, 'song', visit.args['id']),
+                icon: const Icon(Icons.link_rounded),
               ),
-            ),
-          )
-        : null;
-    if (category != 'song' || kind == 'info') {
-      return ListView(
-        key: PageStorageKey(title),
-        padding: const EdgeInsets.all(20),
+            if (kind == 'fm' || kind == 'smart')
+              IconButton(
+                tooltip: '换一批',
+                onPressed: ready ? refresh : null,
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+          ],
+          header: switch (kind) {
+            'releases' => choices<int>('region', const {
+              0: '全部',
+              7: '华语',
+              96: '欧美',
+              8: '日本',
+              16: '韩国',
+            }),
+            'fm' => choices<String>('mode', const {
+              'default': '默认',
+              'FAMILIAR': '熟悉',
+              'EXPLORE': '探索',
+              'FOCUS': '专注',
+              'EXERCISE': '运动',
+              'NIGHT_EMO': '深夜',
+            }),
+            _ => null,
+          },
+          empty: !ready
+              ? const LoadingTracks('正在加载歌曲')
+              : snap.hasError
+              ? Notice('歌曲加载失败', action: '重试', onTap: refresh)
+              : Notice(kind == 'similar' ? '暂时没有相似歌曲' : '没有找到歌曲'),
+          refresh: refresh,
+          sourceArgs: visit.args,
+        );
+      },
+    );
+  }
+}
+
+/// Expanded views of the two groups in the listening pane. Carry the artist,
+/// cover and already-loaded rows into the full-width page.
+class SongGroupPage extends StatelessWidget {
+  const SongGroupPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = Workspace.of(context), page = w.page;
+    final t = Theme.of(context), c = t.colorScheme;
+    final song = page.args['song'] as Track;
+    final rows = page.args['rows'] as List<Json>;
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return PageColumn(
+      top: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          toolbar(),
-          Text(title, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          if (items.isEmpty)
-            loading
-                ? const Busy()
-                : error != null
-                ? empty
-                : const Notice('暂无内容')
-          else if (category != 'song')
-            CatalogGrid(items: items, kind: category)
-          else
-            for (final entry in items)
-              ListTile(
-                title: Text(entry['title']),
-                subtitle: Text((entry['values'] as List).join(' / ')),
+          Row(
+            spacing: 16,
+            children: [
+              Artwork(song.cover, size: compact ? 56 : 76, radius: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      page.title,
+                      style: compact
+                          ? t.textTheme.headlineSmall
+                          : t.textTheme.headlineLarge,
+                    ),
+                    Text(
+                      [
+                        song.title,
+                        song.artist,
+                      ].where((value) => value.isNotEmpty).join('　'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.textTheme.bodyMedium?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-          ?footer,
+              if (song.id != null)
+                IconButton(
+                  tooltip: '复制歌曲链接',
+                  onPressed: () => copyLink(context, 'song', song.id!),
+                  icon: const Icon(Icons.link_rounded),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: ListView(
+              key: PageStorageKey((page.kind, song.id)),
+              padding: EdgeInsets.only(
+                bottom: PageInsets.bottom(context) + PageInsets.gutter(context),
+              ),
+              children: [
+                if (page.kind == 'context')
+                  CatalogGrid(items: rows, kind: 'playlist')
+                else
+                  DetailGroup({
+                    for (final entry in rows)
+                      entry['title']: (entry['values'] as List).join(' / '),
+                  }),
+              ],
+            ),
+          ),
         ],
-      );
-    }
-    return TrackList(
-      title: title,
-      rows: rows,
-      player: w.player,
-      header: toolbar(),
-      footer: footer,
-      empty: empty,
-      refresh: () => load(),
-      sourceArgs: args,
+      ),
     );
   }
 }

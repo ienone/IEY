@@ -8,7 +8,7 @@ import '../core/personal.dart';
 import 'avatar.dart';
 import 'design.dart';
 import 'login.dart';
-import 'moving_label.dart';
+import 'result_row.dart';
 import 'shelf.dart';
 import 'workspace.dart';
 
@@ -498,61 +498,21 @@ class _ProfileState extends State<UserProfilePage> {
                   itemCount: shown.length,
                   itemBuilder: (context, i) {
                     final item = shown[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Material(
-                        color: c.surfaceContainer,
-                        clipBehavior: Clip.antiAlias,
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(i == 0 ? 16 : 4),
-                          bottom: Radius.circular(
-                            i == shown.length - 1 ? 16 : 4,
-                          ),
-                        ),
-                        child: InkWell(
-                          onTap: () => w.go('playlist', item['title'], {
-                            'id': item['id'],
-                            'item': item,
-                          }),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            child: Row(
-                              spacing: 12,
-                              children: [
-                                Artwork(
-                                  item['cover'],
-                                  size: 40,
-                                  radius: 8,
-                                  playlistId: item['id'],
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      MovingLabel(
-                                        item['title'],
-                                        hoverOnly: true,
-                                        style: t.textTheme.titleSmall,
-                                        maxLines: 2,
-                                      ),
-                                      Text(
-                                        '${item['size'] ?? 0} 首',
-                                        style: t.textTheme.bodySmall?.copyWith(
-                                          color: c.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                    return ResultRow(
+                      index: i,
+                      length: shown.length,
+                      leading: Artwork(
+                        item['cover'],
+                        size: 40,
+                        radius: 8,
+                        playlistId: item['id'],
                       ),
+                      title: item['title'],
+                      subtitle: '${item['size'] ?? 0} 首',
+                      onTap: () => w.go('playlist', item['title'], {
+                        'id': item['id'],
+                        'item': item,
+                      }),
                     );
                   },
                 ),
