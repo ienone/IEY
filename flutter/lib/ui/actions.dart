@@ -8,6 +8,44 @@ import 'search.dart';
 import 'collection.dart';
 import 'design.dart';
 
+class SongMenuRegion extends StatelessWidget {
+  const SongMenuRegion({
+    super.key,
+    required this.song,
+    required this.index,
+    required this.onTap,
+    required this.child,
+  });
+  final Track song;
+  final int index;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = GlobalKey<PopupMenuButtonState<String>>();
+    void open() => menu.currentState?.showButtonMenu();
+    return InkWell(
+      onTap: onTap,
+      onSecondaryTap: open,
+      onLongPress: open,
+      child: Stack(
+        children: [
+          child,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0,
+                child: SongActions(song: song, index: index, menuKey: menu),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SongActions extends StatelessWidget {
   const SongActions({
     super.key,
@@ -16,9 +54,11 @@ class SongActions extends StatelessWidget {
     this.refresh,
     this.menuKey,
     this.playback = false,
+    this.queueActions,
   });
   final Track song;
   final bool playback;
+  final Map<String, VoidCallback>? queueActions;
   final int index;
   final VoidCallback? refresh;
   final GlobalKey<PopupMenuButtonState<String>>? menuKey;
@@ -34,7 +74,7 @@ class SongActions extends StatelessWidget {
         s.id != null &&
         w.page.kind == 'playlist' &&
         current['favorites'] != true;
-    final queue = playback || w.page.kind == 'queue';
+
     Future<void> add() async {
       final selected = await showDialog<Json>(
         context: context,
@@ -80,13 +120,19 @@ class SongActions extends StatelessWidget {
     }
 
     final options = <String, VoidCallback>{
-      if (queue)
-        '移出队列': () => w.player.remove(index)
-      else ...{
-        '下一首播放': () => w.player.enqueue(song, next: true),
+      if (queueActions != null)
+        ...queueActions!
+      else if (playback) ...{
+        if (w.player.roomSelect == null && w.player.source?.kind != 'fm')
+          '移出队列': () => w.player.removeCurrent(),
+      } else ...{
+        '下一首播放': () {
+          if (w.player.enqueue(song, next: true)) {
+            message(context, '下一首播放《${song.title}》');
+          }
+        },
         '加入队列': () {
-          w.player.enqueue(song);
-          message(context, '已加入队列');
+          if (w.player.enqueue(song)) message(context, '已加入队列');
         },
       },
       if (!playback && w.page.kind == 'local' && song.path != null)

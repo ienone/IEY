@@ -42,8 +42,10 @@ List<int> readSpectrum() => (_invoke({'op': 'spectrum'}) as List).cast<int>();
 
 Json? readClock() => _invoke({'op': 'snapshot'}) as Json?;
 
-@Native<Int32 Function(Int32, Int32, Int32)>(
-  symbol: 'iey_skip_slot',
-  isLeaf: true,
-)
-external int skipSlot(int size, int current, int delta);
+// Timeline mutations have no I/O. Publish their result before the next UI event.
+Object? timeline(int session, String kind, [Json fields = const {}]) =>
+    _invoke({
+      'op': 'timeline',
+      'session': session,
+      'action': {'kind': kind, ...fields},
+    });

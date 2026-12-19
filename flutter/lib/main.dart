@@ -16,6 +16,7 @@ import 'core/desktop.dart';
 import 'ui/design.dart';
 import 'ui/dashboard.dart';
 import 'ui/library.dart';
+import 'ui/queue.dart';
 import 'ui/login.dart';
 import 'ui/transport.dart';
 import 'ui/workspace.dart';
@@ -312,8 +313,7 @@ class _HomeState extends State<Home> {
         return;
       }
       visit(roots.last);
-      player.source = (kind: 'local', title: '本地音乐', args: <String, dynamic>{});
-      await player.select(files, 0);
+      await player.fromSource(const PlaySource('local', '本地音乐'), files, at: 0);
     } catch (_) {
       if (mounted) message(context, '无法打开所选文件');
     }
@@ -455,12 +455,7 @@ class _HomeState extends State<Home> {
                       ),
                       Expanded(
                         child: switch (kind) {
-                          'queue' => TrackList(
-                            title: '播放队列',
-                            rows: player.queue,
-                            player: player,
-                            empty: const Notice('队列还是空的'),
-                          ),
+                          'queue' => const QueuePanel(pinned: true),
                           'comments' => Feed(
                             key: ValueKey(song.id),
                             page: target,
@@ -540,16 +535,7 @@ class _HomeState extends State<Home> {
       case 'stage':
         return const Stage();
       case 'queue':
-        return TrackList(
-          title: '播放队列',
-          rows: player.queue,
-          player: player,
-          empty: Notice(
-            '队列还是空的',
-            action: '去首页选歌',
-            onTap: () => visit(roots.first),
-          ),
-        );
+        return const QueuePanel();
       case 'likes':
         return TrackList(
           title: page.title,

@@ -1,21 +1,24 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
 import 'catalog.dart';
 import 'account.dart' show library, tracks;
 import 'native.dart';
+import 'timeline.dart';
+export 'timeline.dart' show PlaySource;
 
 typedef Clock = ({int position, int duration});
 
 class Player extends ChangeNotifier {
   final clock = ValueNotifier<Clock>((position: 0, duration: 0));
-  List<Track> _queue = const [];
-  List<Track> get queue => _queue;
-  ({String kind, String title, Json args})? source;
-  int _index = -1;
-  int get index => _index;
-  Track? get track => _index < 0 ? null : _queue[_index];
+  final order = PlaybackQueue();
+  List<Track> get queue => order.songs;
+  PlaySource? get source => order.source;
+  int get index => order.slot;
+  int get mode => order.mode;
+  Track? get track => index < 0 ? null : queue[index];
   bool _playing = false, _busy = false, _ready = false;
   bool get playing => _playing;
   bool get busy => _busy;
@@ -36,10 +39,9 @@ class Player extends ChangeNotifier {
   String quality = 'standard';
   final bands = List<int>.filled(5, 0);
   int balance = 0;
-  int mode = 0;
+
   Timer? _sleep;
   DateTime? stopAt;
-  List<int>? _originalSlots;
 
   bool remember = true;
   String subtitle = 'translation';
@@ -53,12 +55,19 @@ class Player extends ChangeNotifier {
     notifyListeners();
   }
 
-  void restoreQueue(List<Track> rows, int slot, int position, int savedMode) {
+  void restoreQueue(
+    List<Track> rows,
+    int slot,
+    int position,
+    int savedMode, {
+    PlaySource? origin,
+    List<Json>? saved,
+    int? fetched,
+  }) {
     if (track != null || slot < 0 || slot >= rows.length) return;
     final duration = rows[slot].duration;
-    _queue = rows;
-    _index = slot;
-    mode = savedMode.clamp(0, 3);
+    order.mode = savedMode.clamp(0, 3);
+    order.replace(rows, slot, origin, saved: saved, loaded: fetched);
     clock.value = (
       position: position >= 0 && (duration == 0 || position < duration)
           ? position
@@ -158,110 +167,133 @@ class Player extends ChangeNotifier {
   }
 
   Future<void> cycle() async {
-    final next = (mode + 1) % 4;
-    final before = _queue;
-    final slot = index;
-    if (slot < 0) return;
-    if (next == 2) {
-      final order = await send({
-        'op': 'shuffle',
-        'size': queue.length,
-        'current': index,
-      }) as List;
-      if (before != _queue || slot != index) return;
-      _originalSlots = order.cast<int>();
-      _queue = [for (final i in order) before[i as int]];
-      _index = 0;
-    } else if (_originalSlots case final slots?) {
-      final restored = List<Track>.of(before);
-      for (var i = 0; i < slots.length; i++) {
-        restored[slots[i]] = before[i];
-      }
-      _queue = restored;
-      _index = slots[slot];
-      _originalSlots = null;
-    }
-    mode = next;
-    notifyListeners();
-    onLocal?.call('PROGRESS');
-  }
-
-  // A slow playlist response must never replace a subsequent edit or selection.
-  void appendPage(List<Track> expected, List<Track> page) {
-    if (!identical(expected, _queue) || page.isEmpty) return;
-    _queue = [...expected, ...page];
+    if (track == null || roomSelect != null) return;
+    order.changeMode((mode + 1) % 4);
     _edited();
   }
 
-  void enqueue(Track song, {bool next = false}) {
+  bool owns(PlaySource origin) =>
+      track != null && source?.matches(origin) == true;
+
+  bool currentRow(PlaySource origin, List<Track> rows, int at) {
+    final current = track;
+    if (current == null || !_same(current, rows[at])) return false;
+    if (!owns(origin)) return true;
+    final pos = order.position(index);
+    if (pos == at) return true;
+    if (pos >= rows.length && origin.kind == 'playlist') return false;
+    return (pos < 0 || pos >= rows.length || !_same(current, rows[pos])) &&
+        rows.indexWhere((t) => _same(current, t)) == at;
+  }
+
+  static bool _same(Track a, Track b) =>
+      a.id != null ? a.id == b.id : a.path == b.path;
+
+  // A section button controls its queue. A row selects that occurrence,
+  // even after a shuffle or a manual move.
+  Future<void> fromSource(
+    PlaySource origin,
+    List<Track> rows, {
+    int? at,
+    bool shuffle = false,
+    List<int> remaining = const [],
+  }) async {
+    if (!shuffle && at == null && owns(origin)) return toggle();
+    if (rows.isEmpty) return;
+    if (roomSelect != null) return roomSelect!(rows[at ?? 0]);
+    if (!shuffle && at != null && owns(origin)) {
+      if (currentRow(origin, rows, at)) return toggle();
+      if (order.fetched >= rows.length) {
+        for (int i = 0; i < queue.length; i++) {
+          if (order.position(i) == at && _same(rows[at], queue[i])) {
+            return select(queue, i);
+          }
+        }
+      }
+    }
+    if (shuffle) order.mode = 2;
+    final slot = shuffle ? Random().nextInt(rows.length) : at ?? 0;
+    order.replace(rows, slot, origin);
+    final ticket = order.version;
+    await select(queue, index);
+    // The list page may already be gone. Finish loading for this queue only.
+    try {
+      for (
+        var i = 0;
+        i < remaining.length && ticket == order.version;
+        i += 500
+      ) {
+        final ids = remaining.skip(i).take(500).toList();
+        final page = tracks(await library('playlist_songs', {'ids': ids}));
+        if (ticket != order.version) return;
+        order.append(page);
+        _edited();
+      }
+    } catch (_) {
+      if (ticket == order.version) {
+        error = '部分歌曲未能加载，请重新打开歌单';
+        notifyListeners();
+      }
+    }
+  }
+
+  void appendPage(List<Track> expected, List<Track> page) {
+    if (!identical(queue, expected) || page.isEmpty) return;
+    order.append(page);
+    _edited();
+  }
+
+  bool enqueue(Track song, {bool next = false}) {
     if (roomSelect != null) {
       roomSelect!(song);
-      return;
+      return false;
     }
-    if (track == null) {
-      select([song], 0);
-      return;
+    final empty = track == null;
+    if (!order.enqueue(song, next)) return false;
+    if (empty) {
+      selection++;
+      clock.value = (position: 0, duration: song.duration);
     }
-    final at = next ? index + 1 : queue.length;
-    _queue = [...queue.take(at), song, ...queue.skip(at)];
     _edited();
+    return true;
   }
 
   void _edited() {
-    _originalSlots = null;
-    if (mode == 2) mode = 0;
     notifyListeners();
     onLocal?.call('PROGRESS');
   }
 
-  VoidCallback keepCurrent() {
-    final previous = queue;
-    final slot = index;
-    final original = _originalSlots;
-    final lastMode = mode;
-    _index = 0;
-    _queue = [previous[slot]];
-    final shortened = queue;
-    _edited();
-    return () {
-      if (queue != shortened) return;
-      _index = slot;
-      _queue = previous;
-      mode = lastMode;
-      _originalSlots = original;
-      notifyListeners();
-      onLocal?.call('PROGRESS');
-    };
-  }
-
-  void reorder(int from, int to) {
-    if (from == to) return;
-    final rows = [...queue];
-    rows.insert(to, rows.removeAt(from));
-    if (index == from) {
-      _index = to;
-    } else if (from < index && to >= index) {
-      _index--;
-    } else if (from > index && to <= index) {
-      _index++;
-    }
-    _queue = rows;
-    _edited();
-  }
-
-  void remove(int at) {
-    if (queue.length == 1) {
+  void removeCurrent() {
+    if (queue.length <= 1) {
       clear();
       return;
     }
-    final rows = [...queue]..removeAt(at);
-    if (index == at) {
-      select(rows, at % rows.length);
-      return;
+    final rows = [...queue]..removeAt(index);
+    final next = index % rows.length;
+    final snapshot = order.snapshot()..removeAt(index);
+    for (final row in snapshot) {
+      row.remove('originalIndex');
     }
-    if (at < index) _index--;
-    _queue = rows;
+    order.replace(rows, next, source, saved: snapshot, loaded: order.fetched);
+    select(queue, index);
+  }
+
+  void clearPending() {
+    order.clearPending();
     _edited();
+  }
+
+  void reorder(int from, int to) {
+    if (order.move(from, to)) _edited();
+  }
+
+  VoidCallback? removePending(int at) {
+    final undo = order.remove(at);
+    if (undo == null) return null;
+    _edited();
+    return () {
+      if (undo()) _edited();
+    };
   }
 
   void clear() {
@@ -270,16 +302,13 @@ class Player extends ChangeNotifier {
     _ticker?.cancel();
     _sleep?.cancel();
     stopAt = null;
-    _queue = const [];
-    source = null;
+    order.clear();
     _discarded.clear();
     _refill = null;
     format = {};
     sleepAfterSong = false;
-    _originalSlots = null;
-    _index = -1;
+
     _playing = _ready = _busy = false;
-    mode = 0;
     _pending = _pending
         .then((_) async {
           if (readClock()?['playing'] == true) await send({'op': 'pause'});
@@ -326,7 +355,7 @@ class Player extends ChangeNotifier {
       roomEnded!();
       notifyListeners();
     } else {
-      unawaited(step(mode == 1 ? 0 : 1));
+      unawaited(step(mode == 1 && source?.kind != 'fm' ? 0 : 1));
     }
   }
 
@@ -430,10 +459,8 @@ class Player extends ChangeNotifier {
   void adoptQueue(List<Track> rows) {
     final i = rows.indexWhere((s) => s.id == track?.id);
     if (i < 0) return;
-    _queue = rows;
-    _index = i;
-    mode = 0;
-    _originalSlots = null;
+    order.mode = 0;
+    order.replace(rows, i, null);
     notifyListeners();
   }
 
@@ -449,13 +476,13 @@ class Player extends ChangeNotifier {
     _heard = 0;
     _previous = null;
     selection++;
-    if (!identical(rows, _queue)) {
-      _originalSlots = null;
-      if (mode == 2) mode = 0;
+    if (!identical(rows, queue)) {
+      if (remote) order.mode = 0;
+      order.replace(rows, slot, null);
+    } else {
+      order.select(slot);
     }
-    _queue = rows;
-    _index = slot;
-    final song = rows[slot];
+    final song = track!;
     format = {};
     _ready = _playing = false;
     clock.value = (position: 0, duration: song.duration);
@@ -494,7 +521,11 @@ class Player extends ChangeNotifier {
     final at = queue.indexWhere((s) => s.id == id);
     if (at < 0) return;
     if (at == index) await step(1);
-    if (at < queue.length && queue[at].id == id) remove(at);
+    if (at < queue.length && queue[at].id == id && index != at) {
+      final rows = [...queue]..removeAt(at);
+      order.replace(rows, at < index ? index - 1 : index, source);
+      _edited();
+    }
   }
 
   Future<void> _more(bool fallback) async {
@@ -545,7 +576,8 @@ class Player extends ChangeNotifier {
           return;
         }
       }
-      await select(queue, skipSlot(queue.length, index, delta));
+      final slot = order.step(delta);
+      if (slot >= 0) await select(queue, slot);
     }
   }
 
@@ -603,6 +635,7 @@ class Player extends ChangeNotifier {
     _ready = false;
     _ticker?.cancel();
     _sleep?.cancel();
+    order.clear();
     clock.dispose();
     super.dispose();
   }

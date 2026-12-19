@@ -5,6 +5,7 @@ mod account;
 mod library;
 mod multi;
 mod pair;
+mod timeline;
 type JsonResult = Result<Value, &'static str>;
 
 use iey_audio::{DesktopAudioEngine, PlaybackState};
@@ -46,9 +47,9 @@ enum Request {
         bands: Vec<i8>,
         balance: i8,
     },
-    Shuffle {
-        size: i32,
-        current: i32,
+    Timeline {
+        session: i64,
+        action: timeline::Action,
     },
     Charts,
     Songs,
@@ -113,7 +114,7 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
             .set_equalizer(bands, balance)
             .map(|_| Value::Null)
             .map_err(|_| AUDIO),
-        Shuffle { size, current } => Ok(json!(iey_core::queue::shuffled_slots(size, current))),
+        Timeline { session, action } => timeline::execute(session, action),
         Charts => {
             let rows = RUNTIME.block_on(CORE.toplists()).map_err(|_| NETWORK)?;
             Ok(Value::Array(
@@ -257,9 +258,4 @@ pub unsafe extern "C" fn iey_call(input: *const c_char) -> *mut c_char {
 #[no_mangle]
 pub unsafe extern "C" fn iey_free(reply: *mut c_char) {
     drop(CString::from_raw(reply));
-}
-
-#[no_mangle]
-pub extern "C" fn iey_skip_slot(size: i32, current: i32, delta: i32) -> i32 {
-    iey_core::queue::skip_slot(size, current, delta, false, false)
 }

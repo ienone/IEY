@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'catalog.dart';
 import 'player.dart';
+import 'native.dart';
 import 'preferences.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
@@ -37,16 +38,19 @@ class Resume {
           data != null &&
           before == player.selection &&
           player.track == null) {
-        final queue = (jsonDecode(data['queue']) as List)
-            .map((v) => Track.online(v))
-            .toList();
+        final saved = (jsonDecode(data['queue']) as List).cast<Json>();
         player.restoreQueue(
-          queue,
+          saved.map(Track.online).toList(),
           data['index'],
           data['position'],
           data['mode'],
+          saved: saved,
+          fetched: data['fetched'],
+          origin: data['source'] == null
+              ? null
+              : PlaySource.fromJson(jsonDecode(data['source'])),
         );
-        _saved = queue;
+        _saved = player.queue;
       } else if (player.remember &&
           data == null &&
           before == player.selection &&
@@ -112,7 +116,10 @@ class Resume {
         'index': index,
         'position': position,
         'mode': player.mode,
-        if (updated) 'queue': jsonEncode([for (final t in queue) t.toJson()]),
+        'fetched': player.order.fetched,
+        if (player.source != null)
+          'source': jsonEncode(player.source!.toJson()),
+        if (updated) 'queue': jsonEncode(player.order.snapshot()),
       });
       if (ticket == _generation) {
         _saved = queue;

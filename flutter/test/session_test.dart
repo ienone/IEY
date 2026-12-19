@@ -73,14 +73,15 @@ void main() {
     final player = Player();
     addTearDown(player.dispose);
     final rows = [a, b, a];
-    player.restoreQueue(rows, 2, 1700, 0);
-    player.reorder(2, 1);
-    player.appendPage(rows, [b]);
+    player.restoreQueue(rows, 0, 1700, 0);
+    final before = player.queue;
+    player.reorder(1, 0);
+    player.appendPage(before, [b]);
     expect(player.queue, [a, a, b]);
-    expect(player.index, 1);
+    expect(player.index, 0);
     player.appendPage(player.queue, [b]);
     expect(player.queue, [a, a, b, b]);
-    expect(player.index, 1);
+    expect(player.index, 0);
     expect(player.clock.value.position, 1700);
   });
 
@@ -88,7 +89,8 @@ void main() {
     'Room polling yields to local input and stops on account change',
     () async {
       final account = Session()..profile = {'id': 42};
-      final player = Player()..restoreQueue([a, b, file], 0, 90, 0);
+      const current = Track(id: 3, title: 'current', artist: 'artist');
+      final player = Player()..restoreQueue([current, a, b, file], 0, 90, 0);
       final pair = TestPair(player, account);
       addTearDown(account.dispose);
       addTearDown(player.dispose);
@@ -98,12 +100,12 @@ void main() {
       player.reorder(0, 1);
       pair.response.complete({
         'tracks': [],
-        'order': [1, 2],
+        'order': [3, 1, 2],
         'play': null,
       });
       await Future<void>.delayed(Duration.zero);
-      expect(player.queue, [b, a, file]);
-      expect(pair.writes.single['ids'], [2, 1]);
+      expect(player.queue, [current, b, a, file]);
+      expect(pair.writes.single['ids'], [3, 2, 1]);
       account.adopt(null);
       expect(pair.link, isNull);
       player.reorder(0, 1);

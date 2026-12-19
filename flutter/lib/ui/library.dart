@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/native.dart';
-import '../core/account.dart';
 import '../core/player.dart';
 import 'design.dart';
 import 'workspace.dart';
@@ -234,7 +233,7 @@ class _TrackListState extends State<TrackList> {
     final colors = theme.colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(14) > 18;
     final full = MediaQuery.sizeOf(context).width > 970 && !large;
-    final queue = w.page.kind == 'queue';
+
     final player = widget.player;
     final title = widget.title;
     final header = widget.header;
@@ -267,47 +266,26 @@ class _TrackListState extends State<TrackList> {
     final rows = slots == null ? base : [for (final i in slots) base[i]];
     final remaining = filtering ? const <int>[] : widget.remaining;
     final padding = full ? 24.0 : 14.0;
-    Future<void> choose(int index) async {
-      if (queue) {
-        await player.select(base, slots?[index] ?? index);
-        return;
-      }
-      if (player.roomSelect != null) {
-        await player.roomSelect!(rows[index]);
-        return;
-      }
-      player.source = (
-        kind: w.page.kind,
-        title: w.page.title,
-        args: Json.of(widget.sourceArgs ?? w.page.args),
-      );
-      await player.select(rows, index);
-      var expected = rows;
-      try {
-        for (var i = 0; i < remaining.length; i += 500) {
-          if (!identical(player.queue, expected)) return;
-          final ids = remaining.skip(i).take(500).toList();
-          final page = tracks(await library('playlist_songs', {'ids': ids}));
-          if (!identical(player.queue, expected)) return;
-          player.appendPage(expected, page);
-          expected = player.queue;
-        }
-      } catch (_) {
-        if (context.mounted && identical(player.queue, expected)) {
-          message(context, '部分歌曲未能加载，请重新打开歌单');
-        }
-      }
-    }
-
+    final origin = PlaySource(
+      w.page.kind,
+      w.page.title,
+      Json.of(widget.sourceArgs ?? w.page.args),
+      filtering ? '$sort/$query' : '',
+    );
+    final resume = player.owns(origin);
+    final playing = resume && player.playing;
+    void choose({int? index, bool shuffle = false}) => player.fromSource(
+      origin,
+      rows,
+      at: index,
+      shuffle: shuffle,
+      remaining: remaining,
+    );
     Widget row(BuildContext context, int i) {
       final song = rows[i];
       final menuKey = GlobalKey<PopupMenuButtonState<String>>();
       final slot = slots?[i] ?? i;
-      final active = identical(base, player.queue)
-          ? slot == player.index
-          : song.id != null
-          ? player.track?.id == song.id
-          : player.track?.path == song.path;
+      final active = player.currentRow(origin, rows, i);
       return Padding(
         key: ValueKey((song, i)),
         padding: const EdgeInsets.only(bottom: 3),
@@ -321,24 +299,13 @@ class _TrackListState extends State<TrackList> {
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            onTap: () => choose(i),
+            onTap: () => choose(index: i),
             onSecondaryTap: () => menuKey.currentState?.showButtonMenu(),
             onLongPress: () => menuKey.currentState?.showButtonMenu(),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
                 children: [
-                  if (queue && !filtering)
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: const MouseRegion(
-                        cursor: SystemMouseCursors.grab,
-                        child: Padding(
-                          padding: EdgeInsets.only(right: 8),
-                          child: Icon(Icons.drag_indicator_rounded),
-                        ),
-                      ),
-                    ),
                   Artwork(song.cover, size: 46),
                   const SizedBox(width: 12),
                   Expanded(
@@ -435,15 +402,14 @@ class _TrackListState extends State<TrackList> {
                               setState(() => query = v.toLowerCase().trim()),
                         ),
                       ),
-                      if (!queue)
-                        DropdownButton<String>(
-                          value: sort,
-                          items: [
-                            for (final k in ['默认', '歌名', '歌手', '专辑', '时长'])
-                              DropdownMenuItem(value: k, child: Text(k)),
-                          ],
-                          onChanged: (v) => setState(() => sort = v!),
-                        ),
+                      DropdownButton<String>(
+                        value: sort,
+                        items: [
+                          for (final k in ['默认', '歌名', '歌手', '专辑', '时长'])
+                            DropdownMenuItem(value: k, child: Text(k)),
+                        ],
+                        onChanged: (v) => setState(() => sort = v!),
+                      ),
                       Text('${rows.length} 首'),
                     ],
                   ),
@@ -468,64 +434,54 @@ class _TrackListState extends State<TrackList> {
                           filtering ? Icons.close : Icons.manage_search_rounded,
                         ),
                       ),
-                    if (queue && base.isNotEmpty)
-                      PopupMenuButton<String>(
-                        tooltip: '队列操作',
-                        onSelected: (key) async {
-                          if (key == 'keep') {
-                            final undo = player.keepCurrent();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('已清理待播歌曲'),
-                                action: SnackBarAction(
-                                  label: '撤销',
-                                  onPressed: undo,
-                                ),
-                              ),
-                            );
-                          } else if (key == 'clear') {
-                            if (await confirm(context, '清空队列？', '将同时停止播放') &&
-                                context.mounted &&
-                                base == player.queue) {
-                              player.clear();
-                            }
-                          } else if (key == 'save') {
-                            await perform(
-                              context,
-                              () => saveSongs(context, w.session, base),
-                            );
-                          } else if (player.source case final s?) {
-                            w.go(s.kind, s.title, s.args);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          if (player.source != null)
-                            const PopupMenuItem(
-                              value: 'source',
-                              child: Text('回到来源'),
-                            ),
-                          if (w.session.id != null)
-                            const PopupMenuItem(
-                              value: 'save',
-                              child: Text('保存到歌单'),
-                            ),
-                          if (base.length > 1)
-                            const PopupMenuItem(
-                              value: 'keep',
-                              child: Text('清理待播'),
-                            ),
-                          const PopupMenuItem(
-                            value: 'clear',
-                            child: Text('清空队列'),
+                    if (rows.length > 1 &&
+                        origin.kind != 'fm' &&
+                        player.roomSelect == null)
+                      IconButton(
+                        tooltip: '随机播放',
+                        onPressed: () => choose(shuffle: true),
+                        icon: const Icon(Icons.shuffle_rounded),
+                      ),
+                    if (rows.isNotEmpty || resume)
+                      if (!full)
+                        IconButton.filled(
+                          tooltip: playing
+                              ? '暂停'
+                              : resume
+                              ? '继续播放'
+                              : filtering
+                              ? '播放结果'
+                              : '播放全部',
+                          onPressed: () => choose(),
+                          icon: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
                           ),
-                        ],
-                      ),
-                    if (rows.isNotEmpty)
-                      FilledButton.icon(
-                        onPressed: () => choose(0),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: const Text('播放全部'),
-                      ),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: () => choose(),
+                          icon: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          label: SizedBox(
+                            width: 68,
+                            child: Center(
+                              child: Text(
+                                playing
+                                    ? '暂停'
+                                    : resume
+                                    ? '继续播放'
+                                    : filtering
+                                    ? '播放结果'
+                                    : '播放全部',
+                              ),
+                            ),
+                          ),
+                        ),
                   ],
                 ),
               ],
@@ -537,13 +493,10 @@ class _TrackListState extends State<TrackList> {
         else
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padding, 0, padding, 18),
-            sliver: queue && !filtering
-                ? SliverReorderableList(
-                    itemCount: rows.length,
-                    itemBuilder: row,
-                    onReorderItem: player.reorder,
-                  )
-                : SliverList.builder(itemCount: rows.length, itemBuilder: row),
+            sliver: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: row,
+            ),
           ),
         if (footer != null) SliverToBoxAdapter(child: footer),
       ],

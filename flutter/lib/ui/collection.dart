@@ -7,7 +7,7 @@ import 'design.dart';
 import '../core/preferences.dart';
 import 'workspace.dart';
 import 'login.dart';
-import 'dashboard.dart' show startShelf;
+import '../core/player.dart';
 
 class Collection extends StatefulWidget {
   const Collection({super.key});
@@ -376,6 +376,8 @@ class _LikedShelf extends StatelessWidget {
     final w = Workspace.of(context);
     final s = w.session;
     final c = Theme.of(context).colorScheme;
+    const origin = PlaySource('likes', '我喜欢的音乐');
+    final playing = w.player.playing && w.player.owns(origin);
     return Material(
       color: c.primaryFixedDim,
       clipBehavior: Clip.antiAlias,
@@ -456,7 +458,7 @@ class _LikedShelf extends StatelessWidget {
                       Row(
                         children: [
                           IconButton.filled(
-                            tooltip: '播放喜欢的音乐',
+                            tooltip: playing ? '暂停喜欢的音乐' : '播放喜欢的音乐',
                             style: IconButton.styleFrom(
                               minimumSize: const Size.square(54),
                               shape: RoundedRectangleBorder(
@@ -465,14 +467,13 @@ class _LikedShelf extends StatelessWidget {
                             ),
                             onPressed: s.favorites.isEmpty
                                 ? null
-                                : () => startShelf(
-                                    w,
-                                    s.favorites,
-                                    0,
-                                    'likes',
-                                    '我喜欢的音乐',
-                                  ),
-                            icon: const Icon(Icons.play_arrow_rounded),
+                                : () =>
+                                      w.player.fromSource(origin, s.favorites),
+                            icon: Icon(
+                              playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                            ),
                           ),
                           if (list != null && s.favorites.isNotEmpty)
                             IconButton(
@@ -555,12 +556,10 @@ class _OverviewState extends State<_LocalOverview> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () => startShelf(
-                  w,
+                onTap: () => w.player.fromSource(
+                  PlaySource(tab == 0 ? 'cloud' : 'local', sections[tab]),
                   rows,
-                  i,
-                  tab == 0 ? 'cloud' : 'local',
-                  sections[tab],
+                  at: i,
                 ),
               );
             },

@@ -10,6 +10,7 @@ import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/preferences.dart';
+import '../core/player.dart';
 import 'actions.dart';
 import 'design.dart';
 import 'library.dart';
@@ -197,12 +198,13 @@ class ShelfTitle extends StatelessWidget {
     this.trailing,
     this.play,
     this.prominent = false,
+    this.playing = false,
   });
   final String text;
   final VoidCallback open;
   final Widget? trailing;
   final VoidCallback? play;
-  final bool prominent;
+  final bool prominent, playing;
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 52,
@@ -238,7 +240,7 @@ class ShelfTitle extends StatelessWidget {
         ?trailing,
         if (play != null)
           IconButton.filled(
-            tooltip: '播放$text',
+            tooltip: playing ? '暂停$text' : '播放$text',
             style: IconButton.styleFrom(
               minimumSize: Size.square(prominent ? 48 : 40),
               backgroundColor: prominent
@@ -252,26 +254,13 @@ class ShelfTitle extends StatelessWidget {
               ),
             ),
             onPressed: play,
-            icon: const Icon(Icons.play_arrow_rounded),
+            icon: Icon(
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            ),
           ),
       ],
     ),
   );
-}
-
-void startShelf(
-  Workspace w,
-  List<Track> songs,
-  int index,
-  String kind,
-  String title, [
-  Json args = const {},
-]) {
-  if (songs.isEmpty) return;
-  if (w.player.roomSelect == null) {
-    w.player.source = (kind: kind, title: title, args: args);
-  }
-  w.player.select(songs, index);
 }
 
 class RecentMusic extends StatefulWidget {
@@ -314,7 +303,13 @@ class _RecentMusicState extends State<RecentMusic> {
               () => w.go('recent', '最近播放'),
               play: rows.isEmpty
                   ? null
-                  : () => startShelf(w, rows, 0, 'recent', '最近播放'),
+                  : () => w.player.fromSource(
+                      const PlaySource('recent', '最近播放'),
+                      rows,
+                    ),
+              playing:
+                  w.player.playing &&
+                  w.player.owns(const PlaySource('recent', '最近播放')),
             ),
             const SizedBox(height: 6),
             if (rows.isEmpty)
@@ -364,7 +359,13 @@ class _DashboardState extends State<Dashboard> {
                       prominent: true,
                       play: rows.isEmpty
                           ? null
-                          : () => startShelf(w, rows, 0, 'daily', '今日推荐'),
+                          : () => w.player.fromSource(
+                              const PlaySource('daily', '今日推荐'),
+                              rows,
+                            ),
+                      playing:
+                          w.player.playing &&
+                          w.player.owns(const PlaySource('daily', '今日推荐')),
                     ),
                     const SizedBox(height: 4),
                     SizedBox(
@@ -390,10 +391,10 @@ class _DashboardState extends State<Dashboard> {
                               ),
                               padding: const EdgeInsets.all(4),
                               itemSnapping: true,
-                              onTap: (i) =>
-                                  startShelf(w, rows, i, 'daily', '今日推荐'),
+                              enableSplash: false,
                               children: [
-                                for (final song in rows) _HeroCover(song),
+                                for (int i = 0; i < rows.length; i++)
+                                  _DailyCard(rows, i),
                               ],
                             ),
                     ),
@@ -436,6 +437,56 @@ class _DashboardState extends State<Dashboard> {
           ],
         );
       },
+    );
+  }
+}
+
+class _DailyCard extends StatelessWidget {
+  const _DailyCard(this.rows, this.index);
+  final List<Track> rows;
+  final int index;
+  static const origin = PlaySource('daily', '今日推荐');
+  @override
+  Widget build(BuildContext context) {
+    final p = Workspace.of(context).player;
+    final colors = Theme.of(context).colorScheme;
+    final song = rows[index];
+    final active = p.currentRow(origin, rows, index);
+    final playing = active && p.owns(origin) && p.playing;
+    return SongMenuRegion(
+      song: song,
+      index: index,
+      onTap: () => p.fromSource(origin, rows, at: index),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _HeroCover(song),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: AnimatedScale(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              scale: active ? 1 : 0,
+              child: ClipPath(
+                clipper: const _Sun(),
+                child: ColoredBox(
+                  color: colors.tertiary,
+                  child: SizedBox.square(
+                    dimension: 32,
+                    child: Icon(
+                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      size: 18,
+                      color: colors.onTertiary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -522,15 +573,18 @@ class SongPreview extends StatelessWidget {
     super.key,
     this.args = const {},
     this.limit = 4,
+    this.remaining = const [],
   });
   final List<Track> rows;
   final int limit;
+  final List<int> remaining;
   final String kind, title;
   final Json args;
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final c = Theme.of(context).colorScheme;
+    final origin = PlaySource(kind, title, args);
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Column(
@@ -539,12 +593,19 @@ class SongPreview extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
               child: Material(
-                color: song.id == w.player.track?.id
+                color: w.player.currentRow(origin, rows, i)
                     ? c.secondaryContainer
                     : c.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(4),
-                child: InkWell(
-                  onTap: () => startShelf(w, rows, i, kind, title, args),
+                child: SongMenuRegion(
+                  song: song,
+                  index: i,
+                  onTap: () => w.player.fromSource(
+                    origin,
+                    rows,
+                    at: i,
+                    remaining: remaining,
+                  ),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 56),
                     padding: const EdgeInsets.symmetric(
@@ -672,7 +733,11 @@ class _RadioState extends State<_RadioShelf> {
               final song = active ? p.track! : rows.first;
               void play() => active
                   ? p.toggle()
-                  : startShelf(w, rows, 0, 'fm', '私人 FM', {'mode': mode});
+                  : p.fromSource(
+                      PlaySource('fm', '私人 FM', {'mode': mode}),
+                      rows,
+                      at: 0,
+                    );
               void skip() {
                 if (active) {
                   p.step(1);
@@ -863,11 +928,9 @@ class _PreviewState extends State<_PlaylistPreview> {
   int index = 0;
   Json get item => widget.items[index];
   Json get args => {'id': item['id'], 'item': item};
-  Future<List<Track>> fetch() async => tracks(
-    (await library('playlist', {'id': item['id'], 'offset': 0})
-        as Json)['tracks'],
-  );
-  late Future<List<Track>> preview = fetch();
+  Future<Json> fetch() async =>
+      await library('playlist', {'id': item['id'], 'offset': 0}) as Json;
+  late Future<Json> preview = fetch();
   void move(int d) => setState(() {
     index = (index + d) % widget.items.length;
     preview = fetch();
@@ -879,7 +942,14 @@ class _PreviewState extends State<_PlaylistPreview> {
       key: ValueKey(index),
       future: preview,
       builder: (_, snap) {
-        final rows = snap.data ?? [];
+        final rows = snap.hasData
+            ? tracks(snap.data!['tracks'])
+            : const <Track>[];
+        final remaining = (snap.data?['ids'] as List? ?? const [])
+            .skip(100)
+            .cast<int>()
+            .toList();
+        final origin = PlaySource('playlist', item['title'], args);
         void open() => w.go('playlist', item['title'], args);
         return Column(
           children: [
@@ -889,7 +959,8 @@ class _PreviewState extends State<_PlaylistPreview> {
               play: rows.isEmpty
                   ? null
                   : () =>
-                        startShelf(w, rows, 0, 'playlist', item['title'], args),
+                        w.player.fromSource(origin, rows, remaining: remaining),
+              playing: w.player.playing && w.player.owns(origin),
             ),
             const SizedBox(height: 8),
             LayoutBuilder(
@@ -971,6 +1042,7 @@ class _PreviewState extends State<_PlaylistPreview> {
                         item['title'],
                         args: args,
                         limit: 5,
+                        remaining: remaining,
                       );
                 return box.maxWidth >= 712
                     ? Row(
