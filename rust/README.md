@@ -31,11 +31,32 @@ cd app
 
 Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :composeApp:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新两端共用的 Kotlin 绑定。
 
+## Compose 与 Rust 的职责
+
+Android 和桌面端共用 `iey-core` 的业务规则，通过 `iey-ffi` 和生成的 Kotlin 绑定调用。修改导出接口后运行 `./generate-kotlin.sh`，将绑定与调用端一起提交。
+
+| 业务 | Rust | Kotlin 与平台 |
+| --- | --- | --- |
+| 歌曲和历史 | `song_info`、`lyrics`、`history` 解析详情与本地歌词，计算有效收听时长和最近 100 首的归档顺序 | 提供播放器采样，保存历史记录 |
+| 队列 | `queue` 计算随机顺序、越界切歌和恢复位置，按出现次序区分重复歌曲 | 保留分块列表，应用位置变化，执行拖动和撤销，保存队列 |
+| 播放 | `intent`、`playback`、`stream` 处理播放指令、曲终、定时关闭、FM、试听、音质和预取 | 调度异步任务、驱动桌面播放引擎或 Android Media3 |
+| 账号与内容 | `catalog`、`inbox`、`receipts` 处理分页去重、歌单创建结果核对、个人资料、消息和已读计数 | 持有可观察页面状态、收藏状态和安全存储 |
+| 一起听与本地音乐 | `room` 处理邀请、成员选择、心跳和进度校准，`library` 读写兼容旧版的 `library.json` | 运行房间协程，处理平台文件访问、媒体标签及封面 |
+
+队列顺序和房间名单跨语言传递的是位置。保留对应输入快照，按返回下标取出对象，才能区分同一 ID 的不同记录。预取音源和待核对的歌单创建请求跟随账号会话失效。
+
+在仓库根目录运行离线回归。桌面测试中的 `CoreMigrationTest` 经实际原生库验证 Kotlin 调用和本地文件兼容性。
+
+```sh
+(cd rust && cargo test --offline --locked --workspace --lib)
+(cd app && ./gradlew --offline :composeApp:desktopTest :composeApp:compileDebugKotlinAndroid)
+```
+
 ## Kotlin 接口
 
 | 对象 | 同步 | `suspend` |
 | --- | --- | --- |
-| `IeyCore()` | `sessionEpoch`, `profile`, `exportCredentials`, `logout` | `startQrLogin`, `pollQrLogin`, `restore`, `searchTracks`, `searchPlaylists`, `playlistDetail`, `personalizedPlaylists`, `personalizedNewSongs`, `userPlaylists`, `dailyRecommendSongs`, `personalFm`, `toplists`, `recentSongs`, `userPlayRecord`, `likelist`, `likeTrack`, `albumDetail`, `artistTopSongs`, `lyrics`, `resolveStream` |
+| `IeyCore()` | `sessionEpoch`, `profile`, `exportCredentials`, `logout` | `startQrLogin`, `pollQrLogin`, `restore`, `searchTracks`, `searchPlaylists`, `playlistDetail`, `personalizedPlaylists`, `personalizedNewSongs`, `userPlaylists`, `dailyRecommendSongs`, `personalFm`, `toplists`, `recentSongs`, `userPlayRecord`, `likelist`, `likeTrack`, `albumDetail`, `artistTopSongs`, `lyrics`, `resolveStream`, `prepareStream`, `playbackStream`, `songContext`, `inbox`, `publicProfile`, `createPlaylist` |
 | `QrChallenge` | `url` | — |
 | `DesktopAudioEngine()` | `loadUrl`, `play`, `pause`, `seekMs`, `setVolume`, `snapshot` | — |
 
