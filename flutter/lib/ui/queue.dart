@@ -4,7 +4,7 @@ import '../core/catalog.dart';
 import '../core/player.dart';
 import 'actions.dart';
 import 'design.dart';
-import 'manager.dart';
+import 'playlist_destination.dart';
 import 'workspace.dart';
 import 'row_swipe.dart';
 import 'room_songs.dart';

@@ -3,139 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
-import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/track_view.dart';
 import 'design.dart';
 import 'moving_label.dart';
-import 'playlist_editor.dart';
+import 'playlist_destination.dart';
 import 'shelf.dart';
 import 'workspace.dart';
-
-Future<int?> choosePlaylist(
-  BuildContext context,
-  Session session, {
-  required String title,
-  int? exclude,
-}) async {
-  var query = '';
-  while (true) {
-    if (!context.mounted) return null;
-    final id = await showDialog<int>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (context, set) {
-          final items = session.lists
-              .where(
-                (p) =>
-                    p['owner'] == session.id &&
-                    p['favorites'] != true &&
-                    p['id'] != exclude &&
-                    (p['title'] as String).toLowerCase().contains(query),
-              )
-              .toList();
-          return AlertDialog(
-            title: Text(title),
-            content: SizedBox(
-              width: 404,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 8,
-                children: [
-                  TextFormField(
-                    initialValue: query,
-                    decoration: const InputDecoration(
-                      labelText: '查找自建歌单',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.search_rounded),
-                    ),
-                    onChanged: (text) =>
-                        set(() => query = text.trim().toLowerCase()),
-                  ),
-                  if (items.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('没有匹配的歌单'),
-                    )
-                  else
-                    Flexible(
-                      child: SizedBox(
-                        height: math.min(344, items.length * 56.0),
-                        child: ListView.builder(
-                          itemCount: items.length,
-                          itemBuilder: (context, i) {
-                            final item = items[i];
-                            return ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              leading: Artwork(
-                                item['cover'],
-                                size: 40,
-                                playlistId: item['id'],
-                              ),
-                              title: MovingLabel(
-                                item['title'],
-                                hoverOnly: true,
-                              ),
-                              onTap: () =>
-                                  Navigator.pop(dialog, item['id'] as int),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('取消'),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => Navigator.pop(dialog, 0),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('新建歌单'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    if (id != 0) return id;
-    if (!context.mounted || !await editList(context, session)) return null;
-    query = '';
-  }
-}
-
-Future<void> saveSongs(
-  BuildContext context,
-  Session session,
-  List<Track> songs, {
-  int? exclude,
-}) async {
-  final ids = songs.map((e) => e.id).whereType<int>().toSet().toList();
-  if (ids.isEmpty) throw const MusicError('请选择在线歌曲');
-  final id = await choosePlaylist(
-    context,
-    session,
-    title: '将 ${ids.length} 首歌加入歌单',
-    exclude: exclude,
-  );
-  if (id == null || !context.mounted) return;
-  await session.change('edit_tracks', {
-    'id': id,
-    'operation': 'add',
-    'ids': ids,
-  });
-  await session.refresh();
-  if (context.mounted) message(context, '已保存到歌单');
-}
 
 enum PlaylistChange { edited, deleted }
 

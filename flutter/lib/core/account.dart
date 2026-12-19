@@ -263,6 +263,11 @@ class Session extends ChangeNotifier {
     final epoch = _epoch;
     final result = await library(section, {'owner': id, ...args});
     if (_epoch != epoch) throw const MusicError('账号已切换');
+    if (section == 'create') {
+      final created = result as Json;
+      lists = [created, ...lists.where((row) => row['id'] != created['id'])];
+      notifyListeners();
+    }
     if (section == 'save' && args['kind'] != 'playlist') {
       music.changed(args['kind']);
       notifyListeners();

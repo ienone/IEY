@@ -8,7 +8,7 @@ import 'avatar.dart';
 import 'cloud_tools.dart';
 import 'design.dart';
 import 'login.dart';
-import 'manager.dart';
+import 'playlist_destination.dart';
 import 'moving_label.dart';
 import 'playback_options.dart';
 import 'quality_menu.dart';
@@ -378,16 +378,10 @@ class _MenuState extends State<_Menu> {
         login(source, s);
         return;
       }
-      final selected = await choosePlaylist(source, s, title: '收藏到歌单');
-      if (selected == null || !source.mounted) return;
-      await perform(source, () async {
-        final present = await s.change('add', {'id': selected, 'song': id});
-        if (source.mounted) {
-          message(source, present == true ? '这首歌已在歌单中' : '已添加到歌单');
-        }
-        if (lists?['id'] == selected) action.refresh?.call();
-        await s.refresh();
-      });
+      final selected = await saveSongs(source, s, [song], fromSong: true);
+      if (selected != null && source.mounted && lists?['id'] == selected) {
+        action.refresh?.call();
+      }
     }
 
     void advance(bool discard) {
