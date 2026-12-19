@@ -210,7 +210,9 @@ class SongActions extends StatelessWidget {
         '歌曲信息': () => w.go('details', song.title, {'song': song}),
         if (!playback &&
             s.id != null &&
-            ['home', 'daily', 'fm'].contains(w.page.kind))
+            (w.page.kind == 'fm' ||
+                w.daily?.current?.songs.any((row) => row.id == song.id) ==
+                    true))
           '减少此类推荐': () async {
             if (!await confirm(context, '减少此类推荐？', song.title) ||
                 !context.mounted) {

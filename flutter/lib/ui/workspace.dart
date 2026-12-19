@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
 import '../core/catalog.dart';
+import '../core/daily.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import 'login.dart';
@@ -23,6 +24,7 @@ class Workspace extends InheritedWidget {
     required this.local,
     required this.page,
     this.entry,
+    this.daily,
     required super.child,
   });
   final Session session;
@@ -33,6 +35,7 @@ class Workspace extends InheritedWidget {
   final List<Track> local;
   final Destination page;
   final PageVisit? entry;
+  final DailySelections? daily;
   void go(String kind, String title, [Json args = const {}]) =>
       visit(Destination(kind, title, args));
   static Workspace of(BuildContext context) =>

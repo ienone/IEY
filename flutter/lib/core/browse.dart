@@ -66,8 +66,10 @@ class DiscoverFeed {
     return _charts ??= catalog.charts();
   }
 
+  void clearSongs() => _songs = null;
+
   Future<List<Track>> songs({bool refresh = false}) {
-    if (refresh) _songs = null;
+    if (refresh) clearSongs();
     return _songs ??= catalog.songs();
   }
 

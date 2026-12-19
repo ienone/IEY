@@ -281,6 +281,10 @@ pub fn failure(e: IeyError) -> &'static str {
         _ => "暂时无法完成操作，请稍后重试",
     }
 }
+fn edition(selection: iey_core::DailySelection) -> Value {
+    json!({ "tracks": tracks(selection.tracks), "reasons": selection.reasons })
+}
+
 pub async fn execute(request: Library) -> JsonResult {
     use Library::*;
     let api = &*CORE;
@@ -311,9 +315,9 @@ pub async fn execute(request: Library) -> JsonResult {
                 "tracks": tracks(fav.tracks)
             })
         }
-        Daily => tracks(api.daily_recommend_songs().await.map_err(failure)?),
+        Daily => edition(api.today_selection().await.map_err(failure)?),
         Dates => json!(api.recommendation_dates().await.map_err(failure)?),
-        Past { date } => tracks(api.past_selection(&date).await.map_err(failure)?.tracks),
+        Past { date } => edition(api.past_selection(&date).await.map_err(failure)?),
         Recent => {
             let history = api.recent_history(100).await.map_err(failure)?;
             Value::Array(

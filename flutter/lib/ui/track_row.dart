@@ -27,13 +27,16 @@ class TrackRow extends StatefulWidget {
     this.label,
     this.fallbackCover,
     this.wideAt = 840,
+    this.titleFlex = 49,
+    this.first,
   });
   final List<Track> rows;
   final int index;
   final int? ordinal;
   final PlaySource origin;
   final RowStyle style;
-  final bool? last;
+  final bool? first, last;
+  final int titleFlex;
   final String? subtitle, reason, label, fallbackCover;
   final double wideAt;
   final Widget Function(Widget title)? headline;
@@ -65,7 +68,7 @@ class _RowState extends State<TrackRow> {
         : preview
         ? BorderRadius.circular(4)
         : BorderRadius.vertical(
-            top: Radius.circular(i == 0 ? 20 : 4),
+            top: Radius.circular((widget.first ?? i == 0) ? 20 : 4),
             bottom: Radius.circular(last ? 20 : 4),
           );
     final minor = theme.textTheme.bodySmall?.copyWith(
@@ -206,9 +209,9 @@ class _RowState extends State<TrackRow> {
                               Row(
                                 spacing: 12,
                                 children: [
-                                  Expanded(flex: 49, child: name),
+                                  Expanded(flex: widget.titleFlex, child: name),
                                   Expanded(
-                                    flex: 51,
+                                    flex: 100 - widget.titleFlex,
                                     child: MovingLabel(
                                       subtitle,
                                       style: minor,

@@ -74,11 +74,6 @@ class _FeedState extends State<Feed> {
           cards = (data as List).cast<Json>();
           next = cards.length >= 50;
           songs = const [];
-        } else if (kind == 'dates') {
-          cards = [
-            for (final date in data as List) {'title': date},
-          ];
-          songs = const [];
         } else if (kind == 'inbox') {
           final result = data as Json;
           cards = (result['items'] as List).cast<Json>();
@@ -330,12 +325,6 @@ class _FeedState extends State<Feed> {
 
   Widget itemView(Json entry, Workspace w) {
     final s = w.session;
-    if (kind == 'dates') {
-      return ListTile(
-        title: Text(entry['title']),
-        onTap: () => w.go('past', entry['title'], {'date': entry['title']}),
-      );
-    }
     if (kind == 'info') {
       return ListTile(
         title: Text(entry['title']),
@@ -438,8 +427,7 @@ class _FeedState extends State<Feed> {
             ),
           )
         : null;
-    if (category != 'song' ||
-        ['inbox', 'comments', 'dates', 'info'].contains(kind)) {
+    if (category != 'song' || ['inbox', 'comments', 'info'].contains(kind)) {
       return ListView(
         key: PageStorageKey(title),
         padding: const EdgeInsets.all(20),

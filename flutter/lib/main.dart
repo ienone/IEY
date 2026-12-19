@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +23,8 @@ import 'ui/dashboard.dart';
 import 'ui/discovery.dart';
 import 'ui/playlist_browser.dart';
 import 'ui/home.dart';
+import 'core/daily.dart';
+import 'ui/daily.dart';
 import 'ui/library.dart';
 import 'ui/record_page.dart';
 import 'ui/artist_page.dart';
@@ -176,7 +180,24 @@ class _HomeState extends State<Home> {
   List<Track> local = const [];
   int? displayedUser;
   late DiscoverFeed feed = DiscoverFeed(widget.catalog);
-  late Future<List<Track>> songs = homeSongs();
+  late DailySelections daily = DailySelections(feed, guest: session.id == null);
+  Timer? midnight;
+  AppLifecycleListener? lifecycle;
+
+  void followCalendar() {
+    midnight?.cancel();
+    final now = DateTime.now();
+    if (calendarDay(feed.day) != calendarDay(now)) {
+      setState(() {
+        feed = DiscoverFeed(widget.catalog);
+        daily = DailySelections(feed, guest: session.id == null);
+      });
+    }
+    midnight = Timer(
+      DateTime(now.year, now.month, now.day + 1).difference(now),
+      followCalendar,
+    );
+  }
 
   @override
   void initState() {
@@ -208,6 +229,11 @@ class _HomeState extends State<Home> {
     };
     session.addListener(sessionChanged);
     if (widget.restore) {
+      lifecycle = AppLifecycleListener(
+        onResume: followCalendar,
+        onHide: () => midnight?.cancel(),
+      );
+      followCalendar();
       if (widget.resume) resume = Resume(player);
       desktop.enabled = widget.prefs.get('media') != false;
       widget.prefs.addListener(mediaSettings);
@@ -220,9 +246,6 @@ class _HomeState extends State<Home> {
     desktop.enabled = widget.prefs.get('media') != false;
   }
 
-  Future<List<Track>> homeSongs() async => session.id == null
-      ? widget.catalog.songs()
-      : tracks(await library('daily'));
   bool hasTrack = false;
 
   void trackChanged() {
@@ -264,7 +287,7 @@ class _HomeState extends State<Home> {
           }
         });
         feed = DiscoverFeed(widget.catalog);
-        songs = homeSongs();
+        daily = DailySelections(feed, guest: session.id == null);
       }
     });
   }
@@ -437,6 +460,8 @@ class _HomeState extends State<Home> {
 
   @override
   void dispose() {
+    lifecycle?.dispose();
+    midnight?.cancel();
     resume?.dispose();
     multi.dispose();
     pair.dispose();
@@ -653,27 +678,15 @@ class _HomeState extends State<Home> {
       case 'album':
         return const RecordPage();
       case 'daily':
-        return Library(
-          title: session.id == null ? '推荐新歌' : '每日推荐',
-          songs: songs,
-          player: player,
-          retry: () => setState(() => songs = homeSongs()),
-          header: session.id == null
-              ? null
-              : Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => visit(const Destination('dates', '历史推荐')),
-                    child: const Text('历史推荐'),
-                  ),
-                ),
-        );
+      case 'past':
+      case 'dates':
+        return DailyPage(daily, key: ObjectKey(daily));
       case 'home':
         return Dashboard(
           feed: feed,
           key: ValueKey(session.id),
-          daily: songs,
-          retry: () => setState(() => songs = homeSongs()),
+          daily: daily.read(),
+          retry: () => setState(() => daily.retry()),
         );
       case 'settings':
         return SettingsPage(player);
@@ -887,11 +900,8 @@ class _HomeState extends State<Home> {
               queue: toggleDock,
               together: () => showPair(context, multi, visit),
               forget: forget,
-              dismissSong: (song) => setState(
-                () => songs = songs.then(
-                  (rows) => rows.where((t) => t.id != song.id).toList(),
-                ),
-              ),
+              daily: daily,
+              dismissSong: (song) => setState(() => daily.dismiss(song)),
               back: back,
               local: local,
               child: MediaQuery(

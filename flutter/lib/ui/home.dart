@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/browse.dart';
+import '../core/daily.dart';
 import '../core/account.dart';
 import '../core/native.dart';
 import '../core/player.dart';
@@ -263,7 +264,7 @@ class Dashboard extends StatefulWidget {
     required this.retry,
   });
   final DiscoverFeed feed;
-  final Future<List<Track>> daily;
+  final Future<DailyEdition> daily;
   final VoidCallback retry;
   @override
   State<Dashboard> createState() => _DashboardState();
@@ -297,7 +298,7 @@ class _DashboardState extends State<Dashboard> {
             FutureBuilder(
               future: widget.daily,
               builder: (context, snap) {
-                final rows = snap.data ?? const <Track>[];
+                final rows = snap.data?.songs ?? const <Track>[];
                 return Column(
                   children: [
                     ShelfTitle(
