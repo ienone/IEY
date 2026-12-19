@@ -31,7 +31,7 @@ pub struct CatalogEntry {
     pub artists: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CatalogKind {
     Album,
     Artist,
@@ -130,6 +130,15 @@ fn saved_page<T: DeserializeOwned + Into<CatalogEntry>>(
 impl IeyCore {
     pub async fn catalog_saved(&self, kind: CatalogKind, id: u64) -> Result<bool> {
         let (epoch, query) = self.authenticated_snapshot()?;
+        let revision = {
+            let state = self.current(epoch)?;
+            if let Some((when, v)) = state.collections.saved.get(&(kind, id)) {
+                if when.elapsed() < std::time::Duration::from_secs(30) {
+                    return Ok(*v);
+                }
+            }
+            state.collections.revision
+        };
         let query = query.param("id", &id.to_string());
         let body = self.response(
             epoch,
@@ -139,10 +148,21 @@ impl IeyCore {
             },
         )?;
         let data = body.get("data").filter(|v| v.is_object()).unwrap_or(&body);
-        data["isSub"]
+        let result = data["isSub"]
             .as_bool()
             .or_else(|| data["followed"].as_bool())
-            .ok_or_else(|| invalid("missing collection state"))
+            .ok_or_else(|| invalid("missing collection state"))?;
+        let mut state = self.current(epoch)?;
+        if state.collections.revision == revision {
+            if state.collections.saved.len() >= 256 {
+                state.collections.saved.clear()
+            }
+            state
+                .collections
+                .saved
+                .insert((kind, id), (std::time::Instant::now(), result));
+        }
+        Ok(result)
     }
 
     pub async fn set_catalog_saved(
@@ -160,7 +180,15 @@ impl IeyCore {
             CatalogKind::Album => self.client.album_sub(&query).await,
             CatalogKind::Artist => self.client.artist_sub(&query).await,
         };
-        self.response(epoch, response)?;
+        let result = self.response(epoch, response);
+        let mut state = self.current(epoch)?;
+        state.collections.invalidate();
+        state.collections.saved.remove(&(kind, id));
+        result?;
+        state
+            .collections
+            .saved
+            .insert((kind, id), (std::time::Instant::now(), saved));
         Ok(())
     }
 

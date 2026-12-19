@@ -6,7 +6,7 @@ import studio.iey.bindings.PlaybackMode as NativeMode
 import studio.iey.bindings.Availability as NativeAvailability
 import studio.iey.bindings.Quality as NativeQuality
 
-private fun PlaybackMode.native() = when (this) {
+internal fun PlaybackMode.native() = when (this) {
     PlaybackMode.InOrder -> NativeMode.IN_ORDER
     PlaybackMode.RepeatTrack -> NativeMode.REPEAT_TRACK
     PlaybackMode.ListLoop -> NativeMode.LIST_LOOP

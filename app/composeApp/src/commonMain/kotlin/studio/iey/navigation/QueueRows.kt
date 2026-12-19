@@ -1,6 +1,7 @@
 package studio.iey.navigation
 
 import studio.iey.data.PlaybackSession
+import studio.iey.data.PlaybackMode
 import studio.iey.data.TrackSummary
 
 // The source position follows an occurrence when its playback slot changes.
@@ -62,9 +63,22 @@ internal data class RestoredQueue(
 )
 
 internal expect fun restoreQueue(saved: PlaybackSession): RestoredQueue?
-internal expect fun shuffledSlots(size: Int, current: Int): List<Int>
 internal expect fun skipSlot(size: Int, current: Int, delta: Int, radio: Boolean, inOrder: Boolean): Int
-internal expect fun insertionSlot(size: Int, anchor: Int, next: Boolean, inOrder: Boolean): Int
-internal expect fun originalTarget(from: Int, target: Int, movingForward: Boolean): Int
 
-internal fun List<QueueRow>.shuffleRows(current: Int = -1) = shuffledSlots(size, current).map(::get)
+internal data class QueueOrder(val rows: List<QueueRow>, val original: List<QueueRow>?, val slot: Int)
+internal data class QueueMove(val start: Int, val originalFrom: Int, val originalTo: Int)
+internal expect fun createTimeline(): Timeline
+
+internal interface Timeline {
+    fun replace(rows: List<QueueRow>, slot: Int, mode: PlaybackMode, radio: Boolean,
+                original: List<Int>? = null, manual: List<ULong> = emptyList()): QueueOrder
+    fun mode(rows: List<QueueRow>, mode: PlaybackMode): QueueOrder
+    fun select(slot: Int): Boolean
+    fun step(delta: Int): Int
+    fun append(rows: List<QueueRow>, batch: List<QueueRow>): QueueOrder
+    fun enqueue(rows: List<QueueRow>, added: QueueRow, next: Boolean, detached: QueueRow?): QueueOrder?
+    fun clear(rows: List<QueueRow>, detached: QueueRow?): QueueOrder?
+    fun remove(rows: List<QueueRow>, pending: Int): QueueOrder?
+    fun undo(rows: List<QueueRow>, removed: QueueRow): QueueOrder?
+    fun move(from: Int, to: Int): QueueMove?
+}

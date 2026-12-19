@@ -21,16 +21,16 @@ data class LocalPlayHistory(
 
     fun stats(id: ULong) = older[id] ?: plays.firstOrNull { it.track.id == id }?.stats()
 
-    // Only the latest 100 entries need artwork and track metadata.
-    fun adding(newest: List<RecentPlay>): LocalPlayHistory {
-        if (!enabled || newest.isEmpty()) return this
-        val all = newest + plays
-        val (recent, evicted) = orderHistory(all)
-        val archived = older.toMutableMap()
-        for (play in recent) archived.remove(play.track.id)
-        for (play in evicted) play.stats()?.let { archived[play.track.id] = it }
-        return copy(plays = recent, older = archived)
-    }
+}
+
+internal expect fun createJournal(): HistoryJournal
+
+internal interface HistoryJournal {
+    fun restore(saved: LocalPlayHistory, merge: Boolean): LocalPlayHistory
+    fun record(song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory
+    fun credit(song: ULong, seconds: Int): Long?
+    fun enable(on: Boolean)
+    fun clear()
 }
 
 interface PlaybackHistoryStore {
@@ -51,28 +51,33 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
     private var lastSaved: LocalPlayHistory? = null
     private val writeLock = Mutex()
 
+    private val journal = createJournal()
     private var lastSelection: Int? = null
 
     fun record(song: TrackSummary, at: Long, selection: Int? = null) {
         if (!value.enabled) return
-        val prior = value.stats(song.id)
-        val resumed = prior != null && selection != null && lastSelection == selection
-        val event = RecentPlay(song, at, prior?.firstLocalPlayMs ?: at,
-            (prior?.localPlays ?: 0) + if (resumed) 0 else 1, prior?.heardSeconds ?: 0)
-        value = value.adding(listOf(event))
+        value = journal.record(song, at, selection != null && lastSelection == selection)
         lastSelection = selection
     }
 
     fun credit(song: ULong, seconds: Int) {
-        if (!value.enabled || seconds <= 0) return
-        val play = value.plays.firstOrNull { it.track.id == song } ?: return
+        val total = journal.credit(song, seconds) ?: return
         value = value.copy(plays = value.plays.map {
-            if (it === play) it.copy(heardSeconds = it.heardSeconds + seconds) else it
+            if (it.track.id == song) it.copy(heardSeconds = total) else it
         })
     }
 
-    fun enable(enabled: Boolean) { if (ready) value = value.copy(enabled = enabled) }
-    fun clear() { if (ready) value = LocalPlayHistory(enabled = value.enabled) }
+    fun enable(enabled: Boolean) {
+        if (!ready) return
+        journal.enable(enabled)
+        value = value.copy(enabled = enabled)
+    }
+
+    fun clear() {
+        if (!ready) return
+        journal.clear()
+        value = LocalPlayHistory(enabled = value.enabled)
+    }
 
     suspend fun observe(id: String, notice: (String) -> Unit) {
         val disk = store ?: return
@@ -83,13 +88,7 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
                 return
             }
             // Playback may start while the account or its file is being restored.
-            value = if (owner == null && value.plays.isNotEmpty()) {
-                saved.adding(value.plays.map { event ->
-                    val old = saved.stats(event.track.id) ?: return@map event
-                    event.copy(firstLocalPlayMs = old.firstLocalPlayMs,
-                        localPlays = old.localPlays + event.localPlays, heardSeconds = old.heardSeconds + event.heardSeconds)
-                })
-            } else saved
+            value = journal.restore(saved, merge = owner == null)
             lastSaved = saved
             owner = id
             ready = true
@@ -115,5 +114,3 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
         }
     }
 }
-
-internal expect fun orderHistory(rows: List<RecentPlay>): Pair<List<RecentPlay>, List<RecentPlay>>

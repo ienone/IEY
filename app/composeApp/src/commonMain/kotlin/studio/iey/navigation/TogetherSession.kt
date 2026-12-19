@@ -86,10 +86,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     var voteError by mutableStateOf<String?>(null)
         private set
     private val nextRequests = Channel<Pair<String, RoomTrack>>(Channel.CONFLATED)
-    private var locallyPaused = false
-    private var realign = false
-    private var endedEntry: String? = null
-    private var checkSoloPreview = false
+    private val sync = createRoomSession()
     private var historyCursor by mutableStateOf<String?>(null)
     val moreMessages get() = historyCursor != null && messages.size < 500
 
@@ -105,29 +102,18 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     fun trackEnded(song: ULong) {
         val live = multi ?: return
         val entry = live.current?.takeIf { it.song == song }
-        if (entry != null && entry.businessId != endedEntry) {
-            endedEntry = entry.businessId
-            checkSoloPreview = s.stream?.trialRange != null && live.count == 1 && !locallyPaused
-        }
+        if (entry != null) sync.ended(entry.businessId, s.stream?.trialRange != null && live.count == 1)
         refreshQueue.trySend(Unit)
     }
 
     fun pauseLocally(pause: Boolean) {
-        locallyPaused = pause
-        if (!pause) {
-            realign = true
-            refreshQueue.trySend(Unit)
-        }
+        sync.pause(pause)
+        if (!pause) refreshQueue.trySend(Unit)
     }
     private var matchUntil = 0L
     private var owner: ULong? = null
     private var changes = Channel<RoomCommand>(Channel.UNLIMITED)
     private var applying = false
-    private var lastSent = 0uL
-    private var latestInput = 0L
-    private var lastRemote = 0uL
-    private var sharedOrder: List<ULong> = emptyList()
-    private var pendingCommands = 0
 
     fun open() {
         if (s.nickname == null) { s.requestLogin(); return }
@@ -146,13 +132,9 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     private fun setRoom(id: ULong?, value: ListeningRoom?) {
-        if (id != owner || room?.id != value?.id) {
+        if (sync.attach(id, value?.id)) {
             message = null
             multi = null
-            locallyPaused = false
-            realign = false
-            endedEntry = null
-            checkSoloPreview = false
             historyCursor = null
             chatRoom = null
             chatJob?.cancel()
@@ -171,10 +153,6 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             voteError = null
             changes.close()
             changes = Channel(Channel.UNLIMITED)
-            lastRemote = 0uL
-            latestInput = 0L
-            pendingCommands = 0
-            sharedOrder = emptyList()
         }
         owner = id
         room = value
@@ -237,10 +215,9 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     fun record(action: String, song: ULong, playing: Boolean, position: Long, former: ULong = song) {
         if (song.isDeviceSong || multi != null) return
         if (!applying && room != null && s.account?.id == owner) {
-            latestInput++
             // The receiver can resume inline before trySend returns.
-            pendingCommands++
-            if (changes.trySend(RoomCommand(if (former.isDeviceSong) song else former, song, action, playing, position)).isFailure) pendingCommands--
+            sync.begin()
+            if (changes.trySend(RoomCommand(if (former.isDeviceSong) song else former, song, action, playing, position)).isFailure) sync.finish()
         }
     }
 
@@ -273,15 +250,12 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             for (command in outgoing) {
                 if (!active()) break
                 try {
-                    if (pendingCommands > 1 && s.track?.id != command.song) continue
-                    lastSent = maxOf(lastSent + 1u, Clock.System.now().toEpochMilliseconds().toULong())
-                    val order = (s.upcoming.filterNot { it.id.isDeviceSong }.take(1000).map { it.id }).let { ids ->
-                        if (command.song in ids) ids else (ids.take(999) + command.song)
-                    }
-                    if (order != sharedOrder) {
-                        api.publishQueue(me, current, command.song, order, lastSent++)
-                        if (!active()) break
-                        sharedOrder = order
+                    if (sync.pending() > 1 && s.track?.id != command.song) continue
+                    val outgoingPlan = sync.outgoing(command.song, s.upcoming, Clock.System.now().toEpochMilliseconds().toULong())
+                    outgoingPlan.queue?.let { order ->
+                        api.publishQueue(me, current, command.song, order, outgoingPlan.sequence - 1u)
+                        if (!active()) return@launch
+                        sync.publish(order)
                     }
                     // Both GOTO and PLAY can precede the first live decoder
                     // sample. The paused UI still holds the old position.
@@ -293,13 +267,13 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         }
                     }
                     if (!active()) break
-                    if (pendingCommands > 1 && s.track?.id != command.song) continue
-                    val report = if (opening && s.playing && pendingCommands == 1 && s.track?.id == command.song)
+                    if (sync.pending() > 1 && s.track?.id != command.song) continue
+                    val report = if (opening && s.playing && sync.pending() == 1 && s.track?.id == command.song)
                         command.copy(position = s.roomPosition()) else command
-                    api.reportRoomPlayback(me, current, report, lastSent)
+                    api.reportRoomPlayback(me, current, report, outgoingPlan.sequence)
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { if (active()) message = "播放操作未同步，请检查网络" }
-                finally { if (active()) pendingCommands-- }
+                finally { if (active()) sync.finish() }
             }
         }
         var cycle = 0
@@ -314,14 +288,15 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     room = refreshed
                     s.track?.let { api.roomHeartbeat(me, current, it.id, s.playing, s.positionMs) }
                 }
-                val input = latestInput
-                val snapshot = api.roomPlayback(me, current, s.track?.id ?: 0u, sharedOrder)
-                fun applicable() = active() && input == latestInput && pendingCommands == 0
+                val input = sync.ticket()
+                val snapshot = api.roomPlayback(me, current, s.track?.id ?: 0u, sync.order())
+                fun applicable() = active() && sync.applicable(input)
                 if (applicable()) {
                     val command = snapshot.playback
                     val incoming = snapshot.order
-                    val changed = incoming.isNotEmpty() && incoming != sharedOrder
-                    val applyPlay = command != null && acceptCommand(command, lastRemote, me, latestInput != 0L)
+                    val plan = sync.poll(input, snapshot)
+                    val changed = plan?.changed == true
+                    val applyPlay = command != null && plan?.play == true
                     if (changed || applyPlay) {
                         val known = s.upcoming.associateBy { it.id }.toMutableMap()
                         s.track?.let { known[it.id] = it }
@@ -331,19 +306,18 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         if (applicable()) {
                             if (changed) {
                                 s.adoptRoomQueue(incoming.mapNotNull(known::get))
-                                sharedOrder = incoming
+                                sync.publish(incoming)
                             }
                             if (applyPlay) {
                                 val song = known[command.song] ?: error("房间歌曲暂不可用")
-                                val elapsed = if (command.playing) (roomEpochMillis() - command.sequence.toLong())
-                                    .coerceIn(0, song.durationMs) else 0
+                                val position = sync.position(command, song.durationMs)
                                 applying = true
-                                try { s.applyRoomPlayback(song, command.playing, (command.position + elapsed).coerceIn(0, song.durationMs)) }
+                                try { s.applyRoomPlayback(song, command.playing, position) }
                                 finally { applying = false }
                             }
                         }
                     }
-                    if (command != null && applicable()) lastRemote = maxOf(lastRemote, command.sequence)
+                    if (command != null && applicable()) sync.acknowledge(input, command.sequence)
                 }
                 if (message == "正在重新连接房间") message = null
             } catch (cancel: CancellationException) { throw cancel }
@@ -452,24 +426,23 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             val now = s.track ?: error("请先播放一首在线歌曲")
             val original = s.upcoming
             check(!now.id.isDeviceSong && original.none { it.id.isDeviceSong }) { "双人房队列仅支持在线歌曲" }
-            check(pendingCommands == 0) { "正在同步播放队列，请稍后再试" }
+            check(sync.pending() == 0) { "正在同步播放队列，请稍后再试" }
             val present = original.mapTo(hashSetOf()) { it.id }
             val base = if (present.add(now.id)) listOf(now) + original else original
             val next = base + unique.filter { present.add(it.id) }
             check(next.size <= 1000) { "双人房队列最多支持 1000 首，请减少所选歌曲" }
             val ids = next.map { it.id }
-            if (ids != sharedOrder) {
-                val input = ++latestInput
-                pendingCommands++
+            if (ids != sync.order()) {
+                val input = sync.begin()
                 try {
-                    lastSent = maxOf(lastSent + 1u, Clock.System.now().toEpochMilliseconds().toULong())
-                    api.publishQueue(me, current, now.id, ids, lastSent)
+                    val sequence = sync.sequence(Clock.System.now().toEpochMilliseconds().toULong())
+                    api.publishQueue(me, current, now.id, ids, sequence)
                     if (!active()) return@operation
-                    check(latestInput == input && original === s.upcoming) { "播放队列已变更，请重新确认" }
+                    check(sync.ticket() == input && original === s.upcoming) { "播放队列已变更，请重新确认" }
                     if (next.size != original.size) s.adoptRoomQueue(next)
-                    sharedOrder = ids
+                    sync.publish(ids)
                 } finally {
-                    if (active()) pendingCommands--
+                    if (active()) sync.finish()
                 }
             }
             unique.forEach(added)
@@ -605,8 +578,6 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     private suspend fun followMulti(me: ULong, current: String) = coroutineScope {
-        var lastSong: String? = null
-        var lastVersion: String? = null
         var cycle = 0
         var interval = 0L
         val heartbeat = RoomHeartbeat()
@@ -614,7 +585,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         var songInfo: Job? = null
         while (isActive && multi?.id == current) {
             if (interval > 0) {
-                val wait = heartbeat.nextDelay(interval, endedEntry != null || multi?.current == null)
+                val wait = heartbeat.nextDelay(interval, sync.awaiting() || multi?.current == null)
                 if (withTimeoutOrNull(wait) { refreshQueue.receive() } != null) cycle = 0
                 if (multi?.id != current) break
             } else interval = 3000L
@@ -627,30 +598,19 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 val elapsed = start.elapsedNow().inWholeMilliseconds
                 val live = multi?.takeIf { it.id == current } ?: break
                 val version = info.text("version") ?: live.version
-                val stale = (version?.toLongOrNull() ?: Long.MAX_VALUE) < (lastVersion?.toLongOrNull() ?: 0L)
-                if (stale) continue
                 val currentTrack = info.playingTrack(live.current)
                 val sampled = info.text("playedTime")?.toLongOrNull()
                 val time = sampled ?: live.playedMs
-                val changed = lastSong != currentTrack?.businessId
-                val newEntry = changed && currentTrack != null && currentTrack.businessId != endedEntry
-                if (newEntry) {
-                    endedEntry = null
-                    checkSoloPreview = false
-                }
-                // Use the midpoint of the round trip as the sample time.
-                // If others can still hear the full song, wait for its real end.
-                val duration = info.text("songDuration")?.toLongOrNull()?.takeIf { it > 0 }
-                val alignment = currentTrack?.let {
-                    roomAlignment(time, elapsed, duration.takeIf { sampled != null }, s.roomPosition(),
-                        it.businessId == endedEntry, s.stream?.trialRange != null && live.count > 1,
-                        locallyPaused, s.playing, changed || s.track?.id != it.song, realign || info.text("forceSync") == "true")
-                }
-                heartbeat.update(alignment?.endAfterMs?.let { start + it.milliseconds }, newEntry)
+                val duration = info.text("songDuration")?.toLongOrNull()?.takeIf { it > 0 && sampled != null }
+                val decision = sync.sample(currentTrack?.businessId, version, time, elapsed, duration, s.roomPosition(),
+                    s.stream?.trialRange != null && live.count > 1, s.playing, s.track?.id != currentTrack?.song,
+                    info.text("forceSync") == "true") ?: continue
+                val changed = decision.changed
+                heartbeat.update(decision.endAfterMs?.let { start + it.milliseconds }, decision.newEntry)
                 multi = live.copy(current = currentTrack, playedMs = time, version = version)
                 // During short retries only poll playback. Defer member and
                 // history requests until a new entry or normal cadence.
-                if (heartbeat.checkingBoundary && !checkSoloPreview && !newEntry && !realign) continue
+                if (heartbeat.checkingBoundary && !decision.checkPreview && !decision.newEntry && !decision.realign) continue
                 if (changed) {
                     songInfo?.cancel()
                     if (currentTrack != null) songInfo = launch {
@@ -665,16 +625,16 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         multi = active.copy(current = entry.withVoteInfo(detail))
                     }
                 }
-                if (currentTrack != null && alignment?.align == true) {
+                if (currentTrack != null && decision.align) {
                     val track = s.track?.takeIf { it.id == currentTrack.song }
                         ?: api.roomTracks(me, listOf(currentTrack.song)).firstOrNull()
-                    if (track != null && multi?.id == current && !locallyPaused) {
+                    if (track != null && multi?.id == current && !sync.paused()) {
                         val adjusted = time + start.elapsedNow().inWholeMilliseconds - elapsed / 2
                         s.applyRoomPlayback(track, true, adjusted.coerceIn(0L, (track.durationMs - 100).coerceAtLeast(0)))
-                        realign = false
+                        sync.aligned()
                     }
                 }
-                val preview = currentTrack?.takeIf { checkSoloPreview && it.businessId == endedEntry }
+                val preview = currentTrack?.takeIf { decision.checkPreview }
                 if (preview != null || cycle % 3 == 0 || interval >= 15000 && visible) {
                     val status = call(me, "status")
                     val snapshot = status.multiRoom()
@@ -695,8 +655,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         // Only a fresh confirmation of this exact solo entry
                         // may request a skip. Never retry an ambiguous write.
                         if (preview != null && snapshot.current?.businessId == preview.businessId) {
-                            checkSoloPreview = false
-                            if (snapshot.soloSkip(me, snapshot.current.song == preview.song, locallyPaused, busy)) {
+                            if (sync.confirmPreview(preview.businessId) &&
+                                snapshot.soloSkip(me, snapshot.current.song == preview.song, sync.paused(), busy)) {
                                 operate(4, preview.song, preview.businessId)
                                 continue
                             }
@@ -709,7 +669,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     }
                 }
                 // Slow paginated history must never hold up the playback heartbeat.
-                if (cycle == 0 || changed || version != lastVersion || cycle % 5 == 0 && lists?.isActive != true) {
+                if (cycle == 0 || changed || decision.newVersion || cycle % 5 == 0 && lists?.isActive != true) {
                     lists?.cancel()
                     val fetchMembers = cycle == 0 || members.size < (multi?.count ?: live.count)
                     lists = launch {
@@ -728,8 +688,6 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         }
                     }
                 }
-                lastSong = currentTrack?.businessId
-                lastVersion = version
                 cycle++
                 if (message == "正在重新连接房间") message = null
             } catch (cancel: CancellationException) { throw cancel }

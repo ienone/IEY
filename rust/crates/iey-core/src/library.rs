@@ -104,20 +104,7 @@ pub fn edit(
             entries.push(entry);
         }
     }
-    let temp = dir.join(format!("library-{}.tmp", fastrand::u64(..)));
-    let mut output = fs::File::create_new(&temp)?;
-    let write = || -> io::Result<()> {
-        let mut buffer = io::BufWriter::new(&mut output);
-        serde_json::to_writer(&mut buffer, &entries)?;
-        io::Write::flush(&mut buffer)?;
-        drop(buffer);
-        drop(output);
-        fs::rename(&temp, dir.join("library.json"))
-    };
-    if let Err(e) = write() {
-        let _ = fs::remove_file(&temp);
-        return Err(e);
-    }
+    crate::storage::atomic(&dir.join("library.json"), &entries)?;
     if let Some(id) = remove {
         let _ = fs::remove_file(dir.join(format!("{id}.cover")));
     }

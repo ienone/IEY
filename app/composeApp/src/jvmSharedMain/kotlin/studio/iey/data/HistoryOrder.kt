@@ -1,6 +1,30 @@
 package studio.iey.data
 
-internal actual fun orderHistory(rows: List<RecentPlay>): Pair<List<RecentPlay>, List<RecentPlay>> {
-    val order = studio.iey.bindings.recentOrder(rows.map { it.track.id }, rows.map { it.playedAtMs ?: Long.MIN_VALUE })
-    return order.current.map { rows[it.toInt()] } to order.archived.map { rows[it.toInt()] }
+import studio.iey.bindings.Journal
+import studio.iey.bindings.ListeningJournal
+import studio.iey.bindings.LocalArtist
+import studio.iey.bindings.LocalSong
+import studio.iey.bindings.PlayEvent
+import studio.iey.bindings.PlayStats as NativeStats
+
+internal fun TrackSummary.nativeSong() = LocalSong(id, name, artists, album, durationMs, coverUrl,
+    artistRefs.map { LocalArtist(it.id, it.name) }, albumId)
+internal fun LocalSong.track() = TrackSummary(id, name, artists, album, durationMs, coverUrl,
+    artistRefs.map { ArtistRef(it.id, it.name) }, albumId)
+
+internal fun LocalPlayHistory.journal() = Journal(enabled, plays.map {
+    PlayEvent(it.track.nativeSong(), it.playedAtMs, it.firstLocalPlayMs, it.localPlays, it.heardSeconds)
+}, older.mapValues { (_, s) -> NativeStats(s.firstLocalPlayMs, s.localPlays, s.heardSeconds) })
+
+internal fun Journal.history() = LocalPlayHistory(enabled, plays.map {
+    RecentPlay(it.track.track(), it.playedAtMs, it.firstLocalPlayMs, it.localPlays, it.heardSeconds)
+}, older.mapValues { (_, s) -> SongStats(s.firstLocalPlayMs, s.localPlays, s.heardSeconds) })
+
+internal actual fun createJournal(): HistoryJournal = object : HistoryJournal {
+    private val core = ListeningJournal()
+    override fun restore(saved: LocalPlayHistory, merge: Boolean) = core.restore(saved.journal(), merge).history()
+    override fun record(song: TrackSummary, at: Long, resumed: Boolean) = core.record(song.nativeSong(), at, resumed).history()
+    override fun credit(song: ULong, seconds: Int) = core.credit(song, seconds)
+    override fun enable(on: Boolean) = core.enable(on)
+    override fun clear() = core.clear()
 }

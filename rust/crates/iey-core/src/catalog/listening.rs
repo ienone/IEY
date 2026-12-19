@@ -86,7 +86,13 @@ impl IeyCore {
         let query = query
             .param("id", &song_id.to_string())
             .param("like", if like { "true" } else { "false" });
-        self.response(epoch, self.client.like(&query).await)?;
+        let outcome = self.response(epoch, self.client.like(&query).await);
+        let mut state = self.current(epoch)?;
+        if outcome.is_err() {
+            state.collections.likes = None
+        }
+        state.collections.liked(song_id, like);
+        outcome?;
         Ok(())
     }
 
@@ -95,7 +101,9 @@ impl IeyCore {
         let query = query
             .param("id", &playlist_id.to_string())
             .param("t", if saved { "1" } else { "2" });
-        self.response(epoch, self.client.playlist_subscribe(&query).await)?;
+        let result = self.response(epoch, self.client.playlist_subscribe(&query).await);
+        self.current(epoch)?.collections.invalidate();
+        result?;
         Ok(())
     }
 }

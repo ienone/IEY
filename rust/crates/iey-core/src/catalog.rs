@@ -211,6 +211,15 @@ impl IeyCore {
             description: Option<String>,
         }
         let (epoch, q) = self.snapshot()?;
+        let revision = {
+            let state = self.current(epoch)?;
+            if offset == 0 && limit > 0 {
+                if let Some(page) = state.collections.page(id, limit) {
+                    return Ok(page);
+                }
+            }
+            state.collections.revision
+        };
         let mut body = self.response(
             epoch,
             self.client
@@ -224,7 +233,7 @@ impl IeyCore {
         let ids: Vec<_> = details.ids.into_iter().map(|track| track.id).collect();
         let range = page(ids.len(), offset, limit);
         let tracks = self.ordered_tracks(epoch, q, &ids[range.clone()]).await?;
-        Ok(PlaylistDetail {
+        let page = PlaylistDetail {
             cover_url: details.summary.cover_url.clone(),
             creator_name: details.summary.creator_name.clone(),
             summary: details.summary,
@@ -233,7 +242,12 @@ impl IeyCore {
             tracks,
             description: details.description,
             track_ids: (range.end < ids.len()).then_some(ids),
-        })
+        };
+        let mut state = self.current(epoch)?;
+        if revision == state.collections.revision {
+            state.collections.remember(&page, limit)
+        }
+        Ok(page)
     }
 
     pub async fn playlist_songs(&self, ids: Vec<u64>) -> Result<Vec<TrackSummary>> {

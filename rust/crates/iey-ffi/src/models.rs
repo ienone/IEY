@@ -544,3 +544,10 @@ struct RequestPlan {
     new_selection: bool,
     advance_clock: bool,
 }
+
+pub use iey_core::Favorites;
+#[uniffi::remote(Record)]
+struct Favorites {
+    ids: Vec<u64>,
+    tracks: Vec<TrackSummary>,
+}

@@ -52,6 +52,8 @@ use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum BridgeError {
+    #[error("storage: {reason}")]
+    Storage { reason: String },
     #[error("login required")]
     LoginRequired,
     #[error("invalid credentials")]
@@ -108,6 +110,9 @@ impl IeyCore {
             inner: iey_core::IeyCore::new(),
         })
     }
+    pub fn liked(&self, id: u64) -> Result<Option<bool>, BridgeError> {
+        Ok(self.inner.liked(id)?)
+    }
     pub fn session_epoch(&self) -> Result<u64, BridgeError> {
         Ok(self.inner.session_epoch()?)
     }
@@ -142,6 +147,7 @@ macro_rules! forward_core {
 }
 
 forward_core! {
+    fn favorites(owner:u64) -> Favorites;
     fn add_playlist_song(owner: u64, playlist: u64, song: u64) -> PlaylistAddition;
     fn album_detail(album_id: u64) -> AlbumDetail;
     fn artist_albums(id: u64, offset: u32, limit: u32) -> Vec<CatalogEntry>;
@@ -535,3 +541,6 @@ mod room;
 pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
     iey_core::search_history(terms, query)
 }
+mod storage;
+mod sync;
+mod timeline;

@@ -126,6 +126,7 @@ impl IeyCore {
             .param("pid", &playlist.to_string())
             .param("tracks", &song.to_string());
         let write = self.response(epoch, self.client.playlist_tracks(&query).await);
+        self.current(epoch)?.collections.invalidate();
         // Also reconcile a lost response. A retry must never append the song twice.
         let after = self.playlist_detail(playlist, 0, 0).await;
         drop(self.current(epoch)?);
@@ -226,7 +227,9 @@ impl IeyCore {
 
     pub async fn delete_playlist(&self, owner: u64, id: u64) -> Result<()> {
         let (epoch, q, _) = self.editable_list(owner, id).await?;
-        self.response(epoch, self.client.playlist_delete(&q).await)?;
+        let result = self.response(epoch, self.client.playlist_delete(&q).await);
+        self.current(epoch)?.collections.invalidate();
+        result?;
         Ok(())
     }
 
@@ -255,6 +258,7 @@ impl IeyCore {
                 .await
         };
         let write = self.response(epoch, result);
+        self.current(epoch)?.collections.invalidate();
         let after = self.playlist_detail(id, 0, 0).await?;
         drop(self.current(epoch)?);
         let actual = membership(after)?;

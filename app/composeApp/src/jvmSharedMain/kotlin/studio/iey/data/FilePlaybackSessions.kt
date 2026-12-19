@@ -4,90 +4,59 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
-import okio.FileSystem
 import okio.IOException
 import okio.Path
-import kotlin.uuid.Uuid
+import studio.iey.bindings.BridgeException
+import studio.iey.bindings.Cursor
+import studio.iey.bindings.QueueData
+import studio.iey.bindings.SessionFiles
 
-/** Queue edits and small progress updates are atomic independently. A cursor belongs to one queue revision. */
-@OptIn(kotlin.uuid.ExperimentalUuidApi::class, kotlinx.serialization.ExperimentalSerializationApi::class)
-internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessionStore, PlaybackHistoryStore, InboxReadStore {
-    override suspend fun readReceipts(owner: ULong) = access {
-        decode<Map<String, Long>>(directory / "$owner.receipts").orEmpty()
-    }
-
-    override suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>) = access {
-        fs.createDirectories(directory)
-        write(directory / "$owner.receipts", marks)
-    }
-
-    @Serializable private data class QueueFile(val revision: String, val queue: SavedQueue, val initial: Playhead)
-    @Serializable private data class CursorFile(val revision: String, val head: Playhead)
-
-    private val fs = FileSystem.SYSTEM
-    private val json = Json { ignoreUnknownKeys = true }
+/** Serialize disk access per store. Only an edited queue needs a metadata transfer. */
+internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore, PlaybackHistoryStore, InboxReadStore {
+    private val files = SessionFiles(directory.toString())
     private val lock = Mutex()
-    private class Saved(val owner: String, val revision: String, val session: PlaybackSession)
-    private var saved: Saved? = null
-
-    private inline fun <reified T> decode(path: Path): T? = try {
-        if (fs.exists(path)) fs.read(path) { json.decodeFromStream<T>(inputStream()) } else null
-    } catch (_: SerializationException) { null }
-
-    private inline fun <reified T> write(path: Path, data: T) {
-        val temp = directory / "${path.name}.${Uuid.random()}.tmp"
-        try {
-            fs.write(temp) { json.encodeToStream(data, outputStream()) }
-            fs.atomicMove(temp, path)
-        } finally {
-            fs.delete(temp)
-        }
-    }
+    private var listener: String? = null
+    private var previous: PlaybackSession? = null
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {
-        lock.withLock { block() }
-    }
-
-    override suspend fun read(owner: String): PlaybackSession? = access {
-        // A missing or unreadable queue must be written again even if playback is unchanged.
-        saved = null
-        val file = try { decode<QueueFile>(directory / "$owner.queue") } catch (_: IOException) { null }
-            ?: return@access null
-        val point = try { decode<CursorFile>(directory / "$owner.position") } catch (_: IOException) { null }
-        val head = point?.takeIf { it.revision == file.revision }?.head ?: file.initial
-        PlaybackSession(file.queue, head).also { saved = Saved(owner, file.revision, it) }
-    }
-
-    override suspend fun save(owner: String, value: PlaybackSession): Unit = access {
-        val old = saved
-        if (old == null || old.owner != owner || old.session.queue != value.queue) {
-            fs.createDirectories(directory)
-            val revision = Uuid.random().toString()
-            write(directory / "$owner.queue", QueueFile(revision, value.queue, value.head))
-            saved = Saved(owner, revision, value)
-        } else if (old.session.head != value.head) {
-            write(directory / "$owner.position", CursorFile(old.revision, value.head))
-            saved = Saved(owner, old.revision, value)
+        lock.withLock {
+            try { block() } catch (error: BridgeException.Storage) {
+                throw IOException(error.message, error)
+            }
         }
+    }
+
+    override suspend fun read(owner: String) = access {
+        previous = null
+        val saved = files.load(owner) ?: return@access null
+        val q = saved.queue
+        val head = saved.head
+        val queue = SavedQueue(q.tracks.map { it.track() }, q.originalIds, q.source, q.fetched,
+            q.manualIds.toSet(), q.playlistOrder, q.originalSlots, q.sourcePositions)
+        listener = owner
+        PlaybackSession(queue, Playhead(head.songId, head.positionMs, head.queueIndex)).also { previous = it }
+    }
+
+    override suspend fun save(owner: String, value: PlaybackSession) = access {
+        val old = previous?.takeIf { owner == listener }
+        if (old == value) return@access
+        val queue = value.queue.takeUnless { it == old?.queue }?.let {
+            QueueData(it.tracks.map { song -> song.nativeSong() }, it.originalIds, it.source, it.fetched,
+                it.manualIds.toList(), it.playlistOrder, it.originalSlots, it.sourcePositions)
+        }
+        val head = value.head
+        files.save(owner, queue, Cursor(head.songId, head.positionMs, head.queueIndex))
+        listener = owner
+        previous = value
     }
 
     override suspend fun clear(owner: String) = access {
-        if (saved?.owner == owner) saved = null
-        fs.delete(directory / "$owner.queue")
-        fs.delete(directory / "$owner.position")
+        if (listener == owner) previous = null
+        files.clear(owner)
     }
 
-    override suspend fun readHistory(owner: String): LocalPlayHistory = access {
-        decode<LocalPlayHistory>(directory / "$owner.history") ?: LocalPlayHistory()
-    }
-
-    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = access {
-        fs.createDirectories(directory)
-        write(directory / "$owner.history", value)
-    }
+    override suspend fun readHistory(owner: String) = access { files.history(owner).history() }
+    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = access { files.saveHistory(owner, value.journal()) }
+    override suspend fun readReceipts(owner: ULong) = access { files.receipts(owner.toString()) }
+    override suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>) = access { files.saveReceipts(owner.toString(), marks) }
 }

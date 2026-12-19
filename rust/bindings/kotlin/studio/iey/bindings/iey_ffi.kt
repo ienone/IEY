@@ -644,281 +644,379 @@ internal object IntegrityCheckingUniffiLib {
         uniffiCheckApiChecksums(this)
     }
     external fun uniffi_iey_ffi_checksum_func_local_lyrics(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_parse_message(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_read_local_audio(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_recent_order(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_search_history(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_edit_library(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_import_slots(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_read_library(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_change_quality(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_dispatch(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_finish_track(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_is_excerpt(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_radio_candidates(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_restart(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_insertion_slot(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_original_target(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_restore_queue(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_resume_point(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_shuffled_slots(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_skip_slot(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_acknowledged(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_read_through(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_received(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_accept_command(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_alignment(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_checked_pair_line(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_heartbeat(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_invitation_link(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_parse_invitation(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_participant_slots(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_func_solo_skip(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_pause(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_play(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_seek_ms(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_equalizer(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_volume(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_snapshot(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_artist_albums(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_artist_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_browse_playlists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_catalog_saved(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_change_playlist_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_change_song_comment(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_lyrics(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_comment_replies(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_create_playlist(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_delete_cloud_song(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_delete_playlist(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_dislike_daily(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_edit_playlist_info(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_export_credentials(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_heart_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_inbox(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_listener_details(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_login_email(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_code(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_password(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_logout(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_lyric_search(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_lyrics(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_match_cloud_song(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_new_releases(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_past_selection(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_personal_fm(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_new_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_playback_stream(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_categories(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_detail(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_prepare_stream(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_public_profile(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_radio_mode(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_recent_songs(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_report_listen(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_room_action(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_saved_catalog(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_search_albums(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_search_artists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_search_playlists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_search_terms(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_search_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_send_login_code(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_set_catalog_saved(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_similar_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_song_comment_count(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_song_context(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_song_hearts(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_song_qualities(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_beat(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_create(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_join(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_leave(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_poll(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_queue(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_report(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_status(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_together_tracks(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_toplists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_track_detail(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_user_play_record(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_ieycore_user_playlists(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_listenclock_discontinuity(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_listenclock_finish(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_listenclock_reset(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_listenclock_sample(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_pageindex_accept(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_method_qrchallenge_url(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_constructor_desktopaudioengine_new(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_constructor_ieycore_new(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_constructor_listenclock_new(
-    ): Int
-    external fun uniffi_iey_ffi_checksum_constructor_pageindex_new(
-    ): Int
-    external fun ffi_iey_ffi_uniffi_contract_version(
-    ): Int
+): Int
+external fun uniffi_iey_ffi_checksum_func_parse_message(
+): Int
+external fun uniffi_iey_ffi_checksum_func_read_local_audio(
+): Int
+external fun uniffi_iey_ffi_checksum_func_recent_order(
+): Int
+external fun uniffi_iey_ffi_checksum_func_search_history(
+): Int
+external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
+): Int
+external fun uniffi_iey_ffi_checksum_func_edit_library(
+): Int
+external fun uniffi_iey_ffi_checksum_func_import_slots(
+): Int
+external fun uniffi_iey_ffi_checksum_func_read_library(
+): Int
+external fun uniffi_iey_ffi_checksum_func_change_quality(
+): Int
+external fun uniffi_iey_ffi_checksum_func_dispatch(
+): Int
+external fun uniffi_iey_ffi_checksum_func_finish_track(
+): Int
+external fun uniffi_iey_ffi_checksum_func_is_excerpt(
+): Int
+external fun uniffi_iey_ffi_checksum_func_radio_candidates(
+): Int
+external fun uniffi_iey_ffi_checksum_func_restart(
+): Int
+external fun uniffi_iey_ffi_checksum_func_insertion_slot(
+): Int
+external fun uniffi_iey_ffi_checksum_func_original_target(
+): Int
+external fun uniffi_iey_ffi_checksum_func_restore_queue(
+): Int
+external fun uniffi_iey_ffi_checksum_func_resume_point(
+): Int
+external fun uniffi_iey_ffi_checksum_func_shuffled_slots(
+): Int
+external fun uniffi_iey_ffi_checksum_func_skip_slot(
+): Int
+external fun uniffi_iey_ffi_checksum_func_acknowledged(
+): Int
+external fun uniffi_iey_ffi_checksum_func_read_through(
+): Int
+external fun uniffi_iey_ffi_checksum_func_received(
+): Int
+external fun uniffi_iey_ffi_checksum_func_accept_command(
+): Int
+external fun uniffi_iey_ffi_checksum_func_alignment(
+): Int
+external fun uniffi_iey_ffi_checksum_func_checked_pair_line(
+): Int
+external fun uniffi_iey_ffi_checksum_func_heartbeat(
+): Int
+external fun uniffi_iey_ffi_checksum_func_invitation_link(
+): Int
+external fun uniffi_iey_ffi_checksum_func_parse_invitation(
+): Int
+external fun uniffi_iey_ffi_checksum_func_participant_slots(
+): Int
+external fun uniffi_iey_ffi_checksum_func_solo_skip(
+): Int
+external fun uniffi_iey_ffi_checksum_func_remote_position(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_pause(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_play(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_seek_ms(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_equalizer(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_set_volume(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_snapshot(
+): Int
+external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_waveform(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_add_playlist_song(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_album_detail(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_artist_albums(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_artist_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_artist_top_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_browse_playlists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_catalog_saved(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_change_playlist_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_change_song_comment(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_lyrics(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_cloud_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_comment_replies(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_create_playlist(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_daily_recommend_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_delete_cloud_song(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_delete_playlist(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_dialing_regions(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_dislike_daily(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_edit_playlist_info(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_export_credentials(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_favorites(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_heart_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_inbox(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_liked(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_listener_details(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_login_email(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_code(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_login_phone_password(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_logout(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_lyric_search(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_lyrics(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_match_cloud_song(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_new_releases(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_past_selection(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_personal_fm(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_new_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_personalized_playlists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_playback_stream(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_categories(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_detail(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_playlist_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_poll_qr_login(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_prepare_stream(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_public_profile(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_radio_mode(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_recent_songs(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_recommendation_dates(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_report_listen(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_room_action(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_saved_catalog(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_search_albums(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_search_artists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_search_playlists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_search_terms(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_search_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_send_login_code(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_session_epoch(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_set_catalog_saved(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_similar_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_song_comment_count(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_song_context(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_song_hearts(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_song_qualities(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_start_qr_login(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_today_selection(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_beat(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_create(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_join(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_leave(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_poll(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_queue(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_report(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_status(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_together_tracks(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_toplists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_track_detail(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_user_play_record(
+): Int
+external fun uniffi_iey_ffi_checksum_method_ieycore_user_playlists(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listenclock_discontinuity(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listenclock_finish(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listenclock_reset(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listenclock_sample(
+): Int
+external fun uniffi_iey_ffi_checksum_method_pageindex_accept(
+): Int
+external fun uniffi_iey_ffi_checksum_method_qrchallenge_url(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listeningjournal_clear(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listeningjournal_credit(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listeningjournal_enable(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listeningjournal_record(
+): Int
+external fun uniffi_iey_ffi_checksum_method_listeningjournal_restore(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_clear(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_history(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_load(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_receipts(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_save(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_save_history(
+): Int
+external fun uniffi_iey_ffi_checksum_method_sessionfiles_save_receipts(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_acknowledge(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_aligned(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_applicable(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_attach(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_awaiting(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_begin(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_confirm_preview(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_ended(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_finish(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_order(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_outgoing(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_pause(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_paused(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_pending(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_poll(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_publish(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_sample(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_sequence(
+): Int
+external fun uniffi_iey_ffi_checksum_method_roomsession_ticket(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_append(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_change_mode(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_clear_pending(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_enqueue(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_move_pending(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_order(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_remove(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_replace(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_select(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_step(
+): Int
+external fun uniffi_iey_ffi_checksum_method_playbackqueue_undo(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_desktopaudioengine_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_ieycore_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_listenclock_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_pageindex_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_listeningjournal_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_sessionfiles_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_roomsession_new(
+): Int
+external fun uniffi_iey_ffi_checksum_constructor_playbackqueue_new(
+): Int
+external fun ffi_iey_ffi_uniffi_contract_version(
+): Int
 
-        
+    
 }
 
 internal object UniffiLib {
@@ -1005,12 +1103,16 @@ external fun uniffi_iey_ffi_fn_method_ieycore_edit_playlist_info(`ptr`: Long,`ow
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_favorites(`ptr`: Long,`owner`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_heart_tracks(`ptr`: Long,`owner`: Long,`playlist`: Long,`song`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_inbox(`ptr`: Long,`owner`: Long,`section`: RustBuffer.ByValue,`peer`: Long,`cursor`: Long,`message`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_liked(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_listener_details(`ptr`: Long,`owner`: Long,
@@ -1161,6 +1263,114 @@ external fun uniffi_iey_ffi_fn_free_qrchallenge(`handle`: Long,uniffi_out_err: U
 ): Unit
 external fun uniffi_iey_ffi_fn_method_qrchallenge_url(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_clone_listeningjournal(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_listeningjournal(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_listeningjournal_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_listeningjournal_clear(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_listeningjournal_credit(`ptr`: Long,`id`: Long,`seconds`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_listeningjournal_enable(`ptr`: Long,`on`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_listeningjournal_record(`ptr`: Long,`track`: RustBuffer.ByValue,`at`: Long,`resumed`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_listeningjournal_restore(`ptr`: Long,`data`: RustBuffer.ByValue,`merge`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_clone_sessionfiles(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_sessionfiles(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_sessionfiles_new(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_sessionfiles_clear(`ptr`: Long,`owner`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_sessionfiles_history(`ptr`: Long,`owner`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_sessionfiles_load(`ptr`: Long,`owner`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_sessionfiles_receipts(`ptr`: Long,`owner`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_sessionfiles_save(`ptr`: Long,`owner`: RustBuffer.ByValue,`queue`: RustBuffer.ByValue,`head`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_sessionfiles_save_history(`ptr`: Long,`owner`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_sessionfiles_save_receipts(`ptr`: Long,`owner`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_clone_roomsession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_roomsession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_roomsession_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_roomsession_acknowledge(`ptr`: Long,`ticket`: Long,`sequence`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_aligned(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_applicable(`ptr`: Long,`ticket`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_roomsession_attach(`ptr`: Long,`owner`: RustBuffer.ByValue,`room`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_roomsession_awaiting(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_roomsession_begin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_roomsession_confirm_preview(`ptr`: Long,`entry`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_roomsession_ended(`ptr`: Long,`entry`: RustBuffer.ByValue,`soloPreview`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_finish(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_order(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_roomsession_outgoing(`ptr`: Long,`song`: Long,`order`: RustBuffer.ByValue,`now`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_roomsession_pause(`ptr`: Long,`value`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_paused(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_roomsession_pending(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun uniffi_iey_ffi_fn_method_roomsession_poll(`ptr`: Long,`ticket`: Long,`ids`: RustBuffer.ByValue,`sender`: Long,`sequence`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_roomsession_publish(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_method_roomsession_sample(`ptr`: Long,`data`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_roomsession_sequence(`ptr`: Long,`now`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_roomsession_ticket(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_clone_playbackqueue(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_free_playbackqueue(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Unit
+external fun uniffi_iey_ffi_fn_constructor_playbackqueue_new(uniffi_out_err: UniffiRustCallStatus, 
+): Long
+external fun uniffi_iey_ffi_fn_method_playbackqueue_append(`ptr`: Long,`batch`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_change_mode(`ptr`: Long,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_clear_pending(`ptr`: Long,`detached`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_enqueue(`ptr`: Long,`entry`: RustBuffer.ByValue,`next`: Byte,`detached`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_move_pending(`ptr`: Long,`from`: Int,`to`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_order(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_remove(`ptr`: Long,`at`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_replace(`ptr`: Long,`rows`: RustBuffer.ByValue,`slot`: Int,`mode`: RustBuffer.ByValue,`radio`: Byte,`original`: RustBuffer.ByValue,`manual`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_playbackqueue_select(`ptr`: Long,`slot`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_method_playbackqueue_step(`ptr`: Long,`delta`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun uniffi_iey_ffi_fn_method_playbackqueue_undo(`ptr`: Long,`key`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_local_lyrics(`source`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_parse_message(`row`: RustBuffer.ByValue,`owner`: Long,`contacts`: Byte,uniffi_out_err: UniffiRustCallStatus, 
@@ -1225,6 +1435,8 @@ external fun uniffi_iey_ffi_fn_func_participant_slots(`ids`: RustBuffer.ByValue,
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_solo_skip(`reported`: Byte,`count`: Int,`users`: RustBuffer.ByValue,`me`: Long,`sameSong`: Byte,`paused`: Byte,`busy`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
+external fun uniffi_iey_ffi_fn_func_remote_position(`sequence`: Long,`position`: Long,`now`: Long,`playing`: Byte,`duration`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): Long
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1440,6 +1652,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_func_solo_skip() != 65230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_func_remote_position() != 6089) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file() != 22636) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1530,6 +1745,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_export_credentials() != 36604) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_favorites() != 27823) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_heart_tracks() != 11449) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1537,6 +1755,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_like_track() != 5162) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_liked() != 6039) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_likelist() != 48065) {
@@ -1740,6 +1961,132 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_qrchallenge_url() != 53284) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_listeningjournal_clear() != 52931) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_listeningjournal_credit() != 17765) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_listeningjournal_enable() != 62258) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_listeningjournal_record() != 17909) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_listeningjournal_restore() != 33138) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_clear() != 46274) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_history() != 37463) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_load() != 19187) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_receipts() != 27107) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_save() != 62632) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_save_history() != 49876) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_sessionfiles_save_receipts() != 51466) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_acknowledge() != 28710) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_aligned() != 19499) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_applicable() != 49022) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_attach() != 24024) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_awaiting() != 50660) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_begin() != 55250) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_confirm_preview() != 64943) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_ended() != 57269) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_finish() != 30875) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_order() != 15494) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_outgoing() != 15613) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_pause() != 26114) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_paused() != 1470) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_pending() != 50506) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_poll() != 3152) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_publish() != 30723) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_sample() != 8399) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_sequence() != 32007) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_roomsession_ticket() != 57734) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_append() != 62592) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_change_mode() != 50200) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_clear_pending() != 32951) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_enqueue() != 41273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_move_pending() != 4478) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_order() != 26573) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_remove() != 18424) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_replace() != 41115) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_select() != 57737) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_step() != 962) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_playbackqueue_undo() != 54913) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_constructor_desktopaudioengine_new() != 46062) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1750,6 +2097,18 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_constructor_pageindex_new() != 13935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_constructor_listeningjournal_new() != 30974) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_constructor_sessionfiles_new() != 5415) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_constructor_roomsession_new() != 22397) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_constructor_playbackqueue_new() != 60732) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -2704,11 +3063,15 @@ public interface IeyCoreInterface {
     
     fun `exportCredentials`(): kotlin.String?
     
+    suspend fun `favorites`(`owner`: kotlin.ULong): Favorites
+    
     suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): List<TrackSummary>
     
     suspend fun `inbox`(`owner`: kotlin.ULong, `section`: kotlin.String, `peer`: kotlin.ULong, `cursor`: kotlin.Long, `message`: kotlin.String): InboxPage
     
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
+    
+    fun `liked`(`id`: kotlin.ULong): kotlin.Boolean?
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
     
@@ -3383,6 +3746,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `favorites`(`owner`: kotlin.ULong) : Favorites {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_favorites(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeFavorites.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+    
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong) : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -3443,6 +3827,20 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
         BridgeException.ErrorHandler,
     )
     }
+
+    
+    @Throws(BridgeException::class)override fun `liked`(`id`: kotlin.ULong): kotlin.Boolean? {
+            return FfiConverterOptionalBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_ieycore_liked(
+        it,
+        FfiConverterULong.lower(`id`),_status)
+}
+    }
+    )
+    }
+    
 
     
     @Throws(BridgeException::class)
@@ -5147,6 +5545,322 @@ public object FfiConverterTypeListenClock: FfiConverter<ListenClock, Long> {
 //
 
 
+public interface ListeningJournalInterface {
+    
+    fun `clear`()
+    
+    fun `credit`(`id`: kotlin.ULong, `seconds`: kotlin.Int): kotlin.Long?
+    
+    fun `enable`(`on`: kotlin.Boolean)
+    
+    fun `record`(`track`: LocalSong, `at`: kotlin.Long, `resumed`: kotlin.Boolean): Journal
+    
+    fun `restore`(`data`: Journal, `merge`: kotlin.Boolean): Journal
+    
+    companion object
+}
+
+open class ListeningJournal: Disposable, AutoCloseable, ListeningJournalInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_constructor_listeningjournal_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_iey_ffi_fn_free_listeningjournal(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_iey_ffi_fn_clone_listeningjournal(handle, status)
+        }
+    }
+
+    override fun `clear`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_listeningjournal_clear(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `credit`(`id`: kotlin.ULong, `seconds`: kotlin.Int): kotlin.Long? {
+            return FfiConverterOptionalLong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_listeningjournal_credit(
+        it,
+        FfiConverterULong.lower(`id`),FfiConverterInt.lower(`seconds`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `enable`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_listeningjournal_enable(
+        it,
+        FfiConverterBoolean.lower(`on`),_status)
+}
+    }
+    
+    
+
+    override fun `record`(`track`: LocalSong, `at`: kotlin.Long, `resumed`: kotlin.Boolean): Journal {
+            return FfiConverterTypeJournal.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_listeningjournal_record(
+        it,
+        FfiConverterTypeLocalSong.lower(`track`),FfiConverterLong.lower(`at`),FfiConverterBoolean.lower(`resumed`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `restore`(`data`: Journal, `merge`: kotlin.Boolean): Journal {
+            return FfiConverterTypeJournal.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_listeningjournal_restore(
+        it,
+        FfiConverterTypeJournal.lower(`data`),FfiConverterBoolean.lower(`merge`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeListeningJournal: FfiConverter<ListeningJournal, Long> {
+    override fun lower(value: ListeningJournal): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): ListeningJournal {
+        return ListeningJournal(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): ListeningJournal {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: ListeningJournal) = 8UL
+
+    override fun write(value: ListeningJournal, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 public interface PageIndexInterface {
     
     fun `accept`(`ids`: List<kotlin.ULong>): List<kotlin.UInt>
@@ -5405,6 +6119,414 @@ public object FfiConverterTypePageIndex: FfiConverter<PageIndex, Long> {
 //
 
 
+public interface PlaybackQueueInterface {
+    
+    fun `append`(`batch`: List<Entry>): Order
+    
+    fun `changeMode`(`mode`: PlaybackMode): Order
+    
+    fun `clearPending`(`detached`: Entry?): Order?
+    
+    fun `enqueue`(`entry`: Entry, `next`: kotlin.Boolean, `detached`: Entry?): Order?
+    
+    fun `movePending`(`from`: kotlin.Int, `to`: kotlin.Int): RowMove?
+    
+    fun `order`(): Order
+    
+    fun `remove`(`at`: kotlin.Int): Order?
+    
+    fun `replace`(`rows`: List<Entry>, `slot`: kotlin.Int, `mode`: PlaybackMode, `radio`: kotlin.Boolean, `original`: List<kotlin.Int>?, `manual`: List<kotlin.ULong>): Order
+    
+    fun `select`(`slot`: kotlin.Int): kotlin.Boolean
+    
+    fun `step`(`delta`: kotlin.Int): kotlin.Int
+    
+    fun `undo`(`key`: kotlin.Long): Order?
+    
+    companion object
+}
+
+open class PlaybackQueue: Disposable, AutoCloseable, PlaybackQueueInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_constructor_playbackqueue_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_iey_ffi_fn_free_playbackqueue(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_iey_ffi_fn_clone_playbackqueue(handle, status)
+        }
+    }
+
+    override fun `append`(`batch`: List<Entry>): Order {
+            return FfiConverterTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_append(
+        it,
+        FfiConverterSequenceTypeEntry.lower(`batch`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `changeMode`(`mode`: PlaybackMode): Order {
+            return FfiConverterTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_change_mode(
+        it,
+        FfiConverterTypePlaybackMode.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `clearPending`(`detached`: Entry?): Order? {
+            return FfiConverterOptionalTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_clear_pending(
+        it,
+        FfiConverterOptionalTypeEntry.lower(`detached`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `enqueue`(`entry`: Entry, `next`: kotlin.Boolean, `detached`: Entry?): Order? {
+            return FfiConverterOptionalTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_enqueue(
+        it,
+        FfiConverterTypeEntry.lower(`entry`),FfiConverterBoolean.lower(`next`),FfiConverterOptionalTypeEntry.lower(`detached`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `movePending`(`from`: kotlin.Int, `to`: kotlin.Int): RowMove? {
+            return FfiConverterOptionalTypeRowMove.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_move_pending(
+        it,
+        FfiConverterInt.lower(`from`),FfiConverterInt.lower(`to`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `order`(): Order {
+            return FfiConverterTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_order(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `remove`(`at`: kotlin.Int): Order? {
+            return FfiConverterOptionalTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_remove(
+        it,
+        FfiConverterInt.lower(`at`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `replace`(`rows`: List<Entry>, `slot`: kotlin.Int, `mode`: PlaybackMode, `radio`: kotlin.Boolean, `original`: List<kotlin.Int>?, `manual`: List<kotlin.ULong>): Order {
+            return FfiConverterTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_replace(
+        it,
+        FfiConverterSequenceTypeEntry.lower(`rows`),FfiConverterInt.lower(`slot`),FfiConverterTypePlaybackMode.lower(`mode`),FfiConverterBoolean.lower(`radio`),FfiConverterOptionalSequenceInt.lower(`original`),FfiConverterSequenceULong.lower(`manual`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `select`(`slot`: kotlin.Int): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_select(
+        it,
+        FfiConverterInt.lower(`slot`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `step`(`delta`: kotlin.Int): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_step(
+        it,
+        FfiConverterInt.lower(`delta`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `undo`(`key`: kotlin.Long): Order? {
+            return FfiConverterOptionalTypeOrder.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_playbackqueue_undo(
+        it,
+        FfiConverterLong.lower(`key`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlaybackQueue: FfiConverter<PlaybackQueue, Long> {
+    override fun lower(value: PlaybackQueue): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): PlaybackQueue {
+        return PlaybackQueue(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): PlaybackQueue {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: PlaybackQueue) = 8UL
+
+    override fun write(value: PlaybackQueue, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
 public interface QrChallengeInterface {
     
     fun `url`(): kotlin.String
@@ -5555,6 +6677,879 @@ public object FfiConverterTypeQrChallenge: FfiConverter<QrChallenge, Long> {
     override fun allocationSize(value: QrChallenge) = 8UL
 
     override fun write(value: QrChallenge, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface RoomSessionInterface {
+    
+    fun `acknowledge`(`ticket`: kotlin.ULong, `sequence`: kotlin.ULong)
+    
+    fun `aligned`()
+    
+    fun `applicable`(`ticket`: kotlin.ULong): kotlin.Boolean
+    
+    fun `attach`(`owner`: kotlin.ULong?, `room`: kotlin.String?): kotlin.Boolean
+    
+    fun `awaiting`(): kotlin.Boolean
+    
+    fun `begin`(): kotlin.ULong
+    
+    fun `confirmPreview`(`entry`: kotlin.String): kotlin.Boolean
+    
+    fun `ended`(`entry`: kotlin.String, `soloPreview`: kotlin.Boolean)
+    
+    fun `finish`()
+    
+    fun `order`(): List<kotlin.ULong>
+    
+    fun `outgoing`(`song`: kotlin.ULong, `order`: List<kotlin.ULong>, `now`: kotlin.ULong): Outgoing
+    
+    fun `pause`(`value`: kotlin.Boolean)
+    
+    fun `paused`(): kotlin.Boolean
+    
+    fun `pending`(): kotlin.UInt
+    
+    fun `poll`(`ticket`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sender`: kotlin.ULong, `sequence`: kotlin.ULong): PollPlan?
+    
+    fun `publish`(`ids`: List<kotlin.ULong>)
+    
+    fun `sample`(`data`: MultiSample): MultiPlan?
+    
+    fun `sequence`(`now`: kotlin.ULong): kotlin.ULong
+    
+    fun `ticket`(): kotlin.ULong
+    
+    companion object
+}
+
+open class RoomSession: Disposable, AutoCloseable, RoomSessionInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_constructor_roomsession_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_iey_ffi_fn_free_roomsession(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_iey_ffi_fn_clone_roomsession(handle, status)
+        }
+    }
+
+    override fun `acknowledge`(`ticket`: kotlin.ULong, `sequence`: kotlin.ULong)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_acknowledge(
+        it,
+        FfiConverterULong.lower(`ticket`),FfiConverterULong.lower(`sequence`),_status)
+}
+    }
+    
+    
+
+    override fun `aligned`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_aligned(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `applicable`(`ticket`: kotlin.ULong): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_applicable(
+        it,
+        FfiConverterULong.lower(`ticket`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `attach`(`owner`: kotlin.ULong?, `room`: kotlin.String?): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_attach(
+        it,
+        FfiConverterOptionalULong.lower(`owner`),FfiConverterOptionalString.lower(`room`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `awaiting`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_awaiting(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `begin`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_begin(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `confirmPreview`(`entry`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_confirm_preview(
+        it,
+        FfiConverterString.lower(`entry`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `ended`(`entry`: kotlin.String, `soloPreview`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_ended(
+        it,
+        FfiConverterString.lower(`entry`),FfiConverterBoolean.lower(`soloPreview`),_status)
+}
+    }
+    
+    
+
+    override fun `finish`()
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_finish(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    override fun `order`(): List<kotlin.ULong> {
+            return FfiConverterSequenceULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_order(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `outgoing`(`song`: kotlin.ULong, `order`: List<kotlin.ULong>, `now`: kotlin.ULong): Outgoing {
+            return FfiConverterTypeOutgoing.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_outgoing(
+        it,
+        FfiConverterULong.lower(`song`),FfiConverterSequenceULong.lower(`order`),FfiConverterULong.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `pause`(`value`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_pause(
+        it,
+        FfiConverterBoolean.lower(`value`),_status)
+}
+    }
+    
+    
+
+    override fun `paused`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_paused(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `pending`(): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_pending(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `poll`(`ticket`: kotlin.ULong, `ids`: List<kotlin.ULong>, `sender`: kotlin.ULong, `sequence`: kotlin.ULong): PollPlan? {
+            return FfiConverterOptionalTypePollPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_poll(
+        it,
+        FfiConverterULong.lower(`ticket`),FfiConverterSequenceULong.lower(`ids`),FfiConverterULong.lower(`sender`),FfiConverterULong.lower(`sequence`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `publish`(`ids`: List<kotlin.ULong>)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_publish(
+        it,
+        FfiConverterSequenceULong.lower(`ids`),_status)
+}
+    }
+    
+    
+
+    override fun `sample`(`data`: MultiSample): MultiPlan? {
+            return FfiConverterOptionalTypeMultiPlan.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_sample(
+        it,
+        FfiConverterTypeMultiSample.lower(`data`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `sequence`(`now`: kotlin.ULong): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_sequence(
+        it,
+        FfiConverterULong.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `ticket`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_roomsession_ticket(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRoomSession: FfiConverter<RoomSession, Long> {
+    override fun lower(value: RoomSession): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): RoomSession {
+        return RoomSession(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): RoomSession {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: RoomSession) = 8UL
+
+    override fun write(value: RoomSession, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface SessionFilesInterface {
+    
+    fun `clear`(`owner`: kotlin.String)
+    
+    fun `history`(`owner`: kotlin.String): Journal
+    
+    fun `load`(`owner`: kotlin.String): Checkpoint?
+    
+    fun `receipts`(`owner`: kotlin.String): Map<kotlin.String, kotlin.Long>
+    
+    fun `save`(`owner`: kotlin.String, `queue`: QueueData?, `head`: Cursor)
+    
+    fun `saveHistory`(`owner`: kotlin.String, `data`: Journal)
+    
+    fun `saveReceipts`(`owner`: kotlin.String, `data`: Map<kotlin.String, kotlin.Long>)
+    
+    companion object
+}
+
+open class SessionFiles: Disposable, AutoCloseable, SessionFilesInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`dir`: kotlin.String) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_constructor_sessionfiles_new(
+    
+        FfiConverterString.lower(`dir`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_iey_ffi_fn_free_sessionfiles(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_iey_ffi_fn_clone_sessionfiles(handle, status)
+        }
+    }
+
+    
+    @Throws(BridgeException::class)override fun `clear`(`owner`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_clear(
+        it,
+        FfiConverterString.lower(`owner`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(BridgeException::class)override fun `history`(`owner`: kotlin.String): Journal {
+            return FfiConverterTypeJournal.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_history(
+        it,
+        FfiConverterString.lower(`owner`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BridgeException::class)override fun `load`(`owner`: kotlin.String): Checkpoint? {
+            return FfiConverterOptionalTypeCheckpoint.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_load(
+        it,
+        FfiConverterString.lower(`owner`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BridgeException::class)override fun `receipts`(`owner`: kotlin.String): Map<kotlin.String, kotlin.Long> {
+            return FfiConverterMapStringLong.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_receipts(
+        it,
+        FfiConverterString.lower(`owner`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(BridgeException::class)override fun `save`(`owner`: kotlin.String, `queue`: QueueData?, `head`: Cursor)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_save(
+        it,
+        FfiConverterString.lower(`owner`),FfiConverterOptionalTypeQueueData.lower(`queue`),FfiConverterTypeCursor.lower(`head`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(BridgeException::class)override fun `saveHistory`(`owner`: kotlin.String, `data`: Journal)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_save_history(
+        it,
+        FfiConverterString.lower(`owner`),FfiConverterTypeJournal.lower(`data`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(BridgeException::class)override fun `saveReceipts`(`owner`: kotlin.String, `data`: Map<kotlin.String, kotlin.Long>)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_method_sessionfiles_save_receipts(
+        it,
+        FfiConverterString.lower(`owner`),FfiConverterMapStringLong.lower(`data`),_status)
+}
+    }
+    
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSessionFiles: FfiConverter<SessionFiles, Long> {
+    override fun lower(value: SessionFiles): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): SessionFiles {
+        return SessionFiles(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): SessionFiles {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: SessionFiles) = 8UL
+
+    override fun write(value: SessionFiles, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -5859,6 +7854,44 @@ public object FfiConverterTypeCatalogEntry: FfiConverterRustBuffer<CatalogEntry>
 
 
 
+data class Checkpoint (
+    val `queue`: QueueData
+    , 
+    val `head`: Cursor
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCheckpoint: FfiConverterRustBuffer<Checkpoint> {
+    override fun read(buf: ByteBuffer): Checkpoint {
+        return Checkpoint(
+            FfiConverterTypeQueueData.read(buf),
+            FfiConverterTypeCursor.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Checkpoint) = (
+            FfiConverterTypeQueueData.allocationSize(value.`queue`) +
+            FfiConverterTypeCursor.allocationSize(value.`head`)
+    )
+
+    override fun write(value: Checkpoint, buf: ByteBuffer) {
+            FfiConverterTypeQueueData.write(value.`queue`, buf)
+            FfiConverterTypeCursor.write(value.`head`, buf)
+    }
+}
+
+
+
 data class CloudLibrary (
     val `tracks`: List<TrackSummary>
     , 
@@ -5983,6 +8016,49 @@ public object FfiConverterTypeContact: FfiConverterRustBuffer<Contact> {
 
 
 
+data class Cursor (
+    val `songId`: kotlin.ULong
+    , 
+    val `positionMs`: kotlin.Long
+    , 
+    val `queueIndex`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCursor: FfiConverterRustBuffer<Cursor> {
+    override fun read(buf: ByteBuffer): Cursor {
+        return Cursor(
+            FfiConverterULong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Cursor) = (
+            FfiConverterULong.allocationSize(value.`songId`) +
+            FfiConverterLong.allocationSize(value.`positionMs`) +
+            FfiConverterInt.allocationSize(value.`queueIndex`)
+    )
+
+    override fun write(value: Cursor, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`songId`, buf)
+            FfiConverterLong.write(value.`positionMs`, buf)
+            FfiConverterInt.write(value.`queueIndex`, buf)
+    }
+}
+
+
+
 data class DailySelection (
     val `tracks`: List<TrackSummary>
     , 
@@ -6064,6 +8140,82 @@ public object FfiConverterTypeDialingRegion: FfiConverterRustBuffer<DialingRegio
             FfiConverterString.write(value.`en`, buf)
             FfiConverterString.write(value.`code`, buf)
             FfiConverterString.write(value.`locale`, buf)
+    }
+}
+
+
+
+data class Entry (
+    val `key`: kotlin.Long
+    , 
+    val `song`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEntry: FfiConverterRustBuffer<Entry> {
+    override fun read(buf: ByteBuffer): Entry {
+        return Entry(
+            FfiConverterLong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Entry) = (
+            FfiConverterLong.allocationSize(value.`key`) +
+            FfiConverterULong.allocationSize(value.`song`)
+    )
+
+    override fun write(value: Entry, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`key`, buf)
+            FfiConverterULong.write(value.`song`, buf)
+    }
+}
+
+
+
+data class Favorites (
+    val `ids`: List<kotlin.ULong>
+    , 
+    val `tracks`: List<TrackSummary>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFavorites: FfiConverterRustBuffer<Favorites> {
+    override fun read(buf: ByteBuffer): Favorites {
+        return Favorites(
+            FfiConverterSequenceULong.read(buf),
+            FfiConverterSequenceTypeTrackSummary.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Favorites) = (
+            FfiConverterSequenceULong.allocationSize(value.`ids`) +
+            FfiConverterSequenceTypeTrackSummary.allocationSize(value.`tracks`)
+    )
+
+    override fun write(value: Favorites, buf: ByteBuffer) {
+            FfiConverterSequenceULong.write(value.`ids`, buf)
+            FfiConverterSequenceTypeTrackSummary.write(value.`tracks`, buf)
     }
 }
 
@@ -6279,6 +8431,49 @@ public object FfiConverterTypeInvitation: FfiConverterRustBuffer<Invitation> {
             FfiConverterString.write(value.`room`, buf)
             FfiConverterULong.write(value.`inviter`, buf)
             FfiConverterBoolean.write(value.`multi`, buf)
+    }
+}
+
+
+
+data class Journal (
+    val `enabled`: kotlin.Boolean
+    , 
+    val `plays`: List<PlayEvent>
+    , 
+    val `older`: Map<kotlin.ULong, PlayStats>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJournal: FfiConverterRustBuffer<Journal> {
+    override fun read(buf: ByteBuffer): Journal {
+        return Journal(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypePlayEvent.read(buf),
+            FfiConverterMapULongTypePlayStats.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Journal) = (
+            FfiConverterBoolean.allocationSize(value.`enabled`) +
+            FfiConverterSequenceTypePlayEvent.allocationSize(value.`plays`) +
+            FfiConverterMapULongTypePlayStats.allocationSize(value.`older`)
+    )
+
+    override fun write(value: Journal, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`enabled`, buf)
+            FfiConverterSequenceTypePlayEvent.write(value.`plays`, buf)
+            FfiConverterMapULongTypePlayStats.write(value.`older`, buf)
     }
 }
 
@@ -6693,6 +8888,147 @@ public object FfiConverterTypeMessage: FfiConverterRustBuffer<Message> {
 
 
 
+data class MultiPlan (
+    val `changed`: kotlin.Boolean
+    , 
+    val `newEntry`: kotlin.Boolean
+    , 
+    val `newVersion`: kotlin.Boolean
+    , 
+    val `endAfterMs`: kotlin.Long?
+    , 
+    val `align`: kotlin.Boolean
+    , 
+    val `checkPreview`: kotlin.Boolean
+    , 
+    val `realign`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMultiPlan: FfiConverterRustBuffer<MultiPlan> {
+    override fun read(buf: ByteBuffer): MultiPlan {
+        return MultiPlan(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MultiPlan) = (
+            FfiConverterBoolean.allocationSize(value.`changed`) +
+            FfiConverterBoolean.allocationSize(value.`newEntry`) +
+            FfiConverterBoolean.allocationSize(value.`newVersion`) +
+            FfiConverterOptionalLong.allocationSize(value.`endAfterMs`) +
+            FfiConverterBoolean.allocationSize(value.`align`) +
+            FfiConverterBoolean.allocationSize(value.`checkPreview`) +
+            FfiConverterBoolean.allocationSize(value.`realign`)
+    )
+
+    override fun write(value: MultiPlan, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`changed`, buf)
+            FfiConverterBoolean.write(value.`newEntry`, buf)
+            FfiConverterBoolean.write(value.`newVersion`, buf)
+            FfiConverterOptionalLong.write(value.`endAfterMs`, buf)
+            FfiConverterBoolean.write(value.`align`, buf)
+            FfiConverterBoolean.write(value.`checkPreview`, buf)
+            FfiConverterBoolean.write(value.`realign`, buf)
+    }
+}
+
+
+
+data class MultiSample (
+    val `entry`: kotlin.String?
+    , 
+    val `version`: kotlin.String?
+    , 
+    val `time`: kotlin.Long
+    , 
+    val `elapsed`: kotlin.Long
+    , 
+    val `duration`: kotlin.Long?
+    , 
+    val `position`: kotlin.Long
+    , 
+    val `previewWithOthers`: kotlin.Boolean
+    , 
+    val `playing`: kotlin.Boolean
+    , 
+    val `differentSong`: kotlin.Boolean
+    , 
+    val `force`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMultiSample: FfiConverterRustBuffer<MultiSample> {
+    override fun read(buf: ByteBuffer): MultiSample {
+        return MultiSample(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: MultiSample) = (
+            FfiConverterOptionalString.allocationSize(value.`entry`) +
+            FfiConverterOptionalString.allocationSize(value.`version`) +
+            FfiConverterLong.allocationSize(value.`time`) +
+            FfiConverterLong.allocationSize(value.`elapsed`) +
+            FfiConverterOptionalLong.allocationSize(value.`duration`) +
+            FfiConverterLong.allocationSize(value.`position`) +
+            FfiConverterBoolean.allocationSize(value.`previewWithOthers`) +
+            FfiConverterBoolean.allocationSize(value.`playing`) +
+            FfiConverterBoolean.allocationSize(value.`differentSong`) +
+            FfiConverterBoolean.allocationSize(value.`force`)
+    )
+
+    override fun write(value: MultiSample, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`entry`, buf)
+            FfiConverterOptionalString.write(value.`version`, buf)
+            FfiConverterLong.write(value.`time`, buf)
+            FfiConverterLong.write(value.`elapsed`, buf)
+            FfiConverterOptionalLong.write(value.`duration`, buf)
+            FfiConverterLong.write(value.`position`, buf)
+            FfiConverterBoolean.write(value.`previewWithOthers`, buf)
+            FfiConverterBoolean.write(value.`playing`, buf)
+            FfiConverterBoolean.write(value.`differentSong`, buf)
+            FfiConverterBoolean.write(value.`force`, buf)
+    }
+}
+
+
+
 data class NewRelease (
     val `song`: TrackSummary
     , 
@@ -6726,6 +9062,87 @@ public object FfiConverterTypeNewRelease: FfiConverterRustBuffer<NewRelease> {
     override fun write(value: NewRelease, buf: ByteBuffer) {
             FfiConverterTypeTrackSummary.write(value.`song`, buf)
             FfiConverterOptionalLong.write(value.`albumPublishedMs`, buf)
+    }
+}
+
+
+
+data class Order (
+    val `keys`: List<kotlin.Long>
+    , 
+    val `original`: List<kotlin.Long>?
+    , 
+    val `slot`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOrder: FfiConverterRustBuffer<Order> {
+    override fun read(buf: ByteBuffer): Order {
+        return Order(
+            FfiConverterSequenceLong.read(buf),
+            FfiConverterOptionalSequenceLong.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Order) = (
+            FfiConverterSequenceLong.allocationSize(value.`keys`) +
+            FfiConverterOptionalSequenceLong.allocationSize(value.`original`) +
+            FfiConverterInt.allocationSize(value.`slot`)
+    )
+
+    override fun write(value: Order, buf: ByteBuffer) {
+            FfiConverterSequenceLong.write(value.`keys`, buf)
+            FfiConverterOptionalSequenceLong.write(value.`original`, buf)
+            FfiConverterInt.write(value.`slot`, buf)
+    }
+}
+
+
+
+data class Outgoing (
+    val `queue`: List<kotlin.ULong>?
+    , 
+    val `sequence`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOutgoing: FfiConverterRustBuffer<Outgoing> {
+    override fun read(buf: ByteBuffer): Outgoing {
+        return Outgoing(
+            FfiConverterOptionalSequenceULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Outgoing) = (
+            FfiConverterOptionalSequenceULong.allocationSize(value.`queue`) +
+            FfiConverterULong.allocationSize(value.`sequence`)
+    )
+
+    override fun write(value: Outgoing, buf: ByteBuffer) {
+            FfiConverterOptionalSequenceULong.write(value.`queue`, buf)
+            FfiConverterULong.write(value.`sequence`, buf)
     }
 }
 
@@ -6852,6 +9269,59 @@ public object FfiConverterTypePairLine: FfiConverterRustBuffer<PairLine> {
 
 
 
+data class PlayEvent (
+    val `track`: LocalSong
+    , 
+    val `playedAtMs`: kotlin.Long?
+    , 
+    val `firstLocalPlayMs`: kotlin.Long?
+    , 
+    val `localPlays`: kotlin.Int
+    , 
+    val `heardSeconds`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlayEvent: FfiConverterRustBuffer<PlayEvent> {
+    override fun read(buf: ByteBuffer): PlayEvent {
+        return PlayEvent(
+            FfiConverterTypeLocalSong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlayEvent) = (
+            FfiConverterTypeLocalSong.allocationSize(value.`track`) +
+            FfiConverterOptionalLong.allocationSize(value.`playedAtMs`) +
+            FfiConverterOptionalLong.allocationSize(value.`firstLocalPlayMs`) +
+            FfiConverterInt.allocationSize(value.`localPlays`) +
+            FfiConverterLong.allocationSize(value.`heardSeconds`)
+    )
+
+    override fun write(value: PlayEvent, buf: ByteBuffer) {
+            FfiConverterTypeLocalSong.write(value.`track`, buf)
+            FfiConverterOptionalLong.write(value.`playedAtMs`, buf)
+            FfiConverterOptionalLong.write(value.`firstLocalPlayMs`, buf)
+            FfiConverterInt.write(value.`localPlays`, buf)
+            FfiConverterLong.write(value.`heardSeconds`, buf)
+    }
+}
+
+
+
 data class PlayRecordEntry (
     val `track`: TrackSummary
     , 
@@ -6890,6 +9360,49 @@ public object FfiConverterTypePlayRecordEntry: FfiConverterRustBuffer<PlayRecord
             FfiConverterTypeTrackSummary.write(value.`track`, buf)
             FfiConverterUInt.write(value.`playCount`, buf)
             FfiConverterUInt.write(value.`score`, buf)
+    }
+}
+
+
+
+data class PlayStats (
+    val `firstLocalPlayMs`: kotlin.Long
+    , 
+    val `localPlays`: kotlin.Int
+    , 
+    val `heardSeconds`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePlayStats: FfiConverterRustBuffer<PlayStats> {
+    override fun read(buf: ByteBuffer): PlayStats {
+        return PlayStats(
+            FfiConverterLong.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PlayStats) = (
+            FfiConverterLong.allocationSize(value.`firstLocalPlayMs`) +
+            FfiConverterInt.allocationSize(value.`localPlays`) +
+            FfiConverterLong.allocationSize(value.`heardSeconds`)
+    )
+
+    override fun write(value: PlayStats, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`firstLocalPlayMs`, buf)
+            FfiConverterInt.write(value.`localPlays`, buf)
+            FfiConverterLong.write(value.`heardSeconds`, buf)
     }
 }
 
@@ -7203,6 +9716,44 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
 
 
 
+data class PollPlan (
+    val `changed`: kotlin.Boolean
+    , 
+    val `play`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePollPlan: FfiConverterRustBuffer<PollPlan> {
+    override fun read(buf: ByteBuffer): PollPlan {
+        return PollPlan(
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PollPlan) = (
+            FfiConverterBoolean.allocationSize(value.`changed`) +
+            FfiConverterBoolean.allocationSize(value.`play`)
+    )
+
+    override fun write(value: PollPlan, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`changed`, buf)
+            FfiConverterBoolean.write(value.`play`, buf)
+    }
+}
+
+
+
 data class PublicProfile (
     val `contact`: Contact
     , 
@@ -7236,6 +9787,74 @@ public object FfiConverterTypePublicProfile: FfiConverterRustBuffer<PublicProfil
     override fun write(value: PublicProfile, buf: ByteBuffer) {
             FfiConverterTypeContact.write(value.`contact`, buf)
             FfiConverterTypeListenerDetails.write(value.`details`, buf)
+    }
+}
+
+
+
+data class QueueData (
+    val `tracks`: List<LocalSong>
+    , 
+    val `originalIds`: List<kotlin.ULong>?
+    , 
+    val `source`: kotlin.String?
+    , 
+    val `fetched`: kotlin.Int
+    , 
+    val `manualIds`: List<kotlin.ULong>
+    , 
+    val `playlistOrder`: List<kotlin.ULong>?
+    , 
+    val `originalSlots`: List<kotlin.Int>?
+    , 
+    val `sourcePositions`: List<kotlin.Int>?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQueueData: FfiConverterRustBuffer<QueueData> {
+    override fun read(buf: ByteBuffer): QueueData {
+        return QueueData(
+            FfiConverterSequenceTypeLocalSong.read(buf),
+            FfiConverterOptionalSequenceULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceULong.read(buf),
+            FfiConverterOptionalSequenceULong.read(buf),
+            FfiConverterOptionalSequenceInt.read(buf),
+            FfiConverterOptionalSequenceInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: QueueData) = (
+            FfiConverterSequenceTypeLocalSong.allocationSize(value.`tracks`) +
+            FfiConverterOptionalSequenceULong.allocationSize(value.`originalIds`) +
+            FfiConverterOptionalString.allocationSize(value.`source`) +
+            FfiConverterInt.allocationSize(value.`fetched`) +
+            FfiConverterSequenceULong.allocationSize(value.`manualIds`) +
+            FfiConverterOptionalSequenceULong.allocationSize(value.`playlistOrder`) +
+            FfiConverterOptionalSequenceInt.allocationSize(value.`originalSlots`) +
+            FfiConverterOptionalSequenceInt.allocationSize(value.`sourcePositions`)
+    )
+
+    override fun write(value: QueueData, buf: ByteBuffer) {
+            FfiConverterSequenceTypeLocalSong.write(value.`tracks`, buf)
+            FfiConverterOptionalSequenceULong.write(value.`originalIds`, buf)
+            FfiConverterOptionalString.write(value.`source`, buf)
+            FfiConverterInt.write(value.`fetched`, buf)
+            FfiConverterSequenceULong.write(value.`manualIds`, buf)
+            FfiConverterOptionalSequenceULong.write(value.`playlistOrder`, buf)
+            FfiConverterOptionalSequenceInt.write(value.`originalSlots`, buf)
+            FfiConverterOptionalSequenceInt.write(value.`sourcePositions`, buf)
     }
 }
 
@@ -7633,6 +10252,49 @@ public object FfiConverterTypeRoomSnapshot: FfiConverterRustBuffer<RoomSnapshot>
     override fun write(value: RoomSnapshot, buf: ByteBuffer) {
             FfiConverterOptionalTypeTogetherPlay.write(value.`play`, buf)
             FfiConverterSequenceULong.write(value.`order`, buf)
+    }
+}
+
+
+
+data class RowMove (
+    val `start`: kotlin.Int
+    , 
+    val `originalFrom`: kotlin.Int
+    , 
+    val `originalTo`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRowMove: FfiConverterRustBuffer<RowMove> {
+    override fun read(buf: ByteBuffer): RowMove {
+        return RowMove(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RowMove) = (
+            FfiConverterInt.allocationSize(value.`start`) +
+            FfiConverterInt.allocationSize(value.`originalFrom`) +
+            FfiConverterInt.allocationSize(value.`originalTo`)
+    )
+
+    override fun write(value: RowMove, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`start`, buf)
+            FfiConverterInt.write(value.`originalFrom`, buf)
+            FfiConverterInt.write(value.`originalTo`, buf)
     }
 }
 
@@ -8458,6 +11120,14 @@ public object FfiConverterTypeAvailability: FfiConverterRustBuffer<Availability>
 
 sealed class BridgeException: kotlin.Exception() {
     
+    class Storage(
+        
+        val `reason`: kotlin.String
+        ) : BridgeException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
     class LoginRequired(
         ) : BridgeException() {
         override val message
@@ -8541,23 +11211,26 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
         
 
         return when(buf.getInt()) {
-            1 -> BridgeException.LoginRequired()
-            2 -> BridgeException.InvalidCredentials()
-            3 -> BridgeException.StaleSession()
-            4 -> BridgeException.NoChallenge()
-            5 -> BridgeException.Transport(
+            1 -> BridgeException.Storage(
                 FfiConverterString.read(buf),
                 )
-            6 -> BridgeException.Upstream(
+            2 -> BridgeException.LoginRequired()
+            3 -> BridgeException.InvalidCredentials()
+            4 -> BridgeException.StaleSession()
+            5 -> BridgeException.NoChallenge()
+            6 -> BridgeException.Transport(
+                FfiConverterString.read(buf),
+                )
+            7 -> BridgeException.Upstream(
                 FfiConverterLong.read(buf),
                 )
-            7 -> BridgeException.Catalog(
+            8 -> BridgeException.Catalog(
                 FfiConverterString.read(buf),
                 )
-            8 -> BridgeException.RoomRejected(
+            9 -> BridgeException.RoomRejected(
                 FfiConverterString.read(buf),
                 )
-            9 -> BridgeException.Audio(
+            10 -> BridgeException.Audio(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -8566,6 +11239,11 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
 
     override fun allocationSize(value: BridgeException): ULong {
         return when(value) {
+            is BridgeException.Storage -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
             is BridgeException.LoginRequired -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
@@ -8612,44 +11290,49 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
 
     override fun write(value: BridgeException, buf: ByteBuffer) {
         when(value) {
-            is BridgeException.LoginRequired -> {
+            is BridgeException.Storage -> {
                 buf.putInt(1)
+                FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
-            is BridgeException.InvalidCredentials -> {
+            is BridgeException.LoginRequired -> {
                 buf.putInt(2)
                 Unit
             }
-            is BridgeException.StaleSession -> {
+            is BridgeException.InvalidCredentials -> {
                 buf.putInt(3)
                 Unit
             }
-            is BridgeException.NoChallenge -> {
+            is BridgeException.StaleSession -> {
                 buf.putInt(4)
                 Unit
             }
-            is BridgeException.Transport -> {
+            is BridgeException.NoChallenge -> {
                 buf.putInt(5)
+                Unit
+            }
+            is BridgeException.Transport -> {
+                buf.putInt(6)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is BridgeException.Upstream -> {
-                buf.putInt(6)
+                buf.putInt(7)
                 FfiConverterLong.write(value.`code`, buf)
                 Unit
             }
             is BridgeException.Catalog -> {
-                buf.putInt(7)
+                buf.putInt(8)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
             is BridgeException.RoomRejected -> {
-                buf.putInt(8)
+                buf.putInt(9)
                 FfiConverterString.write(value.`hint`, buf)
                 Unit
             }
             is BridgeException.Audio -> {
-                buf.putInt(9)
+                buf.putInt(10)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
@@ -9354,6 +12037,38 @@ public object FfiConverterOptionalTypeAttachment: FfiConverterRustBuffer<Attachm
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCheckpoint: FfiConverterRustBuffer<Checkpoint?> {
+    override fun read(buf: ByteBuffer): Checkpoint? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCheckpoint.read(buf)
+    }
+
+    override fun allocationSize(value: Checkpoint?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCheckpoint.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Checkpoint?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCheckpoint.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeContact: FfiConverterRustBuffer<Contact?> {
     override fun read(buf: ByteBuffer): Contact? {
         if (buf.get().toInt() == 0) {
@@ -9376,6 +12091,38 @@ public object FfiConverterOptionalTypeContact: FfiConverterRustBuffer<Contact?> 
         } else {
             buf.put(1)
             FfiConverterTypeContact.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeEntry: FfiConverterRustBuffer<Entry?> {
+    override fun read(buf: ByteBuffer): Entry? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeEntry.read(buf)
+    }
+
+    override fun allocationSize(value: Entry?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeEntry.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Entry?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeEntry.write(value, buf)
         }
     }
 }
@@ -9450,6 +12197,70 @@ public object FfiConverterOptionalTypeInvitation: FfiConverterRustBuffer<Invitat
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMultiPlan: FfiConverterRustBuffer<MultiPlan?> {
+    override fun read(buf: ByteBuffer): MultiPlan? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMultiPlan.read(buf)
+    }
+
+    override fun allocationSize(value: MultiPlan?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMultiPlan.allocationSize(value)
+        }
+    }
+
+    override fun write(value: MultiPlan?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMultiPlan.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeOrder: FfiConverterRustBuffer<Order?> {
+    override fun read(buf: ByteBuffer): Order? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeOrder.read(buf)
+    }
+
+    override fun allocationSize(value: Order?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeOrder.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Order?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeOrder.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePairLine: FfiConverterRustBuffer<PairLine?> {
     override fun read(buf: ByteBuffer): PairLine? {
         if (buf.get().toInt() == 0) {
@@ -9472,6 +12283,70 @@ public object FfiConverterOptionalTypePairLine: FfiConverterRustBuffer<PairLine?
         } else {
             buf.put(1)
             FfiConverterTypePairLine.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePollPlan: FfiConverterRustBuffer<PollPlan?> {
+    override fun read(buf: ByteBuffer): PollPlan? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePollPlan.read(buf)
+    }
+
+    override fun allocationSize(value: PollPlan?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePollPlan.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PollPlan?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePollPlan.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeQueueData: FfiConverterRustBuffer<QueueData?> {
+    override fun read(buf: ByteBuffer): QueueData? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeQueueData.read(buf)
+    }
+
+    override fun allocationSize(value: QueueData?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeQueueData.allocationSize(value)
+        }
+    }
+
+    override fun write(value: QueueData?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeQueueData.write(value, buf)
         }
     }
 }
@@ -9536,6 +12411,38 @@ public object FfiConverterOptionalTypeReport: FfiConverterRustBuffer<Report?> {
         } else {
             buf.put(1)
             FfiConverterTypeReport.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeRowMove: FfiConverterRustBuffer<RowMove?> {
+    override fun read(buf: ByteBuffer): RowMove? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeRowMove.read(buf)
+    }
+
+    override fun allocationSize(value: RowMove?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeRowMove.allocationSize(value)
+        }
+    }
+
+    override fun write(value: RowMove?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeRowMove.write(value, buf)
         }
     }
 }
@@ -9802,6 +12709,38 @@ public object FfiConverterOptionalSequenceULong: FfiConverterRustBuffer<List<kot
 /**
  * @suppress
  */
+public object FfiConverterOptionalSequenceLong: FfiConverterRustBuffer<List<kotlin.Long>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.Long>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceLong.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.Long>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.Long>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceByte: FfiConverterRustBuffer<List<kotlin.Byte>> {
     override fun read(buf: ByteBuffer): List<kotlin.Byte> {
         val len = buf.getInt()
@@ -10054,6 +12993,34 @@ public object FfiConverterSequenceTypeDialingRegion: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeEntry: FfiConverterRustBuffer<List<Entry>> {
+    override fun read(buf: ByteBuffer): List<Entry> {
+        val len = buf.getInt()
+        return List<Entry>(len) {
+            FfiConverterTypeEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Entry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Entry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeImportSlot: FfiConverterRustBuffer<List<ImportSlot>> {
     override fun read(buf: ByteBuffer): List<ImportSlot> {
         val len = buf.getInt()
@@ -10138,6 +13105,34 @@ public object FfiConverterSequenceTypeLocalEntry: FfiConverterRustBuffer<List<Lo
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeLocalSong: FfiConverterRustBuffer<List<LocalSong>> {
+    override fun read(buf: ByteBuffer): List<LocalSong> {
+        val len = buf.getInt()
+        return List<LocalSong>(len) {
+            FfiConverterTypeLocalSong.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LocalSong>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLocalSong.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LocalSong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLocalSong.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeLyricLine: FfiConverterRustBuffer<List<LyricLine>> {
     override fun read(buf: ByteBuffer): List<LyricLine> {
         val len = buf.getInt()
@@ -10212,6 +13207,34 @@ public object FfiConverterSequenceTypeNewRelease: FfiConverterRustBuffer<List<Ne
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeNewRelease.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePlayEvent: FfiConverterRustBuffer<List<PlayEvent>> {
+    override fun read(buf: ByteBuffer): List<PlayEvent> {
+        val len = buf.getInt()
+        return List<PlayEvent>(len) {
+            FfiConverterTypePlayEvent.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PlayEvent>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePlayEvent.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<PlayEvent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePlayEvent.write(it, buf)
         }
     }
 }
@@ -10531,6 +13554,45 @@ public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULon
         value.forEach { (k, v) ->
             FfiConverterULong.write(k, buf)
             FfiConverterString.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapULongTypePlayStats: FfiConverterRustBuffer<Map<kotlin.ULong, PlayStats>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.ULong, PlayStats> {
+        val len = buf.getInt()
+        return buildMap<kotlin.ULong, PlayStats>(len) {
+            repeat(len) {
+                val k = FfiConverterULong.read(buf)
+                val v = FfiConverterTypePlayStats.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.ULong, PlayStats>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterULong.allocationSize(k) +
+            FfiConverterTypePlayStats.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.ULong, PlayStats>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterULong.write(k, buf)
+            FfiConverterTypePlayStats.write(v, buf)
         }
     }
 }
@@ -10939,6 +14001,16 @@ public object FfiConverterMapStringLong: FfiConverterRustBuffer<Map<kotlin.Strin
     UniffiLib.uniffi_iey_ffi_fn_func_solo_skip(
     
         FfiConverterBoolean.lower(`reported`),FfiConverterInt.lower(`count`),FfiConverterSequenceULong.lower(`users`),FfiConverterULong.lower(`me`),FfiConverterBoolean.lower(`sameSong`),FfiConverterBoolean.lower(`paused`),FfiConverterBoolean.lower(`busy`),_status)
+}
+    )
+    }
+    
+ fun `remotePosition`(`sequence`: kotlin.ULong, `position`: kotlin.Long, `now`: kotlin.Long, `playing`: kotlin.Boolean, `duration`: kotlin.Long): kotlin.Long {
+            return FfiConverterLong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_remote_position(
+    
+        FfiConverterULong.lower(`sequence`),FfiConverterLong.lower(`position`),FfiConverterLong.lower(`now`),FfiConverterBoolean.lower(`playing`),FfiConverterLong.lower(`duration`),_status)
 }
     )
     }

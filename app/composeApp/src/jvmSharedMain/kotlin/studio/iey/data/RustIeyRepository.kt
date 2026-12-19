@@ -185,10 +185,8 @@ class RustIeyRepository(
 
     override suspend fun likedSongs() = withContext(Dispatchers.IO) {
         val owner = core.profile()?.userId ?: return@withContext LikedSongs(emptySet(), emptyList())
-        val ids = core.likelist(owner)
-        // Membership survives missing metadata. The service may return details out of order.
-        val tracks = accountTracks(owner, ids).associateBy { it.id }
-        LikedSongs(ids.toSet(), ids.mapNotNull(tracks::get))
+        val favorites = core.favorites(owner)
+        LikedSongs(favorites.ids.toSet(), favorites.tracks.map { it.toTrack() })
     }
 
     override suspend fun setLiked(id: ULong, liked: Boolean) =

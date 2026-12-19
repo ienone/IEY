@@ -89,6 +89,7 @@ struct Named {
 
 #[derive(Default)]
 struct Session {
+    collections: collections::Collections,
     epoch: u64,
     account: Option<(Credentials, UserProfile)>,
     qr: Option<(String, QrLoginState)>,
@@ -100,6 +101,7 @@ impl Session {
     fn advance(&mut self) -> Result<()> {
         self.epoch = self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?;
         self.qr = None;
+        self.collections = Default::default();
         self.prepared = None;
         self.creation = None;
         Ok(())
@@ -180,3 +182,8 @@ pub mod intent;
 pub mod receipts;
 pub mod room;
 pub use catalog::search_history;
+mod collections;
+pub mod storage;
+pub mod sync;
+pub mod timeline;
+pub use collections::Favorites;
