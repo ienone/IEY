@@ -29,6 +29,7 @@ class ArtistInfo {
 }
 
 class Session extends ChangeNotifier {
+  final smsSent = Stopwatch();
   var music = PersonalLibrary();
   Json? profile;
   int? get id => profile?['id'] as int?;
