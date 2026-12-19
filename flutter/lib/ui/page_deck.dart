@@ -47,18 +47,22 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
   void matchArt(PageVisit before, PageVisit after) {
     final page = widget.motion == PageMotion.back ? before.page : after.page;
     final id = page.args['id'];
-    if (id is! int || !(page.kind == 'playlist' || page.kind == 'album')) {
+    final songs = page.kind == 'new';
+    if (!songs &&
+        !(id is int && (page.kind == 'playlist' || page.kind == 'album'))) {
       return;
     }
-    Map<bool, _Slot> slotsOf(PageVisit visit) {
-      final result = <bool, _Slot>{};
+    Map<(int, bool), _Slot> slotsOf(PageVisit visit) {
+      final result = <(int, bool), _Slot>{};
       for (final slot in slots) {
         final art = slot.widget;
-        if (slot.visit != visit || art.id != id || art.kind != page.kind) {
+        if (slot.visit != visit ||
+            art.kind != page.kind ||
+            !songs && art.id != id) {
           continue;
         }
         final measured = slot.measure();
-        if (measured != null) result[art.title != null] = measured;
+        if (measured != null) result[(art.id, art.title != null)] = measured;
       }
       return result;
     }
@@ -211,6 +215,13 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
             24 *
             (exiting ? motion.exit * position : motion.enter * (1 - position));
         final r = 24 * (exiting ? radius : 1 - radius).clamp(0.0, 1.0);
+        // The preceding chart on back and the following songs on push
+        // follow the same vertical offset as the matched rows.
+        final group = flights.firstOrNull;
+        final dy = !exiting && group != null && group.source.art.kind == 'new'
+            ? (group.source.rect.top - group.destination.rect.top) *
+                  (1 - radius)
+            : 0.0;
         final veil = exiting
             ? const Cubic(.4, 0, 1, 1).transform((ms / 80).clamp(0, 1))
             : 1 -
@@ -223,7 +234,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
         return Offstage(
           offstage: !visible,
           child: Transform.translate(
-            offset: Offset(x, 0),
+            offset: Offset(x, dy),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(r),
               clipBehavior: r > 0 ? Clip.antiAlias : Clip.none,

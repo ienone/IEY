@@ -52,36 +52,50 @@ PlaylistSample sample(Json page) {
   );
 }
 
+/// Re-entering Discover needs the shelf geometry in the first layout so
+/// PageStorage and the returning shared rows can use their scrolled positions.
+class _Shelf<T> {
+  Future<T>? _request;
+  void clear() => _request = null;
+
+  Future<T> read(Future<T> Function() fetch, {bool refresh = false}) {
+    if (refresh) clear();
+    if (_request != null) return _request!;
+    final pending = _request = fetch();
+    return pending.then((result) {
+      if (identical(_request, pending)) _request = SynchronousFuture(result);
+      return result;
+    });
+  }
+}
+
 /// Shared by Home, Discover and their full lists for one account and day.
 class DiscoverFeed {
   DiscoverFeed(this.catalog);
   final Catalog catalog;
   final day = DateTime.now();
-  Future<List<Chart>>? _charts;
-  Future<List<Track>>? _songs;
-  Future<List<Json>>? _tags, _lists;
-  final _previews = <int, Future<PlaylistSample>>{};
-  Future<List<Chart>> charts({bool refresh = false}) {
-    if (refresh) _charts = null;
-    return _charts ??= catalog.charts();
-  }
+  final _charts = _Shelf<List<Chart>>();
+  final _songs = _Shelf<List<Track>>();
+  final _tags = _Shelf<List<Json>>();
+  Future<List<Json>>? _lists;
+  final _previews = <int, _Shelf<PlaylistSample>>{};
 
-  void clearSongs() => _songs = null;
+  Future<List<Chart>> charts({bool refresh = false}) =>
+      _charts.read(catalog.charts, refresh: refresh);
 
-  Future<List<Track>> songs({bool refresh = false}) {
-    if (refresh) clearSongs();
-    return _songs ??= catalog.songs();
-  }
+  void clearSongs() => _songs.clear();
+  Future<List<Track>> songs({bool refresh = false}) =>
+      _songs.read(catalog.songs, refresh: refresh);
 
-  Future<PlaylistSample> preview(int id, {bool refresh = false}) {
-    if (refresh) _previews.remove(id);
-    return _previews.putIfAbsent(
-      id,
-      () async => sample(
-        await library('playlist', {'id': id, 'offset': 0, 'limit': 3}) as Json,
-      ),
-    );
-  }
+  Future<PlaylistSample> preview(int id, {bool refresh = false}) => _previews
+      .putIfAbsent(id, _Shelf<PlaylistSample>.new)
+      .read(
+        () async => sample(
+          await library('playlist', {'id': id, 'offset': 0, 'limit': 3})
+              as Json,
+        ),
+        refresh: refresh,
+      );
 
   Future<List<Json>> recommended({bool refresh = false}) {
     if (refresh) _lists = null;
@@ -90,14 +104,16 @@ class DiscoverFeed {
   }
 
   Future<List<Json>> categories({bool refresh = false}) {
-    if (refresh) _tags = null;
-    return _tags ??= library('categories').then((result) {
-      final seen = <String>{};
-      return (result as List)
-          .cast<Json>()
-          .where((e) => seen.add(e['name']))
-          .toList();
-    });
+    return _tags.read(
+      () => library('categories').then((result) {
+        final seen = <String>{};
+        return (result as List)
+            .cast<Json>()
+            .where((e) => seen.add(e['name']))
+            .toList();
+      }),
+      refresh: refresh,
+    );
   }
 }
 

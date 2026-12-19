@@ -58,7 +58,14 @@ class _ArtSlot extends State<SharedArt> {
     }
     final origin = box.localToGlobal(Offset.zero, ancestor: base);
     final rect = origin & box.size;
-    if (!rect.isFinite || !(Offset.zero & base.size).contains(rect.center)) {
+    // The fourth row of Discover can be just below the dock. It still
+    // needs to travel with its neighbours when they lift into the list.
+    final area =
+        Offset.zero &
+        (widget.kind == 'new'
+            ? Size(base.size.width, base.size.height + 2 * rect.height)
+            : base.size);
+    if (!rect.isFinite || !area.contains(rect.center)) {
       return null;
     }
     return (rect: rect, art: widget, token: identity);

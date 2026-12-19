@@ -116,7 +116,9 @@ class _RowState extends State<TrackRow> {
             onSecondaryTap: actions,
             child: LayoutBuilder(
               builder: (context, box) {
-                final compact = box.maxWidth < (artist ? 438 * scale : 550);
+                final compact =
+                    screen < 600 ||
+                    box.maxWidth < (artist ? 398 : 370) * scale.clamp(1.0, 1.3);
                 final wide =
                     !ranking &&
                     widget.style == RowStyle.track &&
