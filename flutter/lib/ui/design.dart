@@ -14,11 +14,41 @@ ThemeData ieyTheme(
     contrastLevel: contrast && brightness == Brightness.dark ? 0.8 : 0.0,
     brightness: brightness,
   );
-  return ThemeData(
+  final typography = Typography.material2025(
+    platform: TargetPlatform.macOS,
     colorScheme: colors,
-    typography: Typography.material2025(
-      platform: TargetPlatform.macOS,
-      colorScheme: colors,
+  );
+  final base = ThemeData(colorScheme: colors, typography: typography);
+  final type = base.textTheme;
+  return base.copyWith(
+    textTheme: type.copyWith(
+      headlineLarge: type.headlineLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+        fontSize: 32,
+        height: 40 / 32,
+      ),
+      titleLarge: type.titleLarge?.copyWith(
+        fontWeight: FontWeight.w600,
+        fontSize: 22,
+        height: 28 / 22,
+      ),
+      titleMedium: type.titleMedium?.copyWith(
+        fontWeight: FontWeight.w500,
+        fontSize: 16,
+        height: 22 / 16,
+      ),
+      bodySmall: type.bodySmall?.copyWith(
+        fontWeight: FontWeight.w400,
+        fontSize: 13,
+        height: 18 / 13,
+      ),
+    ),
+    sliderTheme: const SliderThemeData(
+      trackShape: GappedSliderTrackShape(),
+      thumbShape: HandleThumbShape(),
+      thumbSize: WidgetStatePropertyAll(Size(4, 44)),
+      trackHeight: 12,
+      trackGap: 6,
     ),
     scaffoldBackgroundColor: colors.surfaceContainerLow,
     iconButtonTheme: const IconButtonThemeData(

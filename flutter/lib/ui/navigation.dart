@@ -62,6 +62,21 @@ class MusicNavigation {
   String owner;
   List<PageVisit> get _current => _stacks[owner]!;
   PageVisit get entry => _current.last;
+  Destination? get playlistOwner {
+    for (final visit in _current.reversed) {
+      if (visit.page.kind == 'search') return null;
+      if (const {
+        'playlist',
+        'userplaylists',
+        'discover',
+        'recommended',
+      }.contains(visit.page.kind)) {
+        return visit.page;
+      }
+    }
+    return null;
+  }
+
   bool get canBack => _past.isNotEmpty || _current.length > 1;
   bool get canForward => _future.isNotEmpty;
   bool get starting => !canBack && !canForward;

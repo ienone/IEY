@@ -579,7 +579,7 @@ class _HomeState extends State<Home> {
   bool expanded = false;
   bool get canPin => MediaQuery.sizeOf(context).width >= 1120;
   bool get pinned =>
-      dock != null && canPin && widget.prefs.get('pinPanel') != false;
+      dock != null && canPin && widget.prefs.get('pinPanel') == true;
   bool get overlay => dock != null && !pinned;
 
   void expand(bool value) {
@@ -625,7 +625,6 @@ class _HomeState extends State<Home> {
   Widget surface(BuildContext context, Widget toolbar, bool wide) {
     final theme = Theme.of(context);
     final song = player.track;
-    final rail = Sidebar.widthOf(context, wide);
     final paneWidth = pinned
         ? (MediaQuery.sizeOf(this.context).width * .30).clamp(360.0, 456.0)
         : 420.0;
@@ -640,72 +639,63 @@ class _HomeState extends State<Home> {
     if (selected == 'comments' && discussion?.song != target!.id) {
       discussion = Discussion(target.id!);
     }
-    final main = NowPlaying(
-      player: player,
-      expanded: expanded,
-      onExpansion: expand,
-      leftInset: rail + 4,
-      sidebarLyrics: pinned && selected == 'lyrics',
-      child: Row(
-        children: [
-          Sidebar(
-            wide: wide,
-            roots: roots,
-            selected: page,
-            owner: navigation.owner,
-            visit: visit,
-            session: session,
-            settings: settings,
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 6, 14, 14),
-              child: Column(
-                children: [
-                  toolbar,
-                  const SizedBox(height: 6),
-                  Expanded(
-                    child: Material(
-                      color: theme.colorScheme.surface,
-                      borderRadius: BorderRadius.circular(34),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(bottom: reserve),
-                            child: PageStorage(
-                              bucket: navigation.entry.storage,
-                              key: ObjectKey(navigation.entry),
-                              child: Semantics(
-                                container: true,
-                                explicitChildNodes: true,
-                                child: ArtworkSurface(
-                                  url: switch (widget.prefs.get('ambient') ??
-                                      1) {
-                                    2 when page.kind == 'artist' =>
-                                      (page.args['item'] as Json?)?['cover'],
-                                    2 => song?.cover,
-                                    _ => null,
-                                  },
-                                  child: Material(
-                                    type: MaterialType.transparency,
-                                    clipBehavior: Clip.hardEdge,
-                                    child: body(),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
+    final main = RailViewport(
+      wide: wide,
+      navigation: navigation,
+      roots: roots,
+      feed: feed,
+      builder: (rail, content) => NowPlaying(
+        player: player,
+        expanded: expanded,
+        onExpansion: expand,
+        leftInset: rail,
+        sidebarLyrics: pinned && selected == 'lyrics',
+        child: content,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(right: outerEdge, bottom: outerEdge),
+        child: Column(
+          children: [
+            SizedBox(
+              height: railHeader,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: toolbar,
+              ),
+            ),
+            Expanded(
+              child: Material(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(contentRadius),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: reserve),
+                  child: PageStorage(
+                    bucket: navigation.entry.storage,
+                    key: ObjectKey(navigation.entry),
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      child: ArtworkSurface(
+                        url: switch (widget.prefs.get('ambient') ?? 1) {
+                          2 when page.kind == 'artist' =>
+                            (page.args['item'] as Json?)?['cover'],
+                          2 => song?.cover,
+                          _ => null,
+                        },
+                        child: Material(
+                          type: MaterialType.transparency,
+                          clipBehavior: Clip.hardEdge,
+                          child: body(),
+                        ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
     return Stack(
@@ -876,42 +866,37 @@ class _HomeState extends State<Home> {
     final workspaceWidth =
         window.width -
         (pinned ? (window.width * .30).clamp(360.0, 456.0) : 0.0);
-    final wide =
-        workspaceWidth >= 1024 &&
-        MediaQuery.textScalerOf(context).scale(14) < 18;
-
+    final wide = canOpenRail(context, workspaceWidth);
     final logged = session.id != null;
     final toolbar = Row(
       children: [
-        IconButton.filledTonal(
-          tooltip: '返回',
-          onPressed: navigation.canBack ? back : null,
-          icon: const Icon(Icons.chevron_left_rounded),
+        HistoryControls(
+          back: navigation.canBack ? back : null,
+          forward: navigation.canForward ? forward : null,
         ),
-        if (wide || navigation.canForward)
-          IconButton(
-            tooltip: '前进',
-            onPressed: !navigation.canForward ? null : forward,
-            icon: const Icon(Icons.chevron_right_rounded),
-          ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 14),
         Expanded(
-          flex: wide ? 2 : 1,
-          child: SearchInput(
-            controller: search,
-            focus: focus,
-            submit: submit,
-            changed: queryChanged,
-            visit: page.kind == 'search' ? currentSearch : null,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: SearchInput(
+                controller: search,
+                focus: focus,
+                submit: submit,
+                changed: queryChanged,
+                visit: page.kind == 'search' ? currentSearch : null,
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 10),
-        if (wide) const Spacer(),
-        IconButton(
-          tooltip: '打开本地音乐',
-          onPressed: openFiles,
-          icon: const Icon(Icons.folder_open_outlined),
-        ),
+        const SizedBox(width: 6),
+        if (!logged)
+          IconButton(
+            tooltip: '打开本地音乐',
+            onPressed: openFiles,
+            icon: const Icon(Icons.folder_open_outlined),
+          ),
         if (logged && !hasTrack)
           IconButton(
             tooltip: '播放队列',
@@ -919,12 +904,21 @@ class _HomeState extends State<Home> {
             icon: const Icon(Icons.queue_music_rounded),
           ),
         if (logged)
-          RoomButton(multi, () => dock == 'room' ? closeDock() : together()),
+          ListenableBuilder(
+            listenable: multi,
+            builder: (_, child) =>
+                multi.live ? child! : const SizedBox.shrink(),
+            child: RoomButton(
+              multi,
+              () => dock == 'room' ? closeDock() : together(),
+            ),
+          ),
         if (mail case final box?)
           ListenableBuilder(
             listenable: box,
             builder: (_, _) => IconButton(
-              tooltip: '消息',
+              tooltip: '消息中心',
+              style: IconButton.styleFrom(fixedSize: const Size.square(48)),
               isSelected: dock == 'inbox',
               onPressed: () => dock == 'inbox'
                   ? closeDock()

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import 'design.dart';
+import 'motion.dart';
 
 /// The selection key resets the gesture even for two occurrences of one song.
 class PlaybackSeekBar extends StatefulWidget {
@@ -96,19 +97,26 @@ class _SeekState extends State<PlaybackSeekBar>
               },
               child: AnimatedBuilder(
                 animation: phase,
-                builder: (context, child) => SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: widget.expanded ? 5 : 4,
-                    inactiveTrackColor: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withValues(alpha: .64),
-                    trackShape: _WaveTrack(
-                      phase.value,
-                      widget.playing && preview == null,
+                builder: (context, child) => SpringProgress(
+                  active: widget.playing && preview == null,
+                  child: child,
+                  builder: (context, fraction, child) => SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      thumbSize: WidgetStatePropertyAll(
+                        Size(
+                          preview == null ? 4 : 2,
+                          widget.showTimes ? 44 : 26,
+                        ),
+                      ),
+                      inactiveTrackColor: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: .64),
+                      trackShape: _WaveTrack(phase.value, 4.5 * fraction),
                     ),
+                    child: child!,
                   ),
-                  child: child!,
                 ),
                 child: Slider(
                   value: current.clamp(0, value.duration).toDouble(),
@@ -135,7 +143,7 @@ class _SeekState extends State<PlaybackSeekBar>
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(height: 40, child: slider),
+            SizedBox(height: 48, child: slider),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [elapsed, total],
@@ -157,9 +165,9 @@ class _SeekState extends State<PlaybackSeekBar>
 // Slider owns keyboard and pointer gestures. Only replace this
 // track when Material supplies an interactive wavy slider.
 class _WaveTrack extends SliderTrackShape with BaseSliderTrackShape {
-  const _WaveTrack(this.phase, this.wave);
+  const _WaveTrack(this.phase, this.amplitude);
   final double phase;
-  final bool wave;
+  final double amplitude;
   @override
   void paint(
     PaintingContext context,
@@ -203,14 +211,18 @@ class _WaveTrack extends SliderTrackShape with BaseSliderTrackShape {
       paint.color = isEnabled
           ? sliderTheme.activeTrackColor!
           : sliderTheme.disabledActiveTrackColor!;
-      if (wave) {
-        const frequency = math.pi / 14;
-        double y(double x) => 3 * math.sin(frequency * x - phase * math.pi * 2);
+      if (amplitude > .01) {
+        const frequency = 1 / 3.8;
+        const step = math.pi / (2 * frequency);
+        double y(double x) =>
+            amplitude * math.sin(frequency * x - phase * math.pi * 2);
         double slope(double x) =>
-            3 * frequency * math.cos(frequency * x - phase * math.pi * 2);
+            amplitude *
+            frequency *
+            math.cos(frequency * x - phase * math.pi * 2);
         final path = Path()..moveTo(0, y(0));
-        for (double x = 0; x < end; x += 7) {
-          final next = math.min(x + 7, end);
+        for (double x = 0; x < end; x += step) {
+          final next = math.min(x + step, end);
           final third = (next - x) / 3;
           path.cubicTo(
             x + third,

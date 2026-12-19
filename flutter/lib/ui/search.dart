@@ -275,7 +275,7 @@ class _SearchInputState extends State<SearchInput> {
           return SearchBar(
             controller: widget.controller,
             focusNode: widget.focus,
-            constraints: const BoxConstraints(minHeight: 50),
+            constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
             elevation: const WidgetStatePropertyAll(0),
             shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(
@@ -290,7 +290,7 @@ class _SearchInputState extends State<SearchInput> {
             ),
             leading: const Padding(
               padding: EdgeInsets.only(left: 8),
-              child: Icon(Icons.search_rounded),
+              child: Icon(Icons.search_rounded, size: 20),
             ),
             hintText: facet == 'all' ? '搜索音乐' : '搜索${searchFacets[facet]}',
             textInputAction: TextInputAction.search,
@@ -298,9 +298,13 @@ class _SearchInputState extends State<SearchInput> {
             onSubmitted: commit,
             trailing: [
               if (widget.controller.text.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(right: 12),
-                  child: Text('⌘ K'),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Text(
+                    '⌘ K',
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: colors.onSurfaceVariant),
+                  ),
                 )
               else
                 IconButton(

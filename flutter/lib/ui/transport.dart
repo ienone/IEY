@@ -37,9 +37,7 @@ class PlayerBar extends StatelessWidget {
         child: MovingLabel(
           player.error ?? (player.trial ? '试听  ${song.artist}' : song.artist),
           style: theme.textTheme.bodySmall?.copyWith(
-            color: player.error != null
-                ? colors.error
-                : colors.onSurfaceVariant,
+            color: player.error != null ? colors.error : colors.primary,
           ),
         ),
       ),
