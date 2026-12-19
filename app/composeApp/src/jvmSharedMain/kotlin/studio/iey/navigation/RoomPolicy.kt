@@ -13,9 +13,9 @@ internal actual fun heartbeatPlan(interval: Long, remaining: Long?, awaiting: Bo
     studio.iey.bindings.heartbeat(interval, remaining, awaiting, retries).let { HeartbeatPlan(it.delayMs, it.retries, it.checking) }
 
 internal actual fun MultiRoom.participants(me: Listener, roster: List<Correspondent>): List<Correspondent> {
-    val people = (roster + users + Correspondent(me.id, me.nickname, me.avatarUrl)).asReversed().associateBy { it.id }
-    return studio.iey.bindings.participants(users.map { it.id }, roster.map { it.id }, me.id, count, reportedCount)
-        .map(people::getValue)
+    val people = users + Correspondent(me.id, me.nickname, me.avatarUrl) + roster
+    return studio.iey.bindings.participantSlots(people.map { it.id }, users.size.toUInt(), count, reportedCount)
+        .map { people[it.toInt()] }
 }
 
 internal actual fun acceptCommand(command: RoomPlayback, last: ULong, me: ULong, hasInput: Boolean) =

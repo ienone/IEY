@@ -651,6 +651,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_recent_order(
     ): Int
+    external fun uniffi_iey_ffi_checksum_func_search_history(
+    ): Int
     external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_edit_library(
@@ -660,6 +662,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_func_read_library(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_change_quality(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_dispatch(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_finish_track(
     ): Int
@@ -681,6 +685,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_skip_slot(
     ): Int
+    external fun uniffi_iey_ffi_checksum_func_acknowledged(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_read_through(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_received(
+    ): Int
     external fun uniffi_iey_ffi_checksum_func_accept_command(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_alignment(
@@ -693,7 +703,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_parse_invitation(
     ): Int
-    external fun uniffi_iey_ffi_checksum_func_participants(
+    external fun uniffi_iey_ffi_checksum_func_participant_slots(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_solo_skip(
     ): Int
@@ -1159,6 +1169,8 @@ external fun uniffi_iey_ffi_fn_func_read_local_audio(`path`: RustBuffer.ByValue,
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_recent_order(`ids`: RustBuffer.ByValue,`times`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_search_history(`terms`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_edit_library(`dir`: RustBuffer.ByValue,`additions`: RustBuffer.ByValue,`remove`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1168,6 +1180,8 @@ external fun uniffi_iey_ffi_fn_func_import_slots(`locations`: RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_read_library(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_change_quality(`old`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,`next`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,`requested`: RustBuffer.ByValue,`usable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_dispatch(`old`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`song`: Long,`seekMs`: RustBuffer.ByValue,`roomPlaying`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_finish_track(`event`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1189,6 +1203,12 @@ external fun uniffi_iey_ffi_fn_func_shuffled_slots(`size`: Int,`current`: Int,un
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_skip_slot(`size`: Int,`current`: Int,`delta`: Int,`radio`: Byte,`inOrder`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+external fun uniffi_iey_ffi_fn_func_acknowledged(`state`: RustBuffer.ByValue,`tab`: RustBuffer.ByValue,`allAt`: RustBuffer.ByValue,`tabs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_read_through(`state`: RustBuffer.ByValue,`id`: Long,`through`: Long,`hide`: Byte,`lastTime`: RustBuffer.ByValue,`lastCount`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_received(`state`: RustBuffer.ByValue,`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_accept_command(`seq`: Long,`last`: Long,`sender`: Long,`me`: Long,`hasInput`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
 external fun uniffi_iey_ffi_fn_func_alignment(`sample`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1201,7 +1221,7 @@ external fun uniffi_iey_ffi_fn_func_invitation_link(`invite`: RustBuffer.ByValue
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_parse_invitation(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
-external fun uniffi_iey_ffi_fn_func_participants(`preview`: RustBuffer.ByValue,`roster`: RustBuffer.ByValue,`me`: Long,`count`: Int,`reported`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_iey_ffi_fn_func_participant_slots(`ids`: RustBuffer.ByValue,`selfSlot`: Int,`count`: Int,`reported`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_solo_skip(`reported`: Byte,`count`: Int,`users`: RustBuffer.ByValue,`me`: Long,`sameSong`: Byte,`paused`: Byte,`busy`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Byte
@@ -1336,6 +1356,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_func_recent_order() != 8651) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_func_search_history() != 62434) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1349,6 +1372,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_change_quality() != 10576) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_dispatch() != 40191) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_finish_track() != 40776) {
@@ -1381,6 +1407,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_func_skip_slot() != 1868) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_func_acknowledged() != 37673) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_read_through() != 14737) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_received() != 3972) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_func_accept_command() != 19187) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1399,7 +1434,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_func_parse_invitation() != 64221) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_iey_ffi_checksum_func_participants() != 63097) {
+    if (lib.uniffi_iey_ffi_checksum_func_participant_slots() != 52322) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_solo_skip() != 65230) {
@@ -6158,6 +6193,54 @@ public object FfiConverterTypeInboxPage: FfiConverterRustBuffer<InboxPage> {
 
 
 
+data class Intent (
+    val `song`: kotlin.ULong
+    , 
+    val `playing`: kotlin.Boolean
+    , 
+    val `seekMs`: kotlin.Long?
+    , 
+    val `seekVersion`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeIntent: FfiConverterRustBuffer<Intent> {
+    override fun read(buf: ByteBuffer): Intent {
+        return Intent(
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Intent) = (
+            FfiConverterULong.allocationSize(value.`song`) +
+            FfiConverterBoolean.allocationSize(value.`playing`) +
+            FfiConverterOptionalLong.allocationSize(value.`seekMs`) +
+            FfiConverterLong.allocationSize(value.`seekVersion`)
+    )
+
+    override fun write(value: Intent, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`song`, buf)
+            FfiConverterBoolean.write(value.`playing`, buf)
+            FfiConverterOptionalLong.write(value.`seekMs`, buf)
+            FfiConverterLong.write(value.`seekVersion`, buf)
+    }
+}
+
+
+
 data class Invitation (
     val `room`: kotlin.String
     , 
@@ -7196,6 +7279,44 @@ public object FfiConverterTypeQueueRestore: FfiConverterRustBuffer<QueueRestore>
 
 
 
+data class Receipts (
+    val `marks`: Map<kotlin.String, kotlin.Long>
+    , 
+    val `counts`: Map<kotlin.String, kotlin.Int>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReceipts: FfiConverterRustBuffer<Receipts> {
+    override fun read(buf: ByteBuffer): Receipts {
+        return Receipts(
+            FfiConverterMapStringLong.read(buf),
+            FfiConverterMapStringInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Receipts) = (
+            FfiConverterMapStringLong.allocationSize(value.`marks`) +
+            FfiConverterMapStringInt.allocationSize(value.`counts`)
+    )
+
+    override fun write(value: Receipts, buf: ByteBuffer) {
+            FfiConverterMapStringLong.write(value.`marks`, buf)
+            FfiConverterMapStringInt.write(value.`counts`, buf)
+    }
+}
+
+
+
 data class RecentOrder (
     val `current`: List<kotlin.UInt>
     , 
@@ -7315,6 +7436,49 @@ public object FfiConverterTypeReport: FfiConverterRustBuffer<Report> {
             FfiConverterULong.write(value.`song`, buf)
             FfiConverterOptionalULong.write(value.`source`, buf)
             FfiConverterUInt.write(value.`seconds`, buf)
+    }
+}
+
+
+
+data class RequestPlan (
+    val `intent`: Intent
+    , 
+    val `newSelection`: kotlin.Boolean
+    , 
+    val `advanceClock`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRequestPlan: FfiConverterRustBuffer<RequestPlan> {
+    override fun read(buf: ByteBuffer): RequestPlan {
+        return RequestPlan(
+            FfiConverterTypeIntent.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RequestPlan) = (
+            FfiConverterTypeIntent.allocationSize(value.`intent`) +
+            FfiConverterBoolean.allocationSize(value.`newSelection`) +
+            FfiConverterBoolean.allocationSize(value.`advanceClock`)
+    )
+
+    override fun write(value: RequestPlan, buf: ByteBuffer) {
+            FfiConverterTypeIntent.write(value.`intent`, buf)
+            FfiConverterBoolean.write(value.`newSelection`, buf)
+            FfiConverterBoolean.write(value.`advanceClock`, buf)
     }
 }
 
@@ -8531,6 +8695,43 @@ public object FfiConverterTypeCatalogKind: FfiConverterRustBuffer<CatalogKind> {
 
 
 
+enum class Command {
+    
+    PLAY,
+    PAUSE,
+    TOGGLE,
+    SEEK,
+    FOLLOW_ROOM;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCommand: FfiConverterRustBuffer<Command> {
+    override fun read(buf: ByteBuffer) = try {
+        Command.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Command) = 4UL
+
+    override fun write(value: Command, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class PlaybackMode {
     
     LIST_LOOP,
@@ -9175,6 +9376,38 @@ public object FfiConverterOptionalTypeContact: FfiConverterRustBuffer<Contact?> 
         } else {
             buf.put(1)
             FfiConverterTypeContact.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeIntent: FfiConverterRustBuffer<Intent?> {
+    override fun read(buf: ByteBuffer): Intent? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeIntent.read(buf)
+    }
+
+    override fun allocationSize(value: Intent?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeIntent.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Intent?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeIntent.write(value, buf)
         }
     }
 }
@@ -10344,6 +10577,45 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
 
 
 
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringLong: FfiConverterRustBuffer<Map<kotlin.String, kotlin.Long>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.Long> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.Long>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterLong.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.Long>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterLong.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.Long>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterLong.write(v, buf)
+        }
+    }
+}
+
+
+
+
 
 
 
@@ -10385,6 +10657,16 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     UniffiLib.uniffi_iey_ffi_fn_func_recent_order(
     
         FfiConverterSequenceULong.lower(`ids`),FfiConverterSequenceLong.lower(`times`),_status)
+}
+    )
+    }
+    
+ fun `searchHistory`(`terms`: List<kotlin.String>, `query`: kotlin.String?): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_search_history(
+    
+        FfiConverterSequenceString.lower(`terms`),FfiConverterOptionalString.lower(`query`),_status)
 }
     )
     }
@@ -10437,6 +10719,16 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     UniffiLib.uniffi_iey_ffi_fn_func_change_quality(
     
         FfiConverterOptionalTypeAvailability.lower(`old`),FfiConverterOptionalTypeQuality.lower(`previous`),FfiConverterTypeAvailability.lower(`next`),FfiConverterOptionalTypeQuality.lower(`actual`),FfiConverterTypeQuality.lower(`requested`),FfiConverterBoolean.lower(`usable`),_status)
+}
+    )
+    }
+    
+ fun `dispatch`(`old`: Intent?, `command`: Command, `song`: kotlin.ULong, `seekMs`: kotlin.Long?, `roomPlaying`: kotlin.Boolean): RequestPlan {
+            return FfiConverterTypeRequestPlan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_dispatch(
+    
+        FfiConverterOptionalTypeIntent.lower(`old`),FfiConverterTypeCommand.lower(`command`),FfiConverterULong.lower(`song`),FfiConverterOptionalLong.lower(`seekMs`),FfiConverterBoolean.lower(`roomPlaying`),_status)
 }
     )
     }
@@ -10541,6 +10833,36 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     )
     }
     
+ fun `acknowledged`(`state`: Receipts, `tab`: kotlin.String?, `allAt`: kotlin.Long?, `tabs`: List<kotlin.String>): Receipts {
+            return FfiConverterTypeReceipts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_acknowledged(
+    
+        FfiConverterTypeReceipts.lower(`state`),FfiConverterOptionalString.lower(`tab`),FfiConverterOptionalLong.lower(`allAt`),FfiConverterSequenceString.lower(`tabs`),_status)
+}
+    )
+    }
+    
+ fun `readThrough`(`state`: Receipts, `id`: kotlin.ULong, `through`: kotlin.Long, `hide`: kotlin.Boolean, `lastTime`: kotlin.Long?, `lastCount`: kotlin.Int): Receipts {
+            return FfiConverterTypeReceipts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_read_through(
+    
+        FfiConverterTypeReceipts.lower(`state`),FfiConverterULong.lower(`id`),FfiConverterLong.lower(`through`),FfiConverterBoolean.lower(`hide`),FfiConverterOptionalLong.lower(`lastTime`),FfiConverterInt.lower(`lastCount`),_status)
+}
+    )
+    }
+    
+ fun `received`(`state`: Receipts, `raw`: Map<kotlin.String, kotlin.Int>): Receipts {
+            return FfiConverterTypeReceipts.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_received(
+    
+        FfiConverterTypeReceipts.lower(`state`),FfiConverterMapStringInt.lower(`raw`),_status)
+}
+    )
+    }
+    
  fun `acceptCommand`(`seq`: kotlin.ULong, `last`: kotlin.ULong, `sender`: kotlin.ULong, `me`: kotlin.ULong, `hasInput`: kotlin.Boolean): kotlin.Boolean {
             return FfiConverterBoolean.lift(
     uniffiRustCall() { _status ->
@@ -10601,12 +10923,12 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     )
     }
     
- fun `participants`(`preview`: List<kotlin.ULong>, `roster`: List<kotlin.ULong>, `me`: kotlin.ULong, `count`: kotlin.Int, `reported`: kotlin.Boolean): List<kotlin.ULong> {
-            return FfiConverterSequenceULong.lift(
+ fun `participantSlots`(`ids`: List<kotlin.ULong>, `selfSlot`: kotlin.UInt, `count`: kotlin.Int, `reported`: kotlin.Boolean): List<kotlin.UInt> {
+            return FfiConverterSequenceUInt.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_iey_ffi_fn_func_participants(
+    UniffiLib.uniffi_iey_ffi_fn_func_participant_slots(
     
-        FfiConverterSequenceULong.lower(`preview`),FfiConverterSequenceULong.lower(`roster`),FfiConverterULong.lower(`me`),FfiConverterInt.lower(`count`),FfiConverterBoolean.lower(`reported`),_status)
+        FfiConverterSequenceULong.lower(`ids`),FfiConverterUInt.lower(`selfSlot`),FfiConverterInt.lower(`count`),FfiConverterBoolean.lower(`reported`),_status)
 }
     )
     }

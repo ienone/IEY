@@ -99,28 +99,37 @@ pub fn heartbeat(
     }
 }
 
-pub fn participants(
-    mut preview: Vec<u64>,
-    mut roster: Vec<u64>,
-    me: u64,
-    count: i32,
-    reported: bool,
-) -> Vec<u64> {
+/// Indices into [preview..., self, roster...]. Keep the winning occurrence
+/// so a stale roster cannot override the identity shown in a full preview.
+pub fn participant_slots(ids: Vec<u64>, self_slot: u32, count: i32, reported: bool) -> Vec<u32> {
+    let end = ids.len() as u32;
+    if self_slot >= end {
+        return vec![];
+    }
     let mut seen = HashSet::new();
-    preview.push(me);
-    preview.retain(|id| seen.insert(*id));
-    if reported && preview.len() >= count.max(0) as usize {
+    let mut unique = |slot: &u32| seen.insert(ids[*slot as usize]);
+    let preview: Vec<_> = (0..=self_slot).filter(&mut unique).collect();
+    let limit = count.max(0) as usize;
+    if reported && preview.len() >= limit {
         return preview;
     }
-    let prefer_roster = !reported && !roster.is_empty();
-    if prefer_roster {
-        roster.push(me)
-    } else {
-        roster.extend(&preview)
-    }
     seen.clear();
-    roster.retain(|id| seen.insert(*id));
-    if prefer_roster || roster.len() <= count.max(0) as usize {
+    let mut roster: Vec<_> = (self_slot + 1..end)
+        .filter(|&slot| seen.insert(ids[slot as usize]))
+        .collect();
+    if !reported && !roster.is_empty() {
+        if seen.insert(ids[self_slot as usize]) {
+            roster.push(self_slot);
+        }
+        return roster;
+    }
+    roster.extend(
+        preview
+            .iter()
+            .copied()
+            .filter(|&slot| seen.insert(ids[slot as usize])),
+    );
+    if roster.len() <= limit {
         roster
     } else {
         preview
@@ -260,7 +269,9 @@ mod tests {
         assert_eq!(heartbeat(30000, Some(1), false, 0).delay_ms, 80);
         assert_eq!(heartbeat(30000, None, true, 0).delay_ms, 250);
         assert_eq!(heartbeat(30000, None, true, 10).delay_ms, 30000);
-        assert_eq!(participants(vec![2], vec![2, 3], 1, 2, true), [2, 1]);
+        assert_eq!(participant_slots(vec![2, 1, 2, 3], 1, 2, true), [0, 1]);
+        assert_eq!(participant_slots(vec![2, 1, 2, 3], 1, 3, true), [2, 3, 1]);
+        assert_eq!(participant_slots(vec![2, 1, 3], 1, 2, false), [2, 1]);
     }
     #[test]
     fn ignores_echoes_and_waits_for_others() {

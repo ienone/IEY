@@ -528,4 +528,10 @@ pub fn parse_message(row: String, owner: u64, contacts: bool) -> Result<Message,
     Ok(iey_core::inbox::parse_message(&row, owner, contacts)?)
 }
 mod library;
+mod receipts;
 mod room;
+
+#[uniffi::export]
+pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
+    iey_core::search_history(terms, query)
+}

@@ -1,6 +1,6 @@
 package studio.iey.navigation
 
-internal actual class PageIndex actual constructor() {
+internal actual fun createPageIndex(): PageIndex = object : PageIndex {
     private val index = studio.iey.bindings.PageIndex()
-    actual fun accept(ids: List<ULong>) = index.accept(ids)
+    override fun accept(ids: List<ULong>) = index.accept(ids)
 }

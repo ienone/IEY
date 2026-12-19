@@ -411,3 +411,28 @@ fn paging_deduplicates_within_and_between_pages() {
     assert!(index.accept(vec![7, 9]).is_empty());
 }
 pub(crate) use playlist_edit::Creation;
+
+pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
+    let mut result = vec![];
+    let mut seen = std::collections::HashSet::new();
+    for value in query.into_iter().chain(terms.into_iter().take(12)) {
+        let term = value.split_whitespace().collect::<Vec<_>>().join(" ");
+        if term.is_empty() || term.encode_utf16().count() > 160 || !seen.insert(term.to_lowercase())
+        {
+            continue;
+        }
+        result.push(term);
+        if result.len() == 12 {
+            break;
+        }
+    }
+    result
+}
+#[test]
+fn recent_searches_promote_without_duplicates() {
+    let terms = vec!["Artist".into(), "  B \t C ".into()];
+    assert_eq!(
+        search_history(terms, Some(" artist  ".into())),
+        ["artist", "B C"]
+    );
+}

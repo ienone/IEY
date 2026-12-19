@@ -43,16 +43,15 @@ internal class InboxState {
         return page
     }
 
-    fun updateCounts(raw: Map<InboxSection, Int>) {
-        for ((tab, number) in raw) {
-            val key = "count/${tab.name}"
-            val baseline = marks[key] ?: 0
-            if (number < baseline) marks = marks - key
-            val count = if (number < baseline) number else number - baseline.toInt()
-            if (count > (counts[tab] ?: 0)) pages[tab.name]?.fetched = null
-            counts = counts + (tab to count)
+    private fun applyReceipt(state: ReadState) {
+        for ((tab, number) in state.counts) {
+            if (number > (counts[tab] ?: 0)) pages[tab.name]?.fetched = null
         }
+        marks = state.marks
+        counts = state.counts
     }
+
+    fun updateCounts(raw: Map<InboxSection, Int>) = applyReceipt(received(raw))
 
     fun unread(letter: Letter): Int {
         val id = letter.sender?.id ?: return letter.unread
@@ -64,13 +63,8 @@ internal class InboxState {
     fun unhide() { marks = marks.filterKeys { !it.startsWith("hidden/") } }
 
     fun readContact(id: ULong, through: Long, hide: Boolean = false) {
-        val key = "read/$id"
         val latest = pages[privateTab.name]?.letters?.firstOrNull { it.sender?.id == id }
-        val time = maxOf(through, marks[key] ?: -1)
-        val cleared = latest?.takeIf { it.time <= time }?.let(::unread) ?: 0
-        if (marks[key] != time) marks = marks + (key to time)
-        if (hide) marks = marks + ("hidden/$id" to time)
-        if (cleared > 0) counts = counts + (privateTab to ((counts[privateTab] ?: 0) - cleared).coerceAtLeast(0))
+        applyReceipt(readThrough(id, through, hide, latest))
     }
 
     fun readConversation(peer: Correspondent, last: Letter) {
@@ -82,17 +76,9 @@ internal class InboxState {
             .sortedByDescending { it.time }
     }
 
-    fun readTab(tab: InboxSection) {
-        val key = "count/${tab.name}"
-        val count = counts[tab] ?: 0
-        if (count > 0) marks = marks + (key to (count + (marks[key] ?: 0L)))
-        counts = counts + (tab to 0)
-    }
+    fun readTab(tab: InboxSection) = applyReceipt(acknowledged(tab, null))
 
-    fun readAll(now: Long = Clock.System.now().toEpochMilliseconds()) {
-        marks = marks.filterKeys { !it.startsWith("read/") } + ("all" to now)
-        InboxSection.entries.forEach(::readTab)
-    }
+    fun readAll(now: Long = Clock.System.now().toEpochMilliseconds()) = applyReceipt(acknowledged(null, now))
 
     fun fetched(tab: InboxSection, incoming: List<Letter>, older: Boolean, more: Boolean) {
         val page = page(tab.name)
@@ -108,3 +94,8 @@ internal class InboxState {
         if (tab == privateTab) counts = counts + (privateTab to page.letters.sumOf(::unread)) else readTab(tab)
     }
 }
+
+internal data class ReadState(val marks: Map<String, Long>, val counts: Map<InboxSection, Int>)
+internal expect fun InboxState.received(raw: Map<InboxSection, Int>): ReadState
+internal expect fun InboxState.readThrough(id: ULong, through: Long, hide: Boolean, latest: Letter?): ReadState
+internal expect fun InboxState.acknowledged(tab: InboxSection?, allAt: Long?): ReadState

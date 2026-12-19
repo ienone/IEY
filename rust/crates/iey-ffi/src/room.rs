@@ -13,14 +13,8 @@ pub fn heartbeat(interval: i64, remaining: Option<i64>, awaiting: bool, retries:
     room::heartbeat(interval, remaining, awaiting, retries)
 }
 #[uniffi::export]
-pub fn participants(
-    preview: Vec<u64>,
-    roster: Vec<u64>,
-    me: u64,
-    count: i32,
-    reported: bool,
-) -> Vec<u64> {
-    room::participants(preview, roster, me, count, reported)
+pub fn participant_slots(ids: Vec<u64>, self_slot: u32, count: i32, reported: bool) -> Vec<u32> {
+    room::participant_slots(ids, self_slot, count, reported)
 }
 #[uniffi::export]
 pub fn alignment(sample: RoomSample) -> Alignment {

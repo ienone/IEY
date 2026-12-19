@@ -513,3 +513,34 @@ struct PairLine {
     text: String,
     time: i64,
 }
+
+pub use iey_core::{
+    intent::{Command, Intent, RequestPlan},
+    receipts::Receipts,
+};
+#[uniffi::remote(Record)]
+struct Receipts {
+    marks: std::collections::HashMap<String, i64>,
+    counts: std::collections::HashMap<String, i32>,
+}
+#[uniffi::remote(Enum)]
+enum Command {
+    Play,
+    Pause,
+    Toggle,
+    Seek,
+    FollowRoom,
+}
+#[uniffi::remote(Record)]
+struct Intent {
+    song: u64,
+    playing: bool,
+    seek_ms: Option<i64>,
+    seek_version: i64,
+}
+#[uniffi::remote(Record)]
+struct RequestPlan {
+    intent: Intent,
+    new_selection: bool,
+    advance_clock: bool,
+}

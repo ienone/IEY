@@ -1983,7 +1983,7 @@ class PlayerState(
     }
 
     internal val reports = kotlinx.coroutines.channels.Channel<ListenReport>(16)
-    private val heard = HeardTime()
+    private val heard = createHeardTime()
 
     internal fun finishTrack() {
         val song = track ?: return

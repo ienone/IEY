@@ -45,3 +45,14 @@ internal actual fun radioBatch(
     .map { batch[it.toInt()] }
 
 internal actual fun TrialRange.isExcerpt(durationMs: Long?) = studio.iey.bindings.isExcerpt(startMs, endMs, durationMs)
+
+internal actual fun nextRequest(
+    current: RequestedAudioController.Request?, command: AudioCommand, id: ULong, seek: Long?, roomPlaying: Boolean,
+): RequestedAudioController.Request {
+    val old = current?.let { studio.iey.bindings.Intent(it.selection.id, it.play, it.seekMs, it.seekVersion) }
+    val plan = studio.iey.bindings.dispatch(old, studio.iey.bindings.Command.valueOf(command.name), id, seek, roomPlaying)
+    val intent = plan.intent
+    val selection = if (plan.newSelection) RequestedAudioController.Selection(intent.song) else checkNotNull(current).selection
+    return RequestedAudioController.Request(selection, intent.playing, intent.seekMs, intent.seekVersion,
+        if (plan.advanceClock) kotlin.time.TimeSource.Monotonic.markNow() else null)
+}

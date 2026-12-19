@@ -1,6 +1,6 @@
+use crate::inbox::{art, object};
 use crate::PlaylistSummary;
 use serde_json::Value;
-use std::borrow::Cow;
 
 pub struct SongFact {
     pub title: String,
@@ -14,14 +14,6 @@ pub struct SongInfo {
     pub playlists: Vec<PlaylistSummary>,
 }
 
-fn object(value: &Value) -> Cow<'_, Value> {
-    if let Some(s) = value.as_str() {
-        if let Ok(v) = serde_json::from_str(s) {
-            return Cow::Owned(v);
-        }
-    }
-    Cow::Borrowed(value)
-}
 fn text(v: &Value) -> Option<String> {
     match v {
         Value::String(s) if !s.trim().is_empty() => Some(s.clone()),
@@ -127,10 +119,7 @@ pub fn parse(root: &Value) -> SongInfo {
                     track_count: text(&v["trackCount"])
                         .and_then(|s| s.parse().ok())
                         .unwrap_or(0),
-                    cover_url: ["coverImgUrl", "picUrl", "coverUrl", "imgUrl", "avatarUrl"]
-                        .iter()
-                        .find_map(|k| text(&v[*k]))
-                        .map(|s| s.replacen("http://", "https://", 1)),
+                    cover_url: art(v),
                     creator_id: None,
                     creator_name: None,
                     subscribed: None,

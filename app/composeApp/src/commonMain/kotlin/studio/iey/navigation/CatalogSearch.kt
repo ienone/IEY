@@ -89,13 +89,15 @@ internal class SavedCatalogLibrary(val owner: ULong, private val repository: Sav
 
 // Published snapshots stay immutable for playback queues. Only check IDs in
 // the incoming batch and share the existing list storage when appending.
-internal expect class PageIndex() {
+internal expect fun createPageIndex(): PageIndex
+
+internal interface PageIndex {
     fun accept(ids: List<ULong>): List<UInt>
 }
 
 internal class DistinctRows<T>(private val id: (T) -> ULong) {
     private val rows = mutableStateListOf<T>()
-    private val seen = PageIndex()
+    private val seen = createPageIndex()
     val items: List<T> get() = rows.toList()
 
     fun append(batch: List<T>): Boolean = rows.addAll(seen.accept(batch.map(id)).map { batch[it.toInt()] })

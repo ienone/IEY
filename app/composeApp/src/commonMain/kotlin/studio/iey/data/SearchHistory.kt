@@ -1,21 +1,15 @@
 package studio.iey.data
 
 data class SearchHistory(val enabled: Boolean = true, val terms: List<String> = emptyList()) {
-    fun adding(query: String): SearchHistory {
-        val term = query.trim().replace(Regex("\\s+"), " ")
-        if (!enabled || term.isEmpty() || term.length > 160) return this
-        return copy(terms = (listOf(term) + terms.filterNot { it.equals(term, ignoreCase = true) }).take(12))
-    }
+    fun adding(query: String) = if (enabled) copy(terms = searchHistory(terms, query)) else this
 
     companion object {
-        fun restore(enabled: Boolean, saved: String): SearchHistory {
-            if (!enabled) return SearchHistory(enabled = false)
-            return saved.lineSequence().take(12).toList().asReversed().fold(SearchHistory()) { history, term ->
-                history.adding(term)
-            }
-        }
+        fun restore(enabled: Boolean, saved: String) =
+            if (enabled) SearchHistory(terms = searchHistory(saved.lines(), null)) else SearchHistory(enabled = false)
     }
 }
+
+internal expect fun searchHistory(terms: List<String>, query: String?): List<String>
 
 interface SearchHistoryStore {
     fun read(): SearchHistory

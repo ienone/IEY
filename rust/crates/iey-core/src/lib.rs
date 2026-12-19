@@ -176,4 +176,7 @@ pub mod library;
 pub mod playback;
 pub mod queue;
 pub use catalog::PageIndex;
+pub mod intent;
+pub mod receipts;
 pub mod room;
+pub use catalog::search_history;

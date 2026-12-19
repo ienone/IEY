@@ -96,9 +96,6 @@ impl IeyCore {
             return Err(IeyError::StaleSession);
         }
         let name = name.trim();
-        if name.is_empty() {
-            return Err(invalid("empty playlist name"));
-        }
         let query = query
             .param("name", name)
             .param("privacy", if private { "10" } else { "0" });

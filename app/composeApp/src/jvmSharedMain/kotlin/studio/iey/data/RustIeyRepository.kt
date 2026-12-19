@@ -368,23 +368,23 @@ class RustIeyRepository(
     }
 
     private fun toStream(stream: studio.iey.bindings.StreamResolution) =
-            StreamResolution(
-                stream.songId,
-                stream.url,
-                stream.actualQuality?.let {
-                    Quality.entries.first { q -> q.name.equals(it.name, ignoreCase = true) }
-                },
-                stream.expiresAtEpochMs?.toLong(),
-                stream.trialRange?.let { TrialRange(it.startMs.toLong(), it.endMs.toLong()) },
-                when (stream.availability) {
-                    RustAvailability.PLAYABLE -> Availability.Playable
-                    RustAvailability.TRIAL_ONLY -> Availability.TrialOnly
-                    RustAvailability.EXPIRED -> Availability.Expired
-                    RustAvailability.UNAVAILABLE -> Availability.Unavailable
-                },
-                StreamFormat(stream.format.codec, stream.format.sampleRateHz?.toInt(), stream.format.bitrateBps?.toInt(),
-                    stream.format.sizeBytes?.toLong()),
-            )
+        StreamResolution(
+            stream.songId,
+            stream.url,
+            stream.actualQuality?.let {
+                Quality.entries.first { q -> q.name.equals(it.name, ignoreCase = true) }
+            },
+            stream.expiresAtEpochMs?.toLong(),
+            stream.trialRange?.let { TrialRange(it.startMs.toLong(), it.endMs.toLong()) },
+            when (stream.availability) {
+                RustAvailability.PLAYABLE -> Availability.Playable
+                RustAvailability.TRIAL_ONLY -> Availability.TrialOnly
+                RustAvailability.EXPIRED -> Availability.Expired
+                RustAvailability.UNAVAILABLE -> Availability.Unavailable
+            },
+            StreamFormat(stream.format.codec, stream.format.sampleRateHz?.toInt(), stream.format.bitrateBps?.toInt(),
+                stream.format.sizeBytes?.toLong()),
+        )
 
     internal suspend fun restoreSession(stored: String): String =
         withContext(Dispatchers.IO) { core.restore(stored).nickname }

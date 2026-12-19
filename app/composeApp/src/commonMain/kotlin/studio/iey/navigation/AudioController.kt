@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import studio.iey.data.Availability
 import studio.iey.data.StreamResolution
 import studio.iey.data.TrialRange
@@ -67,24 +66,23 @@ abstract class RequestedAudioController internal constructor() : AudioController
     internal val selections = requests.map { it?.selection }.distinctUntilChanged()
 
     internal open fun update(request: Request?) { requests.value = request }
-    override fun play(id: ULong) = update(Request(Selection(id), true))
-    override fun playFrom(id: ULong, positionMs: Long) = update(Request(Selection(id), true, positionMs))
-    override fun stop() = update(null)
-    internal fun followRoom(id: ULong, position: Long, playing: Boolean) {
-        val current = requests.value?.takeIf { it.selection.id == id }
-        update(Request(current?.selection ?: Selection(id), playing, position,
-            (current?.seekVersion ?: -1L) + 1, if (playing) TimeSource.Monotonic.markNow() else null))
+    private fun send(command: AudioCommand, id: ULong, seek: Long? = null, roomPlaying: Boolean = false) {
+        update(nextRequest(requests.value, command, id, seek, roomPlaying))
     }
 
-    override fun pause() { requests.value?.let { update(it.copy(play = false, roomStart = null)) } }
-    override fun toggle(id: ULong) {
-        val old = requests.value
-        if (old?.selection?.id == id) update(old.copy(play = !old.play, roomStart = null)) else play(id)
+    override fun play(id: ULong) = send(AudioCommand.PLAY, id)
+    override fun playFrom(id: ULong, positionMs: Long) = send(AudioCommand.PLAY, id, positionMs)
+    override fun stop() = update(null)
+    internal fun followRoom(id: ULong, position: Long, playing: Boolean) =
+        send(AudioCommand.FOLLOW_ROOM, id, position, playing)
+
+    override fun pause() {
+        val current = requests.value ?: return
+        update(nextRequest(current, AudioCommand.PAUSE, current.selection.id, null, false))
     }
-    override fun seek(id: ULong, positionMs: Long) {
-        val old = requests.value?.takeIf { it.selection.id == id } ?: Request(Selection(id), false)
-        update(old.copy(seekMs = positionMs, seekVersion = old.seekVersion + 1, roomStart = null))
-    }
+
+    override fun toggle(id: ULong) = send(AudioCommand.TOGGLE, id)
+    override fun seek(id: ULong, positionMs: Long) = send(AudioCommand.SEEK, id, positionMs)
 
     internal suspend fun resolve(player: PlayerState, selection: Selection): Pair<StreamResolution, String>? {
         val id = selection.id
@@ -150,3 +148,8 @@ internal data class EqualizerSettings(val bands: List<Int> = List(5) { 0 }, val 
 internal interface EqualizerOutput {
     fun equalize(bands: List<Int>, balance: Int)
 }
+
+internal enum class AudioCommand { PLAY, PAUSE, TOGGLE, SEEK, FOLLOW_ROOM }
+internal expect fun nextRequest(
+    current: RequestedAudioController.Request?, command: AudioCommand, id: ULong, seek: Long?, roomPlaying: Boolean,
+): RequestedAudioController.Request
