@@ -4,7 +4,7 @@ import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import 'workspace.dart';
-import 'collection.dart';
+import 'playlist_editor.dart';
 
 Future<void> saveSongs(
   BuildContext context,

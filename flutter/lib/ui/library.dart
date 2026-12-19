@@ -11,7 +11,7 @@ import '../core/track_view.dart';
 import 'collection_accents.dart';
 import 'collection_frame.dart';
 import 'design.dart';
-import 'login.dart';
+import 'login_cover.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
@@ -106,11 +106,7 @@ class _TrackListState extends State<TrackList> {
     final kind = w.page.kind, player = widget.player;
     final liked = kind == 'likes', recent = kind == 'recent';
     if ((liked || kind == 'cloud' || kind == 'smart') && w.session.id == null) {
-      return Notice(
-        '登录后查看${widget.title}',
-        action: '登录',
-        onTap: () => login(context, w.session),
-      );
+      return GuestCollection(widget.title);
     }
     final original = liked
         ? '收藏顺序'

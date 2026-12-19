@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../core/native.dart';
 import '../core/preferences.dart';
 import 'catalog_tiles.dart';
-import 'collection.dart';
+import 'playlist_editor.dart';
 import 'design.dart';
-import 'login.dart';
+import 'login_cover.dart';
 import 'workspace.dart';
 
 class SavedPlaylists extends StatefulWidget {
@@ -46,11 +46,7 @@ class _SavedState extends State<SavedPlaylists> {
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
     if (session.id == null) {
-      return Notice(
-        '登录后查看我的歌单',
-        action: '登录',
-        onTap: () => login(context, session),
-      );
+      return const GuestCollection('我的歌单');
     }
     final lists = session.ordered(Prefs.of(context).pins);
     bool mine(Json p) => p['owner'] == session.id;

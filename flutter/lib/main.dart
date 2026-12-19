@@ -34,6 +34,11 @@ import 'ui/now_playing.dart';
 import 'ui/listening_pane.dart';
 import 'ui/workspace.dart';
 import 'ui/collection.dart';
+import 'ui/profile.dart';
+import 'ui/cloud.dart';
+import 'ui/listening_stats.dart';
+import 'core/personal.dart';
+import 'ui/saved_media.dart';
 import 'ui/saved_playlists.dart';
 import 'ui/feed.dart';
 
@@ -692,6 +697,16 @@ class _HomeState extends State<Home> {
         return SettingsPage(player);
       case 'userplaylists':
         return const SavedPlaylists();
+      case 'cloud':
+        return const CloudPage();
+      case 'albums':
+        return const SavedMediaPage(SavedMedia.albums);
+      case 'artists':
+        return const SavedMediaPage(SavedMedia.artists);
+      case 'listener':
+        return const UserProfilePage();
+      case 'record':
+        return const ListeningStatsPage();
       case 'mine':
         return const Collection();
       case 'queue':

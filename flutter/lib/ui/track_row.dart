@@ -21,6 +21,7 @@ class TrackRow extends StatefulWidget {
     this.onChoose,
     this.refresh,
     this.ordinal,
+    this.plays,
     this.subtitle,
     this.reason,
     this.headline,
@@ -32,7 +33,7 @@ class TrackRow extends StatefulWidget {
   });
   final List<Track> rows;
   final int index;
-  final int? ordinal;
+  final int? ordinal, plays;
   final PlaySource origin;
   final RowStyle style;
   final bool? first, last;
@@ -61,11 +62,12 @@ class _RowState extends State<TrackRow> {
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final album = widget.style == RowStyle.album;
     final artist = widget.style == RowStyle.artist;
-    final preview = widget.style == RowStyle.preview;
+    final ranking = widget.plays != null;
+    final preview = widget.style == RowStyle.preview || ranking;
     final last = widget.last ?? i == rows.length - 1;
     final shape = artist
         ? BorderRadius.circular(14)
-        : preview
+        : preview && !ranking
         ? BorderRadius.circular(4)
         : BorderRadius.vertical(
             top: Radius.circular((widget.first ?? i == 0) ? 20 : 4),
@@ -108,11 +110,13 @@ class _RowState extends State<TrackRow> {
               builder: (context, box) {
                 final compact = box.maxWidth < (artist ? 438 * scale : 550);
                 final wide =
+                    !ranking &&
                     widget.style == RowStyle.track &&
                     box.maxWidth >= widget.wideAt * scale.clamp(1, 2);
                 final ranked =
+                    ranking ||
                     !compact && (artist || album || widget.ordinal != null);
-                final stackTime = !compact && !wide && scale > 1.25;
+                final stackTime = !ranking && !compact && !wide && scale > 1.25;
                 final subtitle = widget.subtitle ?? song.artist;
                 final duration = Text(
                   timeLabel(song.duration),
@@ -222,7 +226,21 @@ class _RowState extends State<TrackRow> {
                               )
                             else ...[
                               name,
-                              if (subtitle.isNotEmpty)
+                              if ((widget.plays ?? 0) > 0)
+                                Row(
+                                  spacing: 8,
+                                  children: [
+                                    Flexible(
+                                      child: MovingLabel(
+                                        subtitle,
+                                        hoverOnly: true,
+                                        style: minor,
+                                      ),
+                                    ),
+                                    Text('${widget.plays} 次', style: minor),
+                                  ],
+                                )
+                              else if (subtitle.isNotEmpty)
                                 MovingLabel(
                                   subtitle,
                                   hoverOnly: true,
@@ -244,7 +262,8 @@ class _RowState extends State<TrackRow> {
                       ),
                       if (widget.label case final String label)
                         Text(label, style: minor),
-                      if ((!compact || preview && box.maxWidth > 370) &&
+                      if (!ranking &&
+                          (!compact || preview && box.maxWidth > 370) &&
                           !stackTime &&
                           song.duration > 0)
                         SizedBox(

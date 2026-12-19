@@ -8,7 +8,7 @@ import '../core/preferences.dart';
 import '../core/track_view.dart';
 import 'bookmark.dart';
 import 'catalog_tiles.dart';
-import 'collection.dart';
+import 'playlist_editor.dart';
 import 'collection_frame.dart';
 import 'design.dart';
 import 'manager.dart';

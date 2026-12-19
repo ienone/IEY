@@ -5,7 +5,8 @@ import '../core/native.dart';
 import 'artist_link.dart';
 import 'workspace.dart';
 import 'search.dart';
-import 'collection.dart';
+import 'playlist_editor.dart';
+import 'cloud_tools.dart';
 import 'design.dart';
 
 class SongMenuRegion extends StatelessWidget {
@@ -153,40 +154,13 @@ class SongActions extends StatelessWidget {
       if (song.id != null) ...{
         if (s.id != null) '添加到歌单': add,
         if (!playback && w.page.kind == 'cloud') ...{
-          '匹配曲库': () async {
-            final target = await showDialog<Track>(
-              context: context,
-              builder: (_) => _Match(song.title),
-            );
-            if (target == null || !context.mounted) return;
-            if (await confirm(
-                  context,
-                  '匹配曲库？',
-                  '将「${song.title}」关联到「${target.title}」 ${target.artist}',
-                ) &&
-                context.mounted) {
-              await perform(context, () async {
-                await s.change('match_cloud', {
-                  'song': song.id,
-                  'target': target.id,
-                });
-                refresh?.call();
-              });
-            }
-          },
-          '从云盘删除': () async {
-            if (await confirm(
-                  context,
-                  '从云盘删除？',
-                  '「${song.title}」将从账号云盘永久删除。',
-                ) &&
-                context.mounted) {
-              await perform(context, () async {
-                await s.change('remove_cloud', {'song': song.id});
-                refresh?.call();
-              });
-            }
-          },
+          '纠正匹配': () => manageCloud(context, song: song, refresh: refresh),
+          '从云盘删除': () => manageCloud(
+            context,
+            song: song,
+            deleting: true,
+            refresh: refresh,
+          ),
         },
         if (mine)
           '从歌单移除': () async {
@@ -252,70 +226,4 @@ class SongActions extends StatelessWidget {
       ],
     );
   }
-}
-
-class _Match extends StatefulWidget {
-  const _Match(this.title);
-  final String title;
-  @override
-  State<_Match> createState() => _MatchState();
-}
-
-class _MatchState extends State<_Match> {
-  late final query = TextEditingController(text: widget.title);
-  late Future<List<Track>> results = Catalog().songs(query: widget.title);
-  @override
-  void dispose() {
-    query.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('匹配曲库'),
-    content: SizedBox(
-      width: 420,
-      height: 360,
-      child: Column(
-        children: [
-          TextField(
-            controller: query,
-            decoration: const InputDecoration(labelText: '搜索歌曲或歌手'),
-            onSubmitted: (text) {
-              if (text.trim().isNotEmpty) {
-                setState(() => results = Catalog().songs(query: text.trim()));
-              }
-            },
-          ),
-          Expanded(
-            child: FutureBuilder(
-              future: results,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return const Busy();
-                }
-                if (snap.hasError) return const Notice('搜索失败，请重试');
-                final rows = snap.data!;
-                if (rows.isEmpty) return const Notice('没有找到歌曲');
-                return ListView.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => ListTile(
-                    title: Text(rows[i].title),
-                    subtitle: Text(rows[i].artist),
-                    onTap: () => Navigator.pop(context, rows[i]),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-    ],
-  );
 }

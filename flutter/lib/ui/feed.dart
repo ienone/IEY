@@ -22,15 +22,11 @@ class _FeedState extends State<Feed> {
   late final args = Json.of(widget.page.args);
   List<Track> rows = const [];
   List<Json> items = const [];
-  Json? detail;
-  List<String>? labels;
-  String? description, error;
+  String? error;
   int generation = 0, offset = 0;
   bool more = false, loading = true;
   String get category => switch (kind) {
-    'context' || 'listener' => 'playlist',
-    'artists' => 'artist',
-    'albums' => 'album',
+    'context' => 'playlist',
     _ => 'song',
   };
   @override
@@ -66,11 +62,7 @@ class _FeedState extends State<Feed> {
       {
         final data = await library(kind == 'releases' ? 'new' : kind, fields);
         if (!mounted || attempt != generation) return;
-        if (kind == 'listener') {
-          detail = data as Json;
-          cards = (detail!['lists'] as List).cast<Json>();
-          songs = const [];
-        } else if (category != 'song') {
+        if (category != 'song') {
           cards = (data as List).cast<Json>();
           next = cards.length >= 50;
           songs = const [];
@@ -101,22 +93,6 @@ class _FeedState extends State<Feed> {
           args['cursor'] = result['cursor'] ?? '0';
           args['page']++;
           songs = const [];
-        } else if (data is Json) {
-          if (kind == 'cloud') {
-            for (final t in data['tracks']) {
-              t['cloud'] = true;
-            }
-          }
-          songs = tracks(data['tracks']);
-          if (kind == 'record') {
-            labels = [for (final count in data['counts']) '$count 次'];
-          } else if (kind == 'cloud' && data['used'] != null) {
-            description = [
-              '已使用 ${(data['used'] / 1073741824).toStringAsFixed(2)} GB',
-              if (data['total'] != null)
-                '共 ${(data['total'] / 1073741824).toStringAsFixed(2)} GB',
-            ].join('  ');
-          }
         } else {
           songs = tracks(data);
         }
@@ -207,22 +183,6 @@ class _FeedState extends State<Feed> {
       ],
     );
     final controls = <Widget>[
-      if (kind == 'listener' && detail != null) ...[
-        if (detail!['signature'] != null) Text(detail!['signature']),
-        Text(
-          '关注 ${detail!["follows"] ?? 0}   粉丝 ${detail!["fans"] ?? 0}   听过 ${detail!["songs"] ?? 0} 首',
-        ),
-        if (s.id != null && s.id != args['id'])
-          TextButton.icon(
-            icon: const Icon(Icons.chat_outlined),
-            label: const Text('发私信'),
-            onPressed: () => w.go('inbox', detail!['name'], {
-              'kind': 'history',
-              'cursor': 0,
-              'peer': args['id'],
-            }),
-          ),
-      ],
       if (kind == 'single')
         IconButton(
           tooltip: '复制链接',
@@ -230,7 +190,6 @@ class _FeedState extends State<Feed> {
               copyLink(context, kind == 'single' ? 'song' : kind, args['id']),
           icon: const Icon(Icons.link_rounded),
         ),
-      if (kind == 'record') choices('week', {true: '最近一周', false: '所有时间'}),
       if (kind == 'inbox' && args['kind'] == 'history')
         FilledButton.tonalIcon(
           onPressed: () => post(context, null),
@@ -277,34 +236,6 @@ class _FeedState extends State<Feed> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Wrap(spacing: 8, children: controls),
-          ),
-        if (detail?['cover'] != null || detail?['avatar'] != null)
-          Artwork(detail?['cover'] ?? detail?['avatar'], size: 92, radius: 22),
-        if (detail?['published'] case final int date)
-          Text(
-            DateTime.fromMillisecondsSinceEpoch(date)
-                .toString()
-                .split(' ')
-                .first,
-          ),
-        if (description?.isNotEmpty == true)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: InkWell(
-              onTap: () => showDialog<void>(
-                context: context,
-                builder: (_) => AlertDialog(
-                  scrollable: true,
-                  title: const Text('简介'),
-                  content: SelectableText(description!),
-                ),
-              ),
-              child: Text(
-                description!,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
           ),
       ],
     );
@@ -407,7 +338,7 @@ class _FeedState extends State<Feed> {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final title = detail?['title'] ?? detail?['name'] ?? widget.page.title;
+    final title = widget.page.title;
     final empty = loading
         ? const Busy()
         : error != null
@@ -452,7 +383,6 @@ class _FeedState extends State<Feed> {
     return TrackList(
       title: title,
       rows: rows,
-      labels: labels,
       player: w.player,
       header: toolbar(w),
       footer: footer,

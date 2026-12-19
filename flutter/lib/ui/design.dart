@@ -44,8 +44,10 @@ class Artwork extends StatelessWidget {
     this.radius = 12,
     this.playlistId,
     this.decodePixels,
+    this.placeholder,
   });
   final int? playlistId, decodePixels;
+  final Widget? placeholder;
   static final _recovered = <(int, String), Future<String?>>{};
   Widget recover(Widget fallback) {
     final id = playlistId;
@@ -78,17 +80,31 @@ class Artwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final fallback = ColoredBox(
-      color: colors.secondaryContainer,
-      child: Icon(
-        Icons.music_note_rounded,
-        color: colors.onSecondaryContainer,
-        size: size * .48,
-      ),
-    );
+    final fallback =
+        placeholder ??
+        ColoredBox(
+          color: colors.secondaryContainer,
+          child: Icon(
+            Icons.music_note_rounded,
+            color: colors.onSecondaryContainer,
+            size: size * .48,
+          ),
+        );
+    // Use the same thumbnail buckets as ArtworkCache.kt. Minor layout changes
+    // should hit the same network and decoded-image cache entries.
+    final requested = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     final pixels =
         decodePixels ??
-        (size * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(64, 640);
+        const [
+          64,
+          96,
+          128,
+          192,
+          256,
+          384,
+          512,
+          640,
+        ].firstWhere((n) => n >= requested, orElse: () => 640);
     final safe = Uri.tryParse(url ?? '');
     final src =
         safe != null &&
@@ -102,6 +118,12 @@ class Artwork extends StatelessWidget {
             (!src.hasQuery || RegExp(r'^param=\d+y\d+$').hasMatch(src.query))
         ? src.replace(queryParameters: {'param': '${pixels}y$pixels'})
         : src;
+    Widget frame(
+      BuildContext context,
+      Widget child,
+      int? frame,
+      bool synchronous,
+    ) => frame == null ? fallback : child;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
@@ -113,6 +135,7 @@ class Artwork extends StatelessWidget {
                 key: ValueKey(url),
                 fit: BoxFit.cover,
                 cacheWidth: pixels,
+                frameBuilder: frame,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => thumb == src
                     ? recover(fallback)
@@ -120,6 +143,7 @@ class Artwork extends StatelessWidget {
                         src.toString(),
                         fit: BoxFit.cover,
                         cacheWidth: pixels,
+                        frameBuilder: frame,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => recover(fallback),
                       ),

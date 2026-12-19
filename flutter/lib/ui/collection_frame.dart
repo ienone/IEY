@@ -101,6 +101,8 @@ class CollectionFrame extends StatefulWidget {
     this.filter,
     this.emblem,
     this.dock = true,
+    this.overlay = false,
+    this.barColor,
     this.collapsedAction,
     this.actions = const [],
   });
@@ -109,7 +111,8 @@ class CollectionFrame extends StatefulWidget {
   final String? cover;
   final int? playlistId;
   final Widget? filter, emblem, collapsedAction;
-  final bool dock;
+  final bool dock, overlay;
+  final Color? barColor;
   final List<Widget> actions;
   final Widget Function(GlobalKey slot, double gutter) content;
   @override
@@ -131,7 +134,7 @@ class _FrameState extends State<CollectionFrame> {
           fit: StackFit.expand,
           children: [
             Padding(
-              padding: EdgeInsets.only(top: height),
+              padding: EdgeInsets.only(top: widget.overlay ? 0 : height),
               child: widget.content(origin, gutter),
             ),
             Positioned(
@@ -139,104 +142,114 @@ class _FrameState extends State<CollectionFrame> {
               right: 0,
               top: 0,
               height: height,
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (_, child) {
-                  final controller = widget.controller;
-                  final p =
-                      widget.dock && filter == null && controller.hasClients
-                      ? (controller.offset / 160).clamp(0.0, 1.0)
-                      : 0.0;
-                  return ColoredBox(
-                    color: Color.lerp(
-                      Colors.transparent,
-                      Color.lerp(
-                        colors.surfaceContainer,
-                        colors.secondaryContainer,
-                        .48,
-                      ),
-                      p,
-                    )!,
-                    child: child,
-                  );
-                },
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: gutter),
-                  child:
-                      filter ??
-                      Row(
-                        children: [
-                          if (!widget.dock)
-                            const Spacer()
-                          else
-                            Expanded(
-                              child: IgnorePointer(
-                                child: Flow(
-                                  key: target,
-                                  clipBehavior: Clip.none,
-                                  delegate: _DockedArt(
-                                    origin,
-                                    target,
-                                    widget.controller,
-                                    reduced,
-                                  ),
-                                  children: [
-                                    widget.emblem ??
-                                        Artwork(
-                                          widget.cover,
-                                          playlistId: widget.playlistId,
-                                          size: 164,
-                                          radius: 18,
-                                          decodePixels: 640,
-                                        ),
-                                    Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        MovingLabel(
-                                          widget.title,
-                                          style: theme.textTheme.titleMedium,
-                                          hoverOnly: true,
-                                        ),
-                                        if (widget.subtitle.isNotEmpty &&
-                                            MediaQuery.textScalerOf(context)
-                                                    .scale(14) <
-                                                17)
+              child: IgnorePointer(
+                ignoring: widget.overlay,
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (_, child) {
+                    final controller = widget.controller;
+                    final p =
+                        widget.dock && filter == null && controller.hasClients
+                        ? (controller.offset / (widget.overlay ? 50 : 160))
+                              .clamp(0.0, 1.0)
+                        : 0.0;
+                    return ColoredBox(
+                      color: Color.lerp(
+                        Colors.transparent,
+                        widget.barColor ??
+                            Color.lerp(
+                              colors.surfaceContainer,
+                              colors.secondaryContainer,
+                              .48,
+                            ),
+                        p,
+                      )!,
+                      child: child,
+                    );
+                  },
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: gutter),
+                    child:
+                        filter ??
+                        Row(
+                          children: [
+                            if (!widget.dock)
+                              const Spacer()
+                            else
+                              Expanded(
+                                child: IgnorePointer(
+                                  child: Flow(
+                                    key: target,
+                                    clipBehavior: Clip.none,
+                                    delegate: _DockedArt(
+                                      origin,
+                                      target,
+                                      widget.controller,
+                                      reduced,
+                                    ),
+                                    children: [
+                                      widget.emblem ??
+                                          Artwork(
+                                            widget.cover,
+                                            playlistId: widget.playlistId,
+                                            size: 164,
+                                            radius: 18,
+                                            decodePixels: 640,
+                                          ),
+                                      Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
                                           MovingLabel(
-                                            widget.subtitle,
-                                            style: theme.textTheme.bodySmall,
+                                            widget.title,
+                                            style: theme.textTheme.titleMedium,
                                             hoverOnly: true,
                                           ),
-                                      ],
-                                    ),
-                                  ],
+                                          if (widget.subtitle.isNotEmpty &&
+                                              MediaQuery.textScalerOf(context)
+                                                      .scale(14) <
+                                                  17)
+                                            MovingLabel(
+                                              widget.subtitle,
+                                              style: theme.textTheme.bodySmall,
+                                              hoverOnly: true,
+                                            ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          if (widget.collapsedAction case final action?)
-                            ListenableBuilder(
-                              listenable: widget.controller,
-                              child: action,
-                              builder: (_, child) {
-                                final controller = widget.controller;
-                                final p = controller.hasClients
-                                    ? (controller.offset / 170).clamp(0.0, 1.0)
-                                    : 0.0;
-                                final reveal = Curves.easeInOut.transform(
-                                  ((p - .78) / .2).clamp(0, 1),
-                                );
-                                if (reveal == 0) return const SizedBox.shrink();
-                                return Opacity(
-                                  opacity: reduced ? 1 : reveal,
-                                  child: child,
-                                );
-                              },
-                            ),
-                          ...widget.actions,
-                        ],
-                      ),
+                            if (widget.collapsedAction case final action?)
+                              ListenableBuilder(
+                                listenable: widget.controller,
+                                child: action,
+                                builder: (_, child) {
+                                  final controller = widget.controller;
+                                  final p = controller.hasClients
+                                      ? (controller.offset / 170).clamp(
+                                          0.0,
+                                          1.0,
+                                        )
+                                      : 0.0;
+                                  final reveal = Curves.easeInOut.transform(
+                                    ((p - .78) / .2).clamp(0, 1),
+                                  );
+                                  if (reveal == 0) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Opacity(
+                                    opacity: reduced ? 1 : reveal,
+                                    child: child,
+                                  );
+                                },
+                              ),
+                            ...widget.actions,
+                          ],
+                        ),
+                  ),
                 ),
               ),
             ),
@@ -269,7 +282,10 @@ class _DockedArt extends FlowDelegate {
     if (art == null || bar == null || !art.hasSize || art.size.isEmpty) return;
     final topLeft =
         art.localToGlobal(Offset.zero) - bar.localToGlobal(Offset.zero);
-    const crossing = 11 + 34 * 1.35;
+    final crossing = math.min(
+      11 + 34 * 1.35,
+      topLeft.dy + (scroll.hasClients ? scroll.offset : 0.0),
+    );
     final side = art.size.width;
     final p = ((crossing - topLeft.dy) / side).clamp(0.0, 1.0);
     final docked = reduced ? (p == 1 ? 1.0 : 0.0) : p;
