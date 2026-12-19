@@ -87,7 +87,8 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                                     when {
                                         page.failed -> StatusLine("歌单加载失败") { scope.launch { page.loadMore() } }
                                         page.complete -> Label("这个分类暂时没有歌单", muted = true)
-                                        else -> CircularProgressIndicator(Modifier.size(26.dp), color = cs.primary, strokeWidth = 3.dp)
+                                        page.items.isEmpty() -> LoadingMark()
+                                        else -> BusyIndicator(Modifier.size(26.dp), color = cs.primary, strokeWidth = 3.dp)
                                     }
                                 }
                             }

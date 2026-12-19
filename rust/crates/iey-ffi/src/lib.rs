@@ -1,5 +1,21 @@
 #[cfg(target_os = "macos")]
 mod mac_media;
+
+// HotSpot checks the archived class path before main(). Keep the jar names
+// relative to Contents/app so moving a signed .app does not invalidate CDS.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+unsafe extern "C" fn Agent_OnLoad(
+    _vm: *mut libc::c_void,
+    app_dir: *const libc::c_char,
+    _reserved: *mut libc::c_void,
+) -> libc::c_int {
+    if app_dir.is_null() {
+        return -1;
+    }
+    unsafe { libc::chdir(app_dir) }
+}
+
 uniffi::setup_scaffolding!();
 #[uniffi::export]
 pub fn spectrum_from_pcm16(sample_rate: u32, pcm: Vec<u8>) -> Vec<u8> {
@@ -50,6 +66,8 @@ pub enum BridgeError {
     Upstream { code: i64 },
     #[error("catalog: {reason}")]
     Catalog { reason: String },
+    #[error("{hint}")]
+    RoomRejected { hint: String },
     #[error("audio: {reason}")]
     Audio { reason: String },
 }
@@ -63,6 +81,7 @@ impl From<iey_core::IeyError> for BridgeError {
             NoChallenge => Self::NoChallenge,
             Transport(reason) => Self::Transport { reason },
             Upstream(code) => Self::Upstream { code },
+            RoomRejected(hint) => Self::RoomRejected { hint },
             other => Self::Catalog {
                 reason: other.to_string(),
             },
@@ -165,6 +184,10 @@ forward_core! {
     fn today_selection() -> DailySelection;
     fn together_create(owner: u64) -> TogetherRoom;
     fn together_status(owner: u64) -> Option<TogetherRoom>;
+    fn room_action(owner: u64, action: String, payload: String) -> String;
+    fn inbox(owner: u64, section: String, peer: u64, cursor: i64, message: String) -> String;
+    fn public_profile(user: u64) -> String;
+    fn song_context(song: u64, section: String) -> String;
     fn together_tracks(owner: u64, ids: Vec<u64>) -> Vec<TrackSummary>;
     fn toplists() -> Vec<PlaylistSummary>;
     fn track_detail(song: u64) -> TrackSummary;

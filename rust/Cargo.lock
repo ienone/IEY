@@ -970,6 +970,7 @@ dependencies = [
  "cc",
  "iey-audio",
  "iey-core",
+ "libc",
  "thiserror",
  "uniffi",
 ]

@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
-import kotlinx.coroutines.delay
 import studio.iey.navigation.request
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -77,8 +76,7 @@ internal fun playerCount(value: Long): String {
 internal fun rememberHearts(s: PlayerState, id: ULong, scrolling: Boolean = false): Long? {
     var count by remember(s, id) { mutableStateOf(s.cachedHearts(id)) }
     LaunchedEffect(s, id, s.isLiked(id)) {
-        // Let transient rows leave composition before starting a network request.
-        if (scrolling) delay(400)
+        if (scrolling && count == null) withFrameNanos { }
         request({ s.loadHearts(id) }, { count = it }, { count = null })
     }
     return count
@@ -179,7 +177,7 @@ internal fun TrackActions(s: PlayerState, song: TrackSummary, open: SongMenuTrig
             SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
                 if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
                 { scope.launch { s.favorite(song) } }, checked = liked)
-        } else if (s.track?.id != song.id) {
+        } else if (s.together?.multi == null && s.track?.id != song.id) {
             QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
                 contentDescription = "下一首播放《${song.name}》"
             }) {
@@ -350,7 +348,6 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     }
                 } else {
                     val current = s.track?.id == song.id
-                    val queued = s.upcoming.any { it.id == song.id }
                     if (origin == SongMenuOrigin.Radio) {
                         if (s.repository is studio.iey.data.MoreDiscovery && s.account != null) {
                             IeyMenuItem(text = { Text("调频") }, leadingIcon = { Symbol(Glyph.Radio) },
@@ -373,7 +370,8 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                                 s.returnToOrigin(route, song.id)
                             }
                         }
-                    } else {
+                    } else if (s.together?.multi == null) {
+                        val queued = s.upcoming.any { it.id == song.id }
                         IeyMenuItem(text = { Text("下一首播放") }, enabled = !current,
                             leadingIcon = { PlayNextIcon(LocalContentColor.current) },
                             onClick = { close(); s.queueSong(song, playNext = true) })
@@ -381,10 +379,14 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                             close(); s.queueSong(song, playNext = false)
                         }
                     }
+                    if (s.together?.multi != null && !song.id.isDeviceSong) MenuAction("加入房间队列", Glyph.Together) {
+                        close()
+                        scope.launch { s.together.recommend(song) }
+                    }
                     if (current || !song.id.isDeviceSong) {
                         IeyMenuItem(text = { Text(if (current) "音质" else "首选音质") }, leadingIcon = { Symbol(Glyph.Quality) },
                             trailingIcon = {
-                                if (page == SongMenuPage.Quality && levels == null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                if (page == SongMenuPage.Quality && levels == null) BusyIndicator(Modifier.size(18.dp))
                                 else Text(if (current) s.stream?.actualQuality?.label.orEmpty() else s.preferredQuality.label)
                             },
                             onClick = { page = SongMenuPage.Quality })
@@ -416,6 +418,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                             }
                         }
                     }
+                    MenuAction("歌曲详情", Glyph.Info) { close(); s.showPane(studio.iey.navigation.ListeningPane.Details, song) }
                     if (song.artistRefs.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
                         val ref = song.artistRefs.singleOrNull()
                         if (ref == null) { page = SongMenuPage.Artists } else { close(); s.open("artist/${ref.id}") }

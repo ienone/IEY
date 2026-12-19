@@ -89,7 +89,7 @@ internal fun DialingRegionPicker(
                 failed -> TextButton(onClick = { attempt++ }) { Text("区号加载失败，重新加载") }
                 regions == null ->
                     Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(24.dp))
+                        BusyIndicator(Modifier.size(24.dp))
                     }
                 matches.isEmpty() -> Text("未找到匹配的地区", Modifier.padding(16.dp))
                 else ->

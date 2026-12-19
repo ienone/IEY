@@ -25,6 +25,8 @@ import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
 
+internal val LocalHomeInbox = staticCompositionLocalOf { false }
+
 internal val IeyDensityTokens.homeTopPadding: Dp
     get() = if (size == SizeClass.Compact || viewportHeight < 308.dp) 12.dp else 24.dp
 
@@ -39,7 +41,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
             val retrying = s.retryingRecommendations
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Label(if (retrying) "正在加载推荐" else "暂时无法加载推荐", MaterialTheme.typography.titleLarge)
-                if (retrying && loadingAnimationEnabled) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                if (retrying) BusyIndicator(Modifier.size(18.dp))
             }
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,7 +82,8 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                             Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         }
                     }
-                    Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val tileHeight = maxOf(64.dp, with(LocalDensity.current) { 36.sp.toDp() } + 20.dp)
+                    Row(Modifier.fillMaxWidth().height(tileHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RadioTile(s, Modifier.weight(.58f).fillMaxHeight(), compact = true)
                         LikedTile(s, Modifier.weight(.42f).fillMaxHeight())
                     }
@@ -91,7 +94,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                 LikedTile(s, Modifier.fillMaxWidth(), horizontal = true)
             }
         }
-        val guest = s.nickname == null && s.repository is QrLoginRepository
+        val guest = s.isGuest
         val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] != null
         if (sections < 2) return
         if (!guest && showRecent) RecentPanel(s, t)
@@ -124,7 +127,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
 private fun DesktopFmHeading(s: PlayerState) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FmHeading(Modifier.weight(1f))
-        TextButton(onClick = { if (s.nickname == null && s.repository is QrLoginRepository) s.requestLogin() else s.open("liked") }) {
+        TextButton(onClick = { if (s.isGuest) s.requestLogin() else s.open("liked") }) {
             Symbol(Glyph.Heart, Modifier.size(18.dp), filled = true)
             Spacer(Modifier.width(6.dp))
             Text("我喜欢的音乐")
@@ -140,9 +143,11 @@ internal fun SectionPlay(
     name: String,
     size: Dp = 38.dp,
     modifier: Modifier = Modifier,
+    tonal: Boolean = false,
 ) {
     val current = s.hasQueueFor(source)
-    val playing = current && s.playing
+    val playing = current && s.transportPlaying
+    val colors = MaterialTheme.colorScheme
     val morph by
         animateFloatAsState(if (playing) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
     Transport(
@@ -151,6 +156,8 @@ internal fun SectionPlay(
         { 0f },
         size,
         description = (if (playing) "暂停" else "播放") + name,
+        fill = if (tonal) colors.surfaceContainerHigh else colors.primary,
+        ink = if (tonal) colors.onSurfaceVariant else colors.onPrimary,
         modifier = modifier,
         enabled = current || songs.isNotEmpty(),
     ) {
@@ -163,7 +170,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
     val compact = t.size == SizeClass.Compact
     val songs = s.daily
     val navigation = rememberShelfNavigation(songs.size, s.reduced)
-    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val guest = s.isGuest
     val heading = if (guest) s.recommendationTitle else "今日推荐"
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = maxWidth
@@ -176,11 +183,12 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
             ) {
                 SectionTitle(
                     heading,
-                    MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    Modifier.weight(1f).wrapContentWidth(Alignment.Start),
                 ) { s.open("daily") }
-                Spacer(Modifier.weight(1f))
-                if (guest && !compact) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+                if (guest && !compact) LoginButton(s, "登录看每日推荐")
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
+                if (LocalHomeInbox.current && s.repository is CompanionRepository) InboxButton(s)
             }
             // Leave room for the section heading and a gap above the dock in landscape.
             val height = when {
@@ -236,7 +244,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                 val colors = MaterialTheme.colorScheme
                                 Box(Modifier.size(30.dp).background(colors.tertiary, MaterialShapes.Cookie7Sided.toShape()),
                                     contentAlignment = Alignment.Center) {
-                                    val pauses = s.playing && s.hasQueueFor("daily")
+                                    val pauses = s.transportPlaying && s.hasQueueFor("daily")
                                     Symbol(if (pauses) Glyph.Pause else Glyph.Play, Modifier.size(16.dp), colors.onTertiary)
                                 }
                             }
@@ -264,13 +272,15 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
 @Composable
 private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = false) {
     val cs = MaterialTheme.colorScheme
-    val guest = s.nickname == null && s.repository is QrLoginRepository
-    val subtitle = if (guest) "登录后同步" else "${s.likedCount} 首"
+    val guest = s.isGuest
+    val background = cs.surfaceContainerHigh
+    val ink = cs.onSurface
+    val subtitle = if (guest) "登录同步" else "${s.likedCount} 首"
     Box(
         modifier
             .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
-            .background(cs.secondaryContainer)
+            .background(background)
             .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
     ) {
         // Keep both lobes round even when the compact tile constrains its height.
@@ -291,29 +301,32 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
         }
         if (horizontal) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = cs.onSecondaryContainer,
+            Label("我喜欢的音乐", MaterialTheme.typography.titleMedium, color = ink,
                 modifier = Modifier.weight(1f), maxLines = 2)
-            Label(subtitle, MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            Label(subtitle, MaterialTheme.typography.bodySmall, color = ink)
         } else Row(Modifier.fillMaxSize().padding(horizontal = 12.dp).semantics { contentDescription = "我喜欢的音乐" },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Symbol(Glyph.Heart, Modifier.size(20.dp), cs.onSecondaryContainer)
-            Label(subtitle, MaterialTheme.typography.titleSmall, color = cs.onSecondaryContainer)
+            Symbol(Glyph.Heart, Modifier.size(20.dp), ink)
+            Label(subtitle, MaterialTheme.typography.titleSmall, color = ink)
         }
     }
 }
 
 @Composable
-private fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
-    val songs = s.recent
+internal fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
+    // The full-screen player obscures this shelf. Keep its four rows stable
+    // while history changes and read the latest order as soon as it is visible.
+    val songs = if (studio.iey.theme.LocalVisualActivity.current) s.recent else
+        remember(s) { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { s.recent } }
     Column(
         Modifier.fillMaxWidth().testTag("recent-panel"),
         verticalArrangement =
             Arrangement.spacedBy(if (t.size == SizeClass.Compact) 8.dp else 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("最近播放", modifier = Modifier.testTag("recent-heading")) { s.open("recent") }
-            Spacer(Modifier.weight(1f))
-            if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近播放")
+            SectionTitle("最近播放", MaterialTheme.typography.titleMedium,
+                Modifier.weight(1f).wrapContentWidth(Alignment.Start).testTag("recent-heading")) { s.open("recent") }
+            if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近播放", tonal = true)
         }
         if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retryFeed(Feed.Recent) }
         else

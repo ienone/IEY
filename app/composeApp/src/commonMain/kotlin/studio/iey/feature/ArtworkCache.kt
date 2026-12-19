@@ -34,12 +34,13 @@ internal expect fun openArtworkDiskCache(directory: Path, capacity: Long = Cache
 internal fun buildArtworkDiskCache(directory: Path, capacity: Long): DiskCache = DiskCache.Builder()
     .directory(directory).maxSizeBytes(capacity).build()
 
-internal fun configureArtworkCache() {
+internal fun configureArtworkCache(coverDecoder: coil3.decode.Decoder.Factory? = null) {
     SingletonImageLoader.setSafe { context ->
         ImageLoader.Builder(context)
             .components {
                 add(NetEaseCoverThumbnail)
                 add(NetEaseCoverKeyer)
+                if (coverDecoder != null) add(coverDecoder)
             }
             .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(readCacheLimit(context, CacheLimit.Memory)).weakReferencesEnabled(false).build() }
             .diskCache { openArtworkDiskCache(artworkCacheDirectory(context), readCacheLimit(context, CacheLimit.Disk)) }.build()

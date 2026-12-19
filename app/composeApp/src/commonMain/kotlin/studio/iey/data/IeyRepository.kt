@@ -123,8 +123,10 @@ enum class Availability {
     Expired,
 }
 
+@Serializable
 data class TrialRange(val startMs: Long, val endMs: Long)
 
+@Serializable
 data class StreamFormat(
     val codec: String? = null,
     val sampleRateHz: Int? = null,
@@ -132,6 +134,7 @@ data class StreamFormat(
     val sizeBytes: Long? = null,
 )
 
+@Serializable
 data class StreamResolution(
     val songId: ULong,
     val url: String?,
@@ -198,7 +201,13 @@ data class ChartPreview(val playlist: PlaylistSummary, val tracks: List<TrackSum
 data class LikedSongs(val ids: Set<ULong>, val tracks: List<TrackSummary>)
 
 @Serializable
-data class RecentPlay(val track: TrackSummary, val playedAtMs: Long? = null)
+data class RecentPlay(
+    val track: TrackSummary,
+    val playedAtMs: Long? = null,
+    val firstLocalPlayMs: Long? = null,
+    val localPlays: Int = 0,
+    val heardSeconds: Long = 0,
+)
 
 data class ListeningRank(val track: TrackSummary, val plays: Long)
 
@@ -210,9 +219,6 @@ data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRa
     init {
         require(secondsByDay.size == 7 && secondsByDay.all { it >= 0 })
     }
-
-    val totalSeconds
-        get() = secondsByDay.sum()
 }
 
 data class Listener(val id: ULong, val nickname: String, val avatarUrl: String?)

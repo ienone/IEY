@@ -89,31 +89,26 @@ internal fun LocateSong(
 
 @Composable
 private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
-    val route = visit.route
-    val compact = t.size == SizeClass.Compact
-    val home = route == Tab.Home.name
-    val saved = SavedMedia.entries.firstOrNull { it.route == route }
-    when {
-        route == "settings" -> SettingsPage(s, null, t, dockInset)
-        route.startsWith("settings/") ->
-            SettingsPage(s, SettingsPane.entries.first { it.route == route }, t, dockInset)
-        route == Tab.Profile.name -> ListenerPage(s, t, dockInset)
-        route == "daily" -> DailyRecommendationPage(s, t, dockInset)
-        visit is PageVisit.Plaza -> PlaylistDiscoveryPage(s, t, dockInset, visit.browser)
-        saved != null -> SavedMediaPage(s, saved, t, dockInset)
-        route == "stats" -> ListeningStatsPage(s, t, dockInset)
-        route == "device" -> DeviceCollectionPage(s, t, dockInset)
-        route == "cloud" || route.startsWith("similar/") || route.startsWith("shared-song/") || route.startsWith("heart/") ->
-            RemoteCollectionPage(s, t, route, dockInset)
-        route == "liked" || route == "recent" -> CollectionPage(s, t, liked = route == "liked", inset = dockInset)
-        route == Tab.Search.name -> SearchPage(s, t, dockInset)
-        route == "userplaylists" -> SavedPlaylistsPage(s, t, dockInset)
-        visit is PageVisit.Artist -> ArtistDetailPage(s, t, visit.browser, dockInset)
-        visit is PageVisit.Playlist -> PlaylistDetailPage(s, t, visit, dockInset)
-        visit is PageVisit.Album -> AlbumPage(s, t, visit, dockInset)
-        route == Tab.Discover.name -> DiscoverPage(s, t, dockInset)
-        route == "new" -> NewSongsPage(s, t, dockInset)
-        home -> {
+    when (visit) {
+        is PageVisit.Settings -> SettingsPage(s, visit, t, dockInset)
+        is PageVisit.Profile -> ListenerPage(s, t, dockInset)
+        is PageVisit.Person -> UserProfilePage(s, visit, t, dockInset)
+        is PageVisit.Daily -> DailyRecommendationPage(s, t, dockInset)
+        is PageVisit.Plaza -> PlaylistDiscoveryPage(s, t, dockInset, visit.browser)
+        is PageVisit.Saved -> SavedMediaPage(s, visit.media, t, dockInset)
+        is PageVisit.Stats -> ListeningStatsPage(s, t, dockInset)
+        is PageVisit.Device -> DeviceCollectionPage(s, t, dockInset)
+        is PageVisit.Remote -> RemoteCollectionPage(s, t, visit, dockInset)
+        is PageVisit.Collection -> CollectionPage(s, t, liked = visit.liked, inset = dockInset)
+        is PageVisit.Search -> SearchPage(s, t, dockInset)
+        is PageVisit.UserPlaylists -> SavedPlaylistsPage(s, t, dockInset)
+        is PageVisit.Artist -> ArtistDetailPage(s, t, visit.browser, dockInset)
+        is PageVisit.Playlist -> PlaylistDetailPage(s, t, visit, dockInset)
+        is PageVisit.Album -> AlbumPage(s, t, visit, dockInset)
+        is PageVisit.Discover -> DiscoverPage(s, t, dockInset)
+        is PageVisit.NewSongs -> NewSongsPage(s, t, dockInset)
+        is PageVisit.Home -> {
+            val compact = t.size == SizeClass.Compact
             val scroll = rememberScrollState()
             Column(
                 Modifier.widthIn(max = t.maxContent).fillMaxWidth()
@@ -126,7 +121,7 @@ private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, 
                 ),
             ) {
                 if (compact && LocalWindowDragArea.current == null)
-                    SearchHeader(s, compact, sharedArt("search-surface"))
+                    SearchHeader(s, compact, sharedArt("search-surface"), sharedArt("inbox-button"))
                 HomePage(s, t, scroll)
             }
         }
@@ -134,7 +129,7 @@ private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, 
 }
 
 @Composable
-internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier) {
+internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier, inboxModifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val searching = !compact && s.stack.lastOrNull() == Tab.Search.name
     val inlineTabs = searching && LocalMobileUi.current && !LocalSpaciousWindow.current
@@ -146,7 +141,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
         if (inlineTabs && s.stack.size > 1) DetailBack(s)
         Box(Modifier.weight(1f)) {
             if (searching) {
-                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().height(48.dp).testTag("search-pill"))
+                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().testTag("search-pill"))
             } else {
                 Surface(
                     onClick = s::openSearch,
@@ -173,6 +168,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 }
             }
         }
+        if (!inlineTabs && s.repository is studio.iey.data.CompanionRepository) InboxButton(s, inboxModifier)
         if (inlineTabs) Box(Modifier.weight(1.35f)) { SearchFacetTabs(s) }
     }
 }
@@ -211,13 +207,18 @@ internal fun SectionTitle(
 @Composable
 internal fun SharedTransitionScope.sharedArt(key: String): Modifier {
     val motion = MaterialTheme.motionScheme
-    val shortTabMotion = LocalShortTabMotion.current
+    val shortTabMotion = LocalShortTabMotion.current && motionEnabled
     val interactive = LocalInteractiveRoute.current
     // A title can wrap differently on each page. Keep both layouts on their own
     // surfaces while a single copy of the cover travels between them.
     if (interactive && key.startsWith("title")) return Modifier
     val shared = rememberSharedContentState(key)
     val visibility = LocalNavAnimatedContentScope.current
+    if (key == "inbox-button") {
+        // A second fading copy would double the icon and badge during tab switches.
+        return Modifier.sharedElement(shared, visibility,
+            boundsTransform = { _, _ -> if (shortTabMotion) tween(TabTravelMillis) else motion.defaultSpatialSpec() })
+    }
     if (interactive && key != "search-surface") {
         return Modifier.sharedElement(shared, visibility,
             boundsTransform = { _, _ -> tween(RouteTravelMillis, easing = androidx.compose.animation.core.LinearEasing) })
@@ -351,7 +352,7 @@ internal fun CompactTrackRow(s: PlayerState, songs: List<TrackSummary>, index: I
     modifier: Modifier = Modifier, plays: Long? = null, duration: Boolean = false, titleLines: Int = 2) {
     val song = songs[index]
     val current = s.isCurrentRow(index, songs, source)
-    val pause = current && s.ownsQueue(source) && s.playing
+    val pause = current && s.ownsQueue(source) && s.transportPlaying
     SongActions(s, song) { menu ->
         Row(modifier.fillMaxWidth().background(if (current) currentSongColor() else Color.Transparent)
             .artCombinedClickable(song.sleeve, menu, onClickLabel = if (pause) "暂停" else "播放") {
@@ -401,10 +402,12 @@ internal fun TrackRow(
 ) {
     val song = sequence[index]
     val colors = MaterialTheme.colorScheme
-    val current = s.isCurrentRow(index, sequence, source)
+    val current by remember(s, index, sequence, source) {
+        derivedStateOf(structuralEqualityPolicy()) { s.isCurrentRow(index, sequence, source) }
+    }
     val shape = groupedRowShape(first, last)
     val sleeve = song.sleeve
-    val accent = s.artworkPalette(sleeve).c0
+    val accent by remember(s, sleeve) { derivedStateOf(structuralEqualityPolicy()) { s.artworkPalette(sleeve).c0 } }
     val interactions = remember { MutableInteractionSource() }
     val itemInteractions = rememberWithoutHoverIndication(interactions)
     val hovered by interactions.collectIsHoveredAsState()

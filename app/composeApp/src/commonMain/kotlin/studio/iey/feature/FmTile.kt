@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -34,7 +35,8 @@ import studio.iey.theme.*
 internal fun FmHeading(modifier: Modifier = Modifier, compact: Boolean = false) {
     Box(modifier.heightIn(min = if (compact) 32.dp else 48.dp),
         contentAlignment = Alignment.CenterStart) {
-        Label("私人 FM", if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+        val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
+        Label("私人 FM", style.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.testTag("fm-heading").semantics { heading() })
     }
 }
@@ -51,15 +53,15 @@ internal fun RadioTile(
     var sampled by remember(sleeve?.sampleKey) { mutableStateOf<AmbientPalette?>(null) }
     val source = sampled ?: s.basePalette
     val colors = paletteScheme(source, s.dark)
-    val playing = s.fmActive && s.playing
+    val playing = s.fmActive && s.transportPlaying
     val spec = if (s.reduced) snap<Color>() else MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val button by animateColorAsState(if (playing) colors.tertiary else colors.primary, spec)
     val buttonInk by animateColorAsState(if (playing) colors.onTertiary else colors.onPrimary, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    val animateSpectrum = LocalVisualActivity.current && playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val animateSpectrum = LocalVisualActivity.current && s.fmActive && s.playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
     val surface = modifier.fillMaxWidth().testTag("fm-panel")
-        .clip(RoundedCornerShape(20.dp)).background(colors.surfaceContainer)
+        .clip(RoundedCornerShape(20.dp)).background(colors.secondaryContainer)
     val transport: @Composable (Dp) -> Unit = { size ->
         Transport(playing, morph, { 0f }, size, description = if (playing) "暂停私人 FM" else "播放私人 FM",
             radio = true, fill = button, ink = buttonInk) { scope.launch { s.toggleFm() } }
@@ -75,8 +77,8 @@ internal fun RadioTile(
                     Column(Modifier.weight(1f)) {
                         MarqueeGroup {
                             MovingLabel(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
-                                MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                            if (song != null) MovingLabel(song.artist, MaterialTheme.typography.labelSmall, color = colors.onSurface)
+                                MaterialTheme.typography.labelLarge, color = colors.onSecondaryContainer)
+                            if (song != null) MovingLabel(song.artist, MaterialTheme.typography.labelSmall, color = colors.onSecondaryContainer)
                         }
                         if (song != null) {
                             FmSpectrum(s.audio, song.id, s.fmActive, animateSpectrum, colors.tertiary, true,
@@ -97,14 +99,14 @@ internal fun RadioTile(
             Box(Modifier.align(Alignment.TopEnd)) { transport(72.dp) }
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth().padding(end = 62.dp).testTag("fm-identity"),
+                Row(Modifier.fillMaxWidth().padding(end = 76.dp).testTag("fm-identity"),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (sleeve != null) FmCover(sleeve, coverSize) { sampled = it }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         MarqueeGroup {
                             MovingLabel(song?.name ?: if (s.fmLoading) "正在调频" else s.fmStatus,
-                                MaterialTheme.typography.titleLarge, color = colors.onSurface, maxLines = 2)
-                            if (song != null) MovingLabel(song.artist, MaterialTheme.typography.bodyMedium, color = colors.onSurface, maxLines = 2)
+                                MaterialTheme.typography.titleLarge, color = colors.onSecondaryContainer, maxLines = 2)
+                            if (song != null) MovingLabel(song.artist, MaterialTheme.typography.bodyMedium, color = colors.onSecondaryContainer, maxLines = 2)
                         }
                     }
                 }
@@ -170,7 +172,7 @@ private fun FmAction(
     enabled: Boolean = true,
     click: () -> Unit,
 ) {
-    val ink = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
+    val ink = if (enabled) colors.onSecondaryContainer else colors.onSecondaryContainer.copy(alpha = .38f)
     val selected = icon == Glyph.Heart && filled
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -182,7 +184,7 @@ private fun FmAction(
                 .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = click)
                 .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                 .clip(RoundedCornerShape(corner))
-                .background(if (selected) colors.primary else colors.onSurface.copy(alpha = .10f))
+                .background(if (selected) colors.primary else colors.onSecondaryContainer.copy(alpha = .10f))
                 .indication(interactions, LocalIndication.current)
                 .semantics { contentDescription = label },
             Alignment.Center,

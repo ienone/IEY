@@ -48,12 +48,12 @@ internal fun BookmarkAction(
     click: () -> Unit,
 ) {
     ControlHint(label) {
-        OutlinedIconButton(onClick = click, enabled = !busy,
+        OutlinedIconToggleButton(checked = saved, onCheckedChange = { click() }, enabled = !busy,
             modifier = modifier.size(48.dp).semantics {
                 contentDescription = label
                 stateDescription = state
             }) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (busy) BusyIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else Symbol(Glyph.Bookmark, Modifier.size(22.dp), filled = saved)
         }
     }
@@ -68,7 +68,7 @@ internal fun CollectionPlayback(
     colors: ButtonColors = ButtonDefaults.buttonColors(), available: Dp = Dp.Infinity,
 ) {
     val resume = s.hasQueueFor(source)
-    val playing = resume && s.playing
+    val playing = resume && s.transportPlaying
     val play = { s.playOrToggle(songs, source) }
     val icon = if (playing) Glyph.Pause else Glyph.Play
     val label = when {
@@ -105,7 +105,7 @@ internal fun CollectionPlayback(
             modifier = Modifier.size(48.dp).testTag("collection-shuffle").semantics { contentDescription = "随机播放" },
             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer)) {
-            if (shuffleBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            if (shuffleBusy) BusyIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else Symbol(Glyph.Shuffle, Modifier.size(22.dp))
         }
     }
@@ -204,6 +204,7 @@ fun Action(
     modifier: Modifier = Modifier,
     filled: Boolean = true,
     interaction: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+    enabled: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val (bg, fg) =
@@ -217,10 +218,10 @@ fun Action(
     ControlHint(name) {
         val target = modifier.size(size).semantics { contentDescription = name }
         if (tone == ActionTone.Ghost && shape == CircleShape) {
-            QuietIconButton(click, target, interaction) {
+            QuietIconButton(click, target, interaction, enabled = enabled) {
                 Symbol(icon, Modifier.size(iconSize), contentColor ?: fg, filled)
             }
-        } else IconButton(onClick = click, interactionSource = interaction, modifier = target,
+        } else IconButton(onClick = click, enabled = enabled, interactionSource = interaction, modifier = target,
             shapes = IconButtonDefaults.shapes(shape = shape),
             colors = IconButtonDefaults.iconButtonColors(containerColor = bg, contentColor = fg)) {
             Symbol(icon, Modifier.size(iconSize), filled = filled)
@@ -258,6 +259,14 @@ private object MenuFeedbackShape : Shape {
             val y = 2.dp.toPx().coerceAtMost(size.height / 2)
             Outline.Rounded(RoundRect(x, y, size.width - x, size.height - y, CornerRadius(12.dp.toPx())))
         }
+}
+
+@Composable
+internal fun ChoiceMenuItem(selected: Boolean, text: @Composable () -> Unit, onClick: () -> Unit,
+    modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null) {
+    DropdownMenuItem(selected = selected, text = text, onClick = onClick, shapes = MenuDefaults.itemShapes(),
+        modifier = modifier.heightIn(min = 48.dp), leadingIcon = leadingIcon,
+        selectedLeadingIcon = { SegmentedButtonDefaults.ActiveIcon() })
 }
 
 @Composable
@@ -388,25 +397,45 @@ internal fun rememberTabScroll(index: Int, count: Int): androidx.compose.foundat
 
 @Composable
 internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth(),
-    tag: String? = null, enabled: Boolean = true, select: (Int) -> Unit) {
+    tag: String? = null, enabled: Boolean = true, linkedPress: Boolean = false, select: (Int) -> Unit) {
     BoxWithConstraints(modifier) {
         val available = maxWidth
-        val tight = available < 60.dp * labels.size * LocalDensity.current.fontScale
-        val scroll = rememberTabScroll(selected, labels.size)
-        Row(Modifier.horizontalScroll(scroll).widthIn(min = available)
-            .width(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            labels.forEachIndexed { index, name ->
-                val shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+        val scale = LocalDensity.current.fontScale
+        val tight = available < 60.dp * labels.size * scale
+        val spacing = Arrangement.spacedBy(2.dp)
+        @Composable
+        fun Option(index: Int, item: Modifier, interactions: MutableInteractionSource? = null) {
+            val shapes = when (index) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                labels.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+            }
+            ToggleButton(checked = index == selected, enabled = enabled, onCheckedChange = { if (index != selected) select(index) },
+                interactionSource = interactions, shapes = shapes,
+                contentPadding = PaddingValues(horizontal = if (tight) 4.dp else 10.dp, vertical = 8.dp),
+                modifier = item.semantics { this.selected = index == selected; role = Role.RadioButton }
+                    .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier)) {
+                Text(labels[index], maxLines = 1)
+            }
+        }
+        // Keep the scrollable row when a compressed neighbour could clip its label.
+        if (linkedPress && scale <= 1.2f && available.isFinite && available >= 64.dp * labels.size * scale.coerceAtLeast(1f)) {
+            ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
+                modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = spacing) {
+                labels.forEachIndexed { index, name ->
+                    customItem(buttonGroupContent = {
+                        val source = remember { MutableInteractionSource() }
+                        Option(index, Modifier.weight(1f).animateWidth(source), source)
+                    }, menuContent = { menu ->
+                        ChoiceMenuItem(index == selected, { Text(name) }, { select(index); menu.dismiss() })
+                    })
                 }
-                ToggleButton(checked = index == selected, enabled = enabled, onCheckedChange = { if (index != selected) select(index) },
-                    shapes = shapes, contentPadding = PaddingValues(horizontal = if (tight) 4.dp else 10.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f).semantics { this.selected = index == selected; role = Role.RadioButton }
-                        .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier)) {
-                    Text(name, maxLines = 1)
-                }
+            }
+        } else {
+            val scroll = rememberTabScroll(selected, labels.size)
+            Row(Modifier.horizontalScroll(scroll).widthIn(min = available)
+                .width(IntrinsicSize.Max).selectableGroup(), horizontalArrangement = spacing) {
+                labels.indices.forEach { Option(it, Modifier.weight(1f)) }
             }
         }
     }

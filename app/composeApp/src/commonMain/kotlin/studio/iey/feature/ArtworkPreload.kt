@@ -4,6 +4,11 @@ import androidx.compose.runtime.*
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
+import coil3.compose.asPainter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import studio.iey.theme.BackgroundStyle
+import studio.iey.theme.prepareScheme
 import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -56,7 +61,8 @@ internal fun profileImage(context: PlatformContext, url: String, background: Boo
 internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
     if (!LocalRemoteArtwork.current) return
     val context = LocalPlatformContext.current
-    val previews = LocalArtworkPalettes.current.previews
+    val palettes = LocalArtworkPalettes.current
+    val previews = palettes.previews
     val loader = remember(context) { SingletonImageLoader.get(context) }
 
     suspend fun load(url: String, request: ImageRequest) {
@@ -73,17 +79,34 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
         if (!background.isNullOrBlank()) load(background, profileImage(context, background, true))
     }
 
-    val next = s.nextInQueue.firstOrNull()?.coverUrl
-    LaunchedEffect(next, playerPixels, loader) {
-        if (next.isNullOrBlank()) return@LaunchedEffect
-        delay(450)
-        val request = ImageRequest.Builder(context).data(next)
-            .scale(Scale.FILL).apply {
-                extras[NetEaseCoverThumbnail.enabled] = true
-                coverSize(playerPixels)
-                enablePaletteSampling()
-            }.build()
-        load(next, request)
+    // Keep only neighbouring artwork in the shared Coil cache. Cancel stale work on skips.
+    val next = s.adjacent(1)
+    val previous = if (LocalMobileUi.current && s.expansionTarget > .5f) s.adjacent(-1) else null
+    val current = s.track?.coverUrl
+    val dark = s.dark
+    val style = s.paletteStyle
+    val contrast = s.highContrastDark
+    val sample = s.style != BackgroundStyle.PureTheme && LocalMobileUi.current && s.expansionTarget > .5f
+    LaunchedEffect(next, previous, current, playerPixels, loader, sample, dark, style, contrast) {
+        delay(if (sample) 150 else 450)
+        for (song in listOfNotNull(next, previous).distinctBy { it.coverUrl }) {
+            val url = song.coverUrl ?: continue
+            if (url.isBlank() || url == current) continue
+            val request = ImageRequest.Builder(context).data(url)
+                .scale(Scale.FILL).apply {
+                    extras[NetEaseCoverThumbnail.enabled] = true
+                    coverSize(playerPixels)
+                    enablePaletteSampling()
+                }.build()
+            val result = loader.execute(request) as? SuccessResult ?: continue
+            previews.record(url, result)
+            if (sample) {
+                val sleeve = song.sleeve
+                val seed = s.trackPalette(sleeve) ?: palettes.sample(sleeve) { result.image.asPainter(context) } ?: continue
+                withContext(Dispatchers.Default) { prepareScheme(seed, dark, style, contrast) }
+                s.cacheTrackPalette(sleeve, seed)
+            }
+        }
     }
 
     // Fill just the first shelf, serially, after the visible page has had priority.

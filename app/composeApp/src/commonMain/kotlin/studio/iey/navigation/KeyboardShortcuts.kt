@@ -33,21 +33,21 @@ internal class PlaybackKeyboard(val mac: Boolean) {
     fun handle(event: KeyEvent, state: PlayerState, preview: Boolean): Boolean {
         if (event.type == KeyEventType.KeyUp) return pressed.remove(event.key)
         if (event.type != KeyEventType.KeyDown || state.loginVisible || state.playlistDestination != null || state.playlistDraft != null ||
-            state.commentsTrack != null) return false
+            state.commentsTrack != null && !state.paneDocked) return false
         val primary = if (mac) event.isMetaPressed else event.isCtrlPressed
         val alternate = if (mac) event.isCtrlPressed else event.isMetaPressed
         val modified = primary || alternate && event.key == Key.K
         if (alternate && (primary || event.key != Key.K) || event.isAltPressed || event.isShiftPressed) return false
         val command = PlayerShortcut.entries.firstOrNull { it.navigation == preview && it.key == event.key && it.modified == modified }
             ?: return false
-        if (!preview && (editor != null || state.track == null)) return false
-        if (command == PlayerShortcut.Collapse && !state.queue && state.commentsTrack == null && state.expansionTarget == 0f) return false
+        if (!preview && (editor != null || state.track == null && command != PlayerShortcut.Collapse)) return false
+        if (command == PlayerShortcut.Collapse && !state.queue && state.pane == null && state.expansionTarget == 0f) return false
         if (!pressed.add(event.key)) return true
         when (command) {
             PlayerShortcut.Back, PlayerShortcut.Forward -> state.navigateHistory(command == PlayerShortcut.Back)
             PlayerShortcut.Search, PlayerShortcut.Settings -> {
                 state.expansionTarget = 0f
-                state.queue = false
+                if (!state.paneDocked) state.closePane()
                 if (command == PlayerShortcut.Search) state.openSearch() else state.showSettings()
             }
             PlayerShortcut.Toggle -> state.togglePlayback()
@@ -59,7 +59,7 @@ internal class PlaybackKeyboard(val mac: Boolean) {
             }
             PlayerShortcut.Collapse -> when {
                 state.queue -> state.queue = false
-                state.commentsTrack != null -> state.commentsTrack = null
+                state.pane != null -> state.closePane()
                 else -> state.expansionTarget = 0f
             }
         }
@@ -67,11 +67,20 @@ internal class PlaybackKeyboard(val mac: Boolean) {
     }
 }
 
+internal fun PlayerState.canNavigateHistory(back: Boolean): Boolean {
+    if (loginVisible || playlistDestination != null || playlistDraft != null) return false
+    if (pane != null && !paneDocked) return back && pane == ListeningPane.Queue
+    if (expansionTarget != 0f || (currentVisit as? PageVisit.Settings)?.hasLocalDetail == true) return back
+    return if (back) canGoBack else canGoForward
+}
+
 internal fun PlayerState.navigateHistory(back: Boolean) {
-    if (loginVisible || playlistDestination != null || playlistDraft != null || commentsTrack != null) return
+    if (!canNavigateHistory(back)) return
+    val settings = currentVisit as? PageVisit.Settings
     when {
-        queue -> if (back) queue = false
-        expansionTarget != 0f -> if (back) expansionTarget = 0f
+        pane == ListeningPane.Queue && !paneDocked -> closePane()
+        expansionTarget != 0f -> expansionTarget = 0f
+        settings?.hasLocalDetail == true -> settings.selected = null
         back -> goBack()
         else -> goForward()
     }

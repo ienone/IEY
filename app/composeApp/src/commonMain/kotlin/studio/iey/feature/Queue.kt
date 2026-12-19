@@ -35,15 +35,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import studio.iey.data.artist
 import studio.iey.data.isDeviceSong
@@ -54,7 +50,7 @@ import studio.iey.navigation.PlayerState
 import studio.iey.navigation.QueueRow
 
 @Composable
-internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, togglePin: (() -> Unit)? = null, pinned: Boolean = false, wide: Boolean = false) {
+internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pinned: Boolean = false, wide: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val close = remember { FocusRequester() }
     val input = LocalInputModeManager.current
@@ -63,6 +59,8 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
     // A reorder changes the list, but not the heading or the player controls.
     val count by remember(s) { derivedStateOf(structuralEqualityPolicy()) { s.pendingRows.size } }
     val editable = !s.fmActive && count > 0
+    val room = s.together?.takeIf { it.multi != null }
+    var history by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable(editable, s.queueSource) { mutableStateOf(false) }
     var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
     val inputFilter = rememberListFilter(searching)
@@ -89,7 +87,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
             showQueueStart = false
         }
     }
-    val wheelAxis = remember(list) { QueueWheelAxis() }
+    val wheelAxis = remember(list) { RowWheelAxis() }
     val sorting = remember(editing, s.queueSource, list) { QueueDrag(list, s) }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
     val speed = with(LocalDensity.current) { 680.dp.toPx() }
@@ -125,13 +123,29 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
                         ListFilter(inputFilter, Modifier.weight(1f)) { searching = false }
                         LaunchedEffect(needle) { list.scrollToItem(0) }
                         if (wide && song != null && !s.fmActive) QueueMode(s)
-                    } else Label("待播队列", MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    if (togglePin != null && !pinned) PinAction(false, togglePin)
-                    if (count > 0 && !editing && !searching)
+                    } else {
+                        val label = when {
+                            room != null -> "房间队列"
+                            history -> "播放历史"
+                            else -> "待播队列"
+                        }
+                        Label(label, MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        if (room == null && !editing) Action(if (history) Glyph.Queue else Glyph.History,
+                            if (history) "切换到待播队列" else "查看播放历史", { history = !history }, ActionTone.Ghost, size = 48.dp)
+                    }
+                    if (room == null && !history && count > 0 && !editing && !searching)
                         Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
                     if (!pinned) Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
                         modifier = Modifier.focusRequester(close))
                 }
+            }
+            if (room != null) {
+                RoomQueue(s, room, Modifier.fillMaxWidth().weight(1f))
+                return@Column
+            }
+            if (history) {
+                QueueHistory(s, Modifier.weight(1f).fillMaxWidth()) { s.queue = false }
+                return@Column
             }
             if (wide && searching) Spacer(Modifier.height(8.dp))
             if (searching && (matches?.size ?: count) == 0) Text("没有匹配的曲目", Modifier.padding(12.dp))
@@ -188,7 +202,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, to
 // Keep the moving position out of composition. Only an action or an open menu needs it.
 @Composable
 private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: State<Int>, first: Boolean,
-    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag, wheelAxis: QueueWheelAxis,
+    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag, wheelAxis: RowWheelAxis,
     showStart: () -> Unit, chosen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val track = row.song
@@ -208,12 +222,14 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
             val next = s.pendingRows
             return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
         }
-        val remove = { s.removeQueuedSong(queuePosition()) }
-        val playNext = {
-            s.moveQueuedSong(queuePosition(), 0)
-            showStart()
-        }
-        QueueSwipe(wheelAxis, editable, itemShape, s.reduced, remove, playNext) {
+        RowSwipe(wheelAxis, editable && !editing, itemShape, s.reduced,
+            towardStart = SwipeAction.Remove, towardEnd = SwipeAction.PlayNext, onAction = { action ->
+                if (action == SwipeAction.Remove) s.removeQueuedSong(queuePosition())
+                else {
+                    s.moveQueuedSong(queuePosition(), 0)
+                    showStart()
+                }
+            }) {
             Row(Modifier.fillMaxWidth().graphicsLayer {
                     translationY = sorting.translation(row.key)
                     if (lifted) {
@@ -227,6 +243,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                     if (editing) actions = true
                     else queuePosition().takeIf { it >= 0 }?.let {
                         s.skip(it + 1)
+                        if (s.playerQueue) s.phonePage = 0
                         chosen()
                     }
                 }
@@ -279,24 +296,31 @@ private fun QueueColumns(s: PlayerState, song: TrackSummary?, wide: Boolean,
 @Composable
 private fun CurrentQueueSong(s: PlayerState, song: TrackSummary) {
     val cs = MaterialTheme.colorScheme
-    val morph by animateFloatAsState(if (s.playing) 1f else 0f,
+    val playing = s.transportPlaying
+    val status = when {
+        s.playing -> "正在播放"
+        s.playbackError != null -> "播放出错"
+        playing -> "正在缓冲"
+        else -> "已暂停"
+    }
+    val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
         .background(studio.iey.theme.selectionSurface(cs.surfaceContainer, cs.primary), RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         SongCover(s, song.sleeve, Modifier.size(60.dp), s.queueSource,
-            clickLabel = if (s.playing) "暂停" else "播放", onClick = s::togglePlayback)
+            clickLabel = if (playing) "暂停" else "播放", onClick = s::togglePlayback)
         Column(Modifier.weight(1f)) {
-            Label(if (s.playing) "正在播放" else "已暂停", MaterialTheme.typography.labelMedium, color = cs.primary)
+            Label(status, MaterialTheme.typography.labelMedium, color = cs.primary)
             MarqueeGroup {
                 MovingLabel(song.name, MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 2)
                 MovingLabel(song.artist, MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         }
         val position = rememberDisplayPosition(s)
-        Transport(s.playing, morph, { 0f }, 48.dp,
+        Transport(playing, morph, { 0f }, 48.dp,
             playbackFraction = if (song.durationMs > 0) ({ position().toFloat() / song.durationMs }) else null,
-            description = if (s.playing) "暂停当前歌曲" else "继续播放当前歌曲") {
+            description = if (playing) "暂停当前歌曲" else "继续播放当前歌曲") {
             s.togglePlayback()
         }
     }
@@ -322,112 +346,10 @@ private fun QueueMode(s: PlayerState) {
         }
         IeyMenu(open, onDismissRequest = { open = false }, shape = RoundedCornerShape(18.dp)) {
             PlaybackMode.entries.forEach { option ->
-                IeyMenuItem(text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
-                    trailingIcon = if (option == mode) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
+                ChoiceMenuItem(selected = option == mode, text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
                     modifier = Modifier.testTag("mode-${option.name}"),
                     onClick = { s.changePlaybackMode(option); open = false })
             }
         }
     }
-}
-
-// Trackpads send diagonal deltas and momentum across several rows. Choose one
-// axis for the burst, and keep a horizontal gesture on the row where it began.
-internal class QueueWheelAxis {
-    private var last = Long.MIN_VALUE
-    private var horizontal = false
-    private var owner: Any? = null
-
-    fun route(time: Long, x: Float, y: Float, row: Any, move: (Float) -> Unit): Boolean {
-        if (time < last || last == Long.MIN_VALUE || time - last > 170L) {
-            horizontal = abs(x) > abs(y) * 1.35f
-            owner = if (horizontal) row else null
-        }
-        last = time
-        if (horizontal && owner === row) move(x)
-        return horizontal
-    }
-}
-
-@Composable
-private fun QueueSwipe(axis: QueueWheelAxis, enabled: Boolean, shape: RoundedCornerShape, reduced: Boolean, remove: () -> Unit,
-    playNext: () -> Unit, row: @Composable () -> Unit) {
-    if (!enabled) { row(); return }
-    val state = rememberSwipeToDismissBoxState(positionalThreshold = { it * .40f })
-    val latestRemove by rememberUpdatedState(remove)
-    val latestNext by rememberUpdatedState(playNext)
-    val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
-    var wheelOffset by remember { mutableFloatStateOf(0f) }
-    var wheelEvent by remember { mutableLongStateOf(0L) }
-    var rowWidth by remember { mutableIntStateOf(0) }
-    val threshold = rowWidth * .4f
-    LaunchedEffect(wheelEvent) {
-        if (wheelOffset == 0f || rowWidth == 0) return@LaunchedEffect
-        kotlinx.coroutines.delay(170)
-        val target = when {
-            wheelOffset <= -threshold -> -rowWidth.toFloat()
-            wheelOffset >= threshold -> rowWidth.toFloat()
-            else -> 0f
-        }
-        if (!reduced) androidx.compose.animation.core.animate(wheelOffset, target) { value, _ -> wheelOffset = value }
-        wheelOffset = 0f
-        if (target < 0) latestRemove() else if (target > 0) latestNext()
-    }
-    val owner = remember { Any() }
-    val wheel = Modifier.pointerInput(axis) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type != PointerEventType.Scroll) continue
-                val change = event.changes.firstOrNull() ?: continue
-                if (change.isConsumed) continue
-                val delta = change.scrollDelta
-                if (axis.route(change.uptimeMillis, delta.x, delta.y, owner) { dx ->
-                    rowWidth = size.width
-                    wheelOffset = (wheelOffset - dx * 24.dp.toPx()).coerceIn(-size.width.toFloat(), size.width.toFloat())
-                    wheelEvent++
-                }) change.consume()
-            }
-        }
-    }
-    SwipeToDismissBox(state = state, modifier = wheel.clip(shape), onDismiss = { direction ->
-        if (direction != SwipeToDismissBoxValue.Settled) scope.launch {
-            // Undo restores the same lazy item key, including its saved swipe offset.
-            state.snapTo(SwipeToDismissBoxValue.Settled)
-            if (direction == SwipeToDismissBoxValue.EndToStart) latestRemove() else latestNext()
-        }
-    }, backgroundContent = {
-        val deleting = wheelOffset < 0 || wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.EndToStart
-        val armed = if (wheelOffset != 0f) abs(wheelOffset) >= threshold else state.targetValue != SwipeToDismissBoxValue.Settled
-        val pulse by animateFloatAsState(if (armed) 1f else 0f,
-            if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio = .55f, stiffness = 460f))
-        if (wheelOffset == 0f && state.dismissDirection == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = if (deleting) Alignment.CenterEnd else Alignment.CenterStart) {
-            val density = LocalDensity.current
-            val offset = when {
-                wheelOffset != 0f -> wheelOffset
-                state.dismissDirection == SwipeToDismissBoxValue.Settled -> 0f
-                else -> state.requireOffset()
-            }
-            val exposed = with(density) { abs(offset).toDp() }.coerceAtMost(maxWidth)
-            Box(Modifier.width(exposed).fillMaxHeight().padding(horizontal = 2.dp, vertical = 3.dp)
-                .clip(RoundedCornerShape(50)).background(if (deleting) colors.errorContainer else colors.primaryContainer),
-                contentAlignment = Alignment.Center) {
-                Symbol(if (deleting) Glyph.Delete else Glyph.Next, Modifier.size(23.dp).graphicsLayer {
-                    if (!reduced) {
-                        val reveal = (abs(offset) / 56.dp.toPx()).coerceIn(0f, 1f)
-                        scaleX = .65f + .35f * reveal + .16f * pulse
-                        scaleY = scaleX
-                        alpha = reveal
-                        rotationZ = if (deleting) 18f * (1f - reveal) - 12f * pulse else 0f
-                        translationX = if (deleting) 0f else (5f * pulse - 6f * (1f - reveal)) * 1.dp.toPx()
-                    }
-                }, if (deleting) colors.onErrorContainer else colors.onPrimaryContainer)
-            }
-        }
-    }) { Box(Modifier.offset { IntOffset(wheelOffset.roundToInt(), 0) }.semantics {
-        customActions = listOf(CustomAccessibilityAction("从队列移除") { latestRemove(); true },
-            CustomAccessibilityAction("下一首播放") { latestNext(); true })
-    }) { row() } }
 }

@@ -2,6 +2,7 @@
 
 package studio.iey.feature
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -10,7 +11,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,13 +26,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.*
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import studio.iey.data.AccountLoginRepository
-import studio.iey.data.QrLoginRepository
 import studio.iey.data.Quality
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PageVisit
+import studio.iey.navigation.WorkspaceLayout
 import studio.iey.navigation.LocalPlaybackKeyboard
 import studio.iey.navigation.PlayerShortcut
 import studio.iey.theme.*
@@ -44,40 +52,65 @@ internal enum class SettingsPane(val route: String, val title: String, val icon:
     About("settings/about", "关于", Glyph.Info),
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-internal fun SettingsPage(s: PlayerState, pane: SettingsPane?, t: IeyDensityTokens, dockInset: Dp) {
+internal fun SettingsPage(s: PlayerState, visit: PageVisit.Settings, t: IeyDensityTokens, dockInset: Dp) {
     val top = if (t.size == SizeClass.Compact) 12.dp else 16.dp
     val bottom = t.gutter + dockInset
+    // A wide preview is not a selection. Only a click or a detail route opens compact detail.
+    val selected = visit.selected
+    val current = selected ?: SettingsPane.Appearance
+    val listScroll = rememberScrollState()
+    val details = rememberSaveableStateHolder()
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter),
         contentAlignment = Alignment.TopCenter) {
-        var currentName by androidx.compose.runtime.saveable.rememberSaveable(pane) {
-            mutableStateOf((pane ?: SettingsPane.Appearance).name)
-        }
-        val current = SettingsPane.valueOf(currentName)
-        if (maxWidth >= 720.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
-            Row(Modifier.widthIn(max = 960.dp).fillMaxSize().testTag("settings-list"),
-                horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Column(Modifier.weight(.36f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
-                    SettingsTitle("设置")
-                    SettingsIndex(s, current) { currentName = it.name }
-                }
-                key(current) {
-                    Column(Modifier.weight(.64f).fillMaxHeight().testTag("settings-detail")
-                        .verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
-                        SettingsTitle(current.title, detail = true)
-                        Spacer(Modifier.height(12.dp))
-                        SettingsDetail(s, current, bottom)
+        val wide = maxWidth >= WorkspaceLayout.SettingsColumns * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        SideEffect { visit.dualPane = wide }
+        val localDetail = !wide && visit.pane == null && selected != null
+        NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = localDetail && s.currentVisit == visit, onBackCompleted = { visit.selected = null })
+        val directive = if (wide) PaneScaffoldDirective.Default.copy(
+            maxHorizontalPartitions = 2,
+            horizontalPartitionSpacerSize = 28.dp,
+            defaultPanePreferredWidth = (minOf(maxWidth, 960.dp) - 28.dp) * .36f,
+        ) else PaneScaffoldDirective.Default
+        val role = if (selected == null) ListDetailPaneScaffoldRole.List else ListDetailPaneScaffoldRole.Detail
+        ListDetailPaneScaffold(
+            directive = directive,
+            value = calculateThreePaneScaffoldValue(directive.maxHorizontalPartitions,
+                ListDetailPaneScaffoldDefaults.adaptStrategies(), ThreePaneScaffoldDestinationItem(role, selected)),
+            modifier = Modifier.widthIn(max = if (wide) 960.dp else 600.dp),
+            listPane = {
+                if (wide) {
+                    Column(Modifier.fillMaxSize().testTag("settings-list").verticalScroll(listScroll)
+                        .padding(top = top, bottom = bottom)) {
+                        SettingsTitle("设置")
+                        SettingsIndex(s, current) { visit.selected = it }
                     }
+                } else if (selected == null) CompactSettings(s, null, top, bottom, listScroll)
+            },
+            detailPane = {
+                if (wide || selected != null) details.SaveableStateProvider(current.route) {
+                    val scroll = rememberScrollState()
+                    if (wide) {
+                        Column(Modifier.fillMaxSize().testTag("settings-detail").verticalScroll(scroll)
+                            .padding(top = top, bottom = bottom)) {
+                            SettingsTitle(current.title, detail = true)
+                            Spacer(Modifier.height(12.dp))
+                            SettingsDetail(s, current, bottom)
+                        }
+                    } else CompactSettings(s, current, top, bottom, scroll,
+                        localBack = if (localDetail) ({ visit.selected = null }) else null)
                 }
-            }
-        } else CompactSettings(s, pane, top, bottom)
+            },
+        )
     }
 }
 
 @Composable
-private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom: Dp) {
+private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom: Dp, scroll: ScrollState,
+    localBack: (() -> Unit)? = null) {
     val title = pane?.title ?: "设置"
-    val scroll = rememberScrollState()
     val distance = with(LocalDensity.current) { 64.dp.toPx() }
     val p = (scroll.value / distance).ease()
     val type = MaterialTheme.typography
@@ -86,11 +119,13 @@ private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom
         Row(Modifier.fillMaxWidth().topBarBackground(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = p))
             .heightIn(min = 56.dp).padding(horizontal = 8.dp * p),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!LocalToolbarNavigation.current) Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost)
+            if (!LocalToolbarNavigation.current) {
+                Action(Glyph.Back, if (localBack != null) "返回设置目录" else "返回", localBack ?: s::pop, ActionTone.Ghost)
+            }
             Label(title, androidx.compose.ui.text.lerp(large, type.titleLarge, p).copy(fontWeight = FontWeight.Medium),
                 maxLines = 2, modifier = Modifier.semantics { heading() })
         }
-        Column(Modifier.fillMaxSize().testTag("settings-list")
+        Column(Modifier.fillMaxSize().testTag(if (pane == null) "settings-list" else "settings-detail")
             .verticalScroll(scroll).padding(top = top - 8.dp, bottom = bottom)) {
             if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
         }
@@ -123,7 +158,7 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
         }
         return
     }
-    SettingsGroup("账号") { AccountRow(s) }
+    if (s.isGuest) AccountRow(s) else SettingsGroup("账号") { AccountRow(s) }
     val version = LocalBuild.current.version
     val system = s.systemColors && LocalSystemColors.current != null
     SegmentedSettings("偏好设置") {
@@ -251,18 +286,18 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
 @Composable
 private fun LocalHistorySettings(s: PlayerState) {
     val history = s.history
-    val count = history.value.plays.size
+    val count = history.value.plays.size + history.value.older.size
     SegmentedSettings("播放记录") {
         if (s.repository is studio.iey.data.ListeningServices)
             toggle("同步到网易云", s.syncListens, "歌曲自然播完后同步实际收听时长") { s.syncListens = it }
         if (!history.ready) {
             item { StatusLine(if (history.readFailed) "加载失败" else "正在读取本机记录") { history.retry++ } }
         } else {
-            toggle("记录本机播放", history.value.enabled, "按账号保存最近听过的 100 首歌", change = history::enable)
+            toggle("记录本机播放", history.value.enabled, "按账号保存最近 100 首歌和每首歌的累计播放统计", change = history::enable)
             if (count > 0) {
                 clearHistory("本机播放记录", "本机已记录 $count 首歌曲",
-                    if (s.nickname != null) "将清除这个账号在本机的播放记录。网易云同步的记录仍会显示。"
-                    else "将清除本机保存的播放记录。") { history.clear() }
+                    if (s.nickname != null) "将清除这个账号在本机的播放记录和统计。网易云同步的记录仍会显示。"
+                    else "将清除本机保存的播放记录和统计。") { history.clear() }
             }
         }
     }
@@ -355,17 +390,19 @@ internal fun AccountAvatar(avatarUrl: String?, modifier: Modifier, iconSize: Dp,
 @Composable
 private fun AccountRow(s: PlayerState) {
     val name = s.account?.nickname ?: s.nickname
-    val canLogin = name == null && s.repository is QrLoginRepository
+    if (s.isGuest) {
+        LoginCover(s, Modifier.fillMaxWidth().testTag("profile-account"))
+        return
+    }
     var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).testTag("profile-account").padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         AccountAvatar(s.account?.avatarUrl, Modifier.size(40.dp).testTag("account-avatar"), 22.dp)
         Column(Modifier.weight(1f)) {
-            Label(name ?: if (canLogin) "尚未登录" else "本地曲库", MaterialTheme.typography.titleMedium)
-            if (canLogin || name != null) Label("网易云音乐账号", MaterialTheme.typography.bodySmall, muted = true)
+            Label(name ?: "本地曲库", MaterialTheme.typography.titleMedium)
+            if (name != null) Label("网易云音乐账号", MaterialTheme.typography.bodySmall, muted = true)
         }
-        if (canLogin) TextButton(onClick = s::requestLogin) { Text("登录网易云") }
-        else if (name != null && s.repository is AccountLoginRepository) {
+        if (name != null && s.repository is AccountLoginRepository) {
             TextButton(onClick = { confirm = true }) { Text("退出登录") }
         }
     }
@@ -510,6 +547,13 @@ internal fun SettingsRows.lyricChoices(s: PlayerState) {
 internal fun supportsSideLyrics() = !LocalMobileUi.current || LocalSpaciousWindow.current
 
 internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean, desktop: Boolean) {
+    if (!wide) item { shapes ->
+        SegmentedListItem(selected = false, onClick = { s.openOnLyrics = !s.openOnLyrics },
+            shapes = shapes, colors = settingsColors(), supportingContent = {
+                ConnectedButtonGroup(listOf("封面", "歌词"), if (s.openOnLyrics) 1 else 0,
+                    Modifier.fillMaxWidth().padding(top = 8.dp), tag = "player-start", linkedPress = !s.reduced) { s.openOnLyrics = it == 1 }
+            }) { Text("展开播放器时显示") }
+    }
     if (desktop)
         toggle("桌面歌词与迷你播放器", s.floatingPlayer) { s.floatingPlayer = it }
     toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }

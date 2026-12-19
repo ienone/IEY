@@ -156,7 +156,7 @@ fn yrc(s: &str) -> Result<Vec<LyricLine>> {
 
 #[derive(Deserialize)]
 struct Section {
-    lyric: String,
+    lyric: Option<String>,
 }
 #[derive(Deserialize)]
 struct Payload {
@@ -172,44 +172,56 @@ struct Payload {
     uncollected: bool,
 }
 fn nonempty(section: Option<&Section>) -> Option<&str> {
-    section.map(|s| s.lyric.trim()).filter(|s| !s.is_empty())
+    section
+        .and_then(|s| s.lyric.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
 }
+// Preserve the global offset even when one row or a credit is malformed.
+fn readable_lrc(text: &str) -> Option<Vec<LyricLine>> {
+    let lines = lrc(text)
+        .or_else(|_| {
+            let filtered = content(text)
+                .filter(|line| lrc(line).is_ok())
+                .collect::<Vec<_>>()
+                .join("\n");
+            lrc(&filtered)
+        })
+        .ok()?;
+    (!lines.is_empty()).then_some(lines)
+}
+
 fn document(body: Value) -> Result<LyricDocument> {
     let p: Payload = decode(body)?;
-    let (mut lines, translation) = if let Some(y) = nonempty(p.yrc.as_ref()) {
-        (
-            yrc(y)?,
-            nonempty(p.ytlrc.as_ref()).or(nonempty(p.tlyric.as_ref())),
-        )
-    } else if let Some(l) = nonempty(p.lrc.as_ref()) {
-        (lrc(l)?, nonempty(p.tlyric.as_ref()))
-    } else if p.nolyric || p.uncollected || p.lrc.is_some() {
-        return Ok(LyricDocument { lines: vec![] });
-    } else {
-        return Err(invalid("missing original lyrics"));
-    };
-    if let Some(t) = translation {
-        let by_time: BTreeMap<_, _> = lrc(t)?.into_iter().map(|l| (l.start_ms, l.text)).collect();
-        for line in &mut lines {
-            line.translation = by_time.get(&line.start_ms).cloned();
+    let y = nonempty(p.yrc.as_ref());
+    let original = nonempty(p.lrc.as_ref());
+    let timed = y
+        .and_then(|text| yrc(text).ok())
+        .filter(|rows| !rows.is_empty());
+    let word_timed = timed.is_some();
+    let Some(mut lines) = timed.or_else(|| original.and_then(readable_lrc)) else {
+        if p.nolyric || p.uncollected || (p.lrc.is_some() && original.is_none() && y.is_none()) {
+            return Ok(LyricDocument { lines: vec![] });
         }
-    }
-    let romanized = if nonempty(p.yrc.as_ref()).is_some() {
-        nonempty(p.yromalrc.as_ref()).or(nonempty(p.romalrc.as_ref()))
-    } else {
-        nonempty(p.romalrc.as_ref())
+        return Err(invalid("missing or malformed original lyrics"));
     };
-    if let Some(rows) = romanized.and_then(|text| lrc(text).ok()) {
-        let by_time: BTreeMap<_, _> = rows
+    let auxiliary = |words: Option<&Section>, plain: Option<&Section>| {
+        nonempty(words.filter(|_| word_timed))
+            .and_then(readable_lrc)
+            .or_else(|| nonempty(plain).and_then(readable_lrc))
+            .unwrap_or_default()
             .into_iter()
-            .map(|line| (line.start_ms, line.text))
-            .collect();
-        for line in &mut lines {
-            line.romanization = by_time
-                .get(&line.start_ms)
-                .filter(|r| r.trim() != line.text.trim())
-                .cloned();
-        }
+            .map(|l| (l.start_ms, l.text))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let translation = auxiliary(p.ytlrc.as_ref(), p.tlyric.as_ref());
+    let romanized = auxiliary(p.yromalrc.as_ref(), p.romalrc.as_ref());
+    for line in &mut lines {
+        line.translation = translation.get(&line.start_ms).cloned();
+        line.romanization = romanized
+            .get(&line.start_ms)
+            .filter(|r| r.trim() != line.text.trim())
+            .cloned();
     }
     lines.sort_by_key(|l| l.start_ms);
     Ok(LyricDocument { lines })
@@ -224,9 +236,43 @@ impl IeyCore {
     }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument> {
         let (epoch, q) = self.snapshot()?;
-        document(self.response(
-            epoch,
-            self.client.lyric_new(&q.param("id", &id.to_string())).await,
-        )?)
+        let q = q.param("id", &id.to_string());
+        match self
+            .response(epoch, self.client.lyric_new(&q).await)
+            .and_then(document)
+        {
+            Ok(doc) => Ok(doc),
+            Err(_) => {
+                drop(self.current(epoch)?);
+                document(self.response(epoch, self.client.lyric(&q).await)?)
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn falls_back_to_plain_and_keeps_good_rows() {
+        let doc = document(json!({"yrc":{"lyric":"[1,2]bad"},
+            "lrc":{"lyric":"[offset:100]\n[00:01]a\nuntimed\n[00:02]b"},
+            "tlyric":{"lyric":"bad\n[00:00.900]first"}, "romalrc":{"lyric":null}}))
+        .unwrap();
+        assert_eq!(doc.lines.len(), 2);
+        assert_eq!(doc.lines[0].translation.as_deref(), Some("first"));
+        assert_eq!(doc.lines[1].start_ms, 1900);
+    }
+
+    #[test]
+    fn damaged_translation_does_not_discard_words() {
+        let doc = document(json!({"yrc":{"lyric":"[10,20](10,20,0)abc"},
+            "ytlrc":{"lyric":"bad"}}))
+        .unwrap();
+        assert_eq!(doc.lines[0].words[0].text, "abc");
+        assert!(document(json!({"lrc":{"lyric":"broken"}})).is_err());
+        assert!(document(json!({"nolyric": true})).unwrap().lines.is_empty());
     }
 }

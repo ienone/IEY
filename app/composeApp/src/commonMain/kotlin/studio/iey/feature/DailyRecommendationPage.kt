@@ -26,7 +26,7 @@ import studio.iey.theme.*
 
 @Composable
 internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    val guest = s.repository is QrLoginRepository && s.nickname == null
+    val guest = s.isGuest
     val archive = if (guest) null else s.repository as? RecommendationArchive
     var chosen by rememberSaveable(s.nickname, s.date) { mutableStateOf<String?>(null) }
     RestoreSource { chosen = it.substringAfter('/', "").ifEmpty { null } }
@@ -63,7 +63,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
                     }
                 }
                 if (archive != null) ArchiveDates(archive, s.date, day) { chosen = it?.toString() }
-                if (guest) TextButton(onClick = s::requestLogin) { Text("登录看每日推荐") }
+                if (guest) LoginButton(s, "登录看每日推荐")
             }
             LazyColumn(Modifier.fillMaxSize().testTag("recommendation-scroll"), state = state,
                 contentPadding = PaddingValues(bottom = inset + t.gutter)) {
@@ -113,13 +113,12 @@ private fun ArchiveDates(archive: RecommendationArchive, today: LocalDate, selec
         }
         IeyMenu(open, { open = false }, modifier = Modifier.widthIn(min = 190.dp).heightIn(max = 360.dp),
             shape = RoundedCornerShape(20.dp)) {
-            IeyMenuItem(text = { Text("今天") }, onClick = { choose(null); open = false },
-                trailingIcon = if (selected == null) ({ SegmentedButtonDefaults.ActiveIcon() }) else null)
+            ChoiceMenuItem(selected = selected == null, text = { Text("今天") }, onClick = { choose(null); open = false })
             HorizontalDivider()
             dates?.forEach { day ->
-                IeyMenuItem(text = { Text("${day.month.ordinal + 1}月${day.day}日  周${"一二三四五六日"[day.dayOfWeek.ordinal]}") },
-                    modifier = Modifier.testTag("edition-date-$day"), onClick = { choose(day); open = false },
-                    trailingIcon = if (selected == day) ({ SegmentedButtonDefaults.ActiveIcon() }) else null)
+                ChoiceMenuItem(selected = selected == day,
+                    text = { Text("${day.month.ordinal + 1}月${day.day}日  周${"一二三四五六日"[day.dayOfWeek.ordinal]}") },
+                    modifier = Modifier.testTag("edition-date-$day"), onClick = { choose(day); open = false })
             }
             if (dates.isNullOrEmpty()) IeyMenuItem(
                 text = { Text(if (failed) "日期加载失败，重试" else if (dates == null) "正在加载日期" else "暂无往期推荐") },

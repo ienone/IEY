@@ -9,10 +9,27 @@ import kotlinx.serialization.Serializable
 import okio.IOException
 
 @Serializable
-data class LocalPlayHistory(val enabled: Boolean = true, val plays: List<RecentPlay> = emptyList()) {
+data class SongStats(val firstLocalPlayMs: Long, val localPlays: Int, val heardSeconds: Long)
+
+@Serializable
+data class LocalPlayHistory(
+    val enabled: Boolean = true,
+    val plays: List<RecentPlay> = emptyList(),
+    val older: Map<ULong, SongStats> = emptyMap(),
+) {
+    private fun RecentPlay.stats() = firstLocalPlayMs?.let { SongStats(it, localPlays, heardSeconds) }
+
+    fun stats(id: ULong) = older[id] ?: plays.firstOrNull { it.track.id == id }?.stats()
+
+    // Only the latest 100 entries need artwork and track metadata.
     fun adding(newest: List<RecentPlay>): LocalPlayHistory {
         if (!enabled || newest.isEmpty()) return this
-        return copy(plays = (newest + plays).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }.take(100))
+        val all = (newest + plays).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
+        val recent = all.take(100)
+        val archived = older.toMutableMap()
+        for (play in recent) archived.remove(play.track.id)
+        for (play in all.drop(100)) play.stats()?.let { archived[play.track.id] = it }
+        return copy(plays = recent, older = archived)
     }
 }
 
@@ -34,9 +51,28 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
     private var lastSaved: LocalPlayHistory? = null
     private val writeLock = Mutex()
 
-    fun record(song: TrackSummary, at: Long) { value = value.adding(listOf(RecentPlay(song, at))) }
+    private var lastSelection: Int? = null
+
+    fun record(song: TrackSummary, at: Long, selection: Int? = null) {
+        if (!value.enabled) return
+        val prior = value.stats(song.id)
+        val resumed = prior != null && selection != null && lastSelection == selection
+        val event = RecentPlay(song, at, prior?.firstLocalPlayMs ?: at,
+            (prior?.localPlays ?: 0) + if (resumed) 0 else 1, prior?.heardSeconds ?: 0)
+        value = value.adding(listOf(event))
+        lastSelection = selection
+    }
+
+    fun credit(song: ULong, seconds: Int) {
+        if (!value.enabled || seconds <= 0) return
+        val play = value.plays.firstOrNull { it.track.id == song } ?: return
+        value = value.copy(plays = value.plays.map {
+            if (it === play) it.copy(heardSeconds = it.heardSeconds + seconds) else it
+        })
+    }
+
     fun enable(enabled: Boolean) { if (ready) value = value.copy(enabled = enabled) }
-    fun clear() { if (ready) value = value.copy(plays = emptyList()) }
+    fun clear() { if (ready) value = LocalPlayHistory(enabled = value.enabled) }
 
     suspend fun observe(id: String, notice: (String) -> Unit) {
         val disk = store ?: return
@@ -47,7 +83,13 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
                 return
             }
             // Playback may start while the account or its file is being restored.
-            value = if (owner == null) saved.adding(value.plays) else saved
+            value = if (owner == null && value.plays.isNotEmpty()) {
+                saved.adding(value.plays.map { event ->
+                    val old = saved.stats(event.track.id) ?: return@map event
+                    event.copy(firstLocalPlayMs = old.firstLocalPlayMs,
+                        localPlays = old.localPlays + event.localPlays, heardSeconds = old.heardSeconds + event.heardSeconds)
+                })
+            } else saved
             lastSaved = saved
             owner = id
             ready = true

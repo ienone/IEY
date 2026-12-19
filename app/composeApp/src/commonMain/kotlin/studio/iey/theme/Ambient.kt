@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 // Same uniform layout and fragment program on Skia and Android.
 internal const val mesh =
@@ -53,21 +54,44 @@ internal fun tones(p: AmbientPalette, dark: Boolean, style: PaletteStyle = Palet
 
 internal val LocalVisualActivity = compositionLocalOf { true }
 
-internal class WindowMotionClock(private val scope: CoroutineScope) {
+internal class WindowMotionClock(private val scope: CoroutineScope, private val mobile: Boolean = false) {
     private val listeners = mutableSetOf<(Long) -> Unit>()
+    private val origin = TimeSource.Monotonic.markNow()
     private var job: Job? = null
+
+    // Text animation can join the existing decorative frame instead of
+    // waking a high-refresh display between two wave updates.
+    val textFrames = BroadcastFrameClock { start() }
+
+    private fun start() {
+        if (job != null) return
+        job = scope.launch {
+            while (isActive && (listeners.isNotEmpty() || textFrames.hasAwaiters)) {
+                if (mobile && !textFrames.hasAwaiters) {
+                    // Publish position and phase before the draw frame. Waiting
+                    // for a Compose frame here would wake the display twice.
+                    delay(41L)
+                    val time = origin.elapsedNow().inWholeNanoseconds
+                    listeners.forEach { it(time) }
+                    continue
+                }
+                delay(28)
+                withFrameNanos { now ->
+                    val time = if (mobile) origin.elapsedNow().inWholeNanoseconds else now
+                    listeners.forEach { it(time) }
+                    if (textFrames.hasAwaiters) textFrames.sendFrame(now)
+                }
+            }
+            job = null
+        }
+    }
 
     fun subscribe(listener: (Long) -> Unit): () -> Unit {
         listeners.add(listener)
-        if (job == null) job = scope.launch {
-            while (isActive) {
-                delay(28)
-                withFrameNanos { now -> listeners.forEach { it(now) } }
-            }
-        }
+        start()
         return {
             listeners.remove(listener)
-            if (listeners.isEmpty()) {
+            if (listeners.isEmpty() && !textFrames.hasAwaiters) {
                 job?.cancel()
                 job = null
             }
@@ -78,24 +102,33 @@ internal class WindowMotionClock(private val scope: CoroutineScope) {
 internal val LocalMotionClock = staticCompositionLocalOf<WindowMotionClock?> { null }
 
 @Composable
-internal fun rememberWindowMotionClock(): WindowMotionClock {
+internal fun rememberWindowMotionClock(mobile: Boolean = false): WindowMotionClock {
     val scope = rememberCoroutineScope()
-    return remember(scope) { WindowMotionClock(scope) }
+    return remember(scope, mobile) { WindowMotionClock(scope, mobile) }
 }
 
 // Wake every visible decoration on the same display frame. A window with no
 // subscribers requests no decorative frames.
 // Input, scroll and transition springs continue to use the platform frame clock.
 @Composable
-internal fun rememberMotionPhase(active: Boolean, initial: Float = 0f, speed: () -> Float = { 1f }): State<Float> {
+internal fun rememberMotionPhase(
+    active: Boolean,
+    initial: Float = 0f,
+    minIntervalNanos: Long = 0L,
+    speed: () -> Float = { 1f },
+): State<Float> {
     val phase = remember { mutableFloatStateOf(initial) }
     val rate by rememberUpdatedState(speed)
     val running = active && LocalVisualActivity.current
     val clock = LocalMotionClock.current ?: rememberWindowMotionClock()
-    DisposableEffect(clock, running) {
+    DisposableEffect(clock, running, minIntervalNanos) {
         var previous = 0L
         val remove = if (!running) null else clock.subscribe { now ->
-            if (previous != 0L) phase.floatValue += ((now - previous) / 1e9f).coerceIn(0f, .1f) * rate()
+            if (previous != 0L) {
+                val elapsed = now - previous
+                if (elapsed < minIntervalNanos) return@subscribe
+                phase.floatValue += elapsed.coerceAtMost(minIntervalNanos + 100_000_000L) / 1e9f * rate()
+            }
             previous = now
         }
         onDispose { remove?.invoke() }
@@ -112,6 +145,8 @@ fun AmbientFlowBackground(
     stage: Boolean,
     playing: Boolean,
     modifier: Modifier = Modifier,
+    preview: AmbientPalette? = null,
+    previewFraction: () -> Float = { 0f },
 ) {
     if (style == BackgroundStyle.PureTheme || style == BackgroundStyle.PlayerStageOnly && !stage) {
         val colors = MaterialTheme.colorScheme
@@ -123,14 +158,23 @@ fun AmbientFlowBackground(
             if (playing && !reducedMotion) .17f else 0f,
             MaterialTheme.motionScheme.slowEffectsSpec(),
         )
-    val phase = rememberMotionPhase(velocity > .0001f && !reducedMotion, initial = .6f) { velocity }
+    // Only the gradual colour drift is sampled less often. Drag previews and
+    // palette transitions keep their own full-rate invalidations.
+    val phase = rememberMotionPhase(velocity > .0001f && !reducedMotion,
+        initial = .6f, minIntervalNanos = 90_000_000L) { velocity }
     val variant = LocalPaletteStyle.current
     val stops = remember(palette, isDark, variant) { tones(palette, isDark, variant) }
-    val colors = key(isDark) {
-        stops.map { animateColorAsState(it, MaterialTheme.motionScheme.slowEffectsSpec()).value }
+    // A vertical gesture changes the four uniforms of the existing shader.
+    // Don't stack a second full-screen layer or restart the animation on landing.
+    val colors = key(isDark, preview != null) {
+        stops.map { animateColorAsState(it, MaterialTheme.motionScheme.slowEffectsSpec()) }
     }
-    FlowCanvas(colors, { phase.value }, modifier)
+    val target = remember(preview, isDark, variant) { preview?.let { tones(it, isDark, variant) } }
+    FlowCanvas({ i ->
+        val base = colors[i].value
+        if (target == null) base else androidx.compose.ui.graphics.lerp(base, target[i], previewFraction())
+    }, { phase.value }, modifier)
 }
 
 @Composable
-internal expect fun FlowCanvas(colors: List<Color>, time: () -> Float, modifier: Modifier)
+internal expect fun FlowCanvas(colors: (Int) -> Color, time: () -> Float, modifier: Modifier)

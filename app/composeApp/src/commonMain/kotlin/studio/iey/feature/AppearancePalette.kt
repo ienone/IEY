@@ -126,13 +126,13 @@ private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> 
                 Row {
                     for (choice in row) {
                         var focused by remember { mutableStateOf(false) }
-                        val cellModifier = Modifier.width(cell).height(52.dp)
+                        val cellModifier = Modifier.width(cell).height(52.dp).clip(CircleShape)
                             .onFocusChanged { focused = it.isFocused }
                             .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
                         if (choice == null) {
                             Box(cellModifier.testTag("custom-color")
                                 .semantics { contentDescription = "自定义颜色"; selected = s.usingCustom }
-                                .clickable(interactionSource = null, indication = null, role = Role.Button) { expand(!picking) },
+                                .clickable(role = Role.Button) { expand(!picking) },
                                 contentAlignment = Alignment.Center) {
                                 val rgb = s.customRgb
                                 val bg = if (rgb == null) MaterialTheme.colorScheme.surfaceContainerHighest else Color(rgb or 0xff000000.toInt())
@@ -146,9 +146,9 @@ private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> 
                         }
                         val selected = !s.usingCustom && choice == s.appPalette
                         val colors = paletteScheme(choice.palette, s.dark)
-                        Box(cellModifier.clip(CircleShape)
+                        Box(cellModifier
                             .testTag("base-palette-${choice.name}").semantics { contentDescription = choice.label }
-                            .selectable(selected, interactionSource = null, indication = null, role = Role.RadioButton) {
+                            .selectable(selected, role = Role.RadioButton) {
                                 expand(false)
                                 s.appPalette = choice
                             },

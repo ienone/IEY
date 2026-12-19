@@ -93,16 +93,23 @@ internal val LocalDock = staticCompositionLocalOf<DockedImage> { error("Missing 
 @Composable
 internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: LazyListState, sleeve: Sleeve?, title: String,
     subtitle: String = "", filtering: Boolean = false,
+    filterBar: (@Composable RowScope.() -> Unit)? = null,
     actions: @Composable RowScope.(Float) -> Unit = {}, content: @Composable () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val dock = remember(list, filtering) { DockedImage(list, fixed = filtering) }
     val p = dock.progress
     val joined = LocalMobileUi.current && !LocalSpaciousWindow.current
     val tint = lerp(cs.surfaceContainer, cs.secondaryContainer, .48f)
-    val base = if (joined) Modifier.background(collectionBrush(cs)) else Modifier.background(cs.surface)
-    Box(Modifier.fillMaxSize().then(base).background(tint.copy(alpha = p))
-        .windowInsetsPadding(pageTopInsets())) {
-        val bar = 56.dp
+    val bar = if (filtering && filterBar != null) 68.dp else 56.dp
+    val insets = pageTopInsets()
+    val gradient = remember(cs, joined) { if (joined) collectionBrush(cs) else null }
+    // The list below the toolbar paints its own opaque surface. Include the
+    // status bar in the gradient, without shading the entire list underneath.
+    Box(Modifier.fillMaxSize().drawBehind {
+        val strip = Size(size.width, (insets.getTop(this) + bar.toPx()).coerceAtMost(size.height))
+        if (gradient != null) drawRect(gradient, size = strip) else drawRect(cs.surface, size = strip)
+        if (p > 0f) drawRect(tint, size = strip, alpha = p)
+    }.windowInsetsPadding(insets)) {
         CompositionLocalProvider(LocalDock provides dock) {
             Box(Modifier.fillMaxSize().padding(top = bar).background(cs.surface)) { content() }
         }
@@ -110,6 +117,10 @@ internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: Laz
         Row(Modifier.align(Alignment.TopCenter).widthIn(max = tokens.maxContent).fillMaxWidth().height(bar)
             .padding(horizontal = if (insetContent) tokens.gutter else 8.dp).testTag("collection-toolbar"),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (filtering && filterBar != null) {
+                filterBar()
+                return@Row
+            }
             DetailBack(s)
             dock.Slot { modifier -> if (sleeve != null) Artwork(sleeve, modifier, radius = 18.dp,
                 decodePixels = 640, sampleFallback = false) }

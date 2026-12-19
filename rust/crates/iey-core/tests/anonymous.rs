@@ -243,3 +243,23 @@ async fn player_song_counts() -> Result<(), IeyError> {
     assert!(core.song_comment_count(347230).await? > 0);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "contacts the live NetEase API anonymously"]
+async fn song_details_have_metadata_and_encyclopedia() -> Result<(), IeyError> {
+    let core = IeyCore::new();
+    for section in ["metadata", "credits", "playlists"] {
+        let raw = core.song_context(347230, section.into()).await?;
+        let json: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        match section {
+            "metadata" => assert_eq!(json["songs"][0]["id"], 347230),
+            "playlists" => assert!(!json["playlists"].as_array().unwrap().is_empty()),
+            _ => assert!(json["data"]["blocks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|block| block["bizCode"] == "songDetailNewSongWiki")),
+        }
+    }
+    Ok(())
+}

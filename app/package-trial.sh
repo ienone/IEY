@@ -1,19 +1,21 @@
 #!/bin/sh
-# ./package-trial.sh [--android] [alpha|beta|rc]
+# ./package-trial.sh [--android|--macos] [alpha|beta|rc]
 # Use --version-only to inspect the next local version without building.
 set -eu
 cd "$(dirname "$0")"
 root=$(cd .. && pwd)
 dest="$root/dist"
-android=false
+target=both
 show=false
 channel=
 for arg in "$@"; do
     case "$arg" in
-        --android) android=true ;;
+        --android|--macos)
+            test "$target" = both || { echo "Choose one platform or omit both flags." >&2; exit 2; }
+            target=${arg#--} ;;
         --version-only) show=true ;;
         alpha|beta|rc) channel=$arg ;;
-        *) echo "Usage: $0 [--android] [--version-only] [alpha|beta|rc]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--android|--macos] [--version-only] [alpha|beta|rc]" >&2; exit 2 ;;
     esac
 done
 default=$(sed -n 's/^ieyDevelopmentVersion=//p' gradle.properties)
@@ -32,15 +34,18 @@ version="$prefix.$next"
 echo "$version"
 if "$show"; then exit 0; fi
 
-store="$HOME/.android/keystores/iey-release.p12"
-test -f "$store" || { echo "Missing $store" >&2; exit 1; }
-code=$(( $(date +%s) / 60 ))
-set -- :composeApp:writeInstallerVersions :composeApp:assembleRelease
-if ! "$android"; then
+set -- :composeApp:writeInstallerVersions
+if [ "$target" != macos ]; then
+    store="$HOME/.android/keystores/iey-release.p12"
+    test -f "$store" || { echo "Missing $store" >&2; exit 1; }
+    code=$(( $(date +%s) / 60 ))
+    set -- "$@" -PieyAndroidAbis=arm64-v8a "-PieyAndroidVersionCode=$code" :composeApp:assembleRelease
+fi
+if [ "$target" != android ]; then
     test "$(uname -sm)" = "Darwin arm64" || { echo 'Use --android outside Apple Silicon.' >&2; exit 1; }
     set -- "$@" :composeApp:packageDmg
 fi
-./gradlew -PieyAndroidAbis=arm64-v8a "-PieyVersion=$version" "-PieyAndroidVersionCode=$code" "$@"
+./gradlew "-PieyVersion=$version" "$@"
 output="$root/app/composeApp/build"
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.trial.XXXXXX")
@@ -52,7 +57,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 test "$(head -n 1 "$output/installer-versions.txt")" = "$version"
-if ! "$android"; then
+if [ "$target" != android ]; then
     native=$(sed -n '2p' "$output/installer-versions.txt")
     dmg="$stage/IEY-$version-macOS-arm64.dmg"
     cp "$output/compose/binaries/main/dmg/IEY-$native.dmg" "$dmg"
@@ -77,6 +82,11 @@ if ! "$android"; then
         test "$(lipo -archs "$binary")" = arm64
     done
     hdiutil detach -quiet "$mount"
+    if [ "$target" = macos ]; then
+        mv "$dmg" "$dest/"
+        echo "$dest/${dmg##*/}"
+        exit 0
+    fi
 fi
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}
 tools="$sdk/build-tools/36.0.0"
@@ -92,6 +102,6 @@ test "$digest" = f65c7b0a9d06c1e1e01caa2d0d8dbfa40aeea86a70426bfaf1fa7413ff3e6c7
 "$tools/aapt" dump badging "$apk" | grep -F "package: name='studio.iey' versionCode='$code' versionName='$version'"
 abis=$(unzip -Z1 "$apk" | awk -F/ '$1 == "lib" { print $2 }' | sort -u)
 test "$abis" = arm64-v8a
-if ! "$android"; then mv "$dmg" "$dest/"; fi
+if [ "$target" = both ]; then mv "$dmg" "$dest/"; fi
 mv "$apk" "$dest/"
 echo "$dest/${apk##*/}"

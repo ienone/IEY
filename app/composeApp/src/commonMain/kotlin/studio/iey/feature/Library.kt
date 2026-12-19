@@ -42,7 +42,7 @@ private enum class LibrarySource(val label: String, val icon: Glyph, val route: 
     Stats("听歌统计", Glyph.Stats, "stats", "listener-stats");
 
     fun open(s: PlayerState) {
-        if (this == Cloud && s.account == null) s.requestLogin() else s.open(route)
+        if (this == Cloud && s.isGuest) s.requestLogin() else s.open(route)
     }
 }
 
@@ -55,52 +55,61 @@ internal fun SharedTransitionScope.LibraryCollections(s: PlayerState, needsLogin
     }
     val shortcuts = LocalMobileUi.current && !LocalSpaciousWindow.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (shortcuts) {
-            FavoriteCollection(s, needsLogin)
-            LibraryShortcuts(s, sources)
-        } else BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 660.dp) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            if (!shortcuts && maxWidth >= 660.dp * scale) {
                 val left = (maxWidth - 24.dp) * .44f
                 // The details set the row height, including loading and empty states.
-                SourcePanel(s, sources, Modifier.padding(start = left + 24.dp))
+                SourcePanel(s, sources, needsLogin, Modifier.padding(start = left + 24.dp))
                 Box(Modifier.matchParentSize()) {
-                    FavoriteCoverCard(s, needsLogin, Modifier.width(left).fillMaxHeight())
+                    val card = Modifier.width(left).fillMaxHeight()
+                    if (needsLogin) LibraryLogin(s, card) else FavoriteCoverCard(s, card)
                 }
             } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                FavoriteCollection(s, needsLogin)
-                SourcePanel(s, sources)
+                if (needsLogin) LibraryLogin(s, Modifier.fillMaxWidth()) else FavoriteCollection(s)
+                if (shortcuts) LibraryShortcuts(s, sources) else SourcePanel(s, sources, needsLogin)
             }
         }
-        PlaylistIndex(s, needsLogin)
+        if (!needsLogin) PlaylistIndex(s)
     }
+}
+
+@Composable
+private fun LibraryLogin(s: PlayerState, modifier: Modifier) {
+    LoginCover(s, modifier.testTag("listener-cover"), "我的音乐空间", "同步喜欢的音乐和歌单",
+        tools = !LocalGlobalSearchVisible.current || !LocalNavigationRailVisible.current)
 }
 
 @Composable
 private fun LibraryShortcuts(s: PlayerState, sources: List<LibrarySource>) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)),
+    Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(24.dp)),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         sources.forEach { source ->
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(4.dp)).background(colors.secondaryContainer)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.surfaceContainerHigh)
                 .testTag(source.tag).clickable(role = Role.Button) { source.open(s) }.padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Symbol(source.icon, Modifier.size(22.dp), colors.onSecondaryContainer)
-                Text(source.label, color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                Symbol(source.icon, Modifier.size(24.dp), colors.primary)
+                Text(source.label, color = colors.onSurface, style = MaterialTheme.typography.labelLarge,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
     }
 }
 
 @Composable
-private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, modifier: Modifier = Modifier) {
+private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, needsLogin: Boolean, modifier: Modifier = Modifier) {
     var selected by rememberSaveable(s.accountGeneration) { mutableStateOf(LibrarySource.Stats.name) }
-    val source = sources.firstOrNull { it.name == selected } ?: LibrarySource.Stats
+    val source = sources.firstOrNull { it.name == selected && !(needsLogin && it == LibrarySource.Cloud) } ?: LibrarySource.Stats
     Surface(modifier.fillMaxWidth().heightIn(min = 252.dp), shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (sources.size > 1) ConnectedButtonGroup(sources.map { it.label }, sources.indexOf(source),
-                    Modifier.weight(1f), tag = "library-source") { selected = sources[it].name }
+                    Modifier.weight(1f), tag = "library-source") {
+                    val next = sources[it]
+                    if (next == LibrarySource.Cloud && needsLogin) s.requestLogin() else selected = next.name
+                }
                 else Label(source.label, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Action(Glyph.Forward, "打开${source.label}", { source.open(s) }, ActionTone.Ghost,
                     modifier = Modifier.testTag(source.tag))
@@ -121,7 +130,7 @@ private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, modifier: 
 private fun CloudPreview(s: PlayerState) {
     val owner = s.account?.id
     if (owner == null) {
-        FilledTonalButton(onClick = s::requestLogin) { Text("登录后查看音乐云盘") }
+        StatusLine(s.feedStatus[Feed.Account] ?: "账号读取失败") { s.retryFeed(Feed.Account) }
         return
     }
     var retry by remember(owner) { mutableIntStateOf(0) }
@@ -168,7 +177,7 @@ private fun PreviewTracks(s: PlayerState, songs: List<TrackSummary>, route: Stri
 }
 
 @Composable
-private fun FavoriteCoverCard(s: PlayerState, needsLogin: Boolean, modifier: Modifier) {
+private fun FavoriteCoverCard(s: PlayerState, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     val songs = s.favorites.toList()
     val covers = remember(songs) {
@@ -176,9 +185,10 @@ private fun FavoriteCoverCard(s: PlayerState, needsLogin: Boolean, modifier: Mod
     }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 112.dp, bottomEnd = 28.dp, bottomStart = 64.dp)
     BoxWithConstraints(modifier.testTag("library-favorite-hero").clip(shape).background(colors.primaryContainer)
-        .artClickable(covers.firstOrNull()) { if (needsLogin) s.requestLogin() else s.open("liked") }) {
+        .artClickable(covers.firstOrNull()) { s.open("liked") }) {
         val strip = minOf(maxWidth * .43f, maxHeight * .55f)
-        val title = if (maxWidth >= 370.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
+        val title = if (maxWidth - strip - 58.dp >= 100.dp * LocalDensity.current.fontScale)
+            MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
         FavoriteCoverList(covers, Modifier.align(Alignment.CenterEnd).padding(end = 26.dp).width(strip).fillMaxHeight())
         Column(Modifier.align(Alignment.CenterStart).padding(start = 28.dp, end = strip + 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -190,7 +200,7 @@ private fun FavoriteCoverCard(s: PlayerState, needsLogin: Boolean, modifier: Mod
             if (songs.isNotEmpty()) {
                 SectionPlay(s, songs, "liked", "我喜欢的音乐", size = 56.dp,
                     modifier = Modifier.padding(top = 12.dp).testTag("library-favorite-play"))
-            } else Label(if (needsLogin) "登录查看" else s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
+            } else Label(s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
                 MaterialTheme.typography.bodySmall, color = colors.onPrimaryContainer, maxLines = 2)
         }
     }
@@ -221,7 +231,7 @@ private fun FavoriteCoverList(covers: List<Sleeve>, modifier: Modifier) {
 }
 
 @Composable
-private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
+private fun FavoriteCollection(s: PlayerState) {
     val colors = MaterialTheme.colorScheme
     val songs = s.favorites.toList()
     val covers = remember(songs) {
@@ -237,7 +247,7 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
         val hovered by interactions.collectIsHoveredAsState()
         val tilt = animateFloatAsState(if (pressed) -5f else if (hovered) 4f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
         Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary)
-            .artClickable(covers.firstOrNull()?.sleeve, interactions = interactions) { if (needsLogin) s.requestLogin() else s.open("liked") }
+            .artClickable(covers.firstOrNull()?.sleeve, interactions = interactions) { s.open("liked") }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -245,13 +255,13 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
                     Symbol(Glyph.Heart, Modifier.size(14.dp), colors.onPrimary, filled = true)
                     if (s.likedCount > 0) Label("${s.likedCount} 首", MaterialTheme.typography.labelLarge, color = colors.onPrimary)
                 }
-                Label("我喜欢的音乐", if (roomy) MaterialTheme.typography.headlineLarge
-                    else MaterialTheme.typography.titleLarge, color = colors.onPrimary, maxLines = 2)
+                val title = if (roomy) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge
+                Label("我喜欢的音乐", title.copy(fontWeight = FontWeight.Bold), color = colors.onPrimary, maxLines = 2)
                 if (songs.isNotEmpty()) {
                     CollectionPlayback(s, songs, "liked", "我喜欢的音乐", shuffle = null,
                         tag = "library-favorite-play", colors = ButtonDefaults.buttonColors(
                             containerColor = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer))
-                } else Label(if (needsLogin) "登录查看" else s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
+                } else Label(s.feedStatus[Feed.Likes] ?: "收藏的歌曲会出现在这里",
                     MaterialTheme.typography.bodySmall, color = colors.onPrimary, maxLines = 2)
             }
             Box(Modifier.size(art).graphicsLayer { rotationZ = tilt.value }
@@ -276,9 +286,8 @@ private fun FavoriteCollection(s: PlayerState, needsLogin: Boolean) {
 }
 
 @Composable
-private fun SharedTransitionScope.PlaylistIndex(s: PlayerState, needsLogin: Boolean) {
+private fun SharedTransitionScope.PlaylistIndex(s: PlayerState) {
     PlaylistShelf(s, s.orderedPlaylists, "我的歌单", "userplaylists", "library-playlists", "library-list", maxSide = 160.dp) {
-        if (needsLogin) TextButton(onClick = s::requestLogin) { Text("登录后查看歌单") }
-        else StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
+        StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
     }
 }

@@ -20,8 +20,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.editingPlaybackText
@@ -76,6 +81,21 @@ internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
         .padding(horizontal = 16.dp).padding(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(14.dp))
+            .semantics {
+                contentDescription = "饱和度和明度"
+                stateDescription = "饱和度 ${(hsv.saturation * 100).toInt()}%，明度 ${(hsv.value * 100).toInt()}%"
+            }.onKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                val step = if (event.isShiftPressed) .1f else .01f
+                when (event.key) {
+                    Key.DirectionLeft -> pick(hsv.copy(saturation = (hsv.saturation - step).coerceAtLeast(0f)))
+                    Key.DirectionRight -> pick(hsv.copy(saturation = (hsv.saturation + step).coerceAtMost(1f)))
+                    Key.DirectionUp -> pick(hsv.copy(value = (hsv.value + step).coerceAtMost(1f)))
+                    Key.DirectionDown -> pick(hsv.copy(value = (hsv.value - step).coerceAtLeast(0f)))
+                    else -> return@onKeyEvent false
+                }
+                true
+            }.focusable()
             .pick { x, y -> pick(hsv.copy(saturation = x, value = 1f - y)) }) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hsv.hue, 1f, 1f))))
             drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
@@ -83,15 +103,17 @@ internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
             drawCircle(Color.Black, 9.dp.toPx(), point, style = Stroke(3.dp.toPx()))
             drawCircle(Color.White, 9.dp.toPx(), point, style = Stroke(2.dp.toPx()))
         }
-        Canvas(Modifier.fillMaxWidth().height(40.dp).pick { x, _ -> pick(hsv.copy(hue = x * 360f)) }) {
-            drawRoundRect(Brush.horizontalGradient(spectrum), Offset(0f, size.height / 4),
-                size.copy(height = size.height / 2), androidx.compose.ui.geometry.CornerRadius(size.height / 4))
-            val point = Offset(size.width * hsv.hue / 360f, center.y)
-            drawCircle(Color.Black, 12.dp.toPx(), point)
-            drawCircle(Color.White, 11.dp.toPx(), point)
-            drawCircle(Color.hsv(hsv.hue, 1f, 1f), 9.dp.toPx(), point)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Slider(
+            value = hsv.hue, onValueChange = { pick(hsv.copy(hue = it)) }, valueRange = 0f..360f,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "色相" },
+            track = {
+                Canvas(Modifier.fillMaxWidth().height(20.dp).clip(CircleShape)) {
+                    drawRect(Brush.horizontalGradient(if (layoutDirection == LayoutDirection.Rtl) spectrum.asReversed() else spectrum))
+                }
+            },
+        )
+        FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(32.dp).background(hsv.color, CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
             OutlinedTextField(hex, { value ->
                 val digits = value.trim().removePrefix("#")
@@ -99,10 +121,13 @@ internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
                     hex = digits
                     if (digits.length == 6) hsv = Color(digits.toInt(16) or 0xff000000.toInt()).hsv()
                 }
-            }, Modifier.weight(1f).editingPlaybackText().testTag("custom-hex"), singleLine = true,
+            }, Modifier.weight(1f).widthIn(min = 128.dp * LocalDensity.current.fontScale).editingPlaybackText()
+                .testTag("custom-hex"), singleLine = true,
                 prefix = { Text("#") }, label = { Text("HEX") })
-            TextButton(close) { Text("取消") }
-            Button({ s.useCustomColor(hex.toInt(16)); close() }, enabled = hex.length == 6) { Text("应用") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(close) { Text("取消") }
+                Button({ s.useCustomColor(hex.toInt(16)); close() }, enabled = hex.length == 6) { Text("应用") }
+            }
         }
     }
 }

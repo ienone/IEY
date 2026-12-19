@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.CatalogDetail
@@ -52,7 +52,12 @@ internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: Cat
         val photo = status + if (hasPhoto) {
             (maxWidth * .64f).coerceAtMost(maxHeight * .39f).coerceIn(118.dp, 328.dp)
         } else 108.dp
-        val expanded = photo + with(density) { 44.sp.toDp() } - 20.dp
+        val titleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = 34.sp, lineHeight = 44.sp,
+            fontWeight = FontWeight.SemiBold)
+        val titleWidth = with(density) { (maxWidth - tokens.gutter * 2).roundToPx().coerceAtLeast(1) }
+        val titleHeight = rememberTextMeasurer().measure(detail.entry.name, titleStyle,
+            constraints = Constraints(maxWidth = titleWidth), maxLines = 2).size.height
+        val expanded = photo + with(density) { titleHeight.toDp() } - 20.dp
         ArtistSections(s, detail, browser, select, tokens, dockInset, toolbar, stacked = true) {
             Spacer(Modifier.height(expanded))
             Column(Modifier.widthIn(max = tokens.maxContent).fillMaxWidth().padding(horizontal = tokens.gutter),
@@ -93,7 +98,7 @@ private fun ArtistToolbar(
     val colors = MaterialTheme.colorScheme
     val toolbarColor = photoColors?.toolbar ?: colors.surfaceContainer
     val photoBackground = lerpColor(photoColors?.panel ?: colors.surface, toolbarColor, dock)
-    val titleHeight = with(density) { lerp(44.sp, 26.sp, shrink).toDp() }
+    val titleHeight = lerp(expanded - photo + 20.dp, with(density) { 26.sp.toDp() }, shrink)
     val expandedTitleTop = height - titleHeight - (bar - titleHeight) / 2 * p
     val overlap = lerp(20.dp, (-6).dp, smoothFraction(p, .12f, .38f))
     val imageBottom = lerp(expandedTitleTop + overlap, status + (bar + avatar) / 2, dock)
@@ -103,7 +108,8 @@ private fun ArtistToolbar(
     val titleX = lerp(gutter, avatarStart + avatar + 10.dp, if (placeholder) placeholderProgress else smoothFraction(p, .26f, .84f))
     // Once the portrait clears the title horizontally, bring the text onto the avatar axis.
     val titleTop = lerp(expandedTitleTop, status + (bar - titleHeight) / 2, smoothFraction(dock, .42f, .86f))
-    val menuWidth = with(density) { 56.sp.toDp() } + 40.dp
+    val iconOnly = width < 300.dp * density.fontScale
+    val menuWidth = if (iconOnly) 64.dp else with(density) { 56.sp.toDp() } + 40.dp
     val statusBar = LocalPhotoStatusBar.current
     val underIcons = status > 0.dp && !photoUrl.isNullOrBlank() && p < .20f
     DisposableEffect(statusBar, underIcons) {
@@ -144,17 +150,17 @@ private fun ArtistToolbar(
         if (!placeholder && dock < 1f) Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
             .68f to surface.copy(alpha = 0f), 1f to surface.copy(alpha = 1f - dock)
         )))
-        if (dock > 0f) Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(Dp.Hairline)
-            .background(colors.outlineVariant.copy(alpha = .48f * dock)))
         if (status > 0.dp && !photoUrl.isNullOrBlank()) Spacer(Modifier.fillMaxWidth().height(status + 20.dp).background(
             Brush.verticalGradient(listOf(Color.Black.copy(alpha = .48f * (1f - smoothFraction(p, 0f, .20f))), Color.Transparent))
         ))
         Box(
             Modifier.offset(x = titleX, y = titleTop)
-                .width((width - titleX - gutter - menuWidth * dock).coerceAtLeast(0.dp)).height(titleHeight),
+                .width((width - titleX - gutter - menuWidth * smoothFraction(dock, 0f, .65f)).coerceAtLeast(0.dp))
+                .height(titleHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
             MovingLabel(entry.name, modifier = Modifier.testTag("artist-title"), enabled = dock >= .99f,
+                maxLines = if (dock > 0f) 1 else 2,
                 color = colors.onSurface, style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = lerp(34.sp, 20.sp, shrink), lineHeight = lerp(44.sp, 26.sp, shrink),
                     fontWeight = FontWeight.SemiBold))
@@ -168,7 +174,7 @@ private fun ArtistToolbar(
         if (dock > .65f) {
             Box(Modifier.align(Alignment.TopEnd).offset(x = -menuInset, y = titleTop + (titleHeight - 48.dp) / 2)
                 .alpha(smoothFraction(dock, .65f, 1f))) {
-                ArtistSectionMenu(browser, section, select)
+                ArtistSectionMenu(browser, section, select, iconOnly)
             }
         }
         if (!LocalToolbarNavigation.current) QuietIconButton(

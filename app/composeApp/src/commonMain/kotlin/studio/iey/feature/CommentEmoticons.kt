@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 
 // Keep NetEase names on the wire. Its web images are only 21 px wide.
-private val emoticons = mapOf(
+internal val emoticons = mapOf(
     "大笑" to "😄", "可爱" to "😊", "憨笑" to "😁", "色" to "😍", "亲亲" to "😘",
     "惊恐" to "😱", "流泪" to "😢", "亲" to "😚", "呆" to "😶", "哀伤" to "😔",
     "呲牙" to "😬", "吐舌" to "😛", "撇嘴" to "😒", "怒" to "😠", "奸笑" to "😏",

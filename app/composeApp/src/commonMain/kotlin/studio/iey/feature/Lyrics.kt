@@ -25,7 +25,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.withSaveLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -45,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
-import kotlinx.coroutines.launch
 import studio.iey.data.LyricLine
 import studio.iey.navigation.PlayerState
 
@@ -106,12 +108,11 @@ internal fun LyricCue.pauseProgress(timeMs: Long) =
 internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false, centerCue: Boolean = pinned || !compact) {
     val lines = rememberLyricCues(s, s.lyricRomanization)
     if (lines.isNullOrEmpty()) {
-        val scope = rememberCoroutineScope()
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (lines == null && !s.lyricsFailed) LoadingLine("正在加载歌词")
             else Label(if (lines != null) "暂无歌词" else "歌词加载失败", muted = true)
             if (s.lyricsFailed && lines == null) {
-                TextButton(onClick = { s.track?.id?.let { scope.launch { s.loadLyrics(it) } } }) {
+                TextButton(onClick = { s.lyricsRetry++ }) {
                     Text("重新加载歌词")
                 }
             }
@@ -119,6 +120,44 @@ internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false, c
         return
     }
     key(s.track?.id) { SyncedLyrics(s, lines, compact, pinned, centerCue) }
+}
+
+// A desktop lyric column can span most of a Retina display. Record the
+// list once and composite only the strips where the mask is translucent.
+internal fun Modifier.lyricFade(mobile: Boolean): Modifier {
+    val layer = if (mobile) graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else this
+    return layer.drawWithCache {
+        val edge = minOf(.18f, 144.dp.toPx() / size.height.coerceAtLeast(1f))
+        val mask = Brush.verticalGradient(
+            0f to Color.Transparent, edge * .4f to Color.Black.copy(alpha = .30f),
+            edge to Color.Black, 1f - edge to Color.Black,
+            1f - edge * .4f to Color.Black.copy(alpha = .30f), 1f to Color.Transparent,
+        )
+        if (mobile) return@drawWithCache onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+        // Small panels fit in a single small texture. Avoid replaying their
+        // content three times and clipping short antialiased strokes.
+        val split = size.height > 512f
+        val strip = if (split) kotlin.math.ceil(edge * size.height) else size.height
+        val top = Rect(0f, 0f, size.width, strip)
+        val bottom = Rect(0f, size.height - strip, size.width, size.height)
+        val paint = Paint()
+        onDrawWithContent {
+            fun fade(bounds: Rect) = clipRect(top = bounds.top, bottom = bounds.bottom) {
+                drawContext.canvas.withSaveLayer(bounds, paint) {
+                    this@onDrawWithContent.drawContent()
+                    drawRect(mask, blendMode = BlendMode.DstIn)
+                }
+            }
+            fade(top)
+            if (split) {
+                clipRect(top = top.bottom, bottom = bottom.top) { this@onDrawWithContent.drawContent() }
+                fade(bottom)
+            }
+        }
+    }.then(if (mobile) Modifier else Modifier.graphicsLayer())
 }
 
 @Composable
@@ -186,22 +225,9 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                 } finally { rowLag = 0f }
             }
         }
-        // Mask the composed glyphs so wrapped lines and translations fade continuously.
+        val rowShape = remember { RoundedCornerShape(12.dp) }
         LazyColumn(
-            modifier = Modifier.fillMaxSize().nestedScroll(browse)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithCache {
-                    val edge = minOf(.18f, 144.dp.toPx() / size.height.coerceAtLeast(1f))
-                    val mask = Brush.verticalGradient(
-                        0f to Color.Transparent, edge * .4f to Color.Black.copy(alpha = .30f),
-                        edge to Color.Black, 1f - edge to Color.Black,
-                        1f - edge * .4f to Color.Black.copy(alpha = .30f), 1f to Color.Transparent,
-                    )
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(mask, blendMode = BlendMode.DstIn)
-                    }
-                },
+            modifier = Modifier.fillMaxSize().nestedScroll(browse).lyricFade(LocalMobileUi.current),
             state = list,
             contentPadding = PaddingValues(top = focusHeight, bottom = if (centered) focusHeight else maxHeight * .66f),
         ) {
@@ -213,9 +239,10 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                 val playable = range == null || seekTime in range.startMs..range.endMs
                 Column(
                     Modifier.fillMaxWidth().graphicsLayer {
+                        clip = true
+                        shape = rowShape
                         translationY = rowLag * ((index - target).coerceIn(-2, 3) * .18f)
                     }.testTag("lyric-line-${cue.sourceIndex}")
-                        .clip(RoundedCornerShape(12.dp))
                         .combinedClickable(enabled = playable, role = Role.Button, onClickLabel = "定位到这句",
                             onLongClickLabel = if (share != null && cue.gap == null) "选取歌词" else null,
                             onLongClick = if (share != null && cue.gap == null) ({ excerpt = index }) else null) {
@@ -226,7 +253,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         .padding(horizontal = if (pinned) 18.dp else 2.dp, vertical = if (pinned) 21.dp else if (compact) 6.dp else 10.dp),
                     horizontalAlignment = horizontal,
                 ) {
-                    // Fade the text itself so nested text layers need no offscreen blur or alpha buffers.
+                    // Sidebar contrast is independent of the shared distance blur.
                     val strength = if (pinned && following && current >= 0)
                         (1f - (abs(index - current) - 1).coerceAtLeast(0) * .09f).coerceAtLeast(.78f)
                     else 1f
@@ -238,7 +265,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
                     val style = lyricHeadlineStyle(s, compact, pinned)
                     val softness by androidx.compose.animation.core.animateDpAsState(
-                        if (!pinned && following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
+                        if (following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
                             0 -> 0.dp
                             1 -> .75.dp
                             2 -> 1.25.dp

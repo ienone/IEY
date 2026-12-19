@@ -139,6 +139,7 @@ internal fun ArtistTile(item: CatalogEntry, modifier: Modifier, small: Boolean =
 
 @Composable
 internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMedia, t: IeyDensityTokens, inset: Dp) {
+    if (s.isGuest) return GuestCollectionPage(s, kind.title, t, inset)
     val library = s.savedCatalog
     val page = library?.pages?.get(kind)
     val compact = t.size == SizeClass.Compact
@@ -152,8 +153,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
             page?.total?.takeIf { it > 0 }?.let { Label(kind.count(it), MaterialTheme.typography.labelLarge, muted = true) }
         }
         if (library == null || page == null) {
-            if (s.nickname == null) FilledTonalButton(onClick = s::requestLogin) { Text("登录后查看") }
-            else StatusLine(s.feedStatus[Feed.Account] ?: "正在读取收藏") { s.retryFeed(Feed.Account) }
+            StatusLine(s.feedStatus[Feed.Account] ?: "正在读取收藏") { s.retryFeed(Feed.Account) }
             return@Column
         }
         val artists = kind == SavedMedia.Artists
@@ -227,6 +227,6 @@ private fun SavedMediaFooter(page: CatalogPage<CatalogEntry>) {
     LaunchedEffect(page, page.offset) { if (!page.failed) page.loadMore() }
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
         if (page.failed) StatusLine("收藏加载失败") { scope.launch { page.loadMore() } }
-        else CircularProgressIndicator(Modifier.size(24.dp))
+        else BusyIndicator(Modifier.size(24.dp))
     }
 }

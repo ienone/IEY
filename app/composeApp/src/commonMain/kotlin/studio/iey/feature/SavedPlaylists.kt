@@ -28,6 +28,7 @@ private enum class PlaylistOrder(val label: String) {
 
 @Composable
 internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
+    if (s.isGuest) return GuestCollectionPage(s, "我的歌单", t, inset)
     val lists = s.orderedPlaylists
     val owner = s.account?.id
     var category by rememberSaveable(owner) { mutableStateOf<PlaylistKind?>(null) }
@@ -121,7 +122,6 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                 }
             } else Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 when {
-                    s.nickname == null && s.repository is QrLoginRepository -> Button(onClick = s::requestLogin) { Text("登录后查看歌单") }
                     needle.isNotEmpty() -> Label("没有找到相关歌单", MaterialTheme.typography.titleMedium)
                     else -> StatusLine(s.feedStatus[Feed.Lists] ?: when (category) {
                         PlaylistKind.Created -> "还没有自建歌单"

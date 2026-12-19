@@ -226,7 +226,7 @@ class DesktopAudioController internal constructor(private val openDevice: () -> 
                 withOpenDevice {
                     val engine = device.value
                     if (request.seekVersion != seekVersion) {
-                        val target = request.seekMs ?: trial?.startMs ?: 0L
+                        val target = request.targetMs() ?: trial?.startMs ?: 0L
                         val absolute =
                             target.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: Long.MAX_VALUE)
                         val relative = (absolute - origin).coerceIn(0, durationMs ?: Long.MAX_VALUE)

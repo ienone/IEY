@@ -6,7 +6,13 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .compile("iey_now_playing");
-        for framework in ["Foundation", "AppKit", "MediaPlayer"] {
+        for framework in [
+            "Foundation",
+            "AppKit",
+            "MediaPlayer",
+            "QuartzCore",
+            "ImageIO",
+        ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

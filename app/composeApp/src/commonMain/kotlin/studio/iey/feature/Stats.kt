@@ -46,7 +46,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     LaunchedEffect(s, s.date, s.feedVersion(Feed.Stats)) { s.loadStats() }
     var allTime by rememberSaveable(s.nickname) { mutableStateOf(false) }
     RestoreSource { allTime = it == "stats/all" }
-    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val guest = s.isGuest
     val periods = !guest && s.repository is ListeningRankRepository
     val lifetime = periods && allTime
     LaunchedEffect(s, lifetime, s.date, s.nickname, s.feedVersion(Feed.AllTimeRanking)) { if (lifetime) s.loadAllTimeRanking() }
@@ -69,7 +69,25 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = minOf(maxWidth, t.maxContent) - t.gutter * 2 >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            ListeningRankList(s, ranks, scroll, lifetime, guest, status, inset + t.gutter, content,
+            if (guest && ranks.isEmpty()) {
+                LazyColumn(Modifier.fillMaxSize().testTag("stats-ranking"), state = scroll,
+                    contentPadding = PaddingValues(bottom = inset + t.gutter)) {
+                    item {
+                        BoxWithConstraints(content) {
+                            if (wide) {
+                                val chart = (maxWidth - 24.dp) * .56f
+                                Box(Modifier.width(chart)) { ListeningWeek(s) }
+                                LoginCover(s, Modifier.matchParentSize().padding(start = chart + 24.dp), "歌曲播放排行")
+                            } else Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                ListeningWeek(s)
+                                LoginCover(s, Modifier.fillMaxWidth(), "歌曲播放排行")
+                            }
+                        }
+                    }
+                }
+                return@BoxWithConstraints
+            }
+            ListeningRankList(s, ranks, scroll, lifetime, status, inset + t.gutter, content,
                 intro = {
                     if (wide && artists.isNotEmpty()) {
                         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -99,7 +117,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
 
 @Composable
 private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll: LazyListState,
-    lifetime: Boolean, guest: Boolean, status: String?, bottom: Dp, content: Modifier, intro: @Composable () -> Unit,
+    lifetime: Boolean, status: String?, bottom: Dp, content: Modifier, intro: @Composable () -> Unit,
     filters: @Composable () -> Unit) {
     val songs = remember(ranks) { ranks.map { it.track } }
     val source = if (lifetime) "stats/all" else "stats/week"
@@ -115,7 +133,6 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
         if (ranks.isEmpty()) item(key = "status") {
             Box(content.padding(vertical = 16.dp), contentAlignment = Alignment.CenterStart) {
                 when {
-                    guest -> FilledTonalButton(onClick = s::requestLogin) { Text("登录查看听歌排行") }
                     status != null -> StatusLine(status) { s.retryFeed(if (lifetime) Feed.AllTimeRanking else Feed.Stats) }
                     else -> Label("这个时段还没有上榜歌曲", muted = true)
                 }

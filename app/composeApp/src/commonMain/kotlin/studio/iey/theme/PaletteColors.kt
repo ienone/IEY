@@ -49,6 +49,16 @@ private val resolved = object : LruCache<SchemeKey, PaletteColors>(48) {
     override fun create(key: SchemeKey) = PaletteColors(key.palette, key.dark, key.style, key.contrast)
 }
 
+// Build a private set of HCT roles before publishing. Never share partially
+// computed dynamic colours or lock the UI while a neighbour is being prepared.
+internal fun prepareScheme(palette: AmbientPalette, dark: Boolean, style: PaletteStyle, contrast: Boolean) {
+    val key = SchemeKey(palette, dark, style, dark && contrast)
+    if (resolved.snapshot().containsKey(key)) return
+    val prepared = PaletteColors(palette, dark, style, key.contrast)
+    prepared.scheme
+    resolved.put(key, prepared)
+}
+
 internal class PaletteColors(palette: AmbientPalette, dark: Boolean, style: PaletteStyle, highContrast: Boolean) {
     private val contrast = if (highContrast) .5 else 0.0
     private val seed = Hct.fromInt(palette.c0.toArgb())

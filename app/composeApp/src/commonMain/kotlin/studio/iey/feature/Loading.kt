@@ -36,6 +36,21 @@ internal fun rememberShelfStage(defer: Boolean, waitForChart: Boolean = false): 
 }
 
 @Composable
+internal fun BusyIndicator(modifier: Modifier = Modifier, strokeWidth: Dp = 2.dp,
+    color: Color = MaterialTheme.colorScheme.primary) {
+    if (loadingAnimationEnabled) CircularProgressIndicator(modifier, color, strokeWidth)
+    else Symbol(Glyph.Timer, modifier.progressSemantics(), color)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun LoadingMark(color: Color = MaterialTheme.colorScheme.primary) {
+    val size = Modifier.size(40.dp)
+    if (loadingAnimationEnabled) LoadingIndicator(modifier = size, color = color)
+    else Symbol(Glyph.Timer, size.progressSemantics(), color)
+}
+
+@Composable
 internal fun LoadingLine(label: String) {
     Row(Modifier.heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

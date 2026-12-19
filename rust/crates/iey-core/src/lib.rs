@@ -1,6 +1,7 @@
 //! Shared account, catalog, playback and lyric operations for IEY clients.
 mod catalog;
 mod comments;
+mod companion;
 pub use comments::{SongComment, SongComments};
 mod lyrics;
 mod session;
@@ -35,6 +36,8 @@ pub enum IeyError {
     Sdk(String),
     #[error("invalid upstream response: {0}")]
     InvalidResponse(String),
+    #[error("{0}")]
+    RoomRejected(String),
     #[error("invalid stored credentials")]
     InvalidCredentials,
     #[error("login required")]

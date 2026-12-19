@@ -25,12 +25,12 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.DeviceMusicSource
-import studio.iey.data.QrLoginRepository
 import studio.iey.data.artist
 import studio.iey.data.TrackCollections
 import studio.iey.data.TrackSummary
 import studio.iey.navigation.request
 import studio.iey.navigation.Feed
+import studio.iey.navigation.PageVisit
 import studio.iey.navigation.PlayerState
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
@@ -41,18 +41,19 @@ internal fun TrackSummary.matchesQuery(needle: String) = needle.isEmpty() ||
 
 @Composable
 internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean, inset: Dp) {
+    val title = if (liked) "我喜欢的音乐" else "最近播放"
+    if (liked && s.isGuest) return GuestCollectionPage(s, title, t, inset)
     val route = if (liked) "liked" else "recent"
     val tracks = if (liked) s.favorites.toList() else s.recent
-    val authenticated = s.nickname != null || s.repository !is QrLoginRepository
     val feed = if (liked) Feed.Likes else Feed.Recent
-    TrackCollection(s, t, inset, route, if (liked) "我喜欢的音乐" else "最近播放", tracks,
-        s.feedStatus[feed], if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里", authenticated) { s.retryFeed(feed) }
+    TrackCollection(s, t, inset, route, title, tracks,
+        s.feedStatus[feed], if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里") { s.retryFeed(feed) }
 }
 
 @Composable
 internal fun DeviceCollectionPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
     DeviceTracks(s.deviceMusic ?: return) { songs, status, retry ->
-        TrackCollection(s, t, inset, "device", "本地音乐", songs, status, "选择设备上的音乐文件", true, retry = retry)
+        TrackCollection(s, t, inset, "device", "本地音乐", songs, status, "选择设备上的音乐文件", retry = retry)
     }
 }
 
@@ -69,34 +70,43 @@ internal fun DeviceTracks(source: DeviceMusicSource, content: @Composable (List<
 }
 
 @Composable
-internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, route: String, inset: Dp) {
+internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, visit: PageVisit.Remote, inset: Dp) {
     val api = s.repository as? TrackCollections ?: return
     val owner = s.account?.id
-    val cloud = route == "cloud"
+    val route = visit.route
+    val cloud = visit is PageVisit.Cloud
     val reuseCloud = cloud && !LocalMobileUi.current
-    val heart = route.startsWith("heart/")
-    val shared = route.startsWith("shared-song/")
+    val title = when (visit) {
+        is PageVisit.Heart -> "心动模式"
+        is PageVisit.Cloud -> "音乐云盘"
+        is PageVisit.SharedSong -> "分享的歌曲"
+        is PageVisit.Similar -> "相似歌曲"
+    }
+    if ((cloud || visit is PageVisit.Heart) && owner == null) {
+        if (s.isGuest) return GuestCollectionPage(s, title, t, inset)
+        return TrackCollection(s, t, inset, route, title, emptyList(), s.feedStatus[Feed.Account],
+            "账号读取失败") { s.retryFeed(Feed.Account) }
+    }
     key(route, owner) {
         var contents by remember { mutableStateOf<studio.iey.data.CloudContents?>(null) }
         var retry by remember { mutableIntStateOf(0) }
         var tracks by remember { mutableStateOf(emptyList<TrackSummary>()) }
         var status by remember(retry) { mutableStateOf<String?>("正在加载歌曲") }
         LaunchedEffect(api, retry) {
-            if ((cloud || heart) && owner == null) { status = null; return@LaunchedEffect }
             request({
-                when {
-                    heart -> (api as studio.iey.data.ListeningServices).heartTracks(requireNotNull(owner),
-                        route.substringAfter('/').substringBefore('/').toULong(), route.substringAfterLast('/').toULong())
-                    cloud -> (if (reuseCloud) s.cloudContents(requireNotNull(owner)) else api.cloudTracks(requireNotNull(owner)))
+                when (visit) {
+                    is PageVisit.Heart -> (api as studio.iey.data.ListeningServices).heartTracks(requireNotNull(owner),
+                        visit.playlistId, visit.songId)
+                    is PageVisit.Cloud -> (if (reuseCloud) s.cloudContents(requireNotNull(owner)) else api.cloudTracks(requireNotNull(owner)))
                         .also { contents = it }.tracks
-                    shared -> listOf(api.trackDetail(route.substringAfter('/').toULong()))
-                    else -> api.similarTracks(route.substringAfter('/').toULong())
+                    is PageVisit.SharedSong -> listOf(api.trackDetail(visit.songId))
+                    is PageVisit.Similar -> api.similarTracks(visit.songId)
                 }
             },
                 { tracks = it; status = null }, { status = "歌曲加载失败" })
         }
-        TrackCollection(s, t, inset, route, if (heart) "心动模式" else if (cloud) "音乐云盘" else if (shared) "分享的歌曲" else "相似歌曲", tracks, status,
-            if (cloud) "云盘里还没有歌曲" else "暂时没有相似歌曲", !(cloud || heart) || owner != null, contents) {
+        TrackCollection(s, t, inset, route, title, tracks, status,
+            if (cloud) "云盘里还没有歌曲" else "暂时没有相似歌曲", contents) {
             if (reuseCloud && owner != null) s.invalidateCloud(owner)
             retry++
         }
@@ -105,7 +115,7 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, route: St
 
 @Composable
 private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, route: String, title: String,
-    tracks: List<TrackSummary>, status: String?, empty: String, authenticated: Boolean, cloud: studio.iey.data.CloudContents? = null, retry: () -> Unit) {
+    tracks: List<TrackSummary>, status: String?, empty: String, cloud: studio.iey.data.CloudContents? = null, retry: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val liked = route == "liked"
     val recent = route == "recent"
@@ -139,7 +149,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
         val shortWide = LocalMobileUi.current && maxWidth >= 480.dp && maxHeight < 330.dp
         Column(Modifier.fillMaxSize()) {
             val count = if (result == null) null else if (needle.isEmpty()) "${tracks.size} 首" else "找到 ${visible.size} 首"
-            val origin = if (recent && !authenticated) {
+            val origin = if (recent && s.isGuest) {
                 if (s.history.persistent) "本机记录" else "本次使用"
             } else null
             val detail = listOfNotNull(origin, count, if (duration > 0) listeningDuration(duration) else null)
@@ -289,12 +299,9 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             } else Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
                 when {
                     result == null -> LoadingTracks("正在整理曲目")
-                    tracks.isEmpty() && status != null && (!liked || authenticated) ->
+                    tracks.isEmpty() && status != null ->
                         StatusLine(status, loading = { LoadingTracks(it) }, retry = retry)
                     needle.isNotEmpty() -> Label("没有匹配的曲目", MaterialTheme.typography.titleMedium)
-                    route.startsWith("heart/") && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后使用心动模式") }
-                    route == "cloud" && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后查看音乐云盘") }
-                    liked && !authenticated -> Button(onClick = s::requestLogin) { Text("登录后查看喜欢的音乐") }
                     else -> StatusLine(status ?: empty, retry = retry)
                 }
             }

@@ -14,6 +14,10 @@ extern "C" {
     );
     fn iey_mp_clear();
     fn iey_toggle_key_window_fullscreen();
+    fn iey_configure_window_buffers(handle: usize, release: i32);
+    fn iey_flush_layer_transaction();
+    fn iey_trim_host_drawables(handle: usize);
+    fn iey_trim_free_pages();
 }
 #[no_mangle]
 pub extern "C" fn iey_media_listen(command: Command) {
@@ -47,4 +51,24 @@ pub extern "C" fn iey_media_clear() {
 #[no_mangle]
 pub extern "C" fn iey_window_toggle_fullscreen() {
     unsafe { iey_toggle_key_window_fullscreen() }
+}
+
+#[no_mangle]
+pub extern "C" fn iey_window_buffers(handle: usize, release: i32) {
+    unsafe { iey_configure_window_buffers(handle, release) }
+}
+
+#[no_mangle]
+pub extern "C" fn iey_window_flush() {
+    unsafe { iey_flush_layer_transaction() }
+}
+
+#[no_mangle]
+pub extern "C" fn iey_window_trim_host(handle: usize) {
+    unsafe { iey_trim_host_drawables(handle) }
+}
+
+#[no_mangle]
+pub extern "C" fn iey_trim_allocations() {
+    unsafe { iey_trim_free_pages() }
 }

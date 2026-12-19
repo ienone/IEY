@@ -58,7 +58,10 @@ internal fun HoverHost(s: PlayerState, content: @Composable () -> Unit) {
 @Composable
 internal fun interactionColor(player: PlayerState?, sleeve: Sleeve?): Color {
     if (player != null && sleeve != null) {
-        player.trackPalette(sleeve)?.let { return it.c0 }
+        val seed by remember(player, sleeve) {
+            derivedStateOf(structuralEqualityPolicy()) { player.trackPalette(sleeve)?.c0 }
+        }
+        seed?.let { return it }
         if (player.repository === LocalIeyRepository) return sleeve.palette.c0
     }
     return MaterialTheme.colorScheme.primary

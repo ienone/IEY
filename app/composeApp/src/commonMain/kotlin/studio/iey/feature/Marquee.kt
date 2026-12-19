@@ -19,6 +19,15 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import studio.iey.theme.motionEnabled
+import studio.iey.theme.LocalMotionClock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+
+@Composable
+internal fun textAnimationContext(): CoroutineContext =
+    if (LocalMobileUi.current) LocalMotionClock.current?.textFrames ?: EmptyCoroutineContext
+    else EmptyCoroutineContext
 
 private val LocalTurn = compositionLocalOf<Mutex?> { null }
 
@@ -40,7 +49,8 @@ internal fun MovingLabel(
     val active = allowed && (hover == null || hover.collectIsHoveredAsState().value)
     var clipped by remember { mutableStateOf(false) }
     var effect = if (hover == null) Modifier else Modifier.hoverable(hover)
-    if (active && clipped && rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f) {
+    if (active && clipped && studio.iey.theme.LocalVisualActivity.current &&
+        rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f) {
         effect = effect.movingLine(value, LocalTextStyle.current.merge(style), ink)
     }
     // Keep the original measured lines, hit area and accessible text even while moving.
@@ -61,10 +71,13 @@ private fun Modifier.movingLine(value: String, style: TextStyle, ink: Color): Mo
     var origin by remember { mutableStateOf(Offset.Zero) }
     // Restart the reading pause when a row moves during scrolling or a header collapses.
     val offset = remember(value, distance, origin) { Animatable(0f) }
-    LaunchedEffect(offset, turn, duration) {
-        while (coroutineContext[MotionDurationScale]?.scaleFactor != 0f) turn.withLock {
-            offset.animateTo(distance, tween(duration, delayMillis = 1500, easing = LinearEasing))
-            offset.snapTo(0f)
+    val frames = textAnimationContext()
+    LaunchedEffect(offset, turn, duration, frames) {
+        withContext(frames) {
+            while (coroutineContext[MotionDurationScale]?.scaleFactor != 0f) turn.withLock {
+                offset.animateTo(distance, tween(duration, delayMillis = 1500, easing = LinearEasing))
+                offset.snapTo(0f)
+            }
         }
     }
     return onGloballyPositioned { origin = it.positionInRoot() }

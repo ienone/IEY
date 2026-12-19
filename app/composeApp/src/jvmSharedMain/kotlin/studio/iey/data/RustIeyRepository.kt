@@ -3,6 +3,7 @@ package studio.iey.data
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,7 +23,33 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, PlaylistSongReader, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, AutoCloseable {
+) : IeyRepository, PlaylistSongReader, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, CompanionRepository, PublicProfiles, AutoCloseable {
+    override suspend fun publicProfile(id: ULong) = withContext(Dispatchers.IO) {
+        Json.parseToJsonElement(core.publicProfile(id)).jsonObject
+    }
+
+    override suspend fun profilePlaylists(id: ULong) = withContext(Dispatchers.IO) {
+        core.userPlaylists(id).map { it.toPlaylist(id, inLibrary = true) }
+    }
+
+    override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = withContext(Dispatchers.IO) {
+        val response = try {
+            Json.parseToJsonElement(core.roomAction(owner, action, parameters.toString()))
+        } catch (error: BridgeException.RoomRejected) {
+            throw RoomRejected(error.hint)
+        }
+        response as? JsonObject ?: buildJsonObject { put("result", response) }
+    }
+
+    override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) =
+        withContext(Dispatchers.IO) {
+            Json.parseToJsonElement(core.inbox(owner, section, peer, cursor, message)).jsonObject
+        }
+
+    override suspend fun songContext(id: ULong, section: String) = withContext(Dispatchers.IO) {
+        Json.parseToJsonElement(core.songContext(id, section)).jsonObject
+    }
+
     private val qrLock = Mutex()
     private var challenge: QrChallenge? = null
 
@@ -41,7 +68,8 @@ class RustIeyRepository(
     }
 
     private fun studio.iey.bindings.TogetherRoom.toRoom() = ListeningRoom(roomId,
-        roomUsers.map { it.nickname?.takeIf(String::isNotBlank) ?: it.userId.toString() })
+        roomUsers.map { it.nickname?.takeIf(String::isNotBlank) ?: it.userId.toString() },
+        roomUsers.mapTo(mutableSetOf()) { it.userId })
 
     // UniFFI polls Rust futures and converts room queues on the caller's dispatcher.
     override suspend fun room(owner: ULong) = withContext(Dispatchers.IO) { core.togetherStatus(owner)?.toRoom() }
@@ -474,7 +502,7 @@ class RustIeyRepository(
 }
 
 private fun cover(url: String?) =
-    url?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+    url?.secureArtwork()
 
 private fun RustEntry.toEntry() = CatalogEntry(id, name, cover(coverUrl), artists, publishedMs, trackCount?.toInt())
 

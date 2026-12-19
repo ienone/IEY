@@ -6,7 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-/** Desktop follows its window lifecycle. On Android the same jobs also serve lock-screen playback. */
+/** Keep a single playback session alive across desktop windows and Android activities. */
 internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit = coroutineScope {
     launch { snapshotFlow { qualityChange }.collectLatest { if (it != null) applyQuality(it) } }
     // The Android player outlives activity recreation. Start the feeds once per
@@ -38,11 +38,24 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
         }
     }
     launch {
-        snapshotFlow { track?.id to playing }.collectLatest { (_, active) ->
+        snapshotFlow { Triple(track?.id, playing, history) }.collectLatest { (_, active, local) ->
             val song = track ?: return@collectLatest
             if (active) {
                 listened(song)
-                while (runClock) { delay(1000); countSecond() }
+                // Count actual playback, never a seek. Batch disk writes and flush on
+                // pause, song change and account switch (including background audio).
+                var seconds = 0
+                try {
+                    while (runClock) {
+                        delay(1000)
+                        countSecond()
+                        if (!local.value.enabled) seconds = 0
+                        else if (++seconds == 30) {
+                            local.credit(song.id, seconds)
+                            seconds = 0
+                        }
+                    }
+                } finally { local.credit(song.id, seconds) }
             }
         }
     }
@@ -55,6 +68,7 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
         }
     }
     together?.let { session ->
+        launch { snapshotFlow { session.matching }.collectLatest { if (it) session.awaitMatch() } }
         launch { snapshotFlow { account?.id to session.room?.id }.collectLatest { session.follow() } }
     }
     launch {
@@ -66,7 +80,7 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
         launch {
             snapshotFlow {
                 val remaining = (track?.durationMs ?: 0L) - positionMs
-                if (playing && remaining in 1..30_000 && playbackMode != studio.iey.data.PlaybackMode.RepeatTrack &&
+                if (playing && together?.multi == null && remaining in 1..30_000 && playbackMode != studio.iey.data.PlaybackMode.RepeatTrack &&
                     sleepTimer !is SleepTimer.AfterSong) nextInQueue.firstOrNull()?.id else null
             }.collectLatest { id -> if (id != null) prepareNext(id) }
         }

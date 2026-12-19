@@ -126,7 +126,7 @@ private fun SettingsRows.projectLink(icon: Glyph, title: String, summary: String
 }
 
 @Composable
-private fun RecordLabel(modifier: Modifier) {
+internal fun RecordLabel(modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Canvas(modifier) {
         val center = Offset(size.width * .83f, size.height * .5f)

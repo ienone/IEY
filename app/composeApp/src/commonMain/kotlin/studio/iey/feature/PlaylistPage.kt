@@ -2,6 +2,9 @@ package studio.iey.feature
 
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.ui.draw.clip
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,6 +79,15 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val inputFilter = rememberListFilter(id.toString())
         var order by rememberSaveable(id.toString()) { mutableStateOf(TrackOrder.Original) }
         RestoreList("playlist-view/$id", inputFilter) { sort, show -> order = sort; tools = show }
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
+        val exitSearch = {
+            focus.clearFocus()
+            tools = false
+            inputFilter.value = TextFieldValue()
+            order = TrackOrder.Original
+        }
+        NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = tools && s.expansionTarget == 0f && s.pane == null, onBackCompleted = exitSearch)
         val query = inputFilter.value.text
         val filtered = query.isNotBlank() || order != TrackOrder.Original
         val wanted = visit.wanted
@@ -141,7 +153,9 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         val visible = result.orEmpty()
         val rowSource = if (filtered) "playlist-view/$id/${order.name}/${query.trim()}" else source
         val songCount = if (filtered) visible.size else list?.totalTracks ?: 0
-        val savedScroll = rememberLazyListState()
+        val originalScroll = rememberLazyListState()
+        val searchScroll = rememberLazyListState()
+        val savedScroll = if (tools) searchScroll else originalScroll
         // A single loading row must not clamp the saved position of a long filtered list.
         val scroll = if (result != null) savedScroll else remember {
             LazyListState(minOf(savedScroll.firstVisibleItemIndex, 1))
@@ -152,7 +166,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         LaunchedEffect(rowSource, keyboardOpen, scroll) {
             if (visit.locate == null) {
                 if (keyboardOpen) scroll.requestScrollToItem(1)
-                else if (previousView != rowSource && savedScroll.firstVisibleItemIndex > 0)
+                else if (tools && previousView != rowSource && savedScroll.firstVisibleItemIndex > 0)
                     savedScroll.requestScrollToItem(1)
             }
             previousView = rowSource
@@ -205,36 +219,28 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     else -> "${list.totalTracks} 首"
                 }
                 val showCount = maxWidth >= 420.dp * LocalDensity.current.fontScale
-                CollectionFrame(s, t, scroll, cover, entry?.name.orEmpty(), filtering = tools, actions = { progress ->
+                CollectionFrame(s, t, scroll, cover, entry?.name.orEmpty(), filtering = tools, filterBar = {
+                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"),
+                        "歌名、歌手或专辑", "退出歌单查找", exitSearch)
+                    SortMenu(order, TrackOrder.entries, TrackOrder::label, { order = it }) { open ->
+                        Action(Glyph.Sort, order.label, open,
+                            if (order == TrackOrder.Original) ActionTone.Ghost else ActionTone.Tonal, size = 48.dp)
+                    }
+                }, actions = { progress ->
                     if (list != null) {
                         if (showCount && progress > .8f && !filtered)
                             Label(count, MaterialTheme.typography.labelLarge, muted = true)
                         if (s.repository is PlaylistManagement && s.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
                             TextButton(onClick = { editor = list }) { Text("管理") }
-                        Action(if (tools) Glyph.Close else Glyph.Search, if (tools) "退出歌单查找" else "歌单内查找和排序", {
-                            tools = !tools
-                            if (!tools) { inputFilter.value = TextFieldValue(); order = TrackOrder.Original }
-                        }, ActionTone.Ghost, size = 48.dp)
+                        Action(Glyph.Search, "歌单内查找和排序", { tools = true }, ActionTone.Ghost, size = 48.dp)
                     }
                 }) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (tools) {
-                            val tint = lerp(colors.surfaceContainer, colors.secondaryContainer, .48f)
-                            Box(Modifier.fillMaxWidth().background(tint), contentAlignment = Alignment.Center) {
-                                Row(line.padding(horizontal = gutter, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"), "歌名、歌手或专辑")
-                                    SortMenu(order, TrackOrder.entries, TrackOrder::label, { order = it }) { open ->
-                                        FilledTonalButton(onClick = open) { Text(order.label); Symbol(Glyph.Down) }
-                                    }
-                                }
-                            }
-                        }
                         LazyColumn(Modifier.fillMaxSize().testTag("playlist-scroll"), state = scroll,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             contentPadding = PaddingValues(bottom = gutter + inset)) {
                             item(key = "header") {
-                                if (entry != null) PlaylistHeader(s, entry, list, t, colors,
+                                if (!tools && entry != null) PlaylistHeader(s, entry, list, t, colors,
                                     songs = if (filtered) visible else tracks, source = rowSource, shuffleBusy = shuffleAt != null, filtered = filtered,
                                     ready = !filtered || (visible.isNotEmpty() && tracks.size == list?.totalTracks),
                                     shuffle = if (songCount < 2) null else ({
@@ -366,7 +372,7 @@ internal fun CollectionHero(tokens: IeyDensityTokens, colors: ColorScheme,
     val joined = LocalMobileUi.current && !LocalSpaciousWindow.current
     val rounded = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     val lower = androidx.compose.foundation.shape.RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-    val paint = Modifier.background(colors.surfaceContainer).background(collectionBrush(colors))
+    val paint = Modifier.background(remember(colors) { collectionBrush(colors) })
     Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)
         .then(if (joined) Modifier.clip(lower).then(paint) else Modifier),
         horizontalAlignment = Alignment.CenterHorizontally) {

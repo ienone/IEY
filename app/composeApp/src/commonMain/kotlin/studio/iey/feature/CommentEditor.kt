@@ -24,14 +24,19 @@ import studio.iey.navigation.request
 
 internal val LocalCommentActions = staticCompositionLocalOf<CommentActions?> { null }
 
+internal class CommentDrafts(val song: ULong) {
+    var thread by mutableStateOf<SongComment?>(null)
+    var editor by mutableStateOf<CommentActions.Editor?>(null)
+    val saved = mutableMapOf<ULong?, String>()
+}
+
 internal class CommentActions(
     val owner: ULong,
-    private val song: ULong,
+    private val state: CommentDrafts,
     private val api: CommentEditor,
     private val scope: CoroutineScope,
 ) {
-    // Keep drafts outside lazy rows so scrolling and switching targets don't lose text.
-    private val drafts = mutableMapOf<ULong?, String>()
+    private val drafts = state.saved
     class Editor(val target: SongComment?, initial: String) {
         var field by mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
         val text get() = field.text
@@ -44,7 +49,7 @@ internal class CommentActions(
         var focusOnOpen = true
     }
 
-    var editor by mutableStateOf<Editor?>(null)
+    var editor by state::editor
         private set
     var revision by mutableIntStateOf(0)
         private set
@@ -102,7 +107,7 @@ internal class CommentActions(
         busy = true
         scope.launch {
             try {
-                request({ api.changeComment(owner, song, target?.id, action, text) }, {
+                request({ api.changeComment(owner, state.song, target?.id, action, text) }, {
                     success()
                     revision++
                 }, failure)
@@ -112,16 +117,15 @@ internal class CommentActions(
 }
 
 @Composable
-internal fun EditableComments(s: PlayerState, song: ULong, content: @Composable () -> Unit) {
+internal fun EditableComments(s: PlayerState, drafts: CommentDrafts, content: @Composable () -> Unit) {
     val api = s.repository as? CommentEditor
     val owner = s.account?.id
-    if (api == null || owner == null) { content(); return }
-    key(owner, song) {
+    val actions = if (api != null && owner != null) {
         val scope = rememberCoroutineScope()
-        val actions = remember(api) { CommentActions(owner, song, api, scope) }
-        CompositionLocalProvider(LocalCommentActions provides actions, content = content)
-        CommentConfirmation(actions)
-    }
+        remember(api, owner, drafts) { CommentActions(owner, drafts, api, scope) }
+    } else null
+    CompositionLocalProvider(LocalCommentActions provides actions, content = content)
+    if (actions != null) CommentConfirmation(actions)
 }
 
 @Composable

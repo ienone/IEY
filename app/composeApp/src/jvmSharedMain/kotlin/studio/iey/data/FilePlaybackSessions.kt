@@ -16,7 +16,16 @@ import kotlin.uuid.Uuid
 
 /** Queue edits and small progress updates are atomic independently. A cursor belongs to one queue revision. */
 @OptIn(kotlin.uuid.ExperimentalUuidApi::class, kotlinx.serialization.ExperimentalSerializationApi::class)
-internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessionStore, PlaybackHistoryStore {
+internal class FilePlaybackSessions(private val directory: Path) : PlaybackSessionStore, PlaybackHistoryStore, InboxReadStore {
+    override suspend fun readReceipts(owner: ULong) = access {
+        decode<Map<String, Long>>(directory / "$owner.receipts").orEmpty()
+    }
+
+    override suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>) = access {
+        fs.createDirectories(directory)
+        write(directory / "$owner.receipts", marks)
+    }
+
     @Serializable private data class QueueFile(val revision: String, val queue: SavedQueue, val initial: Playhead)
     @Serializable private data class CursorFile(val revision: String, val head: Playhead)
 

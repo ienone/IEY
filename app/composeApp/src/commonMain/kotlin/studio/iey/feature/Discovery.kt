@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
@@ -146,14 +147,16 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = gap, bottom = t.gutter + dockInset),
         ) {
             if (showSearch) item("search") {
-                Box(Modifier.padding(bottom = gap)) { SearchHeader(s, true, sharedArt("search-surface")) }
+                Box(Modifier.padding(bottom = gap)) { SearchHeader(s, true, sharedArt("search-surface"), sharedArt("inbox-button")) }
             }
             if (!compact) item("title") {
                 Label("发现", MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(bottom = gap))
             }
             item("charts") {
                 Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Label("官方排行榜", if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+                    val style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+                    Label("官方排行榜", style.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.semantics { heading() }, maxLines = 2)
                     if (s.charts.isEmpty()) StatusLine(s.feedStatus[Feed.Charts] ?: "暂无榜单", loading = {
                         ChartSkeleton(withTabs = true)
                     }) { scope.launch { s.loadCharts() } }
@@ -403,9 +406,9 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
             chart.tracks.subList(1, minOf(3, chart.tracks.size)).forEachIndexed { index, track ->
                 if (index != 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f))
                 val current = s.isCurrentRow(index + 1, chart.tracks, source)
-                val playing = current && s.playing && s.queueSource == source
+                val playing = current && s.transportPlaying && s.queueSource == source
                 SongActions(s, track) { menu ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
                         .artCombinedClickable(track.sleeve, onClickLabel = (if (playing) "暂停" else "播放") + track.name,
                             onLongClick = menu) {
                             s.selectSong(index + 1, chart.tracks, source)
@@ -435,7 +438,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
 @Composable
 private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, current: Boolean, tones: ColorScheme,
     modifier: Modifier, openMenu: SongMenuTrigger, play: () -> Unit) {
-    val playing = current && s.playing && s.queueSource == source
+    val playing = current && s.transportPlaying && s.queueSource == source
     val action = if (playing) "暂停" else "播放"
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)

@@ -63,7 +63,7 @@ internal fun CreatePlaylistDialog(s: PlayerState, draft: PlaylistDraft) {
         confirmButton = {
             Button(onClick = submit, enabled = enabled) {
                 if (draft.saving) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    BusyIndicator(Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(if (draft.destination == null) "创建" else "创建并收藏")

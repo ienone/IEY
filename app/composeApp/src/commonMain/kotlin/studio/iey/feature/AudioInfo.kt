@@ -4,6 +4,8 @@ package studio.iey.feature
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,7 +57,7 @@ internal fun AudioMenu(s: PlayerState, song: TrackSummary, levels: Set<Quality>,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
             }
             if (!song.id.isDeviceSong) key(song.id, s.accountGeneration) {
-                PlaybackQualities(s, levels, current)
+                PlaybackQualities(s, levels, current, stream?.actualQuality)
             }
         }
     }
@@ -64,14 +66,8 @@ internal fun AudioMenu(s: PlayerState, song: TrackSummary, levels: Set<Quality>,
 @Composable
 private fun AudioHeader(title: String, format: StreamFormat?, back: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val size = format?.sizeBytes?.takeIf { it > 0 }?.let {
-        if (it >= 1_000_000) "${decimal(it, 1_000_000)} MB" else "${decimal(it, 1000)} kB"
-    }
-    val details = remember(format) { buildList {
-        format?.codec?.takeIf { it.isNotBlank() }?.let { add("编码" to it) }
-        format?.sampleRateHz?.takeIf { it > 0 }?.let { add("采样率" to kilohertz(it)) }
-        format?.bitrateBps?.takeIf { it > 0 }?.let { add("码率" to "${(it.toLong() + 500L) / 1000L} kbps") }
-    } }
+    val size = formatSize(format)
+    val details = remember(format) { audioDetails(format) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         InlineAction(back, Modifier.weight(1f).semantics { contentDescription = "返回歌曲操作" }, inset = 12.dp) {
             Symbol(Glyph.Back)
@@ -109,6 +105,18 @@ private fun AudioHeader(title: String, format: StreamFormat?, back: () -> Unit) 
     }
 }
 
+internal fun formatSize(format: StreamFormat?) = format?.sizeBytes?.takeIf { it > 0 }?.let {
+    if (it >= 1_000_000) "${decimal(it, 1_000_000)} MB" else "${decimal(it, 1000)} kB"
+}
+
+internal fun audioDetails(format: StreamFormat?): List<Pair<String, String>> {
+    return buildList {
+        format?.codec?.takeIf { it.isNotBlank() }?.let { add("编码" to it) }
+        format?.sampleRateHz?.takeIf { it > 0 }?.let { add("采样率" to kilohertz(it)) }
+        format?.bitrateBps?.takeIf { it > 0 }?.let { add("码率" to "${(it.toLong() + 500L) / 1000L} kbps") }
+    }
+}
+
 internal fun kilohertz(hz: Int): String {
     val fraction = (hz % 1000).toString().padStart(3, '0').trimEnd('0')
     return if (fraction.isEmpty()) "${hz / 1000} kHz" else "${hz / 1000}.$fraction kHz"
@@ -128,8 +136,9 @@ internal val Quality.membership: String? get() = when (this) {
 
 @Composable
 internal fun QualityLabel(quality: Quality) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(quality.label, maxLines = 1)
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(quality.label)
         quality.membership?.let {
             val colors = MaterialTheme.colorScheme
             Label(it, MaterialTheme.typography.labelSmall, color = colors.onTertiaryContainer,
@@ -140,25 +149,29 @@ internal fun QualityLabel(quality: Quality) {
 }
 
 @Composable
-private fun PlaybackQualities(s: PlayerState, available: Set<Quality>, current: Boolean) {
+private fun PlaybackQualities(s: PlayerState, available: Set<Quality>, current: Boolean, actual: Quality?) {
     val colors = MaterialTheme.colorScheme
-    val active = if (current) s.stream?.actualQuality else s.preferredQuality
-    if (current) HorizontalDivider(color = colors.outlineVariant)
-    Spacer(Modifier.height(4.dp))
+    val active = if (current) actual else s.preferredQuality
+    val pending = if (current) s.qualityChange?.quality else null
+    Spacer(Modifier.height(if (current) 8.dp else 4.dp))
     val message = if (current && s.qualityChange == null) s.qualityMessage else null
     if (message != null) Text(message, color = colors.primary, style = MaterialTheme.typography.bodySmall)
-    Quality.entries.forEach { quality ->
-        val selected = active == quality
-        if (!selected && quality !in available) return@forEach
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .semantics { this.selected = selected }
-            .clickable(role = Role.Button) { if (current) s.switchQuality(quality) else s.preferQuality(quality) }
-            .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { QualityLabel(quality) }
-            if (current && s.qualityChange?.quality == quality) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-            else if (selected) SegmentedButtonDefaults.ActiveIcon()
-            else if (quality == s.preferredQuality) Label("首选", MaterialTheme.typography.labelSmall, muted = true)
+    Column(Modifier.selectableGroup()) {
+        Quality.entries.forEach { quality ->
+            val selected = active == quality
+            val busy = pending == quality
+            if (!selected && !busy && quality !in available) return@forEach
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                .selectable(selected, role = Role.RadioButton) {
+                    if (current) s.switchQuality(quality) else s.preferQuality(quality)
+                }
+                .padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { QualityLabel(quality) }
+                if (busy) BusyIndicator(Modifier.size(18.dp).clearAndSetSemantics { contentDescription = "正在切换音质" }, strokeWidth = 2.dp)
+                else if (current && !selected && quality == s.preferredQuality) Label("首选", MaterialTheme.typography.labelSmall, muted = true)
+                else RadioButton(selected = selected, onClick = null)
+            }
         }
     }
 }

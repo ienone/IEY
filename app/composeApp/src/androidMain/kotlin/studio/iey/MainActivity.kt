@@ -117,7 +117,10 @@ class IeyApplication : Application() {
                     playbackPreferences = AndroidPlaybackPreferences(playbackPrefs),
                     searchHistoryStore = AndroidSearchHistory(searchPrefs),
                     sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
-                ).apply { sessionChecked = guest }
+                ).apply {
+                    together?.pairChat = NimPairChat(this@IeyApplication)
+                    sessionChecked = guest
+                }
             }
             scope.launch {
                 snapshotFlow { state.sessionChecked }.first { it }
@@ -167,7 +170,8 @@ class MainActivity : ComponentActivity() {
             val dark = player.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
             val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
-            val darkStatusIcons = !dark && (!photoUnderIcons.value || player.expansionTarget > .5f)
+            val darkStatusIcons = !dark && (!photoUnderIcons.value || player.expansionTarget > .5f ||
+                player.pane == studio.iey.navigation.ListeningPane.Inbox)
             SideEffect {
                 player.systemDark = systemDark
                 val bars = WindowCompat.getInsetsController(window, window.decorView)

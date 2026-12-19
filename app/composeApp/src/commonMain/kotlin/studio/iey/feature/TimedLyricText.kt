@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import studio.iey.data.LyricLine
 import studio.iey.data.WordTiming
 import studio.iey.navigation.PlayerState
@@ -51,15 +52,18 @@ internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyl
     val positionMs = { display() - s.lyricOffset }
     val smooth = s.playing && !s.reduced && studio.iey.theme.LocalVisualActivity.current
     val clock = remember(line) { Animatable(positionMs().toFloat()) }
-    LaunchedEffect(s, line, smooth) {
+    val frames = textAnimationContext()
+    LaunchedEffect(s, line, smooth, frames) {
         if (!smooth) return@LaunchedEffect
         val end = line.words.maxOf { it.startMs + it.durationMs }
         val interval = if (s.audio == null) 1000 else 200
-        snapshotFlow { positionMs() }.collectLatest { position ->
-            clock.snapTo(position.toFloat())
-            val until = minOf(position + interval, end)
-            if (until > position) clock.animateTo(until.toFloat(),
-                tween((until - position).toInt(), easing = LinearEasing))
+        withContext(frames) {
+            snapshotFlow { positionMs() }.collectLatest { position ->
+                clock.snapTo(position.toFloat())
+                val until = minOf(position + interval, end)
+                if (until > position) clock.animateTo(until.toFloat(),
+                    tween((until - position).toInt(), easing = LinearEasing))
+            }
         }
     }
     val reduced = s.reduced

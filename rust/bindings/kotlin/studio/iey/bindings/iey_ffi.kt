@@ -709,6 +709,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_heart_tracks(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_inbox(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_like_track(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_likelist(
@@ -749,6 +751,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_profile(
     ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_public_profile(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_radio_mode(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_recent_history(
@@ -762,6 +766,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_resolve_stream(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_restore(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_room_action(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_saved_catalog(
     ): Int
@@ -788,6 +794,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comment_count(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_comments(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_method_ieycore_song_context(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_ieycore_song_hearts(
     ): Int
@@ -921,6 +929,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_export_credentials(`ptr`: Long,uni
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_method_ieycore_heart_tracks(`ptr`: Long,`owner`: Long,`playlist`: Long,`song`: Long,
 ): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_inbox(`ptr`: Long,`owner`: Long,`section`: RustBuffer.ByValue,`peer`: Long,`cursor`: Long,`message`: RustBuffer.ByValue,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_likelist(`ptr`: Long,`userId`: Long,
@@ -961,6 +971,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_poll_qr_login(`ptr`: Long,`challen
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_profile(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_method_ieycore_public_profile(`ptr`: Long,`user`: Long,
+): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_radio_mode(`ptr`: Long,`owner`: Long,`mode`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_recent_history(`ptr`: Long,`limit`: Int,
@@ -974,6 +986,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_report_listen(`ptr`: Long,`owner`:
 external fun uniffi_iey_ffi_fn_method_ieycore_resolve_stream(`ptr`: Long,`id`: Long,`quality`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_restore(`ptr`: Long,`stored`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_room_action(`ptr`: Long,`owner`: Long,`action`: RustBuffer.ByValue,`payload`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_saved_catalog(`ptr`: Long,`kind`: RustBuffer.ByValue,`offset`: Int,`limit`: Int,
 ): Long
@@ -1000,6 +1014,8 @@ external fun uniffi_iey_ffi_fn_method_ieycore_similar_tracks(`ptr`: Long,`song`:
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comment_count(`ptr`: Long,`id`: Long,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_song_comments(`ptr`: Long,`id`: Long,`latest`: Byte,`page`: Int,`cursor`: RustBuffer.ByValue,
+): Long
+external fun uniffi_iey_ffi_fn_method_ieycore_song_context(`ptr`: Long,`song`: Long,`section`: RustBuffer.ByValue,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_song_hearts(`ptr`: Long,`id`: Long,
 ): Long
@@ -1263,6 +1279,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_heart_tracks() != 11449) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_inbox() != 28058) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_like_track() != 5162) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1323,6 +1342,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_profile() != 55848) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_public_profile() != 36658) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_radio_mode() != 24018) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1342,6 +1364,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_restore() != 39980) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_room_action() != 6442) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_saved_catalog() != 13645) {
@@ -1381,6 +1406,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_comments() != 29042) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_context() != 3180) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_song_hearts() != 21605) {
@@ -2374,6 +2402,8 @@ public interface IeyCoreInterface {
     
     suspend fun `heartTracks`(`owner`: kotlin.ULong, `playlist`: kotlin.ULong, `song`: kotlin.ULong): List<TrackSummary>
     
+    suspend fun `inbox`(`owner`: kotlin.ULong, `section`: kotlin.String, `peer`: kotlin.ULong, `cursor`: kotlin.Long, `message`: kotlin.String): kotlin.String
+
     suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
     
     suspend fun `likelist`(`userId`: kotlin.ULong): List<kotlin.ULong>
@@ -2414,6 +2444,8 @@ public interface IeyCoreInterface {
     
     fun `profile`(): UserProfile?
     
+    suspend fun `publicProfile`(`user`: kotlin.ULong): kotlin.String
+
     suspend fun `radioMode`(`owner`: kotlin.ULong, `mode`: kotlin.String): List<TrackSummary>
     
     suspend fun `recentHistory`(`limit`: kotlin.UInt): List<RecentPlay>
@@ -2428,6 +2460,8 @@ public interface IeyCoreInterface {
     
     suspend fun `restore`(`stored`: kotlin.String): UserProfile
     
+    suspend fun `roomAction`(`owner`: kotlin.ULong, `action`: kotlin.String, `payload`: kotlin.String): kotlin.String
+
     suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt): SavedCatalogPage
     
     suspend fun `searchAlbums`(`keywords`: kotlin.String, `offset`: kotlin.UInt, `limit`: kotlin.UInt): List<CatalogEntry>
@@ -2454,6 +2488,8 @@ public interface IeyCoreInterface {
 
     suspend fun `songComments`(`id`: kotlin.ULong, `latest`: kotlin.Boolean, `page`: kotlin.UInt, `cursor`: kotlin.String): SongComments
     
+    suspend fun `songContext`(`song`: kotlin.ULong, `section`: kotlin.String): kotlin.String
+
     suspend fun `songHearts`(`id`: kotlin.ULong): kotlin.ULong
 
     suspend fun `songQualities`(`id`: kotlin.ULong): List<Quality>
@@ -3060,6 +3096,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `inbox`(`owner`: kotlin.ULong, `section`: kotlin.String, `peer`: kotlin.ULong, `cursor`: kotlin.Long, `message`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_inbox(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`section`),FfiConverterULong.lower(`peer`),FfiConverterLong.lower(`cursor`),FfiConverterString.lower(`message`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -3467,6 +3524,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `publicProfile`(`user`: kotlin.ULong) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_public_profile(
+                uniffiHandle,
+                FfiConverterULong.lower(`user`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `radioMode`(`owner`: kotlin.ULong, `mode`: kotlin.String) : List<TrackSummary> {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
@@ -3613,6 +3691,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `roomAction`(`owner`: kotlin.ULong, `action`: kotlin.String, `payload`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_room_action(
+                uniffiHandle,
+                FfiConverterULong.lower(`owner`),FfiConverterString.lower(`action`),FfiConverterString.lower(`payload`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `savedCatalog`(`kind`: CatalogKind, `offset`: kotlin.UInt, `limit`: kotlin.UInt) : SavedCatalogPage {
@@ -3882,6 +3981,27 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
     }
 
     
+    @Throws(BridgeException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `songContext`(`song`: kotlin.ULong, `section`: kotlin.String) : kotlin.String {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_iey_ffi_fn_method_ieycore_song_context(
+                uniffiHandle,
+                FfiConverterULong.lower(`song`),FfiConverterString.lower(`section`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_iey_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_iey_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterString.lift(it) },
+        // Error FFI converter
+        BridgeException.ErrorHandler,
+    )
+    }
+
+
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
     override suspend fun `songHearts`(`id`: kotlin.ULong) : kotlin.ULong {
@@ -6234,6 +6354,14 @@ sealed class BridgeException: kotlin.Exception() {
             get() = "reason=${ `reason` }"
     }
     
+    class RoomRejected(
+
+        val `hint`: kotlin.String
+        ) : BridgeException() {
+        override val message
+            get() = "hint=${ `hint` }"
+    }
+
     class Audio(
         
         val `reason`: kotlin.String
@@ -6274,7 +6402,10 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
             7 -> BridgeException.Catalog(
                 FfiConverterString.read(buf),
                 )
-            8 -> BridgeException.Audio(
+            8 -> BridgeException.RoomRejected(
+                FfiConverterString.read(buf),
+                )
+            9 -> BridgeException.Audio(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -6313,6 +6444,11 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
                 + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is BridgeException.RoomRejected -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`hint`)
             )
             is BridgeException.Audio -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
@@ -6355,8 +6491,13 @@ public object FfiConverterTypeBridgeError : FfiConverterRustBuffer<BridgeExcepti
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }
-            is BridgeException.Audio -> {
+            is BridgeException.RoomRejected -> {
                 buf.putInt(8)
+                FfiConverterString.write(value.`hint`, buf)
+                Unit
+            }
+            is BridgeException.Audio -> {
+                buf.putInt(9)
                 FfiConverterString.write(value.`reason`, buf)
                 Unit
             }

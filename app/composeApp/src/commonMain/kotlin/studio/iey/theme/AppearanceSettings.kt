@@ -96,6 +96,7 @@ data class AppearanceSettings(
     val compactRail: Boolean = false,
     val syncListens: Boolean = false,
     val lyricOffsets: String = "",
+    val openOnLyrics: Boolean = false,
 ) {
     companion object {
         val startupTabs = Tab.destinations
@@ -147,6 +148,7 @@ internal fun readAppearance(
     showPlayerCredits = flag("showPlayerCredits", true),
     playerTools = PlayerTool.restore(text("playerTools")),
     showPlayerTools = flag("showPlayerTools", true),
+    openOnLyrics = flag("openOnLyrics", false),
     showSideLyrics = flag("showSideLyrics", true),
     lyricWordTiming = flag("lyricWordTiming", true),
 )
@@ -182,5 +184,6 @@ internal fun AppearanceSettings.writeAppearance(
     text("playerTools", "v3:" + playerTools.joinToString(",") { it.name })
     flag("showPlayerTools", showPlayerTools)
     flag("showSideLyrics", showSideLyrics)
+    flag("openOnLyrics", openOnLyrics)
     flag("lyricWordTiming", lyricWordTiming)
 }

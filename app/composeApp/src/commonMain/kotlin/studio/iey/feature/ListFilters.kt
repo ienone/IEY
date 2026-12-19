@@ -44,6 +44,11 @@ internal fun ListFilter(input: MutableState<TextFieldValue>, modifier: Modifier,
     val manager = LocalFocusManager.current
     OutlinedTextField(input.value, { input.value = it }, modifier.focusRequester(focus).editingPlaybackText(),
         singleLine = true, shape = CircleShape, placeholder = { Label(hint) },
+        colors = if (exit == null) OutlinedTextFieldDefaults.colors() else OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
         leadingIcon = {
             if (exit == null) Symbol(Glyph.Search)
             else Action(Glyph.Back, exitLabel, { input.value = TextFieldValue(); exit() }, ActionTone.Ghost, size = 48.dp)
@@ -65,8 +70,7 @@ internal fun <T> SortMenu(value: T, options: List<T>, label: (T) -> String, sele
         button { open = true }
         IeyMenu(open, { open = false }) {
             options.forEach { option ->
-                IeyMenuItem(text = { Text(label(option)) },
-                    trailingIcon = if (value == option) ({ SegmentedButtonDefaults.ActiveIcon() }) else null,
+                ChoiceMenuItem(selected = value == option, text = { Text(label(option)) },
                     onClick = { select(option); open = false })
             }
         }

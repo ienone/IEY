@@ -61,7 +61,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     when {
                         failed.isNotEmpty() -> TextButton(onClick = { failed.forEach(s::retryFeed) }) { Text("歌单加载失败，重试") }
-                        !s.libraryListsReady || s.account == null -> CircularProgressIndicator(Modifier.size(28.dp))
+                        !s.libraryListsReady || s.account == null -> LoadingMark()
                         destinations.isEmpty() -> Label("还没有自建歌单", muted = true)
                         else -> Label("没有匹配的歌单", muted = true)
                     }
@@ -83,7 +83,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                                 if (failed) Label("收藏失败，点按重试", MaterialTheme.typography.bodySmall, color = colors.error)
                                 else Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
                             }
-                            if (pending) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            if (pending) BusyIndicator(Modifier.size(22.dp))
                             else Symbol(Glyph.Add, Modifier.size(20.dp), colors.onSurfaceVariant)
                         }
                     }

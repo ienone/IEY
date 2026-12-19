@@ -37,6 +37,9 @@ import studio.iey.feature.LocalMobileUi
 import studio.iey.feature.LocalPageTop
 import studio.iey.feature.pageTopInsets
 import studio.iey.feature.Pages
+import studio.iey.feature.SongDetails
+import studio.iey.theme.AmbientFlowBackground
+import studio.iey.theme.PlaybackTheme
 import studio.iey.theme.IeyDensityTokens
 import studio.iey.theme.SizeClass
 
@@ -109,7 +112,10 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
             // Wide layouts already inset the workspace. Artwork headers draw under
             // the status bar themselves and apply the same inset inside the header.
             val topInsets = if (phone) pageTopInsets() else WindowInsets(0)
-            val artworkHeader = visit is PageVisit.Artist || visit is PageVisit.Album || visit is PageVisit.Playlist
+            val origin = if (phone && visit != s.currentVisit) s.currentVisit.listeningReturn?.takeIf {
+                it.fromDetails && s.tabStacks.getValue(s.tab).let { stack -> stack.getOrNull(stack.lastIndex - 1) == visit }
+            } else null
+            val artworkHeader = origin != null || visit is PageVisit.Artist || visit is PageVisit.Album || visit is PageVisit.Playlist
             Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit).offset {
                 IntOffset((distance * (shift?.value ?: 0f)).roundToInt(), 0)
             }.testTag("route-$route")
@@ -130,7 +136,13 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                 contentAlignment = Alignment.TopCenter) {
                 CompositionLocalProvider(LocalPageTop provides topInsets,
                     LocalShortTabMotion provides shortTabMotion, LocalInteractiveRoute provides (interactive && !s.reduced)) {
-                    Pages(visit, s, density.value, inset.value)
+                    if (origin == null) Pages(visit, s, density.value, inset.value)
+                    else PlaybackTheme { palette ->
+                        AmbientFlowBackground(palette, s.dark, s.style, s.reduced, stage = true, playing = false,
+                            modifier = Modifier.fillMaxSize())
+                        SongDetails(s, requireNotNull(origin.song), Modifier.fillMaxSize().windowInsetsPadding(topInsets)
+                            .padding(top = 48.dp), load = false, preview = origin)
+                    }
                 }
             }
         }

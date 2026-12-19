@@ -45,7 +45,7 @@ internal val LocalNavigationRailVisible = staticCompositionLocalOf { false }
 internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val compact = t.size == SizeClass.Compact
     val gap = if (LocalSpaciousWindow.current) 16.dp else 24.dp
-    val guest = s.nickname == null && s.repository is QrLoginRepository
+    val guest = s.isGuest
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val dock = remember(list) { DockedImage(list) }
     var tint by remember(s.listenerDetails?.backgroundUrl, s.dark, LocalPaletteStyle.current) { mutableStateOf<Color?>(null) }
@@ -53,9 +53,11 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
         LazyColumn(Modifier.fillMaxSize().testTag("listener-page"), state = list,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = minOf(t.gutter, gap), bottom = t.gutter + dockInset),
             verticalArrangement = Arrangement.spacedBy(gap)) {
-            item("identity") { ProfileCover(s, compact, dock) { tint = it } }
+            if (!guest) item("identity") { ProfileCover(s, compact, dock) { tint = it } }
             item("library") { LibraryCollections(s, guest) }
-            item("saved") { LibrarySavedMedia(s) }
+            if (guest) {
+                if (s.recent.isNotEmpty()) item("recent") { RecentPanel(s, t) }
+            } else item("saved") { LibrarySavedMedia(s) }
         }
         val p = if (guest) list.headerProgress else dock.progress
         val cs = MaterialTheme.colorScheme
@@ -90,7 +92,6 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
     val photo = LocalRemoteArtwork.current && cover != null
     val ink = if (compact && photo) Color.White else if (compact) colors.onSecondaryContainer else colors.onSurface
     val type = MaterialTheme.typography
-    val guest = s.nickname == null && s.repository is QrLoginRepository
     val pad = if (compact || LocalSpaciousWindow.current) 16.dp else 28.dp
     val panel = if (compact) colors.secondaryContainer else colors.surfaceContainerHigh
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
@@ -131,7 +132,11 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
         Column(Modifier.fillMaxWidth().padding(start = gutter, end = if (compact) pad else maxOf(112.dp, photoWidth))
             .heightIn(min = if (compact) 144.dp else 112.dp)
             .padding(top = if (compact) 56.dp else pad, bottom = pad), verticalArrangement = if (compact) Arrangement.Bottom else Arrangement.Center) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
+            val me = s.account
+            Row(Modifier.clip(RoundedCornerShape(18.dp)).then(if (me == null) Modifier else Modifier
+                .clickable(onClickLabel = "我的主页") { s.openPerson(Correspondent(me.id, me.nickname, me.avatarUrl)) }
+                .testTag("my-profile")), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
                 val avatar = if (compact) 62.dp else 76.dp
                 AccountAvatar(s.account?.avatarUrl, dock.origin(Modifier.size(avatar)).border(2.dp, ink.copy(alpha = .72f), CircleShape),
                     avatar * .45f)
@@ -139,10 +144,9 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
                     Label(s.account?.nickname ?: s.nickname ?: "我的音乐空间",
                         (if (compact) type.headlineMedium else type.displaySmall).copy(fontWeight = FontWeight.Bold),
                         color = ink, maxLines = 2, modifier = Modifier.semantics { heading() })
-                    val facts = listOfNotNull(details?.level?.let { "Lv.$it" }, details?.listenSongs?.let { "听过 $it 首" }, details?.follows?.let { "$it 关注" },
-                        details?.followers?.let { "$it 粉丝" })
-                    if (facts.isNotEmpty()) Label(facts.joinToString("　"), type.labelLarge, color = ink, maxLines = 2)
+                    if (details != null) ListenerFacts(details, ink)
                 }
+                if (me != null) Symbol(Glyph.Forward, Modifier.size(18.dp), ink)
             }
             details?.signature?.let {
                 Spacer(Modifier.height(9.dp))
@@ -151,7 +155,6 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
                     color = ink, style = type.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            if (guest) FilledTonalButton(onClick = s::requestLogin) { Text("登录网易云音乐") }
         }
 
     }

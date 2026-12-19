@@ -19,6 +19,8 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import studio.iey.data.*
 import studio.iey.feature.Glyph
+import studio.iey.feature.CommentDrafts
+import studio.iey.feature.SettingsPane
 import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
@@ -26,6 +28,14 @@ import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
 import studio.iey.theme.ThemeMode
+
+internal class SongContext {
+    val sections = mutableStateMapOf<String, Map<String, String>>()
+    val portraits = mutableStateMapOf<ULong, String?>()
+    var similar by mutableStateOf<List<TrackSummary>?>(null)
+    var lists by mutableStateOf<List<PlaylistSummary>?>(null)
+    var albums by mutableStateOf<List<CatalogEntry>?>(null)
+}
 
 private class RecentDetails<T : Any>(private val limit: Int) {
     private val entries = linkedMapOf<ULong, Pair<kotlin.time.TimeMark, T>>()
@@ -125,13 +135,36 @@ class PlayerState(
     private var visitSequence = 0L
     private fun visit(route: String): PageVisit {
         val serial = ++visitSequence
-        if (route == "playlists") return PageVisit.Plaza(serial, PlaylistDiscovery(repository, discovery))
-        val media = route.substringAfter('/', "").toULongOrNull() ?: return PageVisit(route, serial)
-        return when (route.substringBefore('/')) {
+        SettingsPane.entries.firstOrNull { it.route == route }?.let { return PageVisit.Settings(serial, it) }
+        SavedMedia.entries.firstOrNull { it.route == route }?.let { return PageVisit.Saved(serial, it) }
+        when (route) {
+            Tab.Home.name -> return PageVisit.Home(serial)
+            Tab.Discover.name -> return PageVisit.Discover(serial)
+            Tab.Search.name -> return PageVisit.Search(serial)
+            Tab.Profile.name -> return PageVisit.Profile(serial)
+            "settings" -> return PageVisit.Settings(serial, null)
+            "playlists" -> return PageVisit.Plaza(serial, PlaylistDiscovery(repository, discovery))
+            "userplaylists" -> return PageVisit.UserPlaylists(serial)
+            "daily" -> return PageVisit.Daily(serial)
+            "stats" -> return PageVisit.Stats(serial)
+            "device" -> return PageVisit.Device(serial)
+            "cloud" -> return PageVisit.Cloud(serial)
+            "liked", "recent" -> return PageVisit.Collection(serial, liked = route == "liked")
+            "new" -> return PageVisit.NewSongs(serial)
+        }
+        val parts = route.split('/')
+        val kind = parts.first()
+        require(parts.size == (if (kind == "heart") 3 else 2)) { "Invalid page route: $route" }
+        val media = parts[1].toULong()
+        return when (kind) {
+            "heart" -> PageVisit.Heart(serial, media, parts[2].toULong())
+            "similar" -> PageVisit.Similar(serial, media)
+            "shared-song" -> PageVisit.SharedSong(serial, media)
+            "user" -> PageVisit.Person(serial, media)
             "list" -> PageVisit.Playlist(serial, media).also { it.detail = firstPages[media] }
             "album" -> PageVisit.Album(serial, media).also { it.detail = albums[media] }
             "artist" -> PageVisit.Artist(serial, ArtistBrowse(media, repository, artists[media], ::artistDetail))
-            else -> PageVisit(route, serial)
+            else -> throw IllegalArgumentException("Unknown page route: $route")
         }
     }
     private fun newTabStacks() = Tab.entries.associateWith { mutableStateListOf(visit(it.name)) }
@@ -156,17 +189,27 @@ class PlayerState(
     }
 
     internal fun applyRoomPlayback(song: TrackSummary, play: Boolean, at: Long) {
+        roomSample = null
+        // A same-song sync skips playSelection. Discard the restored playhead
+        // here too, or the first pause will restart local playback at that point.
+        resumeSeek = null
+        stoppedAtQueueEnd = false
+        stoppedAfterSong = false
         val different = track?.id != song.id
         if (different) {
             val sequence = if (upcoming.any { it.id == song.id }) upcoming else listOf(song)
-            playSelection(song, sequence, if (sequence === upcoming) queueSource else "together", replaceQueue = false)
+            playSelection(song, sequence, if (sequence === upcoming) queueSource else "together", replaceQueue = false, fromRoom = true)
         }
         if (audio == null) { positionMs = at; playing = play; return }
-        if (different || play && !playing) audio.playFrom(song.id, at) else {
+        if (audio is RequestedAudioController) {
+            audio.followRoom(song.id, at, play)
+        } else if (different || play && !playing) {
+            audio.playFrom(song.id, at)
+            if (!play) audio.pause()
+        } else {
             if (!play) audio.pause()
             audio.seek(song.id, at)
         }
-        if (different && !play) audio.pause()
         positionMs = at
     }
 
@@ -313,6 +356,9 @@ class PlayerState(
     var nickname by mutableStateOf<String?>(null)
         private set
 
+    internal val isGuest: Boolean
+        get() = nickname == null && repository is QrLoginRepository
+
     var account by mutableStateOf<Listener?>(null)
         private set
     internal var savedCatalog by mutableStateOf<SavedCatalogLibrary?>(null)
@@ -409,13 +455,21 @@ class PlayerState(
 
     private val heartCounts = RecentDetails<Long>(256)
     private val heartRequests = Semaphore(3)
+    private val heartLocks = Array(32) { Mutex() }
+    private val songContexts = RecentDetails<SongContext>(16)
+    internal fun songContext(id: ULong) = songContexts[id] ?: SongContext().also { songContexts.put(id, it) }
+    private val lyricCache = RecentDetails<LyricDocument>(12)
+    internal var lyricsRetry by mutableIntStateOf(0)
 
     internal fun cachedHearts(id: ULong) = heartCounts[id]
 
-    internal suspend fun loadHearts(id: ULong): Long? = heartRequests.withPermit {
-        heartCounts[id] ?: run {
+    internal suspend fun loadHearts(id: ULong): Long? = heartLocks[(id % 32uL).toInt()].withLock {
+        heartCounts[id] ?: heartRequests.withPermit {
             val liked = isLiked(id)
-            repository.songHearts(id)?.also { if (liked == isLiked(id)) heartCounts.put(id, it) }
+            val generation = accountGeneration
+            repository.songHearts(id)?.also {
+                if (generation == accountGeneration && liked == isLiked(id)) heartCounts.put(id, it)
+            }
         }
     }
 
@@ -574,8 +628,10 @@ class PlayerState(
 
     internal suspend fun loadNewSongs() = load(Feed.NewSongs, ::recommendedSongs) {}
 
+    private var listeningSelection = 0
+
     internal fun listened(song: TrackSummary) {
-        history.record(song, Clock.System.now().toEpochMilliseconds())
+        history.record(song, Clock.System.now().toEpochMilliseconds(), listeningSelection)
     }
 
     internal fun countSecond() {
@@ -600,6 +656,7 @@ class PlayerState(
 
     internal var radioMode by mutableStateOf(RadioMode.DEFAULT)
         private set
+
 
     private suspend fun nextRadioBatch(): List<TrackSummary> =
         if (radioMode == RadioMode.DEFAULT) repository.personalFm()
@@ -775,7 +832,7 @@ class PlayerState(
     private var playlistOrder by mutableStateOf<List<ULong>?>(null)
 
     val recommendationTitle
-        get() = if (repository is QrLoginRepository && nickname == null) "推荐新歌" else "每日推荐"
+        get() = if (isGuest) "推荐新歌" else "每日推荐"
 
     var playing by mutableStateOf(audio == null && sessionStore == null)
         private set
@@ -1041,6 +1098,7 @@ class PlayerState(
     var showPlayerCredits by preference(AppearanceSettings::showPlayerCredits) { copy(showPlayerCredits = it) }
     var playerTools by preference(AppearanceSettings::playerTools) { copy(playerTools = it) }
     var showPlayerTools by preference(AppearanceSettings::showPlayerTools) { copy(showPlayerTools = it) }
+    var openOnLyrics by preference(AppearanceSettings::openOnLyrics) { copy(openOnLyrics = it) }
     var showSideLyrics by preference(AppearanceSettings::showSideLyrics) { copy(showSideLyrics = it) }
     var lyricWordTiming by preference(AppearanceSettings::lyricWordTiming) { copy(lyricWordTiming = it) }
     var squareArtistPhoto by preference(AppearanceSettings::squareArtistPhoto) { copy(squareArtistPhoto = it) }
@@ -1089,9 +1147,73 @@ class PlayerState(
     }
     var expansionTarget by mutableFloatStateOf(expanded)
     internal var floatingPlayer by mutableStateOf(false)
-    var queue by mutableStateOf(false)
+    internal var commentDrafts: CommentDrafts? = null
+    internal var pane by mutableStateOf<ListeningPane?>(null)
+    internal var pinned by mutableStateOf(false)
+    internal var paneDocked by mutableStateOf(false)
+    internal var inspected by mutableStateOf<TrackSummary?>(null)
+    internal var roomOrigin: androidx.compose.ui.geometry.Rect? = null
+    internal var inboxOrigin: androidx.compose.ui.geometry.Offset? = null
+    internal var inbox by mutableStateOf(InboxState())
+        private set
+    internal val inboxStore get() = sessionStore as? InboxReadStore
+    internal val messageCount get() = inbox.counts.values.sum()
+    internal var chatPeer by mutableStateOf<Correspondent?>(null)
+    // A player destination survives a posture change, independent of transient sheets above it.
+    internal var playerTool by mutableStateOf<ListeningPane?>(null)
+        private set
+    internal val playerQueue get() = playerTool == ListeningPane.Queue
+    internal val detailPage get() = playerTool == ListeningPane.Details
+    var queue: Boolean
+        get() = pane == ListeningPane.Queue || playerQueue
+        set(value) {
+            if (value) showPane(ListeningPane.Queue)
+            else {
+                if (playerQueue) playerTool = null
+                if (pane == ListeningPane.Queue) closePane()
+            }
+        }
     var lyrics by mutableStateOf(false)
-    var commentsTrack by mutableStateOf<TrackSummary?>(null)
+    var commentsTrack: TrackSummary?
+        get() = if (pane == ListeningPane.Comments) inspected ?: track else null
+        set(value) {
+            if (value != null) showPane(ListeningPane.Comments, value)
+            else if (pane == ListeningPane.Comments) closePane()
+        }
+    internal fun showPane(next: ListeningPane, song: TrackSummary? = null) {
+        if ((next == ListeningPane.Inbox || next == ListeningPane.Room) && nickname == null) {
+            requestLogin()
+            return
+        }
+        if (song != null || next != ListeningPane.Comments && next != ListeningPane.Details) inspected = song
+        roomOrigin = null
+        pane = next
+    }
+    internal fun closePane() {
+        commentDrafts = null
+        pane = null
+        inspected = null
+        pinned = false
+    }
+    internal var phonePage: Int
+        get() = when {
+            playerQueue -> -1
+            detailPage -> 2
+            lyrics -> 1
+            else -> 0
+        }
+        set(value) {
+            playerTool = when (value) {
+                -1 -> ListeningPane.Queue
+                2 -> ListeningPane.Details
+                else -> null
+            }
+            lyrics = value == 1
+        }
+    internal fun openPlayer() {
+        phonePage = if (openOnLyrics) 1 else 0
+        expansionTarget = 1f
+    }
 
     private var searchInput by mutableStateOf("")
     internal var discovery by mutableStateOf(PlaylistCategories(repository))
@@ -1253,6 +1375,8 @@ class PlayerState(
                 { if (track?.id == id) verses = it }, { if (track?.id == id) lyricsFailed = true })
             return
         }
+        val cloudSource = queueSource?.substringBefore('/') == "cloud"
+        if (!cloudSource) lyricCache[id]?.let { verses = it; return }
         sessionRequest(
             {
                 val owner = account?.id
@@ -1264,7 +1388,10 @@ class PlayerState(
                     cloud?.takeIf { it.lines.isNotEmpty() } ?: repository.lyrics(id)
                 } else repository.lyrics(id)
             },
-            { if (track?.id == id) verses = it },
+            {
+                if (!cloudSource && it.lines.isNotEmpty()) lyricCache.put(id, it)
+                if (track?.id == id) verses = it
+            },
             { if (track?.id == id) lyricsFailed = true },
         )
     }
@@ -1351,12 +1478,14 @@ class PlayerState(
 
     internal fun goBack() {
         if (!canGoBack) return
+        val origin = currentVisit.listeningReturn
         future.record()
         if (past.isNotEmpty()) restore(past.removeAt(past.lastIndex), PageMotion.Back)
         else {
             pageMotion = PageMotion.Back
             tabStacks.getValue(tab).removeAt(stack.lastIndex)
         }
+        restoreListening(origin)
     }
 
     internal fun goForward() {
@@ -1408,6 +1537,48 @@ class PlayerState(
         browser.filter(category)
     }
 
+    internal fun openPerson(person: Correspondent, docked: Boolean = false) {
+        openFromListening("user/${person.id}", docked)
+        (currentVisit as PageVisit.Person).seed = person
+    }
+
+    // Hand off between the pager and a navigation entry without travelling via the mini player.
+    internal var detailHandoff by mutableIntStateOf(0)
+        private set
+
+    internal fun openFromListening(route: String, docked: Boolean, list: PlaylistSummary? = null,
+        scrollIndex: Int = 0, scrollOffset: Int = 0) {
+        val origin = if (docked || (pane == null && expansionTarget == 0f)) null else
+            ListeningReturn(pane, inspected ?: track, chatPeer, phonePage, expansionTarget > .5f, scrollIndex, scrollOffset,
+                commentDrafts.takeIf { pane == ListeningPane.Comments })
+        if (origin?.fromDetails == true) detailHandoff++
+        if (!docked) closePane()
+        expansionTarget = 0f
+        if (list != null) playlistPreview = list
+        // Even a link back to the visible collection has a distinct origin above it.
+        if (origin == null) open(route) else {
+            leavingPage()
+            pageMotion = PageMotion.Open
+            tabStacks.getValue(tab).add(visit(route).also { it.listeningReturn = origin })
+        }
+    }
+
+    private fun restoreListening(origin: ListeningReturn?) {
+        if (origin == null) return
+        if (origin.fromDetails) detailHandoff++
+        if (origin.expanded && track != null) {
+            phonePage = origin.playerPage
+            expansionTarget = 1f
+        }
+        if (origin.pane != null) {
+            if (origin.pane == ListeningPane.Inbox) chatPeer = origin.peer
+            commentDrafts = origin.comments
+            showPane(origin.pane, origin.song.takeIf { origin.pane == ListeningPane.Details || origin.pane == ListeningPane.Comments })
+        } else if (origin.playerPage == 2 && origin.song != null && origin.song.id != track?.id) {
+            showPane(ListeningPane.Details, origin.song)
+        }
+    }
+
     fun open(route: String) {
         if (stack.last() == route) return
         leavingPage()
@@ -1436,7 +1607,7 @@ class PlayerState(
         if (visits.size <= 1) return
         leavingPage()
         pageMotion = PageMotion.Back
-        visits.removeAt(visits.lastIndex)
+        restoreListening(visits.removeAt(visits.lastIndex).listeningReturn)
     }
 
     private fun installQueue(songs: List<TrackSummary>, first: TrackSummary, radio: Boolean, index: Int = -1) {
@@ -1509,7 +1680,12 @@ class PlayerState(
 
     private fun playSelection(
         song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean, slot: Int = -1, sourceIndex: Int = -1,
+        fromRoom: Boolean = false,
     ) {
+        if (!fromRoom && together?.multi != null) {
+            notice = PlayerNotice("多人一起听中，可从歌曲菜单加入房间队列")
+            return
+        }
         pendingFmNext = null
         stoppedAtQueueEnd = false
         stoppedAfterSong = false
@@ -1519,6 +1695,7 @@ class PlayerState(
         // before the read completes. A default queue loaded by the home page does not.
         resumeReadyOwner = resumeOwner
         selectionVersion++
+        listeningSelection++
         val fromPlaylist = source?.startsWith("playlist/") == true
         val reuse = !replaceQueue && ownsQueue(source) && (sequence === upcoming ||
             if (fromPlaylist) playlistTracksFetched >= sequence.size
@@ -1559,15 +1736,18 @@ class PlayerState(
         }
         val former = track?.id ?: song.id
         track = song
-        together?.record("GOTO", song.id, true, 0, former)
+        roomSample = null
         positionMs = stream?.trialRange?.startMs ?: 0
         playbackError = null
         if (audio == null) playing = stream == null || canPlay()
         else {
             stream = null
             playing = false
-            audio.play(song.id)
+            if (!fromRoom) audio.play(song.id)
         }
+        // A waiting consumer can run inline on Main.immediate. It must see
+        // the new selection's playback state, never the previous playhead.
+        together?.record("GOTO", song.id, true, 0, former)
     }
 
     private fun matchingPage(id: ULong, order: List<TrackSummary>): PlaylistDetail? {
@@ -1706,9 +1886,8 @@ class PlayerState(
         }
         open(route)
         currentVisit.restoreSource = queueSource?.takeIf {
-            route in setOf("daily", "stats", "liked", "recent", "device", "cloud") ||
-                currentVisit is PageVisit.Playlist || route.startsWith("heart/") ||
-                route.startsWith("similar/") || route.startsWith("shared-song/")
+            currentVisit is PageVisit.Daily || currentVisit is PageVisit.Stats || currentVisit is PageVisit.Collection ||
+                currentVisit is PageVisit.Device || currentVisit is PageVisit.Playlist || currentVisit is PageVisit.Remote
         }
         currentVisit.sourceIndex = currentSourceIndex
         currentVisit.locate = song
@@ -1788,6 +1967,7 @@ class PlayerState(
     }
 
     fun togglePlayback() {
+        if (together?.multi != null) together.pauseLocally(playing)
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
@@ -1819,10 +1999,14 @@ class PlayerState(
         return position.mod(upcoming.size)
     }
 
+    internal fun adjacent(delta: Int): TrackSummary? =
+        if (together?.multi != null) null else skipTarget(delta)?.takeIf { it != queueIndex }?.let { upcoming[it] }
+
     internal fun canSwipeTrack(delta: Int): Boolean =
-        delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
+        together?.multi == null && delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
 
     fun skip(delta: Int) {
+        if (together?.multi != null) { together.requestSkip(delta); return }
         val target = skipTarget(delta) ?: run {
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
@@ -1846,6 +2030,14 @@ class PlayerState(
         if (timer is SleepTimer.AfterSong && timer.id == song.id ||
             timer is SleepTimer.Deadline && timer.remaining() <= kotlin.time.Duration.ZERO) {
             expireSleepTimer(timer, atEnd = true)
+            return
+        }
+        if (together?.multi != null) {
+            // Retire the decoder before waking the room: the next entry
+            // may be another request for the very same song.
+            audio?.stop()
+            playing = false
+            together.trackEnded(song.id)
             return
         }
         when {
@@ -1879,6 +2071,10 @@ class PlayerState(
     fun seek(time: Int) = seekMs(time * 1000L)
 
     fun seekMs(time: Long) {
+        if (together?.multi != null) {
+            notice = PlayerNotice("多人一起听的进度跟随房间")
+            return
+        }
         val song = track ?: return
         val trial = stream?.trialRange
         val target = time.coerceIn(trial?.startMs ?: 0, trial?.endMs ?: song.durationMs)
@@ -1894,8 +2090,14 @@ class PlayerState(
         stream = value
     }
 
+    private var roomSample: kotlin.time.TimeMark? = null
+
+    internal fun roomPosition(): Long =
+        positionMs + if (playing) roomSample?.elapsedNow()?.inWholeMilliseconds ?: 0L else 0L
+
     internal fun syncPlayback(position: Long, isPlaying: Boolean) {
         if (syncListens) heard.sample(selectionVersion, account?.id, position, isPlaying)
+        roomSample = if (isPlaying && together?.room != null) kotlin.time.TimeSource.Monotonic.markNow() else null
         positionMs = position
         playing = isPlaying
     }
@@ -1928,6 +2130,12 @@ class PlayerState(
         listenerDetails = null
         savedCatalog = null
         together?.reset()
+        closePane()
+        phonePage = 0
+        songContexts.clear()
+        lyricCache.clear()
+        inbox = InboxState()
+        chatPeer = null
         playlistDestination = null
         playlistDraft = null
         changingPlaylist = null

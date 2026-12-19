@@ -3,7 +3,9 @@ package studio.iey
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
 import studio.iey.navigation.LocalWindowDragArea
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -15,6 +17,7 @@ import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.StringSelection
 import java.util.prefs.Preferences
 import java.util.concurrent.Executor
+import kotlin.time.Duration.Companion.seconds
 import okio.Path.Companion.toOkioPath
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -39,7 +42,8 @@ import studio.iey.data.Quality
 import studio.iey.data.ListeningTimeStore
 import studio.iey.data.recordedDate
 import studio.iey.data.RustIeyRepository
-import studio.iey.navigation.IeyApp
+import studio.iey.navigation.PlayerContent
+import studio.iey.navigation.PlayerEffects
 import studio.iey.navigation.LocalPlaybackKeyboard
 import studio.iey.navigation.PlaybackKeyboard
 import studio.iey.navigation.PlayerState
@@ -189,13 +193,17 @@ private data class DesktopPlayer(
 )
 
 private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
-    studio.iey.feature.configureArtworkCache()
+    if (com.sun.jna.Platform.isMac()) {
+        // Decoded copies of encoded covers use Skia's CPU cache, separate from Metal.
+        org.jetbrains.skia.Graphics.resourceCacheTotalLimit = 8 * 1024 * 1024
+        studio.iey.feature.configureArtworkCache(studio.iey.feature.CoverDecoder)
+    } else studio.iey.feature.configureArtworkCache()
     val library = configureRustLibrary()
     val loginStore = desktopLoginStore
     val repository = library?.let {
         RustIeyRepository(IeyCore(), loginStore::save, loginStore::remove)
     }
-    val audio = repository?.let { DesktopAudioController() }
+    val audio = library?.let { DesktopAudioController() }
     val appearance = DesktopAppearanceStore()
     val searches = DesktopSearchHistory()
     val dataDir = desktopDataDirectory()
@@ -227,7 +235,12 @@ private fun prepareDesktopPlayer(loginRequested: Boolean): DesktopPlayer {
     return DesktopPlayer(state, repository, audio, restoration)
 }
 
-fun main(args: Array<String>) = runBlocking {
+fun main(args: Array<String>) {
+    runBlocking { desktopApplication(args) }
+    kotlin.system.exitProcess(0)
+}
+
+private suspend fun desktopApplication(args: Array<String>) = kotlinx.coroutines.coroutineScope {
     val mac = com.sun.jna.Platform.isMac()
     if (mac) System.setProperty("apple.laf.useScreenMenuBar", "true")
     val windows = com.sun.jna.Platform.isWindows()
@@ -242,8 +255,43 @@ fun main(args: Array<String>) = runBlocking {
         awaitApplication {
             val windowState = rememberWindowState(width = 1280.dp, height = 850.dp)
             val player by produceState<DesktopPlayer?>(null, loading) { value = loading.await() }
-            player?.state?.let { if (it.floatingPlayer) FloatingPlayerWindow(it) }
+            player?.let { loaded ->
+                val state = loaded.state
+                if (loaded.restoration == null || state.sessionChecked) {
+                    if (loaded.audio != null) MacMediaSession(state)
+                    PlayerEffects(state)
+                }
+                if (state.floatingPlayer) FloatingPlayerWindow(state)
+            }
+            val pages = rememberSaveableStateHolder()
             var visible by remember { mutableStateOf(true) }
+            var mainWindow by remember { mutableStateOf<ComposeWindow?>(null) }
+            if (mac) DisposableEffect(Unit) {
+                val app = installMacApplication({
+                    visible = true
+                    windowState.isMinimized = false
+                    mainWindow?.toFront()
+                }, ::exitApplication)
+                onDispose { app.close() }
+            }
+            // Closing only affects the main scene. The player, its effects and
+            // the macOS application stay alive, including when the queue is idle.
+            if (!visible) {
+                val released by produceState(false) {
+                    kotlinx.coroutines.delay(30.seconds)
+                    if (player?.audio != null) mainWindow?.let(::releaseWindowBuffers)
+                    value = true
+                }
+                if (released) {
+                    if (player?.state?.floatingPlayer == false) LaunchedEffect(Unit) {
+                        coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache?.clear()
+                        // Let disposal and the queued Metal layer flush finish first.
+                        kotlinx.coroutines.delay(1.seconds)
+                        withContext(Dispatchers.Default) { System.gc() }
+                    }
+                    return@awaitApplication
+                }
+            }
             val close = { if (mac) visible = false else exitApplication() }
             Window(
                 undecorated = windows,
@@ -254,16 +302,17 @@ fun main(args: Array<String>) = runBlocking {
                 onKeyEvent = { player?.let { loaded -> keyboard.handle(it, loaded.state, preview = false) } ?: false },
                 state = windowState,
             ) {
-                DisposableEffect(window) {
-                    window.minimumSize = java.awt.Dimension(600, 480)
-                    val integration = if (mac) installMacWindow(window, close, {
-                        visible = true
-                        windowState.isMinimized = false
-                        window.toFront()
-                    }, ::exitApplication) else if (windows) trackWorkArea(window) else null
-                    onDispose { integration?.close() }
-                }
                 val loaded = player
+                if (mac) MacWindowResources(window, loaded?.audio != null)
+                DisposableEffect(window) {
+                    if (!mac) window.minimumSize = java.awt.Dimension(600, 480)
+                    mainWindow = window
+                    val integration = if (mac) installMacWindow(window, close) else if (windows) trackWorkArea(window) else null
+                    onDispose {
+                        mainWindow = null
+                        integration?.close()
+                    }
+                }
                 if (loaded == null) {
                     val dark = isSystemInDarkTheme()
                     androidx.compose.material3.Surface(Modifier.fillMaxSize(),
@@ -279,7 +328,7 @@ fun main(args: Array<String>) = runBlocking {
                     return@Window
                 }
                 val (state, repository, audio) = loaded
-                if (audio != null) MacMediaSession(state)
+                if (mac && audio != null && visible) MacPageResources(state)
                 val systemDark = isSystemInDarkTheme()
                 SideEffect { state.systemDark = systemDark }
                 val focused = LocalWindowInfo.current.isWindowFocused
@@ -303,7 +352,10 @@ fun main(args: Array<String>) = runBlocking {
                         if (com.sun.jna.Platform.isMac() && audio != null) studio.iey.feature.SystemMediaSettings() else null
                     }) {
                     val restoration = loaded.restoration
-                    if (restoration == null) IeyApp(state, warmPlayer = true) else restoration.Content { IeyApp(state, warmPlayer = true) }
+                    pages.SaveableStateProvider("main") {
+                        if (restoration == null) PlayerContent(state, warmPlayer = true)
+                        else restoration.Content { PlayerContent(state, warmPlayer = true) }
+                    }
                     if ((mac || windows) && restoration != null && !state.sessionChecked)
                         WindowDragArea(Modifier.fillMaxWidth().height(56.dp), windowState)
                     if (windows) Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.TopEnd) {

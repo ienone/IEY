@@ -71,18 +71,18 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
 }
 
 @Composable
-private fun SearchResultRow(
+internal fun SearchResultRow(
     title: String,
     subtitle: String,
     sleeve: Sleeve,
     index: Int, last: Int, round: Boolean = false,
-    open: () -> Unit,
+    open: (() -> Unit)?,
 ) {
     Row(
         Modifier.fillMaxWidth()
             .clip(groupedRowShape(index == 0, index == last))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .artClickable(sleeve, onClick = open)
+            .then(if (open == null) Modifier else Modifier.artClickable(sleeve, onClick = open))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +116,8 @@ internal fun SharedTransitionScope.ArtistDetailPage(s: PlayerState, t: IeyDensit
 }
 
 @Composable
-internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inDock: Boolean = false) {
+internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: TextStyle, inDock: Boolean = false,
+    singleLine: Boolean = false) {
     val label = song?.artist.orEmpty()
     ArtistReferenceLink(song, navigate = { artist ->
         state.expansionTarget = 0f
@@ -135,20 +136,22 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
                 value = null
                 if (artist != null) value = state.artistPortrait(artist.id)
             }
-            PlaybackCredit(label, Glyph.Profile, "查看歌手主页", artist?.let { Sleeve(it.id, url) }, open)
+            PlaybackCredit(label, Glyph.Profile, "查看歌手主页", artist?.let { Sleeve(it.id, url) }, singleLine, open)
         }
     }
 }
 
 @Composable
-internal fun PlaybackCredit(label: String, icon: Glyph, action: String, sleeve: Sleeve? = null, open: () -> Unit) {
+internal fun PlaybackCredit(label: String, icon: Glyph, action: String, sleeve: Sleeve? = null,
+    singleLine: Boolean = false, open: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     InlineAction(open, Modifier.widthIn(min = 48.dp), actionLabel = action) {
         if (sleeve?.url != null) Artwork(sleeve, Modifier.size(26.dp),
             radius = if (icon == Glyph.Profile) 13.dp else 5.dp, decodePixels = 96)
         else Symbol(icon, Modifier.size(17.dp), colors.primary)
         Spacer(Modifier.width(6.dp))
-        MovingLabel(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2)
+        MovingLabel(label, MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+            maxLines = if (singleLine) 1 else 2, auto = singleLine)
     }
 }
 

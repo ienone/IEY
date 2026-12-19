@@ -17,6 +17,7 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.foundationBaseline)
             implementation(libs.materialBaseline)
+            implementation(libs.adaptiveLayout)
             implementation(libs.materialColorUtilities)
             implementation(libs.datetime)
             implementation(libs.serialization.json)
@@ -36,6 +37,8 @@ kotlin {
                 implementation(libs.coroutines.core)
                 implementation(libs.media3.exoplayer)
                 implementation(libs.media3.session)
+                implementation("com.netease.nimlib:basesdk:10.11.2")
+                implementation("com.netease.nimlib:chatroom:10.11.2")
             }
         }
         val desktopMain by getting {
@@ -180,13 +183,14 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
 
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile
 val appResources = layout.buildDirectory.dir("trialResources")
+val isMacHost = System.getProperty("os.name").startsWith("Mac")
 val buildDesktopRust = tasks.register<Exec>("buildDesktopRust") {
     nativeInputs()
     outputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
     workingDir(rustRoot)
     commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
 }
-val copyDesktopRust = tasks.register<Copy>("copyDesktopRust") {
+val copyDesktopRust = tasks.register<Sync>("copyDesktopRust") {
     from(buildDesktopRust)
     into(appResources.map { it.dir("common") })
 }
@@ -232,21 +236,40 @@ compose.desktop {
     }
 }
 
-// Local certificates are not Apple Developer ID identities. Sign the final launcher
-// after jpackage has embedded its JVM entitlements and before it builds the DMG.
+val macBundle = layout.buildDirectory.dir("compose/binaries/main/app/IEY.app")
 val localSigningFile = rootProject.layout.projectDirectory.file("local.properties")
 val localSigningFingerprint = providers.fileContents(localSigningFile).asText.orNull?.let { text ->
     Properties().apply { load(text.reader()) }.getProperty("ieyLocalSigningFingerprint")?.trim()
 }
-if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningIdentity").isPresent) {
+val macIdentity = providers.gradleProperty("ieyMacSigningIdentity").orNull
+if (isMacHost) tasks.matching { it.name == "createDistributable" }.configureEach {
+    val archive = project.file("packaging/macos/archive-classes.sh")
+    val profile = project.file("packaging/macos/foreground-classes.txt")
+    val jdk = System.getProperty("java.home")
+    inputs.files(archive, profile)
+    doLast {
+        val bundle = macBundle.get().asFile.absolutePath
+        check(ProcessBuilder("/bin/sh", archive.absolutePath, bundle, jdk, profile.absolutePath)
+            .inheritIO().start().waitFor() == 0) { "IEY class archive generation or validation failed" }
+        // The archive and launcher configuration must be covered by the final signature.
+        if (localSigningFingerprint == null || macIdentity != null) {
+            check(ProcessBuilder("codesign", "--force", "--sign", macIdentity ?: "-",
+                "--preserve-metadata=identifier,entitlements,flags,runtime", bundle)
+                .inheritIO().start().waitFor() == 0) { "Could not sign the archived application" }
+        }
+    }
+}
+
+// Local certificates are not Apple Developer ID identities. Sign the final launcher
+// after jpackage has embedded its JVM entitlements and before it builds the DMG.
+if (localSigningFingerprint != null && macIdentity == null) {
     val signer = project.file("packaging/macos/sign-local-mac.sh")
-    val bundle = layout.buildDirectory.dir("compose/binaries/main/app/IEY.app")
     tasks.matching { it.name == "createDistributable" }.configureEach {
         inputs.property("localSigningFingerprint", localSigningFingerprint)
         inputs.file(signer)
         doLast {
             val result = ProcessBuilder("/bin/sh", signer.absolutePath, localSigningFingerprint,
-                bundle.get().asFile.absolutePath).inheritIO().start().waitFor()
+                macBundle.get().asFile.absolutePath).inheritIO().start().waitFor()
             check(result == 0) { "IEY local signing failed. Check the configured certificate in Keychain Access." }
         }
     }
@@ -259,7 +282,7 @@ if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningI
         inputs.file(repack)
         doLast {
             val result = ProcessBuilder("/bin/sh", repack.absolutePath,
-                bundle.get().asFile.absolutePath, dmgDirectory.get().asFile.absolutePath)
+                macBundle.get().asFile.absolutePath, dmgDirectory.get().asFile.absolutePath)
                 .inheritIO().start().waitFor()
             check(result == 0) { "Failed to preserve IEY local signing in the DMG." }
         }
@@ -269,7 +292,7 @@ if (localSigningFingerprint != null && !providers.gradleProperty("ieyMacSigningI
 val desktopTests = tasks.named<Test>("desktopTest") {
     dependsOn(buildDesktopRust)
     systemProperty("jna.library.path", rustRelease)
-    inputs.file(rustRelease.resolve(System.mapLibraryName("iey_ffi")))
+    inputs.files(buildDesktopRust)
     exclude("**/LiveNeteaseTest.class")
     systemProperty("java.awt.headless", "true")
 }

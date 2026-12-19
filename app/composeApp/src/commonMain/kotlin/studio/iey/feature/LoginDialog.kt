@@ -194,7 +194,7 @@ private fun ScanLogin(
                     Alignment.Center,
                 ) {
                     val modules = qr?.modules
-                    if (modules == null) CircularProgressIndicator(Modifier.size(32.dp), color = Color.DarkGray)
+                    if (modules == null) LoadingMark(Color.DarkGray)
                     else LoginCode(modules)
                 }
             }

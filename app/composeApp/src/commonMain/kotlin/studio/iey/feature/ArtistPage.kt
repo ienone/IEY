@@ -207,14 +207,15 @@ private fun SharedTransitionScope.WideArtistPage(s: PlayerState, detail: Catalog
 }
 
 @Composable
-internal fun ArtistSectionMenu(browser: ArtistBrowse, section: ArtistSection, select: (ArtistSection) -> Unit) {
+internal fun ArtistSectionMenu(browser: ArtistBrowse, section: ArtistSection, select: (ArtistSection) -> Unit,
+    iconOnly: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val current = section.title
     Box {
         TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("artist-section-menu")
             .semantics { contentDescription = "$current，切换分区" }, contentPadding = PaddingValues(horizontal = 10.dp)) {
-            Text(current, maxLines = 1)
-            Symbol(Glyph.Down, Modifier.size(16.dp))
+            if (!iconOnly) Text(current, maxLines = 1)
+            Symbol(Glyph.Down, Modifier.size(if (iconOnly) 24.dp else 16.dp))
         }
         IeyMenu(expanded = open, onDismissRequest = { open = false }) {
             ArtistSection.entries.forEachIndexed { index, target ->
@@ -273,7 +274,7 @@ private fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: CatalogD
                 Box(rowModifier, contentAlignment = Alignment.Center) {
                     when {
                         page.failed -> StatusLine("加载失败") { scope.launch { page.loadMore() } }
-                        !page.complete -> CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp))
+                        !page.complete -> BusyIndicator(Modifier.padding(12.dp).size(24.dp))
                         page.items.isEmpty() -> Label(if (albums) "暂无专辑" else "暂无歌曲", muted = true)
                     }
                 }
@@ -401,8 +402,11 @@ internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String
 
 @Composable
 private fun ArtistName(name: String) {
-    Text(name, style = MaterialTheme.typography.displayMedium
-        .copy(fontWeight = FontWeight.Bold))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val style = if (maxWidth < 360.dp * LocalDensity.current.fontScale)
+            MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium
+        HoverLabel(name, style.copy(fontWeight = FontWeight.Bold), maxLines = 2)
+    }
 }
 
 @Composable

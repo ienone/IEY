@@ -2,6 +2,9 @@ package studio.iey
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -19,6 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.data.StreamResolution
 import studio.iey.data.artist
 import studio.iey.navigation.RequestedAudioController
+import studio.iey.navigation.RoomSeekTiming
 import studio.iey.navigation.isExcerpt
 import studio.iey.navigation.PlayerState
 
@@ -64,8 +68,12 @@ internal class AndroidAudioController(private val app: IeyApplication) : Request
         device.value = null
     }
 
+    override var requestedPlayId by mutableStateOf<ULong?>(null)
+        private set
+
     internal override fun update(request: Request?) {
         super.update(request)
+        requestedPlayId = request?.takeIf { it.play }?.selection?.id
         changes.trySend(Unit)
     }
 
@@ -82,7 +90,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : Request
             if (request.play != play) model?.let { state ->
                 state.together?.record(if (play) "PLAY" else "PAUSE", request.selection.id, play, state.positionMs)
             }
-            update(request.copy(play = play))
+            update(request.copy(play = play, roomStart = null))
         }
         else if (play) model?.togglePlayback()
     }
@@ -130,6 +138,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : Request
         val trial = stream.trialRange
         var clipped = trial == null
         var seekVersion = -1L
+        val roomTiming = RoomSeekTiming()
         while (true) {
             val request = requests.value?.takeIf { it.selection == selection } ?: return
             engine.playerError?.let { throw it }
@@ -147,13 +156,20 @@ internal class AndroidAudioController(private val app: IeyApplication) : Request
             if (clipped && engine.playbackState == Player.STATE_READY) {
                 if (request.seekVersion != seekVersion) {
                     val origin = trial?.startMs ?: 0L
-                    val sought = ((request.seekMs ?: origin) - origin).coerceAtLeast(0)
-                    if (sought > 0 || request.seekMs != null) engine.seekTo(sought.coerceAtMost(engine.duration.takeIf { it >= 0 } ?: Long.MAX_VALUE))
+                    val sought = ((request.targetMs() ?: origin) - origin).coerceAtLeast(0)
+                    val duration = engine.duration.takeIf { it >= 0 } ?: Long.MAX_VALUE
+                    val lead = if (!engine.isPlaying && trial == null) roomTiming.begin(request, duration - sought) else 0L
+                    if (sought > 0 || request.seekMs != null) engine.seekTo((sought + lead).coerceAtMost(duration))
                     seekVersion = request.seekVersion
                 }
                 if (engine.playWhenReady != request.play) engine.playWhenReady = request.play
             }
-            if (clipped && seekVersion >= 0) player.syncPlayback((trial?.startMs ?: 0) + engine.currentPosition, engine.isPlaying)
+            if (clipped && seekVersion >= 0) {
+                val position = (trial?.startMs ?: 0) + engine.currentPosition
+                val playing = engine.isPlaying
+                if (playing) roomTiming.observe(request, position)
+                player.syncPlayback(position, playing)
+            }
             if (request.play && engine.playbackState == Player.STATE_ENDED) {
                 player.finishTrack()
                 return

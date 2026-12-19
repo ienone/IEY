@@ -53,7 +53,7 @@ internal fun PlaylistCategorySheet(
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     when {
                         browse.tagsFailed -> StatusLine("分类加载失败") { scope.launch { browse.loadTags() } }
-                        browse.tags == null -> CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
+                        browse.tags == null -> LoadingMark()
                         else -> Text("暂无可选分类")
                     }
                 }
