@@ -28,6 +28,8 @@ class Sidebar extends StatelessWidget {
     required this.settings,
   });
   final bool wide;
+  static double widthOf(BuildContext context, bool wide) =>
+      !wide || Prefs.of(context).get('compactRail') == true ? 84 : 224;
   final List<Destination> roots;
   final Destination selected;
   final ValueChanged<Destination> visit;
@@ -105,7 +107,7 @@ class Sidebar extends StatelessWidget {
       ),
     );
     return SizedBox(
-      width: compact ? 86 : 220,
+      width: widthOf(context, wide),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
         child: Column(

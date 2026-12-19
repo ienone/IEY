@@ -11,6 +11,7 @@ class Track {
     this.album = '',
     this.cloud = false,
     this.artistId,
+    this.artistRefs = const [],
     this.albumId,
     this.cover,
     this.id,
@@ -21,6 +22,12 @@ class Track {
   final String? cover, path;
   final int? id, artistId, albumId;
   final int duration;
+  final List<Json> artistRefs;
+  List<Json> get artists => artistRefs.isNotEmpty
+      ? artistRefs
+      : [
+          if (artistId != null) {'id': artistId, 'name': artist},
+        ];
   final bool cloud;
 
   Json toJson() => {
@@ -31,6 +38,7 @@ class Track {
     'artist': artist,
     'album': album,
     'artistId': artistId,
+    if (artistRefs.isNotEmpty) 'artistRefs': artistRefs,
     'albumId': albumId,
     'cover': cover,
     'duration': duration,
@@ -42,6 +50,7 @@ class Track {
     artist: song['artist'],
     album: song['album'],
     artistId: song['artistId'],
+    artistRefs: (song['artistRefs'] as List?)?.cast<Json>() ?? const [],
     albumId: song['albumId'],
     cover: song['cover'],
     id: song['id'],

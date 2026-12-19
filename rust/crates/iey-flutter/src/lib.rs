@@ -83,7 +83,9 @@ enum Request {
 fn track(t: TrackSummary) -> Value {
     json!({
         "id": t.id, "title": t.name, "artist": t.artists.join(" / "),
-        "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id), "cover": t.cover_url, "duration": t.duration_ms
+        "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id),
+        "artistRefs": t.artist_refs.iter().map(|a| json!({"id":a.id,"name":a.name})).collect::<Vec<_>>(),
+        "cover": t.cover_url, "duration": t.duration_ms
     })
 }
 

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/preferences.dart';
 import '../core/player.dart';
 import 'workspace.dart';
-import 'stage.dart';
+import 'playback_options.dart';
 
 const palettes = {
   '嫩绿': 0xff82a443,
@@ -179,39 +179,7 @@ class SettingsPage extends StatelessWidget {
           },
         ),
         heading('播放器'),
-        toggle('showTools', '显示播放器快捷工具', true),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('自定义快捷工具'),
-          subtitle: Text(
-            p.playerTools.map((k) => Preferences.tools[k]).join('  '),
-          ),
-          onTap: () => showDialog<void>(
-            context: context,
-            builder: (_) => const _Tools(),
-          ),
-        ),
-        toggle('credits', '歌手与专辑', true),
-        toggle('side', '宽屏并排显示歌词', true),
-        const Text('单栏展开播放器时显示'),
-        choices('openOnLyrics', {false: '封面', true: '歌词'}),
-        toggle('spectrum', '显示频谱', true),
-        choices('align', {1: '居中', 0: '左对齐', 2: '右对齐'}),
-        choices('size', {1.0: '标准歌词', 0.84: '小号歌词', 1.24: '大号歌词'}),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('显示译文'),
-          value: player.translations,
-          onChanged: (v) => player.setDetails(translation: v),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('显示音译'),
-          value: player.romanization,
-          onChanged: (v) => player.setDetails(reading: v),
-        ),
-        toggle('word', '逐字高亮', true),
-        toggle('blur', '柔化远处歌词', true),
+        PlayerOptions(player),
         toggle('reduced', '减少动效', false),
         heading('键盘快捷键'),
         for (final e in const {
@@ -257,8 +225,8 @@ class SettingsPage extends StatelessWidget {
   }
 }
 
-class _Tools extends StatelessWidget {
-  const _Tools();
+class PlayerToolEditor extends StatelessWidget {
+  const PlayerToolEditor({super.key});
   @override
   Widget build(BuildContext context) {
     final p = Prefs.of(context);
@@ -320,6 +288,78 @@ class _Tools extends StatelessWidget {
           child: const Text('完成'),
         ),
       ],
+    );
+  }
+}
+
+class PlayerOptions extends StatelessWidget {
+  const PlayerOptions(this.player, {super.key});
+  final Player player;
+  @override
+  Widget build(BuildContext context) {
+    final p = Prefs.of(context);
+    Widget choices(String key, Map<dynamic, String> items) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          for (final e in items.entries)
+            ChoiceChip(
+              label: Text(e.value),
+              selected: (p.get(key) ?? items.keys.first) == e.key,
+              onSelected: (_) => p.set(key, e.key),
+            ),
+        ],
+      ),
+    );
+    Widget toggle(String key, String label, bool fallback) => SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      value: p.get(key) ?? fallback,
+      onChanged: (v) => p.set(key, v),
+    );
+
+    return ListenableBuilder(
+      listenable: player,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          toggle('showTools', '显示播放器快捷工具', true),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('自定义快捷工具'),
+            subtitle: Text(
+              p.playerTools.map((k) => Preferences.tools[k]).join('  '),
+            ),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => const PlayerToolEditor(),
+            ),
+          ),
+          toggle('credits', '歌手与专辑', true),
+          toggle('side', '宽屏并排显示歌词', true),
+          const Text('单栏展开播放器时显示'),
+          choices('openOnLyrics', {false: '封面', true: '歌词'}),
+          toggle('spectrum', '显示频谱', true),
+          choices('align', {1: '居中', 0: '左对齐', 2: '右对齐'}),
+          choices('size', {1.0: '标准歌词', 0.84: '小号歌词', 1.24: '大号歌词'}),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('显示译文'),
+            value: player.translations,
+            onChanged: (v) => player.setDetails(translation: v),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('显示音译'),
+            value: player.romanization,
+            onChanged: (v) => player.setDetails(reading: v),
+          ),
+          toggle('word', '逐字高亮', true),
+          toggle('blur', '柔化远处歌词', true),
+        ],
+      ),
     );
   }
 }

@@ -124,7 +124,9 @@ void main() {
       await tester.tap(find.byTooltip('打开播放器'));
       await visible(find.byType(Stage));
       await tester.pump(const Duration(milliseconds: 900));
-      await tester.tap(find.byTooltip('歌词时间'));
+      await tester.tap(find.byTooltip('更多播放操作'));
+      await visible(find.text('校准歌词'));
+      await tester.tap(find.text('校准歌词'));
       await visible(find.text('提前 0.2 秒'));
       await tester.tap(find.text('提前 0.2 秒'));
       await tester.pump(const Duration(milliseconds: 350));
@@ -132,13 +134,13 @@ void main() {
       await tester.tap(find.text('重置'));
       await tester.tap(find.text('完成'));
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byTooltip('返回'));
-      await visible(find.byType(TrackList));
+      await tester.tap(find.byTooltip('收起舞台'));
+      await visible(find.byTooltip('打开播放器'));
       await tester.tap(find.byTooltip('查看队列'));
       await visible(find.byTooltip('关闭侧栏'));
-      await tester.tap(find.text('歌词'));
+      await tester.tap(find.byTooltip('歌词'));
       await visible(find.byType(Lyrics));
-      await tester.tap(find.text('评论'));
+      await tester.tap(find.byTooltip('评论'));
       await visible(find.text('写评论'));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('重试'), findsNothing);

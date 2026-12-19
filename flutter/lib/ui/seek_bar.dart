@@ -13,9 +13,11 @@ class PlaybackSeekBar extends StatefulWidget {
     required this.clock,
     required this.playing,
     required this.onSeek,
+    this.expanded = false,
+    this.showTimes = true,
   });
   final ValueListenable<Clock> clock;
-  final bool playing;
+  final bool playing, expanded, showTimes;
   final Future<void> Function(int)? onSeek;
   @override
   State<PlaybackSeekBar> createState() => _SeekState();
@@ -69,54 +71,90 @@ class _SeekState extends State<PlaybackSeekBar>
       final current = preview?.round() ?? value.position;
       final style = Theme.of(context).textTheme.labelMedium
           ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
-      return Row(
-        children: [
-          Text(timeLabel(current), style: style),
-          Expanded(
-            child: RepaintBoundary(
-              child: Listener(
-                onPointerCancel: (_) {
-                  cancelled = true;
-                  change(null);
-                },
-                child: AnimatedBuilder(
-                  animation: phase,
-                  builder: (context, child) => SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 4,
-                      trackShape: _WaveTrack(
-                        phase.value,
-                        widget.playing && preview == null,
-                      ),
+      // The indicator portal can outlive its accessibility parent when the
+      // decoder toggles seekability. Publish one stable, adjustable node
+      // for the track and its local overlay, including during a track change.
+      int step(int delta) => (current + delta).clamp(0, value.duration);
+      final slider = Semantics(
+        container: true,
+        excludeSemantics: true,
+        slider: true,
+        enabled: active,
+        label: '播放进度',
+        value: timeLabel(current),
+        increasedValue: active ? timeLabel(step(5000)) : null,
+        decreasedValue: active ? timeLabel(step(-5000)) : null,
+        onIncrease: active ? () => widget.onSeek!(step(5000)) : null,
+        onDecrease: active ? () => widget.onSeek!(step(-5000)) : null,
+        child: Overlay.wrap(
+          clipBehavior: Clip.none,
+          child: RepaintBoundary(
+            child: Listener(
+              onPointerCancel: (_) {
+                cancelled = true;
+                change(null);
+              },
+              child: AnimatedBuilder(
+                animation: phase,
+                builder: (context, child) => SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: widget.expanded ? 5 : 4,
+                    inactiveTrackColor: Theme.of(context)
+                        .colorScheme
+                        .onSurfaceVariant
+                        .withValues(alpha: .64),
+                    trackShape: _WaveTrack(
+                      phase.value,
+                      widget.playing && preview == null,
                     ),
-                    child: child!,
                   ),
-                  child: Slider(
-                    value: current.clamp(0, value.duration).toDouble(),
-                    max: value.duration > 0 ? value.duration.toDouble() : 1,
-                    semanticFormatterCallback: (v) => timeLabel(v.round()),
-                    onChangeStart: (_) => cancelled = false,
-                    onChanged: active ? (v) => change(v) : null,
-                    onChangeEnd: active
-                        ? (v) async {
-                            if (cancelled || !mounted) return;
-                            await widget.onSeek!(v.round());
-                            if (mounted) change(null);
-                          }
-                        : null,
-                  ),
+                  child: child!,
+                ),
+                child: Slider(
+                  value: current.clamp(0, value.duration).toDouble(),
+                  max: value.duration > 0 ? value.duration.toDouble() : 1,
+                  onChangeStart: (_) => cancelled = false,
+                  onChanged: active ? (v) => change(v) : null,
+                  onChangeEnd: active
+                      ? (v) async {
+                          if (cancelled || !mounted) return;
+                          await widget.onSeek!(v.round());
+                          if (mounted) change(null);
+                        }
+                      : null,
                 ),
               ),
             ),
           ),
-          Text(timeLabel(value.duration), style: style),
+        ),
+      );
+      if (!widget.showTimes) return slider;
+      final elapsed = Text(timeLabel(current), style: style);
+      final total = Text(timeLabel(value.duration), style: style);
+      if (widget.expanded) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 40, child: slider),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [elapsed, total],
+            ),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          elapsed,
+          Expanded(child: slider),
+          total,
         ],
       );
     },
   );
 }
 
-// Slider owns keyboard, pointer and accessibility semantics. Only replace this
+// Slider owns keyboard and pointer gestures. Only replace this
 // track when Material supplies an interactive wavy slider.
 class _WaveTrack extends SliderTrackShape with BaseSliderTrackShape {
   const _WaveTrack(this.phase, this.wave);

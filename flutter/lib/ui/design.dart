@@ -43,8 +43,9 @@ class Artwork extends StatelessWidget {
     required this.size,
     this.radius = 12,
     this.playlistId,
+    this.decodePixels,
   });
-  final int? playlistId;
+  final int? playlistId, decodePixels;
   static final _recovered = <(int, String), Future<String?>>{};
   Widget recover(Widget fallback) {
     final id = playlistId;
@@ -85,10 +86,9 @@ class Artwork extends StatelessWidget {
         size: size * .48,
       ),
     );
-    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
-      64,
-      640,
-    );
+    final pixels =
+        decodePixels ??
+        (size * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(64, 640);
     final safe = Uri.tryParse(url ?? '');
     final src =
         safe != null &&
@@ -110,14 +110,17 @@ class Artwork extends StatelessWidget {
             ? recover(fallback)
             : Image.network(
                 thumb.toString(),
+                key: ValueKey(url),
                 fit: BoxFit.cover,
                 cacheWidth: pixels,
+                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => thumb == src
                     ? recover(fallback)
                     : Image.network(
                         src.toString(),
                         fit: BoxFit.cover,
                         cacheWidth: pixels,
+                        gaplessPlayback: true,
                         errorBuilder: (_, _, _) => recover(fallback),
                       ),
               ),

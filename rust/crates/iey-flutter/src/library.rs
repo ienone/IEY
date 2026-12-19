@@ -12,6 +12,9 @@ pub enum Library {
     Single {
         id: u64,
     },
+    Portrait {
+        id: u64,
+    },
     ArtistSongs {
         id: u64,
         offset: u32,
@@ -21,6 +24,9 @@ pub enum Library {
     },
     Counts,
     Hearts {
+        id: u64,
+    },
+    CommentCount {
         id: u64,
     },
     TrackCover {
@@ -446,6 +452,10 @@ pub async fn execute(request: Library) -> JsonResult {
             let d = api.album_detail(id).await.map_err(failure)?;
             json!({"title":d.name,"cover":d.cover_url,"description":d.artists.join(" / "),"published":d.published_ms,"tracks":tracks(d.tracks)})
         }
+        Portrait { id } => {
+            let d = api.artist_top_songs(id).await.map_err(failure)?;
+            json!(d.portrait_url.or(d.cover_url))
+        }
         Artist { id } => {
             let d = api.artist_top_songs(id).await.map_err(failure)?;
             json!({"title":d.name,"cover":d.portrait_url.or(d.cover_url),"description":d.biography,"tracks":tracks(d.tracks)})
@@ -506,6 +516,7 @@ pub async fn execute(request: Library) -> JsonResult {
             tracks(api.artist_songs(id, offset, 50).await.map_err(failure)?)
         }
         Hearts { id } => json!(api.song_hearts(id).await.map_err(failure)?),
+        CommentCount { id } => json!(api.song_comment_count(id).await.map_err(failure)?),
         // A playlist's own artwork can return 403 even for its owner.
         TrackCover { id } => {
             let page = api.playlist_detail(id, 0, 1).await.map_err(failure)?;

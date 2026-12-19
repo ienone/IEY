@@ -18,11 +18,11 @@ import 'ui/dashboard.dart';
 import 'ui/library.dart';
 import 'ui/queue.dart';
 import 'ui/login.dart';
-import 'ui/transport.dart';
+import 'ui/now_playing.dart';
+import 'ui/listening_pane.dart';
 import 'ui/workspace.dart';
 import 'ui/collection.dart';
 import 'ui/feed.dart';
-import 'ui/stage.dart';
 
 void main() => runApp(IeyApp(catalog: Catalog(), restore: true, resume: true));
 
@@ -134,7 +134,7 @@ class _HomeState extends State<Home> {
   final future = <Destination>[];
   void settings() => visit(const Destination('settings', '设置'));
   void forward() {
-    if (future.isEmpty) return;
+    if (future.isEmpty || expanded || overlay) return;
     focus.unfocus();
     setState(() {
       history.add(future.removeLast());
@@ -155,6 +155,7 @@ class _HomeState extends State<Home> {
       if (mounted) setState(() {});
     });
     if (widget.resume) restoreLocal();
+    player.addListener(trackChanged);
     player.onPlayed = widget.prefs.record;
     player.listened = widget.prefs.listened;
     player.onFinish = (song, seconds) {
@@ -178,7 +179,7 @@ class _HomeState extends State<Home> {
       if (widget.resume) resume = Resume(player);
       desktop.enabled = widget.prefs.get('media') != false;
       widget.prefs.addListener(mediaSettings);
-      desktop.attach();
+      if (widget.resume) desktop.attach();
       session.restore();
     }
   }
@@ -190,6 +191,16 @@ class _HomeState extends State<Home> {
   Future<List<Track>> homeSongs() async => session.id == null
       ? widget.catalog.songs()
       : tracks(await library('daily'));
+  bool hasTrack = false;
+
+  void trackChanged() {
+    if (hasTrack == (player.track != null)) return;
+    setState(() {
+      hasTrack = !hasTrack;
+      if (!hasTrack) expanded = false;
+    });
+  }
+
   void sessionChanged() {
     if (!mounted) return;
     setState(() {
@@ -199,6 +210,8 @@ class _HomeState extends State<Home> {
             player.track == null &&
             history.length == 1;
         dock = null;
+        inspected = null;
+        expanded = false;
         displayedUser = session.id;
         widget.prefs.owner = session.id;
         future.clear();
@@ -226,6 +239,24 @@ class _HomeState extends State<Home> {
 
   void visit(Destination target) {
     focus.unfocus();
+    if (target.kind == 'stage') {
+      expand(true);
+      return;
+    }
+    if (target.kind == 'details' || target.kind == 'comments') {
+      final song = target.args['song'] as Track?;
+      setState(() {
+        inspected =
+            song?.id != null && song?.id == player.track?.id ||
+                identical(song, player.track)
+            ? null
+            : song;
+        dock = target.kind;
+      });
+      return;
+    }
+    if (expanded) expand(false);
+    if (overlay) closeDock();
     if (identical(target, page)) return;
     setState(() {
       future.clear();
@@ -236,6 +267,14 @@ class _HomeState extends State<Home> {
   }
 
   void back() {
+    if (overlay) {
+      closeDock();
+      return;
+    }
+    if (expanded) {
+      expand(false);
+      return;
+    }
     if (history.length <= 1) return;
     focus.unfocus();
     setState(() {
@@ -349,7 +388,8 @@ class _HomeState extends State<Home> {
     multi.dispose();
     pair.dispose();
     widget.prefs.removeListener(mediaSettings);
-    if (widget.restore) desktop.dispose();
+    if (widget.restore && widget.resume) desktop.dispose();
+    player.removeListener(trackChanged);
     player.dispose();
     session.dispose();
     search.dispose();
@@ -358,120 +398,158 @@ class _HomeState extends State<Home> {
   }
 
   String? dock;
-  void toggleDock() {
-    if (MediaQuery.sizeOf(context).width < 1100 || page.kind == 'queue') {
-      if (page.kind == 'queue') {
-        back();
-      } else {
-        visit(roots.last);
-      }
-      return;
-    }
-    setState(() => dock = dock == null ? 'queue' : null);
+  Track? inspected;
+  bool expanded = false;
+  bool get canPin => MediaQuery.sizeOf(context).width >= 1120;
+  bool get pinned =>
+      dock != null && canPin && widget.prefs.get('pinPanel') != false;
+  bool get overlay => dock != null && !pinned;
+
+  void expand(bool value) {
+    if (value) focus.unfocus();
+    setState(() => expanded = value && player.track != null);
   }
 
-  Widget panels(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
+  void closeDock() => setState(() {
+    dock = null;
+    inspected = null;
+  });
+  void toggleDock() {
+    if (dock == 'queue') {
+      closeDock();
+      return;
+    }
+    if (page.kind == 'queue' && !expanded && history.length > 1) {
+      back();
+      return;
+    }
+    focus.unfocus();
+    setState(() {
+      inspected = null;
+      dock = 'queue';
+    });
+  }
+
+  void openSearch() {
+    if (expanded) expand(false);
+    if (overlay) closeDock();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      focus.requestFocus();
+      search.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: search.text.length,
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Widget surface(BuildContext context, Widget toolbar, bool wide) {
+    final theme = Theme.of(context);
     final song = player.track;
-    final split =
-        dock != null &&
-        size.width >= 1100 &&
-        song != null &&
-        page.kind != 'queue';
-    const width = 394.0;
-    final kind = dock == 'comments' && song?.id == null ? 'lyrics' : dock;
-    final target = kind == 'queue'
-        ? roots.last
-        : Destination(kind ?? 'lyrics', song?.title ?? '', {'id': song?.id});
-    return Row(
-      children: [
-        Expanded(
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              size: Size(size.width - (split ? width : 0), size.height),
-            ),
-            child: Semantics(
-              key: ObjectKey(page),
-              container: true,
-              explicitChildNodes: true,
-              child: ArtworkSurface(
-                url: switch (widget.prefs.get('ambient') ?? 1) {
-                  0 => null,
-                  1 when page.kind != 'stage' => null,
-                  _ when page.kind == 'artist' =>
-                    (page.args['item'] as Json?)?['cover'],
-                  _ => song?.cover,
-                },
-                child: body(sidebarLyrics: split && kind == 'lyrics'),
+    final rail = Sidebar.widthOf(context, wide);
+    final paneWidth = pinned
+        ? (MediaQuery.sizeOf(this.context).width * .30).clamp(360.0, 456.0)
+        : 420.0;
+    final reserve = song != null ? NowPlaying.dockHeight(context) + 24 : 0.0;
+    final target = inspected ?? song;
+    final selected = switch (dock) {
+      'details' when target == null => 'queue',
+      'lyrics' when song == null => 'queue',
+      'comments' when target?.id == null => 'queue',
+      _ => dock,
+    };
+    final main = NowPlaying(
+      player: player,
+      expanded: expanded,
+      onExpansion: expand,
+      leftInset: rail + 4,
+      sidebarLyrics: pinned && selected == 'lyrics',
+      child: Row(
+        children: [
+          Sidebar(
+            wide: wide,
+            roots: roots,
+            selected: page,
+            visit: visit,
+            session: session,
+            settings: settings,
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 14, 14),
+              child: Column(
+                children: [
+                  toolbar,
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: Material(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(34),
+                      clipBehavior: Clip.antiAlias,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.only(bottom: reserve),
+                            child: Semantics(
+                              key: ObjectKey(page),
+                              container: true,
+                              explicitChildNodes: true,
+                              child: ArtworkSurface(
+                                url: switch (widget.prefs.get('ambient') ?? 1) {
+                                  2 when page.kind == 'artist' =>
+                                    (page.args['item'] as Json?)?['cover'],
+                                  2 => song?.cover,
+                                  _ => null,
+                                },
+                                child: body(),
+                              ),
+                            ),
+                          ),
+                          if (focus.hasFocus) Suggestions(search, submit),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+        ],
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(right: pinned ? paneWidth : 0),
+          child: ExcludeFocus(excluding: overlay, child: main),
         ),
-        if (split)
-          SizedBox(
-            width: width,
+        if (overlay)
+          ModalBarrier(
+            color: theme.colorScheme.scrim.withValues(alpha: .42),
+            onDismiss: closeDock,
+            semanticsLabel: '关闭侧栏',
+          ),
+        if (selected != null)
+          Positioned(
+            top: 0,
+            right: 0,
+            bottom: 0,
+            width: paneWidth,
             child: MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(size: Size(width, size.height)),
-              child: Workspace(
-                session: session,
-                player: player,
-                visit: visit,
-                page: target,
-                files: openFiles,
-                queue: toggleDock,
-                together: () => showPair(context, multi, visit),
-                forget: forget,
-                dismissSong: Workspace.of(context).dismissSong,
-                back: back,
-                local: local,
-                child: Material(
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(24),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          const SizedBox(width: 12),
-                          for (final tab in {
-                            'queue': '队列',
-                            'lyrics': '歌词',
-                            if (song.id != null) 'comments': '评论',
-                          }.entries)
-                            ChoiceChip(
-                              label: Text(tab.value),
-                              showCheckmark: false,
-                              selected: kind == tab.key,
-                              onSelected: (_) => setState(() => dock = tab.key),
-                            ),
-                          const Spacer(),
-                          IconButton(
-                            tooltip: '关闭侧栏',
-                            onPressed: toggleDock,
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: switch (kind) {
-                          'queue' => const QueuePanel(pinned: true),
-                          'comments' => Feed(
-                            key: ValueKey(song.id),
-                            page: target,
-                            catalog: widget.catalog,
-                          ),
-                          _ => Lyrics(
-                            pinned: true,
-                            key: ObjectKey(song),
-                            track: song,
-                            player: player,
-                          ),
-                        },
-                      ),
-                    ],
-                  ),
-                ),
+              data: MediaQuery.of(context).copyWith(
+                size: Size(paneWidth, MediaQuery.sizeOf(context).height),
+              ),
+              child: ListeningPane(
+                selected: selected,
+                song: target,
+                catalog: widget.catalog,
+                pinned: pinned,
+                canPin: canPin,
+                close: closeDock,
+                choose: (value) => setState(() => dock = value),
               ),
             ),
           ),
@@ -479,7 +557,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget body({required bool sidebarLyrics}) {
+  Widget body() {
     if (session.restoring) return const Busy();
     switch (page.kind) {
       case 'discovery':
@@ -533,8 +611,6 @@ class _HomeState extends State<Home> {
         return SettingsPage(player);
       case 'mine':
         return const Collection();
-      case 'stage':
-        return Stage(sidebarLyrics: sidebarLyrics);
       case 'queue':
         return const QueuePanel();
       case 'likes':
@@ -591,8 +667,12 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final window = MediaQuery.sizeOf(context);
+    final workspaceWidth =
+        window.width -
+        (pinned ? (window.width * .30).clamp(360.0, 456.0) : 0.0);
     final wide =
-        MediaQuery.sizeOf(context).width >= 950 &&
+        workspaceWidth >= 1024 &&
         MediaQuery.textScalerOf(context).scale(14) < 18;
 
     final logged = session.id != null;
@@ -650,7 +730,7 @@ class _HomeState extends State<Home> {
           onPressed: openFiles,
           icon: const Icon(Icons.folder_open_outlined),
         ),
-        if (logged && player.track == null)
+        if (logged && !hasTrack)
           IconButton(
             tooltip: '播放队列',
             onPressed: () => visit(roots.last),
@@ -703,14 +783,8 @@ class _HomeState extends State<Home> {
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-            focus.requestFocus,
-        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): () {
-          focus.requestFocus();
-          search.selection = TextSelection(
-            baseOffset: 0,
-            extentOffset: search.text.length,
-          );
-        },
+            openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): openSearch,
         const SingleActivator(LogicalKeyboardKey.keyO, meta: true): openFiles,
         const SingleActivator(LogicalKeyboardKey.comma, meta: true): settings,
         const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true): back,
@@ -719,14 +793,11 @@ class _HomeState extends State<Home> {
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (focus.hasFocus) {
             focus.unfocus();
-          } else if (dock != null && page.kind != 'queue') {
-            setState(() => dock = null);
-          } else if ([
-            'stage',
-            'queue',
-            'comments',
-            'settings',
-          ].contains(page.kind)) {
+          } else if (dock != null) {
+            closeDock();
+          } else if (expanded) {
+            expand(false);
+          } else if (['queue', 'comments', 'settings'].contains(page.kind)) {
             back();
           }
         },
@@ -756,82 +827,30 @@ class _HomeState extends State<Home> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          body: Row(
-            children: [
-              Sidebar(
-                wide: wide,
-                roots: roots,
-                selected: page,
-                visit: visit,
-                session: session,
-                settings: settings,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 6, 14, 14),
-                  child: Column(
-                    children: [
-                      toolbar,
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: Material(
-                          color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(34),
-                          clipBehavior: Clip.antiAlias,
-                          child: ListenableBuilder(
-                            listenable: player,
-                            builder: (context, _) => Workspace(
-                              session: session,
-                              player: player,
-                              visit: visit,
-                              page: page,
-                              files: openFiles,
-                              queue: toggleDock,
-                              together: () => showPair(context, multi, visit),
-                              forget: forget,
-                              dismissSong: (song) => setState(
-                                () => songs = songs.then(
-                                  (rows) => rows
-                                      .where((t) => t.id != song.id)
-                                      .toList(),
-                                ),
-                              ),
-                              back: back,
-                              local: local,
-                              child: Column(
-                                children: [
-                                  Expanded(
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        Builder(builder: panels),
-                                        if (focus.hasFocus)
-                                          Suggestions(search, submit),
-                                      ],
-                                    ),
-                                  ),
-                                  if (player.track != null)
-                                    Padding(
-                                      padding: const EdgeInsets.all(10),
-                                      child: CoverTheme(
-                                        url: player.track?.cover,
-                                        child: PlayerBar(
-                                          player: player,
-                                          showQueue: toggleDock,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          body: ListenableBuilder(
+            listenable: player,
+            builder: (context, _) => Workspace(
+              session: session,
+              player: player,
+              visit: visit,
+              page: page,
+              files: openFiles,
+              queue: toggleDock,
+              together: () => showPair(context, multi, visit),
+              forget: forget,
+              dismissSong: (song) => setState(
+                () => songs = songs.then(
+                  (rows) => rows.where((t) => t.id != song.id).toList(),
                 ),
               ),
-            ],
+              back: back,
+              local: local,
+              child: MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(size: Size(workspaceWidth, window.height)),
+                child: Builder(builder: (ctx) => surface(ctx, toolbar, wide)),
+              ),
+            ),
           ),
         ),
       ),

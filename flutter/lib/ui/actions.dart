@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
-import '../core/account.dart';
 import '../core/native.dart';
+import 'artist_link.dart';
 import 'workspace.dart';
 import 'search.dart';
 import 'collection.dart';
@@ -123,6 +123,11 @@ class SongActions extends StatelessWidget {
       if (queueActions != null)
         ...queueActions!
       else if (playback) ...{
+        if (w.player.roomSelect == null) ...{
+          '上一首': () => w.player.step(-1),
+          '播放模式    ${const ['列表循环', '单曲循环', '随机播放', '顺序播放'][w.player.mode]}':
+              w.player.cycle,
+        },
         if (w.player.roomSelect == null && w.player.source?.kind != 'fm')
           '移出队列': () => w.player.removeCurrent(),
       } else ...{
@@ -189,42 +194,12 @@ class SongActions extends StatelessWidget {
               });
             }
           },
-        if (song.artistId != null)
-          '歌手': () => w.go('artist', song.artist, {'id': song.artistId}),
+        if (song.artistId != null) '歌手': () => openArtist(context, song),
         if (song.albumId != null)
           '专辑': () => w.go('album', song.album, {'id': song.albumId}),
         '复制歌曲链接': () => copyLink(context, 'song', song.id!),
         '收录歌单': () => w.go('context', '收录歌单', {'id': song.id}),
-        '歌曲信息': () => perform(context, () async {
-          final d = await library('metadata', {'id': song.id}) as Json;
-          if (!context.mounted) return;
-          await showDialog<void>(
-            context: context,
-            builder: (dialog) => AlertDialog(
-              title: Text(song.title),
-              scrollable: true,
-              content: SelectableText(
-                [
-                  song.artist,
-                  song.album,
-                  ...(d['aliases'] as List).cast<String>(),
-                  if (d['published'] case final int time)
-                    DateTime.fromMillisecondsSinceEpoch(time)
-                        .toString()
-                        .split(' ')
-                        .first,
-                  timeLabel(song.duration),
-                ].where((s) => s.isNotEmpty).join('\n'),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialog),
-                  child: const Text('关闭'),
-                ),
-              ],
-            ),
-          );
-        }),
+        '歌曲信息': () => w.go('details', song.title, {'song': song}),
         if (!playback &&
             s.id != null &&
             ['home', 'daily', 'fm'].contains(w.page.kind))
@@ -251,7 +226,7 @@ class SongActions extends StatelessWidget {
               }
             });
           },
-        '评论': () => w.go('comments', song.title, {'id': song.id}),
+        '评论': () => w.go('comments', song.title, {'id': song.id, 'song': song}),
         '相似歌曲': () => w.go('similar', '相似歌曲', {'id': song.id}),
         '制作人员': () => w.go('info', '制作人员', {'id': song.id}),
       },
