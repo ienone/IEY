@@ -4,6 +4,7 @@ import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import 'design.dart';
+import 'catalog_tiles.dart';
 import '../core/preferences.dart';
 import 'workspace.dart';
 import 'login.dart';
@@ -25,12 +26,7 @@ class _CollectionState extends State<Collection> {
         .where((p) => p['favorites'] == true && p['owner'] == s.id)
         .firstOrNull;
     final profile = s.profile;
-    final pins = Prefs.of(context).pins;
-    final pinned = [
-      for (final id in pins)
-        for (final list in s.lists)
-          if (list['id'] == id) list,
-    ];
+    final pinned = s.pinned(Prefs.of(context).pins);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return ListView(
@@ -167,6 +163,7 @@ class _CollectionState extends State<Collection> {
               if (profile == null)
                 ('local', '本地音乐', Icons.library_music_rounded),
               if (profile != null) ...[
+                ('userplaylists', '我的歌单', Icons.library_music_rounded),
                 ('recent', '最近播放', Icons.history_rounded),
                 ('local_history', '本机播放记录', Icons.history_toggle_off),
 
@@ -221,74 +218,6 @@ class _CollectionState extends State<Collection> {
             ),
           ],
       ],
-    );
-  }
-}
-
-class CatalogGrid extends StatelessWidget {
-  const CatalogGrid({
-    super.key,
-    required this.items,
-    required this.kind,
-    this.loading = false,
-  });
-  final List<Json> items;
-  final String kind;
-  final bool loading;
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) return loading ? const Busy() : const Notice('暂无内容');
-    final w = Workspace.of(context);
-    final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final count = (box.maxWidth / (168 * scale)).floor().clamp(1, 8);
-        final width = (box.maxWidth - 16 * (count - 1)) / count;
-        return Wrap(
-          spacing: 16,
-          runSpacing: 18,
-          children: [
-            for (final p in items)
-              SizedBox(
-                width: width,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () =>
-                      w.go(kind, p['title'], {'id': p['id'], 'item': p}),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Artwork(
-                        p['cover'],
-                        playlistId: kind == 'playlist' ? p['id'] : null,
-                        size: width,
-                        radius:
-                            kind == 'artist' &&
-                                Prefs.of(context).get('squareArtist') == false
-                            ? width / 2
-                            : 18,
-                      ),
-                      const SizedBox(height: 7),
-                      Text(
-                        p['title'],
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      if (p['size'] != null || p['by'] != null)
-                        Text(
-                          p['size'] != null ? '${p['size']} 首' : p['by'],
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
     );
   }
 }

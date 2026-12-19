@@ -13,11 +13,13 @@ class SongMenuRegion extends StatelessWidget {
     super.key,
     required this.song,
     required this.index,
+    this.focusNode,
     required this.onTap,
     required this.child,
   });
   final Track song;
   final int index;
+  final FocusNode? focusNode;
   final VoidCallback onTap;
   final Widget child;
 
@@ -26,6 +28,7 @@ class SongMenuRegion extends StatelessWidget {
     final menu = GlobalKey<PopupMenuButtonState<String>>();
     void open() => menu.currentState?.showButtonMenu();
     return InkWell(
+      focusNode: focusNode,
       onTap: onTap,
       onSecondaryTap: open,
       onLongPress: open,

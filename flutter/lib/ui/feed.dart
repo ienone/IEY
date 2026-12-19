@@ -4,6 +4,7 @@ import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import 'collection.dart';
+import 'catalog_tiles.dart';
 import 'design.dart';
 import 'manager.dart';
 import 'search.dart';
@@ -83,7 +84,12 @@ class _FeedState extends State<Feed> {
         songs = await widget.catalog.songs(query: args['query']);
         next = songs.length == 50;
       } else {
-        final data = await library(kind, fields);
+        final data = kind == 'playlist' && offset == 0
+            ? await context
+                  .getInheritedWidgetOfExactType<Workspace>()!
+                  .session
+                  .firstPage(args['id'])
+            : await library(kind, fields);
         if (!mounted || attempt != generation) return;
         if (kind == 'listener') {
           detail = data as Json;

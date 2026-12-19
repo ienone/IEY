@@ -1,0 +1,212 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/native.dart';
+import '../core/preferences.dart';
+import 'catalog_tiles.dart';
+import 'collection.dart';
+import 'design.dart';
+import 'login.dart';
+import 'workspace.dart';
+
+class SavedPlaylists extends StatefulWidget {
+  const SavedPlaylists({super.key});
+  @override
+  State<SavedPlaylists> createState() => _SavedState();
+}
+
+enum _Order {
+  original('默认顺序'),
+  count('曲目最多'),
+  name('名称顺序');
+
+  const _Order(this.title);
+  final String title;
+}
+
+class _SavedState extends State<SavedPlaylists> {
+  bool? created;
+  _Order order = _Order.original;
+  bool editing = false;
+  String query = '';
+  @override
+  Widget build(BuildContext context) {
+    final session = Workspace.of(context).session;
+    if (session.id == null) {
+      return Notice(
+        '登录后查看我的歌单',
+        action: '登录',
+        onTap: () => login(context, session),
+      );
+    }
+    final lists = session.ordered(Prefs.of(context).pins);
+    bool mine(Json p) => p['owner'] == session.id;
+    final count = lists.where(mine).length;
+    final needle = query.trim().toLowerCase();
+    final results = lists.where((row) {
+      if (created != null && mine(row) != created) return false;
+      return needle.isEmpty ||
+          (row['title'] as String).toLowerCase().contains(needle) ||
+          (row['by'] as String? ?? '').toLowerCase().contains(needle);
+    }).toList();
+    if (order != _Order.original) {
+      final positions = {for (final (i, p) in results.indexed) p['id']: i};
+      results.sort((a, b) {
+        final cmp = order == _Order.count
+            ? (b['size'] as int? ?? 0).compareTo(a['size'] ?? 0)
+            : (a['title'] as String).toLowerCase().compareTo(
+                (b['title'] as String).toLowerCase(),
+              );
+        return cmp == 0
+            ? positions[a['id']]!.compareTo(positions[b['id']]!)
+            : cmp;
+      });
+    }
+    final filters = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final (kind, name, total) in [
+            (null, '全部', lists.length),
+            (true, '自建', count),
+            (false, '收藏', lists.length - count),
+          ])
+            ChoiceChip(
+              label: Text('$name  $total'),
+              selected: created == kind,
+              shape: const StadiumBorder(),
+              onSelected: (_) => setState(() => created = kind),
+            ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final short = box.maxHeight < 280;
+          final narrow = short || box.maxWidth < 600;
+          final inline =
+              short &&
+              box.maxWidth >= MediaQuery.textScalerOf(context).scale(660);
+          void start() => setState(() => editing = true);
+          void finish() => setState(() {
+            query = '';
+            editing = false;
+          });
+          void create() => editList(context, session);
+          return Column(
+            spacing: 8,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: editing
+                        ? TextField(
+                            autofocus: true,
+                            decoration: InputDecoration(
+                              hintText: '查找歌单或创建者',
+                              prefixIcon: const Icon(Icons.search_rounded),
+                              suffixIcon: IconButton(
+                                tooltip: '结束查找',
+                                onPressed: finish,
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ),
+                            onChanged: (v) => setState(() => query = v),
+                          )
+                        : Text(
+                            '我的歌单',
+                            style: narrow
+                                ? Theme.of(context).textTheme.headlineSmall
+                                : Theme.of(context).textTheme.headlineLarge,
+                          ),
+                  ),
+                  if (inline && lists.isNotEmpty) filters,
+                  if (!editing) ...[
+                    if (narrow)
+                      IconButton.filled(
+                        tooltip: '新建歌单',
+                        onPressed: create,
+                        icon: const Icon(Icons.add_rounded),
+                      )
+                    else
+                      FilledButton.icon(
+                        onPressed: create,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('新建歌单'),
+                      ),
+                    if (lists.isNotEmpty)
+                      if (narrow)
+                        IconButton.filledTonal(
+                          tooltip: '查找我的歌单',
+                          onPressed: start,
+                          icon: const Icon(Icons.search_rounded),
+                        )
+                      else
+                        FilledButton.tonalIcon(
+                          onPressed: start,
+                          icon: const Icon(Icons.search_rounded),
+                          label: const Text('查找歌单'),
+                        ),
+                  ],
+                  if (lists.length > 1)
+                    PopupMenuButton<_Order>(
+                      tooltip: '排序方式，${order.title}',
+                      initialValue: order,
+                      onSelected: (v) => setState(() => order = v),
+                      itemBuilder: (_) => [
+                        for (final o in _Order.values)
+                          CheckedPopupMenuItem(
+                            value: o,
+                            checked: order == o,
+                            child: Text(o.title),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          spacing: 6,
+                          children: [
+                            const Icon(Icons.sort_rounded),
+                            if (!narrow && !editing) const Text('排序'),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              if (!inline && lists.isNotEmpty) filters,
+              Expanded(
+                child: results.isNotEmpty
+                    ? CatalogRows(
+                        key: ValueKey((created, order, needle)),
+                        items: results,
+                        kind: 'playlist',
+                        short: short,
+                        library: true,
+                      )
+                    : session.syncing
+                    ? const Busy()
+                    : needle.isNotEmpty
+                    ? const Notice('没有找到相关歌单')
+                    : Notice(
+                        session.syncError ??
+                            switch (created) {
+                              true => '还没有自建歌单',
+                              false => '还没有收藏歌单',
+                              null => '还没有歌单',
+                            },
+                        action: '重试',
+                        onTap: session.refresh,
+                      ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

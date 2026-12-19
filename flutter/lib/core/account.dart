@@ -22,6 +22,59 @@ class Session extends ChangeNotifier {
   String? error;
   String? syncError;
   List<Json> lists = const [];
+  List<Json> get playlists =>
+      lists.where((row) => row['favorites'] != true).toList();
+
+  List<Json> ordered(List<int> pins) {
+    final pinnedIds = pins.toSet();
+    return [
+      ...pinned(pins),
+      ...playlists.where((row) => !pinnedIds.contains(row['id'])),
+    ];
+  }
+
+  List<Json> pinned(List<int> ids) {
+    final byId = {for (final row in playlists) row['id']: row};
+    return [for (final id in ids) ?byId[id]];
+  }
+
+  // A preview and the neighbours it preloads share the playlist order with
+  // the first page. Only keep the three live decks' ID lists in Dart.
+  final _previews = <int, Future<Json>>{};
+  Future<Json> playlistPreview(int id) {
+    final existing = _previews.remove(id);
+    if (existing != null) return _previews[id] = existing;
+    while (_previews.length >= 3) {
+      _previews.remove(_previews.keys.first);
+    }
+    late final Future<Json> load;
+    load = library('playlist', {'id': id, 'offset': 0, 'preview': true})
+        .then((value) => value as Json)
+        .catchError((Object e) {
+          if (_previews[id] == load) _previews.remove(id);
+          throw e;
+        });
+    return _previews[id] = load;
+  }
+
+  Future<Json> firstPage(int id) async {
+    final cached = _previews[id];
+    if (cached == null) {
+      return await library('playlist', {'id': id, 'offset': 0}) as Json;
+    }
+    final page = await cached;
+    final rows = page['tracks'] as List;
+    final ids = (page['ids'] as List?)?.cast<int>();
+    if (ids == null || ids.length <= rows.length) return page;
+    final more = await library('playlist_songs', {
+      'ids': ids.skip(rows.length).take(100 - rows.length).toList(),
+    }) as List;
+    return {
+      ...page,
+      'tracks': [...rows, ...more],
+    };
+  }
+
   List<Track> favorites = const [];
   Set<int> liked = {};
   final _editing = <int>{};
@@ -84,6 +137,7 @@ class Session extends ChangeNotifier {
     profile = user;
     unread = {};
     _hearts.clear();
+    _previews.clear();
     error = syncError = null;
     restoring = syncing = false;
     lists = const [];
@@ -144,6 +198,16 @@ class Session extends ChangeNotifier {
     final epoch = _epoch;
     final result = await library(section, {'owner': id, ...args});
     if (_epoch != epoch) throw const MusicError('账号已切换');
+    if (const {
+      'edit',
+      'delete',
+      'add',
+      'remove',
+      'edit_tracks',
+      'save',
+    }.contains(section)) {
+      _previews.clear();
+    }
     return result;
   }
 

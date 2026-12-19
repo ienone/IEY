@@ -1,0 +1,441 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/account.dart';
+import '../core/catalog.dart';
+import '../core/native.dart';
+import '../core/player.dart';
+import 'design.dart';
+import 'moving_label.dart';
+import 'shelf.dart';
+import 'workspace.dart';
+
+typedef _Preview = ({List<Track> rows, List<int> remaining, int total});
+
+class PlaylistDeck extends StatefulWidget {
+  const PlaylistDeck({super.key, required this.items});
+  final List<Json> items;
+  @override
+  State<PlaylistDeck> createState() => _DeckState();
+}
+
+class _DeckState extends State<PlaylistDeck> {
+  int index = 0, direction = 1;
+  bool restored = false;
+  Timer? preload;
+  Future<_Preview>? preview;
+  Json get current => relative(0);
+  Json relative(int delta) =>
+      widget.items[(index + delta) % widget.items.length];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!restored) {
+      final saved = PageStorage.maybeOf(context)?.readState(context) as int?;
+      index = (saved ?? 0).clamp(0, widget.items.length - 1);
+      restored = true;
+    }
+  }
+
+  void select(int delta) {
+    preload?.cancel();
+    setState(() {
+      if (delta != 0) direction = delta.sign;
+      index = (index + delta) % widget.items.length;
+      PageStorage.maybeOf(context)?.writeState(context, index);
+      preview = null;
+    });
+  }
+
+  Future<_Preview> load(Session session) async {
+    final id = current['id'];
+    final page = await session.playlistPreview(id);
+    if (mounted && current['id'] == id && widget.items.length > 1) {
+      preload?.cancel();
+      preload = Timer(const Duration(milliseconds: 500), () async {
+        for (final delta in [1, if (widget.items.length > 2) -1]) {
+          if (!mounted ||
+              current['id'] != id ||
+              !TickerMode.valuesOf(context).enabled) {
+            return;
+          }
+          try {
+            await session.playlistPreview(relative(delta)['id']);
+          } on MusicError {
+            // Retry in the foreground if the user actually picks this card.
+          }
+        }
+      });
+    }
+    final rows = tracks(page['tracks']);
+    final ids = (page['ids'] as List?)?.cast<int>() ?? const <int>[];
+    return (
+      rows: rows,
+      remaining: ids.skip(rows.length).toList(growable: false),
+      total: page['total'] as int,
+    );
+  }
+
+  @override
+  void dispose() {
+    preload?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = Workspace.of(context);
+    final item = current;
+    final args = {'id': item['id'], 'item': item};
+    final origin = PlaySource('playlist', item['title'], args);
+    void open() => w.go('playlist', item['title'], args);
+    return FutureBuilder(
+      future: preview ??= load(w.session),
+      builder: (context, snap) {
+        final ready = snap.connectionState == ConnectionState.done;
+        final page = ready ? snap.data : null;
+        final rows = page?.rows ?? const <Track>[];
+        final rest = page?.remaining ?? const <int>[];
+        final list = ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 290),
+          child: Center(
+            child: !ready
+                ? const Busy()
+                : snap.hasError
+                ? Notice('歌单加载失败', action: '重试', onTap: () => select(0))
+                : rows.isEmpty
+                ? const Notice('暂无曲目')
+                : SongPreview(
+                    rows,
+                    'playlist',
+                    item['title'],
+                    args: args,
+                    limit: 5,
+                    remaining: rest,
+                  ),
+          ),
+        );
+        return Column(
+          spacing: 16,
+          children: [
+            ShelfTitle(
+              '推荐歌单',
+              () => w.go('recommended', '推荐歌单'),
+              play: rows.isEmpty
+                  ? null
+                  : () => w.player.fromSource(origin, rows, remaining: rest),
+              playing: w.player.playing && w.player.owns(origin),
+            ),
+            LayoutBuilder(
+              builder: (context, box) {
+                final deck = _StackedDeck(
+                  width: math.min(248, box.maxWidth),
+                  item: item,
+                  rear: [
+                    for (var i = 1; i < math.min(widget.items.length, 3); i++)
+                      relative(i),
+                  ],
+                  index: index,
+                  count: widget.items.length,
+                  total: page?.total ?? item['size'],
+                  direction: direction,
+                  select: select,
+                  open: open,
+                );
+                return box.maxWidth >= 570
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 24,
+                        children: [
+                          deck,
+                          Expanded(child: list),
+                        ],
+                      )
+                    : Column(spacing: 16, children: [deck, list]);
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _StackedDeck extends StatefulWidget {
+  const _StackedDeck({
+    required this.item,
+    required this.rear,
+    required this.width,
+    required this.index,
+    required this.count,
+    required this.total,
+    required this.direction,
+    required this.select,
+    required this.open,
+  });
+  final Json item;
+  final List<Json> rear;
+  final double width;
+  final int index, count, direction;
+  final int? total;
+  final ValueChanged<int> select;
+  final VoidCallback open;
+  @override
+  State<_StackedDeck> createState() => _StackState();
+}
+
+class _StackState extends State<_StackedDeck> {
+  final coverFocus = FocusNode();
+
+  @override
+  void dispose() {
+    coverFocus.dispose();
+    super.dispose();
+  }
+
+  void move(int delta) {
+    coverFocus.requestFocus();
+    widget.select(delta);
+  }
+
+  Duration? lastWheel;
+  bool stepped = false, dragged = false;
+  double wheel = 0, drag = 0;
+  bool get single => widget.count <= 1;
+
+  void scroll(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || single) return;
+    final d = event.scrollDelta;
+    final amount = d.dx.abs() > d.dy.abs() ? d.dx : d.dy;
+    if (amount == 0) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (lastWheel == null ||
+          event.timeStamp - lastWheel! > const Duration(milliseconds: 220)) {
+        stepped = false;
+        wheel = 0;
+      }
+      lastWheel = event.timeStamp;
+      wheel += amount;
+      if (!stepped && wheel.abs() >= 3) {
+        move(wheel.sign.toInt());
+        stepped = true;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 280);
+    final item = widget.item;
+    final size = widget.width;
+    Widget cover(Json p, double side, int layer) => ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: AnimatedSwitcher(
+        duration: duration,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          final fade = FadeTransition(opacity: animation, child: child);
+          if (layer > 0) return fade;
+          final sign = child.key == ValueKey(item['id'])
+              ? widget.direction
+              : -widget.direction;
+          return SlideTransition(
+            position: Tween(
+              begin: Offset(0, sign / 6),
+              end: Offset.zero,
+            ).animate(animation),
+            child: fade,
+          );
+        },
+        child: Artwork(
+          p['cover'],
+          key: ValueKey(p['id']),
+          playlistId: p['id'],
+          size: side,
+          radius: 14,
+        ),
+      ),
+    );
+    final label = [
+      if ((widget.total ?? -1) >= 0) '${widget.total} 首',
+      if ((item['by'] as String?)?.isNotEmpty == true) item['by'],
+    ].join('　');
+    return CallbackShortcuts(
+      bindings: {
+        if (!single) ...{
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => move(-1),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => move(1),
+        },
+      },
+      child: SizedBox(
+        width: size,
+        child: Column(
+          spacing: 12,
+          children: [
+            Listener(
+              onPointerSignal: scroll,
+              child: GestureDetector(
+                dragStartBehavior: DragStartBehavior.down,
+                onVerticalDragStart: single
+                    ? null
+                    : (_) {
+                        drag = 0;
+                        dragged = false;
+                      },
+                onVerticalDragUpdate: single
+                    ? null
+                    : (e) {
+                        drag += e.delta.dy;
+                        if (!dragged && drag.abs() >= 56) {
+                          move(drag < 0 ? 1 : -1);
+                          dragged = true;
+                        }
+                      },
+                child: SizedBox(
+                  height: size + widget.rear.length * 12,
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      for (int i = widget.rear.length; i >= 1; i--)
+                        Positioned(
+                          key: ValueKey(i),
+                          left: i * 9.0,
+                          top: i * 30.0,
+                          child: Semantics(
+                            label: '预览${widget.rear[i - 1]['title']}',
+                            button: true,
+                            child: InkWell(
+                              onTap: () => move(i),
+                              child: Stack(
+                                children: [
+                                  cover(widget.rear[i - 1], size - 18 * i, i),
+                                  Positioned.fill(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: c.surface.withValues(
+                                          alpha: .16 * i,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      Semantics(
+                        button: true,
+                        label: '打开${item['title']}',
+                        customSemanticsActions: single
+                            ? null
+                            : {
+                                const CustomSemanticsAction(
+                                  label: '上一张歌单',
+                                ): () =>
+                                    move(-1),
+                                const CustomSemanticsAction(
+                                  label: '下一张歌单',
+                                ): () =>
+                                    move(1),
+                              },
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          focusNode: coverFocus,
+                          onTap: widget.open,
+                          child: cover(item, size, 0),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: widget.open,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 3,
+                        children: [
+                          MovingLabel(
+                            item['title'],
+                            maxLines: 2,
+                            hoverOnly: true,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          if (label.isNotEmpty)
+                            MovingLabel(
+                              label,
+                              hoverOnly: true,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: c.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (!single) ...[
+                  IconButton(
+                    tooltip: '上一张歌单',
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    onPressed: () => move(-1),
+                  ),
+                  SizedBox(
+                    width: 36,
+                    height: 4,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: c.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                      child: AnimatedAlign(
+                        duration: duration,
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment(
+                          widget.index * 2 / (widget.count - 1) - 1,
+                          0,
+                        ),
+                        child: Container(
+                          width: 12,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: c.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '下一张歌单',
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    onPressed: () => move(1),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

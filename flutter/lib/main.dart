@@ -15,6 +15,7 @@ import 'ui/pair.dart';
 import 'core/desktop.dart';
 import 'ui/design.dart';
 import 'ui/dashboard.dart';
+import 'ui/home.dart';
 import 'ui/library.dart';
 import 'ui/queue.dart';
 import 'ui/login.dart';
@@ -22,6 +23,7 @@ import 'ui/now_playing.dart';
 import 'ui/listening_pane.dart';
 import 'ui/workspace.dart';
 import 'ui/collection.dart';
+import 'ui/saved_playlists.dart';
 import 'ui/feed.dart';
 
 void main() => runApp(IeyApp(catalog: Catalog(), restore: true, resume: true));
@@ -221,6 +223,7 @@ class _HomeState extends State<Home> {
             starting ? roots[widget.prefs.get("startup") ?? 0] : roots.first,
           );
         search.clear();
+        player.radio.reset();
         player.clear();
         resume?.switchAccount(session.id, prefs: widget.prefs).then((_) {
           if (mounted &&
@@ -567,48 +570,30 @@ class _HomeState extends State<Home> {
         );
       case 'daily':
         return Library(
-          title: '今日推荐',
+          title: session.id == null ? '推荐新歌' : '每日推荐',
           songs: songs,
           player: player,
           retry: () => setState(() => songs = homeSongs()),
-          header: Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => visit(const Destination('dates', '历史推荐')),
-              child: const Text('历史推荐'),
-            ),
-          ),
+          header: session.id == null
+              ? null
+              : Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => visit(const Destination('dates', '历史推荐')),
+                    child: const Text('历史推荐'),
+                  ),
+                ),
         );
       case 'home':
-        if (session.id != null) {
-          return Dashboard(
-            key: ValueKey(session.id),
-            daily: songs,
-            retry: () => setState(() => songs = homeSongs()),
-          );
-        }
-        return Library(
+        return Dashboard(
           key: ValueKey(session.id),
-          title: '新歌推荐',
-          songs: songs,
-          player: player,
+          daily: songs,
           retry: () => setState(() => songs = homeSongs()),
-          header: Column(
-            children: [
-              if (session.error != null)
-                Notice(session.error!, action: '重试', onTap: session.restore),
-
-              Charts(
-                future: charts,
-                retry: () => setState(() => charts = widget.catalog.charts()),
-                open: (c) =>
-                    visit(Destination('playlist', c.title, {'id': c.id})),
-              ),
-            ],
-          ),
         );
       case 'settings':
         return SettingsPage(player);
+      case 'userplaylists':
+        return const SavedPlaylists();
       case 'mine':
         return const Collection();
       case 'queue':

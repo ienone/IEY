@@ -4,7 +4,7 @@ import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/stage.dart';
 import 'package:iey_flutter/ui/workspace.dart';
-import 'package:iey_flutter/ui/collection.dart';
+import 'package:iey_flutter/ui/catalog_tiles.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/account.dart';

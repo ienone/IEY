@@ -147,36 +147,43 @@ class PlaybackToggle extends StatelessWidget {
   final bool playing, busy, retry, radio;
   final VoidCallback? toggle;
   @override
-  Widget build(BuildContext context) => IconButton.filled(
-    tooltip: retry
-        ? '重新播放'
-        : playing
-        ? '暂停'
-        : '播放',
-    style: IconButton.styleFrom(
-      fixedSize: const Size.square(48),
-      padding: EdgeInsets.zero,
-      animationDuration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 300),
-      shape: MaterialShapeBorder(
-        shape: radio
-            ? playing
-                  ? MaterialShapes.softBurst
-                  : MaterialShapes.cookie12Sided
-            : playing
-            ? MaterialShapes.cookie12Sided
-            : MaterialShapes.square,
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton.filled(
+      tooltip: radio
+          ? (playing ? '暂停私人 FM' : '播放私人 FM')
+          : retry
+          ? '重新播放'
+          : playing
+          ? '暂停'
+          : '播放',
+      style: IconButton.styleFrom(
+        fixedSize: Size.square(radio ? 72 : 48),
+        backgroundColor: radio && playing ? colors.tertiary : null,
+        foregroundColor: radio && playing ? colors.onTertiary : null,
+        padding: EdgeInsets.zero,
+        animationDuration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        shape: MaterialShapeBorder(
+          shape: radio
+              ? playing
+                    ? MaterialShapes.softBurst
+                    : MaterialShapes.cookie12Sided
+              : playing
+              ? MaterialShapes.cookie12Sided
+              : MaterialShapes.square,
+        ),
       ),
-    ),
-    onPressed: busy ? null : toggle,
-    icon: busy
-        ? const SizedBox.square(dimension: 24, child: Busy())
-        : Icon(
-            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: 23,
-          ),
-  );
+      onPressed: busy ? null : toggle,
+      icon: busy
+          ? const SizedBox.square(dimension: 24, child: Busy())
+          : Icon(
+              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              size: radio ? 36 : 23,
+            ),
+    );
+  }
 }
 
 class VolumeMenu extends StatefulWidget {

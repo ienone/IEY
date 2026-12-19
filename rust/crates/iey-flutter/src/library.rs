@@ -83,7 +83,7 @@ pub enum Library {
         mode: String,
         played: Vec<u64>,
         discarded: Vec<u64>,
-        current_id: u64,
+        current_id: Option<u64>,
         fallback: bool,
     },
     Record {
@@ -146,6 +146,8 @@ pub enum Library {
     Playlist {
         id: u64,
         offset: usize,
+        #[serde(default)]
+        preview: bool,
     },
     Lyrics {
         id: u64,
@@ -346,7 +348,7 @@ pub async fn execute(request: Library) -> JsonResult {
             let slots = iey_core::playback::radio_candidates(
                 batch.iter().map(|t| t.id).collect(),
                 discarded,
-                Some(current_id),
+                current_id,
                 played,
                 fallback,
             );
@@ -495,9 +497,13 @@ pub async fn execute(request: Library) -> JsonResult {
             ),
         },
         PlaylistSongs { ids } => tracks(api.playlist_songs(ids).await.map_err(failure)?),
-        Playlist { id, offset } => {
+        Playlist {
+            id,
+            offset,
+            preview,
+        } => {
             let p = api
-                .playlist_detail(id, offset, 100)
+                .playlist_detail(id, offset, if preview { 5 } else { 100 })
                 .await
                 .map_err(failure)?;
             json!({
