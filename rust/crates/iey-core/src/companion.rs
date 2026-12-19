@@ -52,7 +52,7 @@ impl IeyCore {
         Ok(self.response(epoch, response)?.to_string())
     }
 
-    pub async fn song_context(&self, song: u64, section: String) -> Result<String> {
+    pub async fn song_context(&self, song: u64, section: String) -> Result<crate::SongInfo> {
         let (epoch, base) = self.snapshot()?;
         let id = song.to_string();
         let query = base.param("id", &id).param("ids", &id).param("limit", "6");
@@ -62,7 +62,7 @@ impl IeyCore {
             "playlists" => self.client.simi_playlist(&query).await,
             _ => return Err(invalid("unknown song context")),
         };
-        Ok(self.response(epoch, response)?.to_string())
+        Ok(crate::song_info::parse(&self.response(epoch, response)?))
     }
 
     pub async fn inbox(

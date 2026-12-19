@@ -13,15 +13,17 @@ interface PublicProfiles {
 internal fun String.secureArtwork() = if (startsWith("http://")) "https://" + removePrefix("http://") else this
 internal fun JsonObject.artwork() = text("coverImgUrl", "picUrl", "coverUrl", "imgUrl", "avatarUrl")?.secureArtwork()
 
-internal fun JsonObject.contextPlaylists() = rows("playlists").mapNotNull {
-    PlaylistSummary(it.id("id") ?: return@mapNotNull null, it.text("name") ?: return@mapNotNull null,
-        it.text("trackCount")?.toLongOrNull() ?: 0, it.artwork())
-}
+data class SongInfo(
+    val publishedMs: Long? = null,
+    val aliases: List<String> = emptyList(),
+    val credits: Map<String, List<String>> = emptyMap(),
+    val playlists: List<PlaylistSummary> = emptyList(),
+)
 
 interface CompanionRepository {
     suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject
     suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): JsonObject
-    suspend fun songContext(id: ULong, section: String): JsonObject
+    suspend fun songContext(id: ULong, section: String): SongInfo
 }
 
 internal suspend fun <T> optional(load: suspend () -> T): T? = try {

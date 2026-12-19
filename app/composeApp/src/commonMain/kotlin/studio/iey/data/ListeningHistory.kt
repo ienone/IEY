@@ -24,11 +24,11 @@ data class LocalPlayHistory(
     // Only the latest 100 entries need artwork and track metadata.
     fun adding(newest: List<RecentPlay>): LocalPlayHistory {
         if (!enabled || newest.isEmpty()) return this
-        val all = (newest + plays).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
-        val recent = all.take(100)
+        val all = newest + plays
+        val (recent, evicted) = orderHistory(all)
         val archived = older.toMutableMap()
         for (play in recent) archived.remove(play.track.id)
-        for (play in all.drop(100)) play.stats()?.let { archived[play.track.id] = it }
+        for (play in evicted) play.stats()?.let { archived[play.track.id] = it }
         return copy(plays = recent, older = archived)
     }
 }
@@ -115,3 +115,5 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
         }
     }
 }
+
+internal expect fun orderHistory(rows: List<RecentPlay>): Pair<List<RecentPlay>, List<RecentPlay>>

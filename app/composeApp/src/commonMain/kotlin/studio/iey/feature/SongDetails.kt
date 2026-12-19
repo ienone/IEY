@@ -13,7 +13,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
-import kotlinx.serialization.json.*
 import kotlin.time.Instant
 import studio.iey.data.*
 import studio.iey.navigation.*
@@ -21,30 +20,10 @@ import studio.iey.navigation.*
 private fun dateLabel(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
 
 private val factSections = listOf("metadata", "credits")
-private val factTitles = setOf("作词", "作曲", "编曲", "制作人", "录音", "录音师", "混音", "混音师",
-    "母带工程师", "和声", "曲风", "语种", "BPM", "发行时间")
-
-private fun songFacts(root: JsonObject): Map<String, String> = buildMap {
-    val song = root.rows("songs").firstOrNull()
-    song?.text("publishTime")?.toLongOrNull()?.takeIf { it > 0 }?.let { put("发行日期", dateLabel(it)) }
-    (song?.get("alia") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        ?.joinToString(" / ")?.takeIf(String::isNotBlank)?.let { put("别名", it) }
-    val wiki = root.obj("data").rows("blocks").firstOrNull { it.text("bizCode") == "songDetailNewSongWiki" }
-        ?.obj("rnData") ?: return@buildMap
-    val values = mutableMapOf<String, MutableSet<String>>()
-    for (block in wiki.rows("blocks")) {
-        val code = block.text("blockCode")
-        if (code != "wikiSubBlockSongInfoVo" && code != "wikiSubBlockBaseInfoVo") continue
-        for (item in block.obj("blockInfo").rows("wikiSubElementVos")) {
-            val title = item.text("title") ?: continue
-            if (title !in factTitles) continue
-            val parts = item.rows("wikiSubMetaVos").mapNotNull { it.text("text") }
-                .ifEmpty { listOfNotNull(item.text("content")) }
-            if (title == "BPM" && (parts.firstOrNull()?.toDoubleOrNull() ?: 0.0) <= 0) continue
-            if (parts.isNotEmpty()) values.getOrPut(title) { linkedSetOf() }.addAll(parts)
-        }
-    }
-    values.forEach { (title, parts) ->
+private fun songFacts(info: SongInfo): Map<String, String> = buildMap {
+    info.publishedMs?.let { put("发行日期", dateLabel(it)) }
+    if (info.aliases.isNotEmpty()) put("别名", info.aliases.joinToString(" / "))
+    info.credits.forEach { (title, parts) ->
         put(if (title == "发行时间") "发行日期" else title, parts.joinToString(" / "))
     }
 }
@@ -106,7 +85,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
                         if (data != null) cache.sections[section] = data else if (section == "metadata") failed = true
                     }
                     if (cache.lists == null) launch {
-                        cache.lists = optional { api.songContext(song.id, "playlists").contextPlaylists() }
+                        cache.lists = optional { api.songContext(song.id, "playlists").playlists }
                     }
                 }
                 launch { s.loadAllTimeRanking() }

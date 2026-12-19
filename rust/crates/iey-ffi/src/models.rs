@@ -314,3 +314,23 @@ struct RoomSnapshot {
     play: Option<TogetherPlay>,
     order: Vec<u64>,
 }
+
+pub use iey_core::{history::RecentOrder, SongFact, SongInfo};
+#[uniffi::remote(Record)]
+struct SongFact {
+    title: String,
+    values: Vec<String>,
+}
+#[uniffi::remote(Record)]
+struct SongInfo {
+    song_id: Option<u64>,
+    published_ms: Option<i64>,
+    aliases: Vec<String>,
+    credits: Vec<SongFact>,
+    playlists: Vec<PlaylistSummary>,
+}
+#[uniffi::remote(Record)]
+struct RecentOrder {
+    current: Vec<u32>,
+    archived: Vec<u32>,
+}

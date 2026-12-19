@@ -41,7 +41,7 @@ class AppFlowTest {
     private val emptyCompanion = object : CompanionRepository {
         override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) = buildJsonObject {}
         override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = buildJsonObject {}
-        override suspend fun songContext(id: ULong, section: String) = buildJsonObject {}
+        override suspend fun songContext(id: ULong, section: String) = SongInfo()
     }
 
     private class Rooms(private val songs: List<TrackSummary>) : TogetherRepository {
@@ -471,11 +471,8 @@ class AppFlowTest {
     }
 
     @Test
-    fun sharedSongsAndPlaylistsKeepArtworkAndLinks() {
+    fun sharedSongsKeepArtworkAndLinks() {
         fun json(raw: String) = Json.parseToJsonElement(raw).jsonObject
-        val list = json("""{"playlists":[{"id":12,"name":"深夜","coverImgUrl":"http://p1.music.126.net/a.jpg"}]}""")
-            .contextPlaylists().single()
-        assertEquals("https://p1.music.126.net/a.jpg", list.coverUrl)
         val card = json("""{"time":120,"msg":{"msg":"晚安","song":{"id":13,"name":"月光",
             "ar":[{"name":"甲"},{"name":"乙"}],"al":{"picUrl":"http://p2.music.126.net/b.jpg"}}}}""").letter(1u, false)
         assertEquals("晚安", card.text)

@@ -162,3 +162,8 @@ impl IeyCore {
         success(res.map_err(sdk_error)?)
     }
 }
+
+pub mod history;
+mod song_info;
+pub use lyrics::local_lyrics;
+pub use song_info::{SongFact, SongInfo};

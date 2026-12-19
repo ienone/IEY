@@ -47,7 +47,9 @@ class RustIeyRepository(
         }
 
     override suspend fun songContext(id: ULong, section: String) = withContext(Dispatchers.IO) {
-        Json.parseToJsonElement(core.songContext(id, section)).jsonObject
+        val data = core.songContext(id, section)
+        SongInfo(data.publishedMs, data.aliases, data.credits.associate { it.title to it.values },
+            data.playlists.map { it.toPlaylist() })
     }
 
     private val qrLock = Mutex()
@@ -342,22 +344,6 @@ class RustIeyRepository(
 
     override suspend fun lyrics(id: ULong) = withContext(Dispatchers.IO) { core.lyrics(id).toDocument() }
 
-    private fun studio.iey.bindings.LyricDocument.toDocument() =
-            LyricDocument(
-                lines.map { line ->
-                    LyricLine(
-                        line.startMs.toLong(),
-                        line.durationMs?.toLong(),
-                        line.text,
-                        line.words.map {
-                            WordTiming(it.startMs.toLong(), it.durationMs.toLong(), it.text)
-                        },
-                        line.translation,
-                        line.romanization,
-                    )
-                }
-            )
-
     override suspend fun songQualities(id: ULong) = withContext(Dispatchers.IO) {
         core.songQualities(id).mapTo(mutableSetOf()) { level ->
             Quality.entries.first { it.name.equals(level.name, ignoreCase = true) }
@@ -530,3 +516,19 @@ private fun Int.pageValue(): UInt {
     require(this >= 0) { "分页参数不能为负数" }
     return toUInt()
 }
+
+internal fun studio.iey.bindings.LyricDocument.toDocument() =
+    LyricDocument(
+        lines.map { line ->
+            LyricLine(
+                line.startMs.toLong(),
+                line.durationMs?.toLong(),
+                line.text,
+                line.words.map {
+                    WordTiming(it.startMs.toLong(), it.durationMs.toLong(), it.text)
+                },
+                line.translation,
+                line.romanization,
+            )
+        }
+    )

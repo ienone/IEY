@@ -28,7 +28,7 @@ fn lrc_stamp(tag: &str) -> Result<u64> {
     let (m, s) = tag
         .split_once(':')
         .ok_or_else(|| invalid("invalid LRC time"))?;
-    let (s, frac) = s.split_once('.').unwrap_or((s, ""));
+    let (s, frac) = s.split_once(['.', ':']).unwrap_or((s, ""));
     if frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid("invalid LRC fraction"));
     }
@@ -275,4 +275,23 @@ mod tests {
         assert!(document(json!({"lrc":{"lyric":"broken"}})).is_err());
         assert!(document(json!({"nolyric": true})).unwrap().lines.is_empty());
     }
+}
+
+pub fn local_lyrics(source: &str) -> LyricDocument {
+    let mut lines = readable_lrc(source).unwrap_or_default();
+    lines.retain(|line| line.start_ms <= i64::MAX as u64);
+    for line in &mut lines {
+        line.text = line.text.trim().to_owned();
+    }
+    lines.sort_by_key(|line| line.start_ms);
+    LyricDocument { lines }
+}
+#[test]
+fn local_offset_multiple_timestamps_and_colon_fraction() {
+    let doc = local_lyrics("[offset:100]\n[00:05:12][00:01.3] A\ninvalid\n[00:02]B");
+    assert_eq!(
+        doc.lines.iter().map(|l| l.start_ms).collect::<Vec<_>>(),
+        [1200, 1900, 5020]
+    );
+    assert_eq!(doc.lines[0].text, "A");
 }

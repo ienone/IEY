@@ -187,7 +187,7 @@ forward_core! {
     fn room_action(owner: u64, action: String, payload: String) -> String;
     fn inbox(owner: u64, section: String, peer: u64, cursor: i64, message: String) -> String;
     fn public_profile(user: u64) -> String;
-    fn song_context(song: u64, section: String) -> String;
+    fn song_context(song: u64, section: String) -> SongInfo;
     fn together_tracks(owner: u64, ids: Vec<u64>) -> Vec<TrackSummary>;
     fn toplists() -> Vec<PlaylistSummary>;
     fn track_detail(song: u64) -> TrackSummary;
@@ -465,5 +465,38 @@ impl DesktopAudioEngine {
     }
     pub fn snapshot(&self) -> PlaybackSnapshot {
         self.inner.snapshot()
+    }
+}
+
+#[uniffi::export]
+pub fn local_lyrics(source: String) -> LyricDocument {
+    iey_core::local_lyrics(&source)
+}
+#[uniffi::export]
+pub fn recent_order(ids: Vec<u64>, times: Vec<i64>) -> RecentOrder {
+    iey_core::history::recent_order(&ids, &times)
+}
+#[derive(uniffi::Object, Default)]
+pub struct ListenClock(std::sync::Mutex<iey_core::history::HeardTime>);
+#[uniffi::export]
+impl ListenClock {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+    pub fn discontinuity(&self) {
+        self.0.lock().unwrap().discontinuity()
+    }
+    pub fn reset(&self) {
+        *self.0.lock().unwrap() = Default::default()
+    }
+    pub fn sample(&self, selection: i32, owner: Option<u64>, position: i64, playing: bool) {
+        self.0
+            .lock()
+            .unwrap()
+            .sample(selection, owner, position, playing)
+    }
+    pub fn finish(&self, selection: i32, owner: Option<u64>) -> u32 {
+        self.0.lock().unwrap().finish(selection, owner)
     }
 }

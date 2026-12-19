@@ -100,18 +100,6 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
         val file = location(id)?.let(::File)?.takeIf { it.isAbsolute } ?: return@withContext LyricDocument(emptyList())
         val lrc = file.resolveSibling(file.nameWithoutExtension + ".lrc")
         if (!lrc.isFile || lrc.length() > 2_000_000) return@withContext LyricDocument(emptyList())
-        val stamp = Regex("""\[(\d+):(\d{2})(?:[.:](\d{1,3}))?]""")
-        val lines = lrc.readLines().flatMap { line ->
-            val words = stamp.replace(line, "").trim()
-            stamp.findAll(line).mapNotNull { match ->
-                val (min, sec, fraction) = match.destructured
-                val minutes = min.toLongOrNull() ?: return@mapNotNull null
-                val remainder = sec.toLong() * 1000 + fraction.padEnd(3, '0').toLong()
-                if (minutes > (Long.MAX_VALUE - remainder) / 60000) return@mapNotNull null
-                val ms = minutes * 60000 + remainder
-                LyricLine(ms, null, words, emptyList(), null)
-            }.toList()
-        }
-        LyricDocument(lines.sortedBy { it.startMs })
+        studio.iey.bindings.localLyrics(lrc.readText()).toDocument()
     }
 }
