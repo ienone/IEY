@@ -125,10 +125,10 @@ void main() {
       await visible(find.byType(Stage));
       await tester.pump(const Duration(milliseconds: 900));
       await tester.tap(find.byTooltip('歌词时间'));
-      await visible(find.text('提前 0.1 秒'));
-      await tester.tap(find.text('提前 0.1 秒'));
+      await visible(find.text('提前 0.2 秒'));
+      await tester.tap(find.text('提前 0.2 秒'));
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('提前 0.1 秒'), findsNWidgets(2));
+      expect(find.text('提前 0.2 秒'), findsNWidgets(2));
       await tester.tap(find.text('重置'));
       await tester.tap(find.text('完成'));
       await tester.pump(const Duration(milliseconds: 400));

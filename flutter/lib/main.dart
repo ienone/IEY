@@ -402,7 +402,7 @@ class _HomeState extends State<Home> {
                     (page.args['item'] as Json?)?['cover'],
                   _ => song?.cover,
                 },
-                child: body(),
+                child: body(sidebarLyrics: split && kind == 'lyrics'),
               ),
             ),
           ),
@@ -462,6 +462,7 @@ class _HomeState extends State<Home> {
                             catalog: widget.catalog,
                           ),
                           _ => Lyrics(
+                            pinned: true,
                             key: ObjectKey(song),
                             track: song,
                             player: player,
@@ -478,7 +479,7 @@ class _HomeState extends State<Home> {
     );
   }
 
-  Widget body() {
+  Widget body({required bool sidebarLyrics}) {
     if (session.restoring) return const Busy();
     switch (page.kind) {
       case 'discovery':
@@ -533,7 +534,7 @@ class _HomeState extends State<Home> {
       case 'mine':
         return const Collection();
       case 'stage':
-        return const Stage();
+        return Stage(sidebarLyrics: sidebarLyrics);
       case 'queue':
         return const QueuePanel();
       case 'likes':

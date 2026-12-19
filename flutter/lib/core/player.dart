@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'catalog.dart';
 import 'account.dart' show library, tracks;
 import 'native.dart';
+import 'lyrics.dart';
 import 'timeline.dart';
 export 'timeline.dart' show PlaySource;
 
@@ -44,9 +45,16 @@ class Player extends ChangeNotifier {
   DateTime? stopAt;
 
   bool remember = true;
+  final lyrics = LyricSource();
   String subtitle = 'translation';
-  void selectSubtitle(String value) {
-    subtitle = value;
+  bool get translations => subtitle == 'translation' || subtitle == 'both';
+  bool get romanization => subtitle == 'romanization' || subtitle == 'both';
+  void setDetails({bool? translation, bool? reading}) {
+    final showTranslation = translation ?? translations;
+    final showReading = reading ?? romanization;
+    subtitle = showTranslation
+        ? (showReading ? 'both' : 'translation')
+        : (showReading ? 'romanization' : 'original');
     notifyListeners();
   }
 
@@ -83,6 +91,7 @@ class Player extends ChangeNotifier {
       'translation',
       'romanization',
       'original',
+      'both',
     ].contains(data['subtitle'])) {
       subtitle = data['subtitle'];
     }
@@ -302,6 +311,7 @@ class Player extends ChangeNotifier {
     _ticker?.cancel();
     _sleep?.cancel();
     stopAt = null;
+    lyrics.clear();
     order.clear();
     _discarded.clear();
     _refill = null;
@@ -635,6 +645,7 @@ class Player extends ChangeNotifier {
     _ready = false;
     _ticker?.cancel();
     _sleep?.cancel();
+    lyrics.clear();
     order.clear();
     clock.dispose();
     super.dispose();
