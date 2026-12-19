@@ -1,4 +1,9 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
+
+import 'motion.dart';
 
 import '../core/player.dart';
 import 'design.dart';
@@ -131,7 +136,7 @@ class VolumeButton extends StatelessWidget {
   );
 }
 
-class PlaybackToggle extends StatelessWidget {
+class PlaybackToggle extends StatefulWidget {
   const PlaybackToggle({
     super.key,
     required this.playing,
@@ -139,51 +144,176 @@ class PlaybackToggle extends StatelessWidget {
     this.busy = false,
     this.retry = false,
     this.radio = false,
+    this.clock,
     this.label,
   });
   final bool playing, busy, retry, radio;
   final String? label;
   final VoidCallback? toggle;
+  final ValueListenable<Clock>? clock;
+
+  @override
+  State<PlaybackToggle> createState() => _PlaybackToggleState();
+}
+
+class _PlaybackToggleState extends State<PlaybackToggle>
+    with SingleTickerProviderStateMixin {
+  final states = WidgetStatesController();
+  // One cycle of sin(0.3 * elapsedSeconds). The queue shows progress on
+  // a stationary outline and needs no decorative frames.
+  late final phase = AnimationController(
+    vsync: this,
+    duration: const Duration(microseconds: 20943951),
+  );
+  bool reduced = false, pressed = false;
+  @override
+  void initState() {
+    super.initState();
+    states.addListener(() {
+      // IconButton can clear its pressed state while rebuilding (buffering).
+      final down = states.value.contains(WidgetState.pressed);
+      if (pressed == down) return;
+      Future.microtask(() {
+        if (mounted) {
+          setState(() => pressed = states.value.contains(WidgetState.pressed));
+        }
+      });
+    });
+  }
+
+  void sync() {
+    final active = widget.playing && !reduced && widget.clock == null;
+    if (active && !phase.isAnimating) phase.repeat();
+    if (!active && phase.isAnimating) phase.stop();
+    if (reduced) phase.value = 0;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    sync();
+  }
+
+  @override
+  void didUpdateWidget(PlaybackToggle old) {
+    super.didUpdateWidget(old);
+    sync();
+  }
+
+  @override
+  void dispose() {
+    states.dispose();
+    phase.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return IconButton.filled(
-      tooltip:
-          label ??
-          (radio
-              ? (playing ? '暂停私人 FM' : '播放私人 FM')
-              : retry
-              ? '重新播放'
-              : playing
-              ? '暂停'
-              : '播放'),
-      style: IconButton.styleFrom(
-        fixedSize: Size.square(radio ? 72 : 48),
-        backgroundColor: radio && playing ? colors.tertiary : null,
-        foregroundColor: radio && playing ? colors.onTertiary : null,
-        padding: EdgeInsets.zero,
-        animationDuration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
-        shape: MaterialShapeBorder(
-          shape: radio
-              ? playing
-                    ? MaterialShapes.softBurst
-                    : MaterialShapes.cookie12Sided
-              : playing
-              ? MaterialShapes.cookie12Sided
-              : MaterialShapes.square,
+    final radio = widget.radio, playing = widget.playing;
+    final label =
+        widget.label ??
+        (radio
+            ? (playing ? '暂停私人 FM' : '播放私人 FM')
+            : widget.retry
+            ? '重新播放'
+            : playing
+            ? '暂停'
+            : '播放');
+    final icon = widget.busy
+        ? const SizedBox.square(dimension: 24, child: Busy())
+        : Icon(
+            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            size: radio ? 30 : 20,
+          );
+    final start = MaterialShapeBorder(
+      shape: radio ? MaterialShapes.cookie12Sided : MaterialShapes.square,
+    );
+    final end = MaterialShapeBorder(
+      shape: radio ? MaterialShapes.softBurst : MaterialShapes.cookie12Sided,
+    );
+    return SpringProgress(
+      active: pressed,
+      spring: Springs.expressiveFastSpatial,
+      builder: (context, t, child) =>
+          Transform.scale(scale: 1 - .05 * t, child: child),
+      child: RepaintBoundary(
+        child: SpringProgress(
+          active: playing,
+          spring: widget.clock == null
+              ? Springs.expressiveDefaultSpatial
+              : Springs.expressiveFastSpatial,
+          builder: (context, t, _) {
+            final shape = OutlinedBorder.lerp(start, end, t)!;
+            double angle() =>
+                math.sin(2 * math.pi * phase.value) * math.pi / 20 * t;
+            return AnimatedBuilder(
+              animation: phase,
+              builder: (context, child) =>
+                  Transform.rotate(angle: angle(), child: child),
+              child: CustomPaint(
+                foregroundPainter: widget.clock == null
+                    ? null
+                    : _KeyProgress(widget.clock!, shape, colors.onPrimary),
+                child: IconButton.filled(
+                  statesController: states,
+                  tooltip: label,
+                  style: IconButton.styleFrom(
+                    fixedSize: Size.square(radio ? 72 : 48),
+                    backgroundColor: radio && playing ? colors.tertiary : null,
+                    foregroundColor: radio && playing
+                        ? colors.onTertiary
+                        : null,
+                    padding: EdgeInsets.zero,
+                    animationDuration: Duration.zero,
+                    shape: shape,
+                  ),
+                  onPressed: widget.busy ? null : widget.toggle,
+                  icon: AnimatedBuilder(
+                    animation: phase,
+                    builder: (context, child) =>
+                        Transform.rotate(angle: -angle(), child: child),
+                    child: icon,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
-      onPressed: busy ? null : toggle,
-      icon: busy
-          ? const SizedBox.square(dimension: 24, child: Busy())
-          : Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              size: radio ? 36 : 23,
-            ),
     );
   }
+}
+
+class _KeyProgress extends CustomPainter {
+  _KeyProgress(this.clock, this.shape, this.ink) : super(repaint: clock);
+  final ValueListenable<Clock> clock;
+  final OutlinedBorder shape;
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final time = clock.value;
+    if (time.duration <= 0) return;
+    final path = shape.getOuterPath((Offset.zero & size).deflate(3));
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2
+      ..color = ink.withValues(alpha: .23);
+    canvas.drawPath(path, stroke);
+    final portion = (time.position / time.duration).clamp(0.0, 1.0);
+    if (portion == 0) return;
+    final edge = path.computeMetrics(forceClosed: true).first;
+    canvas.drawPath(
+      edge.extractPath(0, edge.length * portion),
+      stroke..color = ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KeyProgress old) =>
+      old.clock != clock || old.shape != shape || old.ink != ink;
 }
 
 class VolumeMenu extends StatefulWidget {

@@ -417,6 +417,7 @@ class _Current extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           PlaybackToggle(
+            clock: player.clock,
             playing: player.playing,
             busy: player.busy,
             toggle: player.toggle,

@@ -13,6 +13,7 @@ import '../core/native.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'design.dart';
+import 'motion.dart';
 import 'timed_lyric.dart';
 import 'workspace.dart';
 
@@ -107,6 +108,34 @@ class _SyncedLyrics extends StatefulWidget {
 class _SyncedLyricsState extends State<_SyncedLyrics> {
   final scroll = ScrollController(keepScrollOffset: false);
   final viewport = GlobalKey();
+  final lag = ValueNotifier(0.0);
+  bool get centered => widget.panel.pinned || !widget.panel.compact;
+  double get anchor => centered ? .5 : .38;
+  int transition = 0;
+
+  Future<void> glide(double destination) async {
+    final ticket = ++transition;
+    final start = scroll.offset, distance = destination - start;
+    void updateLag() {
+      if (ticket != transition || !scroll.hasClients || !following) return;
+      final t = ((scroll.offset - start) / distance).clamp(0.0, 1.0);
+      lag.value = distance * t * (1 - t);
+    }
+
+    scroll.addListener(updateLag);
+    try {
+      final curve = MotionCurve.slow;
+      await scroll.animateTo(
+        destination,
+        duration: curve.duration,
+        curve: curve,
+      );
+    } finally {
+      scroll.removeListener(updateLag);
+      if (mounted && ticket == transition) lag.value = 0;
+    }
+  }
+
   static const center = ValueKey('current-lyrics');
   Timer? resume;
   bool following = true;
@@ -167,10 +196,13 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
       }
       final box = viewport.currentContext!.findRenderObject() as RenderBox;
       final middle = row
-          .localToGlobal(Offset(0, row.size.height / 2), ancestor: box)
+          .localToGlobal(
+            Offset(0, centered ? row.size.height / 2 : 0),
+            ancestor: box,
+          )
           .dy;
       final pos = scroll.position;
-      final y = (scroll.offset + middle - box.size.height / 2).clamp(
+      final y = (scroll.offset + middle - box.size.height * anchor).clamp(
         pos.minScrollExtent,
         pos.maxScrollExtent,
       );
@@ -178,11 +210,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
         if (jump || reduced || (y - scroll.offset).abs() > box.size.height) {
           scroll.jumpTo(y);
         } else {
-          scroll.animateTo(
-            y,
-            duration: const Duration(milliseconds: 365),
-            curve: Curves.easeOutCubic,
-          );
+          unawaited(glide(y));
         }
       }
       jump = false;
@@ -216,6 +244,8 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   @override
   void dispose() {
     player.clock.removeListener(tick);
+    transition++;
+    lag.dispose();
     resume?.cancel();
     scroll.dispose();
     super.dispose();
@@ -244,40 +274,47 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
           copyLines(context, panel.track, widget.cues, i, player.translations);
       final canCopy = cue.gap == null;
       final distance = active < 0 ? 100 : (active - i).abs();
-      return Semantics(
+      return ValueListenableBuilder(
         key: rowKey(i),
-        selected: i == active,
-        button: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: !playable
-              ? null
-              : () async {
-                  await player.seek(seek);
-                  if (mounted) follow();
-                },
-          onSecondaryTap: canCopy ? excerpt : null,
-          onLongPress: canCopy ? excerpt : null,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: panel.pinned
-                  ? 21
-                  : panel.compact
-                  ? 6
-                  : 10,
-              horizontal: panel.pinned ? 18 : 8,
-            ),
-            child: _Line(
-              cue: cue,
-              distance: distance,
-              scale: scale,
-              align: align,
-              offset: offset,
-              panel: panel,
-              word: prefs.get('word') != false,
-              blur: blur,
-              following: following && active >= 0,
-              reduced: reduced,
+        valueListenable: lag,
+        builder: (context, value, child) => Transform.translate(
+          offset: Offset(0, value * (i - target).clamp(-2, 3) * .18),
+          child: child,
+        ),
+        child: Semantics(
+          selected: i == active,
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: !playable
+                ? null
+                : () async {
+                    await player.seek(seek);
+                    if (mounted) follow();
+                  },
+            onSecondaryTap: canCopy ? excerpt : null,
+            onLongPress: canCopy ? excerpt : null,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                vertical: panel.pinned
+                    ? 21
+                    : panel.compact
+                    ? 6
+                    : 10,
+                horizontal: panel.pinned ? 18 : 2,
+              ),
+              child: _Line(
+                cue: cue,
+                distance: distance,
+                scale: scale,
+                align: align,
+                offset: offset,
+                panel: panel,
+                word: prefs.get('word') != false,
+                blur: blur,
+                following: following && active >= 0,
+                reduced: reduced,
+              ),
             ),
           ),
         ),
@@ -310,11 +347,15 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
           child: NotificationListener<ScrollNotification>(
             onNotification: onScroll,
             child: CustomScrollView(
+              scrollBehavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
               controller: scroll,
               center: center,
-              anchor: .5,
+              anchor: anchor,
               slivers: [
-                SliverToBoxAdapter(child: SizedBox(height: box.maxHeight / 2)),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: box.maxHeight * anchor),
+                ),
                 SliverList.builder(
                   itemCount: pivot,
                   itemBuilder: (_, i) => row(pivot - 1 - i),
@@ -324,7 +365,11 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                   itemCount: widget.cues.length - pivot,
                   itemBuilder: (_, i) => row(pivot + i),
                 ),
-                SliverToBoxAdapter(child: SizedBox(height: box.maxHeight / 2)),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: box.maxHeight * (centered ? .5 : .66),
+                  ),
+                ),
               ],
             ),
           ),
@@ -391,32 +436,43 @@ class _Line extends StatelessWidget {
       TextAlign.right => Alignment.centerRight,
       _ => Alignment.center,
     };
-    final duration = reduced
-        ? Duration.zero
-        : const Duration(milliseconds: 180);
+    final duration = reduced ? Duration.zero : MotionCurve.effects.duration;
     final p = panel.player;
-    Widget detail(String text, double font, double alpha) => Padding(
+    Widget detail(
+      String text,
+      double font,
+      double alpha, {
+      bool reading = false,
+    }) => Padding(
       padding: const EdgeInsets.only(top: 3),
-      child: Text(
-        text,
-        textAlign: align,
-        style: theme.textTheme.bodyLarge?.copyWith(
+      child: AnimatedDefaultTextStyle(
+        curve: MotionCurve.effects,
+        duration: duration,
+        style: theme.textTheme.bodyLarge!.copyWith(
           color: active
               ? colors.primary
               : colors.onSurface.withValues(alpha: alpha),
           fontSize: scale * font,
-          height: (compact ? 20 : 24) / font,
+          height: (reading || compact ? 20 : 24) / font,
         ),
+        child: Text(text, textAlign: align),
       ),
     );
     final timed = active && (cue.gap != null || word && cue.timed);
     return AnimatedScale(
+      curve: MotionCurve.effects,
       scale: active ? 1 : .975,
       duration: duration,
       alignment: horizontal,
-      child: ImageFiltered(
-        enabled: sigma > 0,
-        imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: sigma),
+        curve: MotionCurve.effects,
+        duration: duration,
+        builder: (context, blur, child) => ImageFiltered(
+          enabled: blur > .01,
+          imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: child,
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: Column(
@@ -444,6 +500,7 @@ class _Line extends StatelessWidget {
                 )
               else if (hasLyricText(cue.text))
                 AnimatedDefaultTextStyle(
+                  curve: MotionCurve.effects,
                   duration: duration,
                   style: style.copyWith(
                     color: active
@@ -463,6 +520,7 @@ class _Line extends StatelessWidget {
                       ? 14
                       : 16,
                   opacity - .03,
+                  reading: true,
                 ),
               if (p.translations &&
                   hasLyricText(cue.translation) &&

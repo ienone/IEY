@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'design.dart';
+import 'motion.dart';
 import 'stage.dart';
 import 'transport.dart';
 
@@ -34,17 +35,49 @@ class NowPlaying extends StatefulWidget {
   State<NowPlaying> createState() => _NowPlayingState();
 }
 
-class _NowPlayingState extends State<NowPlaying>
-    with SingleTickerProviderStateMixin {
+class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
   late final progress = AnimationController(
     vsync: this,
     value: widget.expanded ? 1 : 0,
   );
+  final previous = WidgetStatesController(), next = WidgetStatesController();
+  late final pressure = AnimationController(
+    vsync: this,
+    lowerBound: -1,
+    upperBound: 1,
+    value: 0,
+  );
   bool reduced = false, dragging = false;
+  double pressureTarget = 0;
+  void syncPressure() {
+    final target = previous.value.contains(WidgetState.pressed)
+        ? 1.0
+        : next.value.contains(WidgetState.pressed)
+        ? -1.0
+        : 0.0;
+    if (target == pressureTarget) return;
+    pressureTarget = target;
+    if (reduced || !widget.expanded || pressure.value == target) {
+      pressure.value = reduced || !widget.expanded ? 0 : target;
+    } else {
+      pressure.animateWith(
+        SpringSimulation(
+          Springs.expressiveFastSpatial,
+          pressure.value,
+          target,
+          pressure.velocity,
+          snapToEnd: true,
+        ),
+      );
+    }
+  }
+
   double? endPoint;
   @override
   void initState() {
     super.initState();
+    previous.addListener(syncPressure);
+    next.addListener(syncPressure);
     // A bounded surface stops at the first contact, before spring rebound
     // can remount the hidden workspace or speech controls.
     progress.addListener(() {
@@ -59,6 +92,7 @@ class _NowPlayingState extends State<NowPlaying>
   void didChangeDependencies() {
     super.didChangeDependencies();
     reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) pressure.value = 0;
     if (reduced && !dragging) progress.value = widget.expanded ? 1 : 0;
   }
 
@@ -78,7 +112,10 @@ class _NowPlayingState extends State<NowPlaying>
     dragging = false;
     final end = open ? 1.0 : 0.0;
     endPoint = end;
-    if (!open) focusLyrics = null;
+    if (!open) {
+      focusLyrics = null;
+      pressure.value = 0;
+    }
     if (reduced || progress.value == end) {
       progress.value = end;
     } else {
@@ -107,6 +144,9 @@ class _NowPlayingState extends State<NowPlaying>
 
   @override
   void dispose() {
+    previous.dispose();
+    next.dispose();
+    pressure.dispose();
     progress.dispose();
     super.dispose();
   }
@@ -179,6 +219,13 @@ class _NowPlayingState extends State<NowPlaying>
                     final controls = Stage(
                       layout: stage,
                       focusLyrics: focus,
+                      transport: _SkipButtons(
+                        player: player,
+                        playing: player.playing,
+                        pressure: pressure,
+                        previous: previous,
+                        next: next,
+                      ),
                       onCover: () => setState(() => focusLyrics = false),
                       close: () => widget.onExpansion(false),
                     );
@@ -314,8 +361,10 @@ class _NowPlayingState extends State<NowPlaying>
               rect: sleeve.shift(-frame.topLeft),
               child: IgnorePointer(
                 ignoring: showLyrics || p > 0 && !isOpen,
-                child: Opacity(
-                  opacity: focus ? 1 - show : 1,
+                child: SpringProgress(
+                  active: focus,
+                  builder: (context, t, child) =>
+                      Opacity(opacity: 1 - t * show, child: child),
                   child: _Sleeve(
                     player: player,
                     progress: p,
@@ -339,8 +388,21 @@ class _NowPlayingState extends State<NowPlaying>
               rect: key.shift(-frame.topLeft),
               child: IgnorePointer(
                 ignoring: p > 0 && !isOpen,
-                child: FittedBox(
-                  child: SizedBox.square(dimension: 48, child: toggle),
+                child: AnimatedBuilder(
+                  animation: pressure,
+                  builder: (context, child) {
+                    final push = pressure.value * p;
+                    return Transform.translate(
+                      offset: Offset(push * 5.6, 0),
+                      child: Transform.scale(
+                        scaleX: 1 - .14 * push.abs(),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: FittedBox(
+                    child: SizedBox.square(dimension: 48, child: toggle),
+                  ),
                 ),
               ),
             ),
@@ -458,12 +520,8 @@ class _SleeveState extends State<_Sleeve> with SingleTickerProviderStateMixin {
         animation: x,
         builder: (context, child) =>
             Transform.translate(offset: Offset(x.value, 0), child: child),
-        child: TweenAnimationBuilder<double>(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          tween: Tween(end: widget.player.playing ? 0 : 1),
+        child: SpringProgress(
+          active: !widget.player.playing,
           child: RepaintBoundary(child: image),
           builder: (context, paused, child) {
             final ratio = 1 - (.16 + .03 * p) * paused;
@@ -504,9 +562,11 @@ class _Record extends CustomPainter {
     final paint = Paint()..color = const Color(0xff252328);
     canvas.drawCircle(center, radius, paint);
     paint
-      ..color = colors.primary.withValues(alpha: .24)
+      ..color = colors.primary.withValues(alpha: .32)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
+    canvas.drawCircle(center, radius - .5, paint);
+    paint.color = colors.primary.withValues(alpha: .24);
     for (int i = 1; i <= 9; i++) {
       canvas.drawCircle(center, radius * (.48 + i * .05), paint);
     }
@@ -518,4 +578,119 @@ class _Record extends CustomPainter {
 
   @override
   bool shouldRepaint(_Record old) => old.colors != colors;
+}
+
+// The centre key remains in flight even when the stage is fully open.
+// Keep its two neighbours in layout, varying only the paint transforms.
+class _SkipButtons extends StatefulWidget {
+  const _SkipButtons({
+    required this.player,
+    required this.playing,
+    required this.previous,
+    required this.next,
+    required this.pressure,
+  });
+  final Player player;
+  final bool playing;
+  final WidgetStatesController previous, next;
+  final Animation<double> pressure;
+
+  @override
+  State<_SkipButtons> createState() => _SkipButtonsState();
+}
+
+class _SkipButtonsState extends State<_SkipButtons>
+    with SingleTickerProviderStateMixin {
+  late final squeeze = AnimationController.unbounded(vsync: this, value: 1);
+  bool reduced = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) squeeze.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(_SkipButtons old) {
+    super.didUpdateWidget(old);
+    if (old.playing != widget.playing && !reduced) {
+      squeeze
+          .animateTo(
+            .9,
+            duration: const Duration(milliseconds: 65),
+            curve: Curves.easeInOutCubic,
+          )
+          .then((_) {
+            if (mounted) {
+              squeeze.animateWith(
+                SpringSimulation(
+                  SpringDescription.withDampingRatio(
+                    mass: 1,
+                    stiffness: 550,
+                    ratio: .68,
+                  ),
+                  squeeze.value,
+                  1,
+                  0,
+                  snapToEnd: true,
+                ),
+              );
+            }
+          });
+    }
+  }
+
+  @override
+  void dispose() {
+    squeeze.dispose();
+    super.dispose();
+  }
+
+  Widget skip(int direction) {
+    final left = direction < 0;
+    final inRoom = widget.player.roomSelect != null;
+    return ListenableBuilder(
+      listenable: Listenable.merge([squeeze, widget.pressure]),
+      builder: (context, child) {
+        final push = math.max(0.0, -direction * widget.pressure.value);
+        return Transform.scale(
+          scaleX: 1 + .2 * push,
+          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+          child: Transform.scale(
+            scaleX: squeeze.value,
+            scaleY: 1 + (1 - squeeze.value) * .35,
+            child: child,
+          ),
+        );
+      },
+      child: IconButton.filledTonal(
+        statesController: left ? widget.previous : widget.next,
+        onPressed: inRoom && left ? null : () => widget.player.step(direction),
+        tooltip: left
+            ? '上一首'
+            : inRoom
+            ? '请求切歌'
+            : '下一首',
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(56),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.horizontal(
+              left: Radius.circular(left ? 28 : 8),
+              right: Radius.circular(left ? 8 : 28),
+            ),
+          ),
+        ),
+        icon: Icon(
+          left ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
+          size: 28,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [skip(-1), const SizedBox(width: 90), skip(1)],
+  );
 }

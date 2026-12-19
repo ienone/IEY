@@ -7,6 +7,7 @@ import '../core/preferences.dart';
 import 'design.dart';
 import 'lyrics.dart';
 import 'moving_label.dart';
+import 'motion.dart';
 import 'player_tools.dart';
 import 'seek_bar.dart';
 import 'spectrum.dart';
@@ -25,7 +26,7 @@ class StageLayout {
     final w = size.width, h = size.height;
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     landscape = w >= 600 && h <= 540 && w >= h * 1.35;
-    final short = h < 660 || scale > 1.25;
+    short = h < 660;
     final tools = prefs.get('showTools') != false;
     credits = tools && prefs.get('credits') != false;
     split =
@@ -35,7 +36,7 @@ class StageLayout {
         (prefs.get('side') != false || !tools);
     canFocus = !split && !pinned;
     spectrum =
-        prefs.get('spectrum') != false &&
+        prefs.get('spectrum') == true &&
         !MediaQuery.disableAnimationsOf(context);
     final stageWidth = landscape
         ? math.min(w - 48, 1000.0)
@@ -49,10 +50,12 @@ class StageLayout {
         : w;
     final margin = split ? 40.0 : 64.0;
     final gap = short ? 6.0 : 16.0;
-    titleLines = short || landscape ? 1 : 2;
-    final font = short || landscape ? 24.0 : 32.0;
+    titleLines = scale > 1.25 ? 3 : 2;
+    final font = landscape || scale > 1.25 ? 24.0 : 32.0;
     titleSize = font;
-    final title = Workspace.of(context).player.track?.title ?? '';
+    final player = Workspace.of(context).player;
+    final song = player.track;
+    final title = song?.title ?? '';
     final titleWidth = landscape
         ? math.min(stageWidth - lane - 28, 452.0)
         : math.min(lane - 40, 380.0);
@@ -61,23 +64,23 @@ class StageLayout {
         text: title,
         style: Theme.of(context).textTheme.headlineLarge?.copyWith(
           fontSize: font,
-          fontWeight: FontWeight.w900,
-          height: 1.2,
+          fontWeight: player.playing ? FontWeight.w700 : FontWeight.w500,
+          height: 1.25,
         ),
       ),
       textDirection: Directionality.of(context),
       maxLines: titleLines,
       textScaler: MediaQuery.textScalerOf(context),
-    )..layout(maxWidth: math.max(1, titleWidth - 24));
-    final titleHeight = measure.height.ceilToDouble() + 6;
+    )..layout(maxWidth: math.max(1, titleWidth - 20));
+    final titleHeight = math.max(48.0, measure.height.ceilToDouble() + 4);
     measure.dispose();
     final controlHeight =
         titleHeight +
-        (credits ? 32 * scale : 0) +
+        (credits ? math.max(48.0, 40 * scale) : 0) +
         (spectrum ? 26 : 0) +
-        40 +
-        22 * scale +
-        (short ? 6 : 18) +
+        48 +
+        16 * scale +
+        (short ? 4 : 18) +
         80;
     final artSize = landscape
         ? math.min(414.0, math.min(lane, h - 84))
@@ -126,7 +129,7 @@ class StageLayout {
     );
     maxTools = split ? w / 2 : w - 120;
   }
-  late final bool split, landscape, canFocus, credits, spectrum;
+  late final bool split, landscape, canFocus, credits, spectrum, short;
   late final double maxTools, titleSize;
   late final int titleLines;
   late final Rect art, controls, lyrics, play;
@@ -137,11 +140,13 @@ class Stage extends StatelessWidget {
     super.key,
     required this.layout,
     required this.focusLyrics,
+    required this.transport,
     required this.onCover,
     required this.close,
   });
   final StageLayout layout;
   final bool focusLyrics;
+  final Widget transport;
   final VoidCallback onCover, close;
   @override
   Widget build(BuildContext context) {
@@ -152,29 +157,38 @@ class Stage extends StatelessWidget {
       children: [
         Positioned.fromRect(
           rect: layout.controls,
-          child: _Controls(layout, track),
+          child: _Controls(layout, track, transport),
         ),
-        if (layout.split || focusLyrics)
+        if (layout.split || layout.canFocus)
           Positioned.fromRect(
             rect: layout.lyrics,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (compact)
-                  IconButton(
-                    tooltip: '显示封面',
-                    onPressed: onCover,
-                    icon: const Icon(Icons.album_outlined),
+            child: SpringProgress(
+              active: layout.split || focusLyrics,
+              builder: (context, t, child) => t == 0
+                  ? const SizedBox.shrink()
+                  : IgnorePointer(
+                      ignoring: !layout.split && !focusLyrics,
+                      child: Opacity(opacity: t, child: child),
+                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (compact)
+                    IconButton(
+                      tooltip: '显示封面',
+                      onPressed: onCover,
+                      icon: const Icon(Icons.album_outlined),
+                    ),
+                  Expanded(
+                    child: Lyrics(
+                      key: ObjectKey(track),
+                      track: track,
+                      player: player,
+                      compact: compact,
+                    ),
                   ),
-                Expanded(
-                  child: Lyrics(
-                    key: ObjectKey(track),
-                    track: track,
-                    player: player,
-                    compact: compact,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         Positioned(
@@ -188,7 +202,8 @@ class Stage extends StatelessWidget {
 }
 
 class _Controls extends StatelessWidget {
-  const _Controls(this.layout, this.song);
+  const _Controls(this.layout, this.song, this.transport);
+  final Widget transport;
   final StageLayout layout;
   final Track song;
   @override
@@ -207,10 +222,10 @@ class _Controls extends StatelessWidget {
               ? () => openArtist(context, song)
               : () => w.go('album', text, {'id': id}),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: 4,
+              spacing: 6,
               children: [
                 if (artist && id != null)
                   ArtistPortrait(id)
@@ -225,7 +240,10 @@ class _Controls extends StatelessWidget {
                   child: MovingLabel(
                     text,
                     hoverOnly: true,
-                    style: theme.textTheme.bodySmall,
+                    maxLines: 2,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -246,32 +264,50 @@ class _Controls extends StatelessWidget {
           message: '歌曲详情',
           child: InkWell(
             onTap: () => w.go('details', song.title, {'song': song}),
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-              child: MovingLabel(
-                song.title,
-                textAlign: TextAlign.center,
-                maxLines: layout.titleLines,
-                style: theme.textTheme.headlineLarge?.copyWith(
-                  fontSize: layout.titleSize,
-                  height: 1.2,
-                  fontWeight: FontWeight.w900,
+            borderRadius: BorderRadius.circular(16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  child: MovingLabel(
+                    song.title,
+                    textAlign: TextAlign.center,
+                    maxLines: layout.titleLines,
+                    style: theme.textTheme.headlineLarge?.copyWith(
+                      fontSize: layout.titleSize,
+                      height: 1.25,
+                      fontWeight: player.playing
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: player.playing
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurface,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
         if (layout.credits)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 8,
-            children: [
-              if (song.artist.isNotEmpty)
-                credit(song.artist, song.artistId, true),
-              if (song.album.isNotEmpty)
-                credit(song.album, song.albumId, false),
-            ],
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              spacing: 8,
+              children: [
+                if (song.artist.isNotEmpty)
+                  credit(song.artist, song.artistId, true),
+                if (song.albumId != null && song.album.isNotEmpty)
+                  credit(song.album, song.albumId, false),
+              ],
+            ),
           ),
         if (player.error != null)
           Text(
@@ -280,7 +316,7 @@ class _Controls extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-        SizedBox(height: layout.titleLines == 1 ? 2 : 10),
+        SizedBox(height: layout.short ? 2 : 10),
         PlaybackSeekBar(
           key: ValueKey(player.selection),
           expanded: true,
@@ -297,42 +333,8 @@ class _Controls extends StatelessWidget {
             child: SingleChildScrollView(primary: false, child: details),
           ),
         ),
-        SizedBox(
-          height: 80,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final dir in [-1, 1]) ...[
-                if (dir == 1) const SizedBox(width: 90),
-                IconButton.filledTonal(
-                  onPressed: player.roomSelect != null && dir < 0
-                      ? null
-                      : () => player.step(dir),
-                  tooltip: dir < 0
-                      ? '上一首'
-                      : player.roomSelect != null
-                      ? '请求切歌'
-                      : '下一首',
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size.square(56),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.horizontal(
-                        left: Radius.circular(dir < 0 ? 28 : 10),
-                        right: Radius.circular(dir < 0 ? 10 : 28),
-                      ),
-                    ),
-                  ),
-                  icon: Icon(
-                    dir < 0
-                        ? Icons.skip_previous_rounded
-                        : Icons.skip_next_rounded,
-                    size: 28,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+        SizedBox(height: layout.short ? 2 : 8),
+        SizedBox(height: 80, child: transport),
       ],
     );
   }

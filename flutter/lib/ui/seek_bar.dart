@@ -28,7 +28,7 @@ class _SeekState extends State<PlaybackSeekBar>
     with SingleTickerProviderStateMixin {
   late final phase = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
+    duration: const Duration(microseconds: 3141593),
   );
   double? preview;
   bool cancelled = false;
@@ -70,7 +70,7 @@ class _SeekState extends State<PlaybackSeekBar>
     builder: (context, value, _) {
       final active = widget.onSeek != null && value.duration > 0;
       final current = preview?.round() ?? value.position;
-      final style = Theme.of(context).textTheme.labelMedium
+      final style = Theme.of(context).textTheme.bodySmall
           ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
       // The indicator portal can outlive its accessibility parent when the
       // decoder toggles seekability. Publish one stable, adjustable node
@@ -119,6 +119,7 @@ class _SeekState extends State<PlaybackSeekBar>
                   ),
                 ),
                 child: Slider(
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
                   value: current.clamp(0, value.duration).toDouble(),
                   max: value.duration > 0 ? value.duration.toDouble() : 1,
                   onChangeStart: (_) => cancelled = false,

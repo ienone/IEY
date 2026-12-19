@@ -170,7 +170,7 @@ class PlayerOptions extends StatelessWidget {
             p.toggle('side', '宽屏并排显示歌词', true),
             if (p.get('side') == false)
               p.choices('openOnLyrics', '展开播放器时显示', {false: '封面', true: '歌词'}),
-            p.toggle('spectrum', '显示频谱', true),
+            p.toggle('spectrum', '显示频谱', false),
             Builder(
               builder: (ctx) => SettingsRow(
                 '编辑快捷按钮',

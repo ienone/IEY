@@ -70,3 +70,18 @@ class _SpringProgressState extends State<SpringProgress>
     builder: (context, child) => widget.builder(context, value.value, child),
   );
 }
+
+/// Normalized Material spring for APIs such as ScrollController.animateTo
+/// which accept a curve and duration instead of a simulation.
+class MotionCurve extends Curve {
+  MotionCurve(SpringDescription spring, int milliseconds)
+    : _spring = SpringSimulation(spring, 0, 1, 0),
+      duration = Duration(milliseconds: milliseconds);
+  final SpringSimulation _spring;
+  final Duration duration;
+  static final slow = MotionCurve(Springs.expressiveSlowSpatial, 640);
+  static final effects = MotionCurve(Springs.expressiveDefaultEffects, 240);
+  @override
+  double transformInternal(double t) =>
+      _spring.x(duration.inMilliseconds * t / 1000);
+}
