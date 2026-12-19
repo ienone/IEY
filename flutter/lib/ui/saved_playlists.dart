@@ -82,6 +82,7 @@ class _SavedState extends State<SavedPlaylists> {
             (false, '收藏', lists.length - count),
           ])
             ChoiceChip(
+              showCheckmark: false,
               label: Text('$name  $total'),
               selected: filters.created == kind,
               shape: const StadiumBorder(),
@@ -90,15 +91,15 @@ class _SavedState extends State<SavedPlaylists> {
         ],
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+    return PageColumn(
+      top: 8,
       child: LayoutBuilder(
         builder: (context, box) {
           final short = box.maxHeight < 280;
           final narrow = short || box.maxWidth < 600;
           final inline =
               short &&
-              box.maxWidth >= MediaQuery.textScalerOf(context).scale(660);
+              box.maxWidth >= MediaQuery.textScalerOf(context).scale(600);
           void start() => setState(() => filters.editing = true);
           void finish() => setState(() {
             filters.query = '';
@@ -107,7 +108,7 @@ class _SavedState extends State<SavedPlaylists> {
           });
           void create() => editList(context, session);
           return Column(
-            spacing: 8,
+            spacing: short ? 0 : 8,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
@@ -140,12 +141,18 @@ class _SavedState extends State<SavedPlaylists> {
                   if (!filters.editing) ...[
                     if (narrow)
                       IconButton.filled(
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size.square(48),
+                        ),
                         tooltip: '新建歌单',
                         onPressed: create,
                         icon: const Icon(Icons.add_rounded),
                       )
                     else
                       FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
                         onPressed: create,
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('新建歌单'),
@@ -153,12 +160,18 @@ class _SavedState extends State<SavedPlaylists> {
                     if (lists.isNotEmpty)
                       if (narrow)
                         IconButton.filledTonal(
+                          style: IconButton.styleFrom(
+                            fixedSize: const Size.square(48),
+                          ),
                           tooltip: '查找我的歌单',
                           onPressed: start,
                           icon: const Icon(Icons.search_rounded),
                         )
                       else
                         FilledButton.tonalIcon(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
                           onPressed: start,
                           icon: const Icon(Icons.search_rounded),
                           label: const Text('查找歌单'),

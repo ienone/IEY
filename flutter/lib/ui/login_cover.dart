@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'login.dart';
+import 'design.dart';
 import 'workspace.dart';
 
 class GuestCollection extends StatelessWidget {
@@ -15,7 +16,11 @@ class GuestCollection extends StatelessWidget {
           box.maxHeight <
           240 * math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.only(
+          left: PageInsets.gutter(context),
+          right: PageInsets.gutter(context),
+          bottom: PageInsets.bottom(context),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

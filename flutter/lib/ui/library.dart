@@ -216,7 +216,9 @@ class _TrackListState extends State<TrackList> {
                 !editing &&
                 box.maxHeight >= 490;
             final compact = box.maxWidth < 600 * scale;
-            final wide = box.maxWidth - (compact ? 28 : 48) >= 780 * scale;
+            final wide =
+                box.maxWidth - 2 * PageInsets.gutter(context, box.maxWidth) >=
+                780 * scale;
             final titleStyle = compact
                 ? theme.textTheme.headlineSmall
                 : theme.textTheme.headlineLarge;
@@ -252,7 +254,7 @@ class _TrackListState extends State<TrackList> {
               content: (slot, gutter) {
                 Widget heading({bool colored = false}) => Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 8,
+                  spacing: colored ? 8 : 0,
                   children: [
                     if (!editing)
                       Text(
@@ -272,7 +274,10 @@ class _TrackListState extends State<TrackList> {
                               : c.onSurfaceVariant,
                         ),
                       ),
-                    if (ready && !(compact && colored) && !editing) controls(),
+                    if (ready && !(compact && colored) && !editing) ...[
+                      if (!colored) const SizedBox(height: 12),
+                      controls(),
+                    ],
                   ],
                 );
                 Widget hero() => Column(
@@ -337,13 +342,17 @@ class _TrackListState extends State<TrackList> {
                           slivers: [
                             if (banner) SliverToBoxAdapter(child: hero()),
                             if (!ready)
-                              SliverFillRemaining(
-                                hasScrollBody: false,
-                                child: view.sorting
-                                    ? const Busy()
-                                    : hasSongs && filtered
-                                    ? const Notice('没有匹配的歌曲')
-                                    : widget.empty,
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 8,
+                                  ),
+                                  child: view.sorting
+                                      ? const LoadingTracks('正在整理曲目')
+                                      : hasSongs && filtered
+                                      ? const Notice('没有匹配的曲目')
+                                      : widget.empty,
+                                ),
                               )
                             else
                               SliverList.builder(

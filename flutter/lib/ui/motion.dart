@@ -79,6 +79,8 @@ class MotionCurve extends Curve {
       duration = Duration(milliseconds: milliseconds);
   final SpringSimulation _spring;
   final Duration duration;
+  static final fast = MotionCurve(Springs.expressiveFastSpatial, 360);
+  static final spatial = MotionCurve(Springs.expressiveDefaultSpatial, 520);
   static final slow = MotionCurve(Springs.expressiveSlowSpatial, 640);
   static final effects = MotionCurve(Springs.expressiveDefaultEffects, 240);
   @override

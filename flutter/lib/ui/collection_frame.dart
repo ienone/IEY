@@ -147,7 +147,11 @@ class _FrameState extends State<CollectionFrame> {
     return LayoutBuilder(
       builder: (context, box) {
         final gutter = PageInsets.gutter(context, box.maxWidth);
-        final height = filter == null ? 56.0 : 68.0;
+        final height = filter != null
+            ? 68.0
+            : !widget.dock && widget.actions.isEmpty
+            ? 8.0
+            : 56.0;
         return Stack(
           fit: StackFit.expand,
           children: [

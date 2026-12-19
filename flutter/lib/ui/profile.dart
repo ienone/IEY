@@ -389,10 +389,7 @@ class _ProfileState extends State<UserProfilePage> {
     final fetching = loading || me && session.syncing;
     final error =
         facts == null || lists == null || me && session.syncError != null;
-    return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: MediaQuery.sizeOf(context).width < 600 ? 16 : 24,
-      ),
+    return PageColumn(
       child: Column(
         children: [
           SizedBox(
@@ -484,7 +481,7 @@ class _ProfileState extends State<UserProfilePage> {
                   ),
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     child: ConnectedChoices(
                       choices: {
                         false: '创建的歌单 ${own.length}',
@@ -507,29 +504,59 @@ class _ProfileState extends State<UserProfilePage> {
                         color: c.surfaceContainer,
                         clipBehavior: Clip.antiAlias,
                         borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(i == 0 ? 20 : 4),
+                          top: Radius.circular(i == 0 ? 16 : 4),
                           bottom: Radius.circular(
-                            i == shown.length - 1 ? 20 : 4,
+                            i == shown.length - 1 ? 16 : 4,
                           ),
                         ),
-                        child: ListTile(
+                        child: InkWell(
                           onTap: () => w.go('playlist', item['title'], {
                             'id': item['id'],
                             'item': item,
                           }),
-                          leading: Artwork(
-                            item['cover'],
-                            size: 46,
-                            playlistId: item['id'],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              spacing: 12,
+                              children: [
+                                Artwork(
+                                  item['cover'],
+                                  size: 40,
+                                  radius: 8,
+                                  playlistId: item['id'],
+                                ),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      MovingLabel(
+                                        item['title'],
+                                        hoverOnly: true,
+                                        style: t.textTheme.titleSmall,
+                                        maxLines: 2,
+                                      ),
+                                      Text(
+                                        '${item['size'] ?? 0} 首',
+                                        style: t.textTheme.bodySmall?.copyWith(
+                                          color: c.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          title: MovingLabel(item['title'], hoverOnly: true),
-                          subtitle: Text('${item['size'] ?? 0} 首'),
                         ),
                       ),
                     );
                   },
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                const PageEndSpace(),
               ],
             ),
           ),

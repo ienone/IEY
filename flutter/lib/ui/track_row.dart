@@ -72,7 +72,7 @@ class _RowState extends State<TrackRow> {
     final ranking = widget.plays != null;
     final preview = widget.style == RowStyle.preview || ranking;
     final last = widget.last ?? i == rows.length - 1;
-    final endRadius = album ? 20.0 : 16.0;
+    final endRadius = album || ranking ? 20.0 : 16.0;
     final shape = artist
         ? BorderRadius.circular(14)
         : preview && !ranking
@@ -143,7 +143,9 @@ class _RowState extends State<TrackRow> {
                       ? (scale >= 1.65 ? 4 : 2)
                       : 1,
                 );
-                final gap = compact
+                final gap = preview
+                    ? 8.0
+                    : compact
                     ? 8.0
                     : album
                     ? 14.0
@@ -160,7 +162,7 @@ class _RowState extends State<TrackRow> {
                   padding: EdgeInsets.fromLTRB(
                     album && !compact ? gap : 10,
                     vertical,
-                    compact
+                    compact || preview
                         ? 4
                         : album
                         ? gap

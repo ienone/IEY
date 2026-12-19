@@ -10,6 +10,7 @@ import 'avatar.dart';
 import 'design.dart';
 import 'login_cover.dart';
 import 'moving_label.dart';
+import 'motion.dart';
 import 'shelf.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
@@ -32,6 +33,7 @@ class ListeningStatsPage extends StatefulWidget {
 
 class _StatsState extends State<ListeningStatsPage> {
   final weekly = TrackScroll(), lifetime = TrackScroll();
+  final summaryKey = GlobalKey();
   late final _StatsVisit visit;
   @override
   void initState() {
@@ -68,7 +70,23 @@ class _StatsState extends State<ListeningStatsPage> {
     );
     return LayoutBuilder(
       builder: (context, box) {
-        final side = box.maxWidth < 600 ? 16.0 : 24.0;
+        final side = PageInsets.gutter(context, box.maxWidth);
+        double progress() {
+          if (!scroll.hasClients) return 0;
+          final summary = summaryKey.currentContext?.findRenderObject();
+          if (summary is! RenderBox ||
+              !summary.hasSize ||
+              summary.size.height == 0) {
+            return 0;
+          }
+          final fraction = (scroll.offset / summary.size.height).clamp(
+            0.0,
+            1.0,
+          );
+          return fraction * fraction * (3 - 2 * fraction);
+        }
+
+        final bar = Color.lerp(c.surfaceContainer, c.secondaryContainer, .25)!;
         final wide = box.maxWidth - 2 * side >= 780 * scale;
         final padding = EdgeInsets.symmetric(horizontal: side);
         return FutureBuilder(
@@ -83,9 +101,12 @@ class _StatsState extends State<ListeningStatsPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 8,
               children: [
-                Text(
-                  week ? '最近 7 天　上榜歌手' : '全部时间　上榜歌手',
-                  style: t.textTheme.titleMedium,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    week ? '最近 7 天　上榜歌手' : '全部时间　上榜歌手',
+                    style: t.textTheme.titleMedium,
+                  ),
                 ),
                 for (final artist in artists)
                   InkWell(
@@ -163,18 +184,12 @@ class _StatsState extends State<ListeningStatsPage> {
                 ListenableBuilder(
                   listenable: scroll,
                   builder: (context, _) {
-                    final p = scroll.hasClients
-                        ? (scroll.offset / 240).clamp(0.0, 1.0)
-                        : 0.0;
+                    final p = progress();
                     return Container(
                       width: double.infinity,
                       alignment: Alignment.centerLeft,
                       constraints: const BoxConstraints(minHeight: 56),
-                      color: Color.lerp(
-                        Colors.transparent,
-                        c.surfaceContainer,
-                        p,
-                      ),
+                      color: bar.withValues(alpha: p),
                       padding: EdgeInsets.symmetric(
                         horizontal: side,
                         vertical: 8,
@@ -197,28 +212,35 @@ class _StatsState extends State<ListeningStatsPage> {
                     slivers: [
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(side, 0, side, 6),
+                          key: summaryKey,
+                          padding: EdgeInsets.fromLTRB(side, 0, side, 8),
                           child: summary,
                         ),
                       ),
                       if (!guest) ...[
                         PinnedHeaderSliver(
-                          child: Container(
-                            color: c.surfaceContainerLow,
-                            padding: EdgeInsets.symmetric(
-                              horizontal: side,
-                              vertical: 6,
+                          child: ListenableBuilder(
+                            listenable: scroll,
+                            builder: (_, child) => ColoredBox(
+                              color: Color.lerp(c.surface, bar, progress())!,
+                              child: child!,
                             ),
-                            child: wide
-                                ? Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      title,
-                                      SizedBox(width: 280, child: period),
-                                    ],
-                                  )
-                                : period,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: side,
+                                vertical: 6,
+                              ),
+                              child: wide
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        title,
+                                        SizedBox(width: 280, child: period),
+                                      ],
+                                    )
+                                  : period,
+                            ),
                           ),
                         ),
                         if (songs == null || songs.isEmpty)
@@ -236,7 +258,10 @@ class _StatsState extends State<ListeningStatsPage> {
                                     ),
                                   )
                                 : songs == null
-                                ? const Busy()
+                                ? Padding(
+                                    padding: padding,
+                                    child: const LoadingTracks('正在读取听歌排行'),
+                                  )
                                 : const Notice('这个时段还没有上榜歌曲'),
                           )
                         else
@@ -254,7 +279,7 @@ class _StatsState extends State<ListeningStatsPage> {
                             ),
                           ),
                       ],
-                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      const PageEndSpace(),
                     ],
                   ),
                 ),
@@ -381,29 +406,36 @@ class _WeekState extends State<ListeningWeek> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            if (selected == null && (now || n == peak))
+                            if (selected == null && (now || n > 0 && n == peak))
                               Text(
                                 amount,
                                 style: t.textTheme.labelSmall,
                                 maxLines: 1,
                               ),
                             if (i <= today)
-                              AnimatedContainer(
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(end: height * n / peak),
+                                curve: MotionCurve.spatial,
                                 duration: reduced
                                     ? Duration.zero
-                                    : const Duration(milliseconds: 310),
-                                curve: Curves.easeOutCubic,
-                                width: n == 0
-                                    ? 5.0
-                                    : chosen
-                                    ? 28.0
-                                    : 19.0,
-                                height: n == 0
-                                    ? 4.0
-                                    : (height * n / peak).clamp(8.0, height),
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  borderRadius: BorderRadius.circular(18),
+                                    : MotionCurve.spatial.duration,
+                                builder: (_, h, _) => SizedBox(
+                                  height: n == 0 ? 4 : h.clamp(8.0, height),
+                                  child: AnimatedContainer(
+                                    duration: reduced
+                                        ? Duration.zero
+                                        : MotionCurve.fast.duration,
+                                    curve: MotionCurve.fast,
+                                    width: n == 0
+                                        ? 5.0
+                                        : chosen
+                                        ? 28.0
+                                        : 19.0,
+                                    decoration: BoxDecoration(
+                                      color: color,
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
                                 ),
                               ),
                           ],

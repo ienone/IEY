@@ -159,7 +159,7 @@ class SavedMediaPage extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final compact = box.maxWidth < 600 * scale;
-        final side = compact ? 16.0 : 24.0;
+        final side = PageInsets.gutter(context, box.maxWidth);
         final cell = (compact ? (artists ? 104 : 145) : 152) * scale;
         final columns = math.max(
           1,
@@ -235,7 +235,7 @@ class SavedMediaPage extends StatelessWidget {
                         ),
                         if (!page.complete)
                           SliverToBoxAdapter(child: _More(page)),
-                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        const PageEndSpace(),
                       ],
                     ),
                   ),

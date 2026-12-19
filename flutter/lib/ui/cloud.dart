@@ -35,7 +35,7 @@ class _CloudState extends State<CloudPage> {
           empty: snap.hasError
               ? Notice('云盘读取失败', action: '重试', onTap: refresh)
               : cloud == null
-              ? const Busy()
+              ? const LoadingTracks('正在读取云盘')
               : const Notice('云盘里还没有歌曲'),
         );
       },

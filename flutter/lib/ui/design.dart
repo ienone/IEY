@@ -260,6 +260,35 @@ class PageInsets extends InheritedWidget {
   bool updateShouldNotify(PageInsets oldWidget) => oldWidget.dock != dock;
 }
 
+/// A narrow desktop window keeps its regular gutter. On very wide
+/// monitors the extra width stays outside the 1120 dp content column.
+class PageColumn extends StatelessWidget {
+  const PageColumn({super.key, required this.child, this.top = 0});
+  final Widget child;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final side = PageInsets.gutter(context, box.maxWidth);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(side, top, side, 0),
+        child: child,
+      );
+    },
+  );
+}
+
+class PageEndSpace extends StatelessWidget {
+  const PageEndSpace({super.key});
+  @override
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+    child: SizedBox(
+      height: PageInsets.gutter(context) + PageInsets.bottom(context),
+    ),
+  );
+}
+
 class LoadingTracks extends StatelessWidget {
   const LoadingTracks(this.label, {super.key, this.count = 3});
   final String label;

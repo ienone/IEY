@@ -252,7 +252,8 @@ class CatalogRow extends StatelessWidget {
       1.0,
       MediaQuery.textScalerOf(context).scale(14) / 14,
     );
-    return math.max(1, ((width + 12) / (182 * scale + 12)).floor());
+    final minimum = MediaQuery.sizeOf(context).width < 600 ? 136 : 182;
+    return math.max(1, ((width + 12) / (minimum * scale + 12)).floor());
   }
 
   @override
@@ -294,7 +295,7 @@ class CatalogRows extends StatelessWidget {
       return ListView.builder(
         controller: controller,
         padding: EdgeInsets.only(
-          top: 8,
+          top: library ? 4 : 8,
           bottom: PageInsets.bottom(context) + PageInsets.gutter(context),
         ),
         itemCount: rows + (footer == null ? 0 : 1),
