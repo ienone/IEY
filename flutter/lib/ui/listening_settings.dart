@@ -267,13 +267,18 @@ class LyricSettings extends StatelessWidget {
                   final color = active
                       ? c.primary
                       : c.onSurface.withValues(alpha: .8);
-                  Widget support(String text, double size) => Padding(
+                  Widget support(
+                    String text,
+                    double size, {
+                    bool reading = false,
+                  }) => Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
                       text,
                       textAlign: align,
                       style: t.textTheme.bodyLarge!.copyWith(
                         fontSize: size * scale,
+                        height: (reading || small ? 20 : 24) / size,
                         color: active ? c.primary : c.onSurfaceVariant,
                       ),
                     ),
@@ -311,6 +316,7 @@ class LyricSettings extends StatelessWidget {
                               ? 'bo ku no u ta wo${wrap ? '\n' : ' '}wa ra wa na i de'
                               : 'bo ku fa bo ku fa bo ku fa',
                           small ? 14 : 16,
+                          reading: true,
                         ),
                       if (player.translations)
                         support(

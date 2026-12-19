@@ -20,7 +20,7 @@ class PlayerBar extends StatelessWidget {
   final bool roomy;
 
   // Width to the right of the play key, including the padding and gaps.
-  static double afterPlay(bool roomy) => 12 + 4 * (48 + (roomy ? 8.0 : 2.0));
+  static double afterPlay(bool roomy) => 12 + (roomy ? 4 * 56.0 : 3 * 50.0);
 
   @override
   Widget build(BuildContext context) {
@@ -28,24 +28,63 @@ class PlayerBar extends StatelessWidget {
     final w = Workspace.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final title = Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: MovingLabel(
+        song.title,
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: roomy ? FontWeight.w600 : null,
+        ),
+      ),
+    );
+    final artist = InkWell(
+      onTap: song.artists.isEmpty ? null : () => openArtist(context, song),
+      borderRadius: BorderRadius.circular(24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 32),
+        child: Align(
+          widthFactor: 1,
+          heightFactor: 1,
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: MovingLabel(
+              player.error ??
+                  (player.trial ? '试听  ${song.artist}' : song.artist),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: player.error != null ? colors.error : colors.primary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final like = song.id != null ? Heart(song, player: true) : null;
+    final labels = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [title, artist],
+    );
+    // CMP measures both timestamps and the like button first. The remaining
+    // width goes to the labels and wave in a 1 to 1.15 ratio.
     final progress = PlaybackSeekBar(
       key: ValueKey(player.selection),
       clock: player.clock,
       playing: player.playing,
       showTimes: roomy,
       onSeek: player.canScrub ? player.seek : null,
-    );
-    final artist = InkWell(
-      onTap: song.artistId == null ? null : () => openArtist(context, song),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        child: MovingLabel(
-          player.error ?? (player.trial ? '试听  ${song.artist}' : song.artist),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: player.error != null ? colors.error : colors.primary,
-          ),
-        ),
-      ),
+      inlineLayout: roomy
+          ? (elapsed, wave, total) => Row(
+              spacing: 8,
+              children: [
+                Expanded(flex: 20, child: labels),
+                ?like,
+                elapsed,
+                Expanded(flex: 23, child: wave),
+                total,
+              ],
+            )
+          : null,
     );
     Widget slot(Widget child) =>
         SizedBox.square(dimension: 48, child: Center(child: child));
@@ -55,38 +94,37 @@ class PlayerBar extends StatelessWidget {
         spacing: roomy ? 8 : 2,
         children: [
           Expanded(
-            flex: 20,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: MovingLabel(
-                    song.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                if (roomy)
-                  artist
-                else
-                  SizedBox(
-                    height: 30,
-                    child: Row(
+            child: roomy
+                ? progress
+                : Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(flex: 42, child: artist),
-                        Expanded(flex: 58, child: progress),
+                        title,
+                        SizedBox(
+                          height: 32,
+                          child: LayoutBuilder(
+                            builder: (context, box) => Row(
+                              spacing: 6,
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: box.maxWidth * .42,
+                                  ),
+                                  child: artist,
+                                ),
+                                Expanded(child: progress),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-              ],
-            ),
           ),
-          if (roomy) ...[
-            if (song.id != null) Heart(song, player: true),
-            Expanded(flex: 23, child: progress),
+          if (roomy)
             slot(
               IconButton(
                 tooltip: '上一首',
@@ -96,7 +134,6 @@ class PlayerBar extends StatelessWidget {
                 icon: const Icon(Icons.skip_previous_rounded),
               ),
             ),
-          ],
           const SizedBox.square(dimension: 48),
           slot(
             IconButton(
@@ -106,13 +143,14 @@ class PlayerBar extends StatelessWidget {
             ),
           ),
           slot(VolumeButton(player)),
-          slot(
-            IconButton(
-              tooltip: '查看队列',
-              onPressed: w.queue,
-              icon: const Icon(Icons.queue_music_rounded),
+          if (roomy)
+            slot(
+              IconButton(
+                tooltip: '待播队列',
+                onPressed: w.queue,
+                icon: const Icon(Icons.queue_music_rounded),
+              ),
             ),
-          ),
           slot(
             SongActions(
               song: song,

@@ -90,7 +90,7 @@ class SettingsRow extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        constraints: BoxConstraints(minHeight: detail == null ? 56 : 72),
+        constraints: BoxConstraints(minHeight: detail == null ? 56 : 64),
         child: IconTheme.merge(
           data: IconThemeData(color: c.onSurfaceVariant, size: 22),
           child: Row(

@@ -16,9 +16,12 @@ class PlaybackSeekBar extends StatefulWidget {
     required this.onSeek,
     this.expanded = false,
     this.showTimes = true,
+    this.inlineLayout,
   });
   final ValueListenable<Clock> clock;
   final bool playing, expanded, showTimes;
+  final Widget Function(Widget elapsed, Widget track, Widget total)?
+  inlineLayout;
   final Future<void> Function(int)? onSeek;
   @override
   State<PlaybackSeekBar> createState() => _SeekState();
@@ -70,8 +73,15 @@ class _SeekState extends State<PlaybackSeekBar>
     builder: (context, value, _) {
       final active = widget.onSeek != null && value.duration > 0;
       final current = preview?.round() ?? value.position;
-      final style = Theme.of(context).textTheme.bodySmall
-          ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+      final t = Theme.of(context);
+      final style =
+          (widget.expanded ? t.textTheme.bodySmall : t.textTheme.labelMedium)
+              ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+      final amplitude = widget.expanded
+          ? 4.5
+          : widget.showTimes
+          ? 2.5
+          : 2.0;
       // The indicator portal can outlive its accessibility parent when the
       // decoder toggles seekability. Publish one stable, adjustable node
       // for the track and its local overlay, including during a track change.
@@ -102,18 +112,19 @@ class _SeekState extends State<PlaybackSeekBar>
                   child: child,
                   builder: (context, fraction, child) => SliderTheme(
                     data: SliderTheme.of(context).copyWith(
-                      trackHeight: 4,
+                      trackHeight: widget.showTimes ? 4 : 3,
                       thumbSize: WidgetStatePropertyAll(
                         Size(
                           preview == null ? 4 : 2,
                           widget.showTimes ? 44 : 26,
                         ),
                       ),
-                      inactiveTrackColor: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: .64),
-                      trackShape: _WaveTrack(phase.value, 4.5 * fraction),
+                      inactiveTrackColor:
+                          (widget.expanded
+                                  ? t.colorScheme.onSurface
+                                  : t.colorScheme.onSurfaceVariant)
+                              .withValues(alpha: .65),
+                      trackShape: _WaveTrack(phase.value, amplitude * fraction),
                     ),
                     child: child!,
                   ),
@@ -140,6 +151,9 @@ class _SeekState extends State<PlaybackSeekBar>
       if (!widget.showTimes) return slider;
       final elapsed = Text(timeLabel(current), style: style);
       final total = Text(timeLabel(value.duration), style: style);
+      if (widget.inlineLayout case final layout?) {
+        return layout(elapsed, slider, total);
+      }
       if (widget.expanded) {
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -204,10 +218,11 @@ class _WaveTrack extends SliderTrackShape with BaseSliderTrackShape {
     paint.color = isEnabled
         ? sliderTheme.inactiveTrackColor!
         : sliderTheme.disabledInactiveTrackColor!;
-    if (progress + 8 < rect.width) {
-      canvas.drawLine(Offset(progress + 8, 0), Offset(rect.width, 0), paint);
+    final gap = 6 + rect.height / 2;
+    if (progress + gap < rect.width) {
+      canvas.drawLine(Offset(progress + gap, 0), Offset(rect.width, 0), paint);
     }
-    final end = progress - 8;
+    final end = progress - gap;
     if (end > 0) {
       paint.color = isEnabled
           ? sliderTheme.activeTrackColor!
