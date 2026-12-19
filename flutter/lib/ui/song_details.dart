@@ -236,7 +236,7 @@ class PanelSong extends StatelessWidget {
       title: MovingLabel(song.title, hoverOnly: true),
       subtitle: MovingLabel(song.artist, hoverOnly: true),
       onTap: () => w.player.fromSource(origin, rows, at: index),
-      trailing: SongActions(song: song, index: index),
+      trailing: SongActions(song: song),
     );
   }
 }

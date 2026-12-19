@@ -528,12 +528,8 @@ class _Podium extends StatelessWidget {
     bool playing(int i) => current(i) && player.playing && player.owns(source);
     void select(int i) =>
         player.fromSource(source, rows, at: i, remaining: data.remaining);
-    Widget song(int i, Widget child) => SongMenuRegion(
-      song: rows[i],
-      index: i,
-      onTap: () => select(i),
-      child: child,
-    );
+    Widget song(int i, Widget child) =>
+        SongMenuRegion(song: rows[i], onTap: () => select(i), child: child);
     Widget cover(int i, double side, {bool compact = false}) => SizedBox.square(
       dimension: side,
       child: Stack(
@@ -650,7 +646,7 @@ class _Podium extends StatelessWidget {
                               ),
                             ),
                             Heart(first, withCount: true),
-                            SongActions(song: first, index: 0),
+                            SongActions(song: first),
                           ],
                         ),
                       ],
@@ -717,7 +713,7 @@ class _Podium extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Heart(rows[i], withCount: !small),
-                        SongActions(song: rows[i], index: i),
+                        SongActions(song: rows[i]),
                       ],
                     ),
                   ],

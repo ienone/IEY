@@ -49,9 +49,9 @@ class TrackRow extends StatefulWidget {
 }
 
 class _RowState extends State<TrackRow> {
-  final menu = GlobalKey<PopupMenuButtonState<String>>();
-  bool hover = false, focus = false;
-  void actions() => menu.currentState?.showButtonMenu();
+  final menu = GlobalKey<SongActionState>();
+  bool hover = false, focus = false, menuOpen = false;
+  void actions() => menu.currentState?.open();
 
   @override
   Widget build(BuildContext context) {
@@ -93,220 +93,234 @@ class _RowState extends State<TrackRow> {
         : artist
         ? 52.0
         : 40.0;
-    final cue = (hover || focus) && !preview;
-    return Semantics(
-      selected: current,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Material(
-          color: current
-              ? c.secondaryContainer
-              : artist
-              ? Colors.transparent
-              : c.surfaceContainer,
-          borderRadius: shape,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onHover: (value) => setState(() => hover = value),
-            onFocusChange: (value) {
-              if (mounted) setState(() => focus = value);
-            },
-            onTap: widget.onChoose ?? () => p.fromSource(source, rows, at: i),
-            onLongPress: actions,
-            onSecondaryTap: actions,
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final compact =
-                    screen < 600 ||
-                    box.maxWidth < (artist ? 398 : 370) * scale.clamp(1.0, 1.3);
-                final wide =
-                    !ranking &&
-                    widget.style == RowStyle.track &&
-                    box.maxWidth >= widget.wideAt * scale.clamp(1, 2);
-                final ranked =
-                    ranking ||
-                    !compact && (artist || album || widget.ordinal != null);
-                final stackTime = !ranking && !compact && !wide && scale > 1.25;
-                final subtitle = widget.subtitle ?? song.artist;
-                final duration = Text(
-                  timeLabel(song.duration),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: c.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.end,
-                );
-                final name = MovingLabel(
-                  song.title,
-                  hoverOnly: true,
-                  style: title,
-                  maxLines: (compact && !preview || stackTime)
-                      ? (scale >= 1.65 ? 4 : 2)
-                      : 1,
-                );
-                final gap = preview
-                    ? 8.0
-                    : compact
-                    ? 8.0
-                    : album
-                    ? 14.0
-                    : artist
-                    ? 10.0
-                    : 12.0;
-                final vertical = album || artist || scale > 1.05 ? 6.0 : 4.0;
-                return Container(
-                  constraints: BoxConstraints(
-                    minHeight: artist
-                        ? 72
-                        : (preview || album ? 56 : rowHeight),
-                  ),
-                  padding: EdgeInsets.fromLTRB(
-                    album && !compact ? gap : 10,
-                    vertical,
-                    compact || preview
-                        ? 4
-                        : album
-                        ? gap
-                        : 10,
-                    vertical,
-                  ),
-                  child: Row(
-                    spacing: gap,
-                    children: [
-                      Row(
-                        spacing: album || artist ? gap : 8,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (ranked)
-                            SizedBox(
-                              width: album
-                                  ? 24
-                                  : artist
-                                  ? 20
-                                  : 23,
-                              child: artist && current
-                                  ? Center(child: TrackSignal(playing: playing))
-                                  : album && playing
-                                  ? Icon(
-                                      Icons.equalizer_rounded,
-                                      size: 18,
-                                      color: c.primary,
-                                    )
-                                  : Text(
-                                      '${widget.ordinal ?? i + 1}',
-                                      textAlign: TextAlign.center,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: current
-                                                ? c.primary
-                                                : c.onSurfaceVariant,
-                                          ),
-                                    ),
-                            ),
-                          SongCover(
-                            song.cover ?? widget.fallbackCover,
-                            size: compact && artist ? 44 : imageSize,
-                            current: current,
-                            playing: playing && p.owns(source),
-                            preview: preview || artist || album ? null : cue,
-                            signal: !preview && (!ranked || !album && !artist),
-                          ),
-                        ],
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+    final cue = (hover || focus) && !preview && !menuOpen;
+    return SongMenuKeys(
+      open: actions,
+      child: Semantics(
+        selected: current,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Material(
+            color: current
+                ? c.secondaryContainer
+                : artist
+                ? Colors.transparent
+                : c.surfaceContainer,
+            borderRadius: shape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onHover: (value) => setState(() => hover = value),
+              onFocusChange: (value) {
+                if (mounted) setState(() => focus = value);
+              },
+              onTap: widget.onChoose ?? () => p.fromSource(source, rows, at: i),
+              onLongPress: actions,
+              onSecondaryTapUp: (e) =>
+                  menu.currentState?.open(e.globalPosition),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final compact =
+                      screen < 600 ||
+                      box.maxWidth <
+                          (artist ? 398 : 370) * scale.clamp(1.0, 1.3);
+                  final wide =
+                      !ranking &&
+                      widget.style == RowStyle.track &&
+                      box.maxWidth >= widget.wideAt * scale.clamp(1, 2);
+                  final ranked =
+                      ranking ||
+                      !compact && (artist || album || widget.ordinal != null);
+                  final stackTime =
+                      !ranking && !compact && !wide && scale > 1.25;
+                  final subtitle = widget.subtitle ?? song.artist;
+                  final duration = Text(
+                    timeLabel(song.duration),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.end,
+                  );
+                  final name = MovingLabel(
+                    song.title,
+                    hoverOnly: true,
+                    style: title,
+                    maxLines: (compact && !preview || stackTime)
+                        ? (scale >= 1.65 ? 4 : 2)
+                        : 1,
+                  );
+                  final gap = preview
+                      ? 8.0
+                      : compact
+                      ? 8.0
+                      : album
+                      ? 14.0
+                      : artist
+                      ? 10.0
+                      : 12.0;
+                  final vertical = album || artist || scale > 1.05 ? 6.0 : 4.0;
+                  return Container(
+                    constraints: BoxConstraints(
+                      minHeight: artist
+                          ? 72
+                          : (preview || album ? 56 : rowHeight),
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      album && !compact ? gap : 10,
+                      vertical,
+                      compact || preview
+                          ? 4
+                          : album
+                          ? gap
+                          : 10,
+                      vertical,
+                    ),
+                    child: Row(
+                      spacing: gap,
+                      children: [
+                        Row(
+                          spacing: album || artist ? gap : 8,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (wide && widget.headline != null)
-                              widget.headline!(name)
-                            else if (wide)
-                              Row(
-                                spacing: 12,
-                                children: [
-                                  Expanded(flex: widget.titleFlex, child: name),
-                                  Expanded(
-                                    flex: 100 - widget.titleFlex,
-                                    child: MovingLabel(
-                                      subtitle,
-                                      style: minor,
-                                      hoverOnly: true,
-                                    ),
-                                  ),
-                                ],
-                              )
-                            else ...[
-                              name,
-                              if ((widget.plays ?? 0) > 0)
-                                Row(
-                                  spacing: 8,
-                                  children: [
-                                    Flexible(
-                                      child: MovingLabel(
-                                        subtitle,
-                                        hoverOnly: true,
-                                        style: minor,
+                            if (ranked)
+                              SizedBox(
+                                width: album
+                                    ? 24
+                                    : artist
+                                    ? 20
+                                    : 23,
+                                child: artist && current
+                                    ? Center(
+                                        child: TrackSignal(playing: playing),
+                                      )
+                                    : album && playing
+                                    ? Icon(
+                                        Icons.equalizer_rounded,
+                                        size: 18,
+                                        color: c.primary,
+                                      )
+                                    : Text(
+                                        '${widget.ordinal ?? i + 1}',
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              color: current
+                                                  ? c.primary
+                                                  : c.onSurfaceVariant,
+                                            ),
                                       ),
-                                    ),
-                                    Text('${widget.plays} 次', style: minor),
-                                  ],
-                                )
-                              else if (subtitle.isNotEmpty)
-                                MovingLabel(
-                                  subtitle,
-                                  hoverOnly: true,
-                                  style: minor,
-                                ),
-                              if (stackTime) duration,
-                            ],
-                            if (widget.reason case final String reason)
-                              Text(
-                                reason,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: c.tertiary,
-                                ),
                               ),
+                            SongCover(
+                              song.cover ?? widget.fallbackCover,
+                              size: compact && artist ? 44 : imageSize,
+                              current: current,
+                              playing: playing && p.owns(source),
+                              preview: preview || artist || album ? null : cue,
+                              signal:
+                                  !preview && (!ranked || !album && !artist),
+                            ),
                           ],
                         ),
-                      ),
-                      if (widget.label case final String label)
-                        Text(label, style: minor),
-                      if (!ranking &&
-                          (!compact || preview && box.maxWidth > 370) &&
-                          !stackTime &&
-                          song.duration > 0)
-                        SizedBox(
-                          width: (wide ? 56 : 42) * scale,
-                          child: duration,
-                        ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (song.id != null)
-                            Heart(song, withCount: box.maxWidth >= 390)
-                          else if (p.roomSelect == null && !current)
-                            IconButton(
-                              tooltip: '下一首播放',
-                              onPressed: () => p.enqueue(song, next: true),
-                              icon: const Icon(Icons.playlist_play_rounded),
-                            )
-                          else
-                            const SizedBox(width: 48),
-                          SizedBox.square(
-                            dimension: 48,
-                            child: SongActions(
-                              song: song,
-                              index: i,
-                              refresh: widget.refresh,
-                              menuKey: menu,
-                            ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (wide && widget.headline != null)
+                                widget.headline!(name)
+                              else if (wide)
+                                Row(
+                                  spacing: 12,
+                                  children: [
+                                    Expanded(
+                                      flex: widget.titleFlex,
+                                      child: name,
+                                    ),
+                                    Expanded(
+                                      flex: 100 - widget.titleFlex,
+                                      child: MovingLabel(
+                                        subtitle,
+                                        style: minor,
+                                        hoverOnly: true,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else ...[
+                                name,
+                                if ((widget.plays ?? 0) > 0)
+                                  Row(
+                                    spacing: 8,
+                                    children: [
+                                      Flexible(
+                                        child: MovingLabel(
+                                          subtitle,
+                                          hoverOnly: true,
+                                          style: minor,
+                                        ),
+                                      ),
+                                      Text('${widget.plays} 次', style: minor),
+                                    ],
+                                  )
+                                else if (subtitle.isNotEmpty)
+                                  MovingLabel(
+                                    subtitle,
+                                    hoverOnly: true,
+                                    style: minor,
+                                  ),
+                                if (stackTime) duration,
+                              ],
+                              if (widget.reason case final String reason)
+                                Text(
+                                  reason,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: c.tertiary,
+                                  ),
+                                ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                );
-              },
+                        ),
+                        if (widget.label case final String label)
+                          Text(label, style: minor),
+                        if (!ranking &&
+                            (!compact || preview && box.maxWidth > 370) &&
+                            !stackTime &&
+                            song.duration > 0)
+                          SizedBox(
+                            width: (wide ? 56 : 42) * scale,
+                            child: duration,
+                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (song.id != null)
+                              Heart(song, withCount: box.maxWidth >= 390)
+                            else if (p.roomSelect == null && !current)
+                              IconButton(
+                                tooltip: '下一首播放',
+                                onPressed: () => p.enqueue(song, next: true),
+                                icon: const Icon(Icons.playlist_play_rounded),
+                              )
+                            else
+                              const SizedBox(width: 48),
+                            SizedBox.square(
+                              dimension: 48,
+                              child: SongActions(
+                                song: song,
+                                onOpen: (v) {
+                                  if (mounted) setState(() => menuOpen = v);
+                                },
+                                refresh: widget.refresh,
+                                key: menu,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

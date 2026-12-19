@@ -113,7 +113,12 @@ class PlayerBar extends StatelessWidget {
               icon: const Icon(Icons.queue_music_rounded),
             ),
           ),
-          slot(SongActions(song: song, index: player.index, playback: true)),
+          slot(
+            SongActions(
+              song: song,
+              origin: roomy ? SongMenuOrigin.dock : SongMenuOrigin.narrowDock,
+            ),
+          ),
         ],
       ),
     );

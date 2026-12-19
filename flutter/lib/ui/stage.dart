@@ -16,7 +16,7 @@ import 'workspace.dart';
 
 export '../core/lyrics.dart' show lyricIndex;
 export 'lyrics.dart' show Lyrics;
-export 'playback_options.dart' show audioSettings, qualities;
+export 'playback_options.dart' show qualities;
 
 /// The terminal layout is independent of the opening fraction. A short,
 /// landscape window puts transport beside the sleeve, not below the fold.

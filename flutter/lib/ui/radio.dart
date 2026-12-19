@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
+import 'actions.dart';
 import 'design.dart';
 import 'login.dart';
 import 'moving_label.dart';
@@ -18,26 +19,12 @@ class RadioShelf extends StatefulWidget {
 }
 
 class _RadioState extends State<RadioShelf> {
-  static const modes = {
-    'default': '默认',
-    'FAMILIAR': '熟悉',
-    'EXPLORE': '探索',
-    'EXERCISE': '运动',
-    'FOCUS': '专注',
-    'NIGHT_EMO': '深夜',
-  };
   late PersonalRadio radio;
   @override
   void initState() {
     super.initState();
     radio = context.getInheritedWidgetOfExactType<Workspace>()!.player.radio;
     radio.prepare();
-  }
-
-  Future<void> tune(String mode) async {
-    if (radio.mode == mode) return;
-    await radio.prepare(station: mode);
-    if (mounted) message(context, radio.error ?? '私人 FM　${modes[radio.mode]}');
   }
 
   @override
@@ -210,24 +197,10 @@ class _RadioState extends State<RadioShelf> {
                                           ),
                                         ),
                                       ),
-                                      if (!guest)
-                                        PopupMenuButton<String>(
-                                          tooltip: '调频  ${modes[radio.mode]}',
-                                          enabled: !disabled,
-                                          initialValue: radio.mode,
-                                          onSelected: tune,
-                                          itemBuilder: (_) => [
-                                            for (final m in modes.entries)
-                                              CheckedPopupMenuItem(
-                                                value: m.key,
-                                                checked: m.key == radio.mode,
-                                                child: Text(m.value),
-                                              ),
-                                          ],
-                                          icon: const Icon(
-                                            Icons.more_horiz_rounded,
-                                          ),
-                                        ),
+                                      SongActions(
+                                        song: song,
+                                        origin: SongMenuOrigin.radio,
+                                      ),
                                       Heart(song),
                                       IconButton(
                                         tooltip: '丢弃 FM 曲目',

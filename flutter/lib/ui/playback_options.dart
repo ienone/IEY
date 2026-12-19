@@ -1,10 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
-import '../core/player.dart';
 import '../core/preferences.dart';
-import 'workspace.dart';
-import 'listening_settings.dart';
+import 'song_popup.dart';
 
 const qualities = {
   'standard': '标准',
@@ -17,140 +15,69 @@ const qualities = {
   'vivid': '臻音',
   'jymaster': '超清母带',
 };
-Future<void> audioSettings(
-  BuildContext context,
-  Player player,
-) => showDialog<void>(
-  context: context,
-  builder: (context) => StatefulBuilder(
-    builder: (context, set) {
-      return AlertDialog(
-        scrollable: true,
-        title: const Text('音效与设置'),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (player.format.isNotEmpty)
-                Text(
-                  [
-                    '正在播放',
-                    if (player.trial) '试听',
-                    ?qualities[player.format['quality']],
-                    ?player.format['codec'],
-                    if (player.format['hz'] case int n) '${n / 1000} kHz',
-                    if (player.format['bps'] case int b)
-                      '${(b / 1000).round()} kbps',
-                    if (player.format['bytes'] case int size)
-                      '${(size / 1048576).toStringAsFixed(1)} MB',
-                  ].join('  '),
-                ),
-              const Text('播放音质'),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final q in qualities.entries)
-                    ChoiceChip(
-                      label: Text(q.value),
-                      selected: q.key == player.quality,
-                      onSelected: player.busy
-                          ? null
-                          : (_) async {
-                              final result = player.setQuality(q.key);
-                              set(() {});
-                              final note = await result;
-                              if (!context.mounted) return;
-                              set(() {});
-                              if (note != null) message(context, note);
-                            },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text('均衡器'),
-              EqualizerControls(player),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('记住在线队列和播放进度'),
-                value: player.remember,
-                onChanged: (v) => set(() => player.setRemember(v)),
-              ),
-              Text(
-                player.sleepAfterSong
-                    ? '本首结束后暂停'
-                    : player.stopAt == null
-                    ? '定时关闭'
-                    : '将在 ${TimeOfDay.fromDateTime(player.stopAt!).format(context)} 暂停',
-              ),
-              Wrap(
-                children: [
-                  if (player.track != null)
-                    TextButton(
-                      onPressed: () => set(player.afterSong),
-                      child: const Text('本首结束'),
-                    ),
-                  for (final m in [0, 15, 30, 45, 60])
-                    TextButton(
-                      onPressed: () => set(() => player.sleep(m)),
-                      child: Text(m == 0 ? '关闭' : '$m 分钟'),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('完成'),
-          ),
-        ],
-      );
-    },
-  ),
-);
 
-Future<void> adjustLyrics(BuildContext context, Track song) => showDialog<void>(
-  context: context,
-  builder: (context) {
-    final p = Prefs.of(context);
-    final offset = p.offset(song);
-    return AlertDialog(
-      title: const Text('歌词时间'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            offset == 0
-                ? '原始时间'
-                : '${offset > 0 ? '提前' : '延后'} ${(offset.abs() / 1000).toStringAsFixed(1)} 秒',
-          ),
-          Wrap(
-            children: [
-              TextButton(
-                onPressed: offset >= 15000
-                    ? null
-                    : () => p.adjust(song, (offset + 200).clamp(-15000, 15000)),
-                child: const Text('提前 0.2 秒'),
+Future<void> adjustLyrics(BuildContext context, Track song) {
+  final p = Prefs.of(context);
+  return showSongPopup(
+    context,
+    width: 236,
+    child: ListenableBuilder(
+      listenable: p,
+      builder: (context, _) {
+        // IEY stores the amount added to the playhead, so a positive
+        // correction advances the lyric even though its cue occurs earlier.
+        final offset = p.offset(song);
+        final label = offset == 0
+            ? '原始时间'
+            : '${offset > 0 ? '提前' : '延后'} ${offset.abs()} ms';
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              TextButton(
-                onPressed: offset <= -15000
-                    ? null
-                    : () => p.adjust(song, (offset - 200).clamp(-15000, 15000)),
-                child: const Text('延后 0.2 秒'),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: offset >= 15000
+                          ? null
+                          : () => p.adjust(
+                              song,
+                              (offset + 200).clamp(-15000, 15000),
+                            ),
+                      child: const Text('提前'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: offset == 0 ? null : () => p.adjust(song, 0),
+                      child: const Text('重置'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: offset <= -15000
+                          ? null
+                          : () => p.adjust(
+                              song,
+                              (offset - 200).clamp(-15000, 15000),
+                            ),
+                      child: const Text('延后'),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => p.adjust(song, 0), child: const Text('重置')),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('完成'),
-        ),
-      ],
-    );
-  },
-);
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}

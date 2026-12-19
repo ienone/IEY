@@ -130,7 +130,6 @@ class _DailyCard extends StatelessWidget {
     final playing = active && p.owns(origin) && p.playing;
     return SongMenuRegion(
       song: song,
-      index: index,
       focusNode: focus,
       onTap: () => p.fromSource(origin, rows, at: index),
       child: Stack(

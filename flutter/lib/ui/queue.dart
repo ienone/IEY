@@ -82,7 +82,7 @@ class _QueuePanelState extends State<QueuePanel> {
       final slot = order.pendingSlot(at);
       final t = songs[slot];
       final key = ValueKey(order.key(slot));
-      final menu = GlobalKey<PopupMenuButtonState<String>>();
+      final menu = GlobalKey<SongActionState>();
       void move(int to) {
         if (!valid()) return;
         p.reorder(at, to);
@@ -110,11 +110,11 @@ class _QueuePanelState extends State<QueuePanel> {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onSecondaryTap: () => menu.currentState?.showButtonMenu(),
-          onLongPress: () => menu.currentState?.showButtonMenu(),
+          onSecondaryTapUp: (e) => menu.currentState?.open(e.globalPosition),
+          onLongPress: () => menu.currentState?.open(),
           onTap: () {
             if (sorting) {
-              menu.currentState?.showButtonMenu();
+              menu.currentState?.open();
               return;
             }
             if (valid()) {
@@ -152,8 +152,7 @@ class _QueuePanelState extends State<QueuePanel> {
                 const SizedBox(width: 10),
                 SongActions(
                   song: t,
-                  index: slot,
-                  menuKey: menu,
+                  key: menu,
                   queueActions: options,
                   child: sorting
                       ? ReorderableDragStartListener(

@@ -29,6 +29,9 @@ pub enum Library {
     Hearts {
         id: u64,
     },
+    Qualities {
+        id: u64,
+    },
     CommentCount {
         id: u64,
     },
@@ -547,6 +550,7 @@ pub async fn execute(request: Library) -> JsonResult {
             tracks(api.artist_songs(id, offset, 24).await.map_err(failure)?)
         }
         Hearts { id } => json!(api.song_hearts(id).await.map_err(failure)?),
+        Qualities { id } => json!(api.song_qualities(id).await.map_err(failure)?),
         CommentCount { id } => json!(api.song_comment_count(id).await.map_err(failure)?),
         // A playlist's own artwork can return 403 even for its owner.
         TrackCover { id } => {

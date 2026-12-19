@@ -141,6 +141,23 @@ class Session extends ChangeNotifier {
   Set<int> liked = {};
   final _editing = <int>{};
   bool syncing = false;
+  final _levels = <int, Future<Set<String>?>>{};
+  Future<Set<String>?> qualitiesFor(int id) {
+    if (_levels.length >= 32 && !_levels.containsKey(id)) {
+      _levels.remove(_levels.keys.first);
+    }
+    return _levels.putIfAbsent(id, () async {
+      try {
+        return (await library('qualities', {'id': id}) as List)
+            .cast<String>()
+            .toSet();
+      } catch (_) {
+        _levels.remove(id);
+        return null;
+      }
+    });
+  }
+
   final Map<int, Future<int?>> _hearts = {};
   Future<int?> hearts(int id) {
     if (_hearts.length >= 300 && !_hearts.containsKey(id)) {
@@ -181,6 +198,7 @@ class Session extends ChangeNotifier {
     ++_epoch;
     profile = user;
     _hearts.clear();
+    _levels.clear();
     _previews.clear();
     _artists.clear();
     music = PersonalLibrary();
