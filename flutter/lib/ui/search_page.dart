@@ -9,6 +9,7 @@ import '../core/catalog_search.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
+import 'art_ink.dart';
 import 'artist_link.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
@@ -690,7 +691,7 @@ class _LeadArtist extends StatelessWidget {
         color: c.primaryContainer,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ArtInk(
           onTap: () => _open(context, 'artist', item, results),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -781,7 +782,7 @@ class _CatalogMatch extends StatelessWidget {
           top: Radius.circular(first ? 20 : 4),
           bottom: Radius.circular(last ? 20 : 4),
         ),
-        child: InkWell(
+        child: ArtInk(
           onTap: () => _open(context, kind, item, results),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),

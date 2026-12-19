@@ -549,6 +549,18 @@ Future<void> copyLines(
   int index,
   bool translations,
 ) async {
+  final available = [
+    for (var i = 0; i < lines.length; i++)
+      if (lines[i].gap == null) i,
+  ];
+  const lineHeight = 48.0;
+  final height = math.min(360.0, available.length * lineHeight);
+  final start = math.max(0, available.indexOf(index) - 1);
+  // At the end of the song, leave room above for earlier lines.
+  final anchor = math.max(
+    0.0,
+    1 - (available.length - start) * lineHeight / height,
+  );
   final chosen = {index};
   var translated = translations;
   final canTranslate = lines.any((line) => hasLyricText(line.translation));
@@ -573,20 +585,42 @@ Future<void> copyLines(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (context, set) {
-        Widget row(int i) {
-          final line = lines[i];
-          if (line.gap != null) return const SizedBox.shrink();
-          return CheckboxListTile(
-            controlAffinity: ListTileControlAffinity.leading,
-            title: Text(line.caption),
-            value: chosen.contains(i),
-            onChanged: (v) => set(() {
-              if (v == true) {
-                chosen.add(i);
-              } else {
-                chosen.remove(i);
-              }
-            }),
+        Widget row(int position) {
+          final i = available[position];
+          final selected = chosen.contains(i);
+          void toggle() => set(() {
+            if (selected) {
+              chosen.remove(i);
+            } else {
+              chosen.add(i);
+            }
+          });
+          return MergeSemantics(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: toggle,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: lineHeight),
+                child: Row(
+                  children: [
+                    ExcludeFocus(
+                      child: IgnorePointer(
+                        child: Checkbox(
+                          value: selected,
+                          onChanged: (_) => toggle(),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(lines[i].caption),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
 
@@ -595,8 +629,8 @@ Future<void> copyLines(
           title: Text('已选 ${chosen.length} 句'),
           content: SizedBox(
             width: 440,
-            height: 360,
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (canTranslate)
@@ -605,21 +639,24 @@ Future<void> copyLines(
                     selected: translated,
                     onSelected: (value) => set(() => translated = value),
                   ),
-                Expanded(
-                  child: CustomScrollView(
-                    center: key,
-                    anchor: .18,
-                    slivers: [
-                      SliverList.builder(
-                        itemCount: index,
-                        itemBuilder: (_, i) => row(index - 1 - i),
-                      ),
-                      SliverList.builder(
-                        key: key,
-                        itemCount: lines.length - index,
-                        itemBuilder: (_, i) => row(index + i),
-                      ),
-                    ],
+                Flexible(
+                  child: SizedBox(
+                    height: height,
+                    child: CustomScrollView(
+                      center: key,
+                      anchor: anchor,
+                      slivers: [
+                        SliverList.builder(
+                          itemCount: start,
+                          itemBuilder: (_, i) => row(start - 1 - i),
+                        ),
+                        SliverList.builder(
+                          key: key,
+                          itemCount: available.length - start,
+                          itemBuilder: (_, i) => row(start + i),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

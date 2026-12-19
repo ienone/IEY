@@ -6,6 +6,7 @@ import '../core/browse.dart';
 import '../core/native.dart';
 import '../core/personal.dart';
 import '../core/preferences.dart';
+import 'art_ink.dart';
 import 'avatar.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
@@ -25,7 +26,7 @@ class _ArtistTile extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final side = math.min(small ? 74.0 : 152.0, box.maxWidth - 8);
-        return InkWell(
+        return ArtInk(
           focusNode: focusNode,
           borderRadius: BorderRadius.circular(14),
           onTap: () =>

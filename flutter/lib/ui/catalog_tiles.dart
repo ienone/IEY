@@ -2,12 +2,13 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/native.dart';
 import '../core/browse.dart';
+import '../core/native.dart';
 import '../core/preferences.dart';
+import 'art_ink.dart';
 import 'design.dart';
-import 'page_deck.dart';
 import 'moving_label.dart';
+import 'page_deck.dart';
 import 'workspace.dart';
 
 class CatalogTile extends StatelessWidget {
@@ -97,7 +98,7 @@ class CatalogTile extends StatelessWidget {
                 : 14,
           ),
         );
-        return InkWell(
+        return ArtInk(
           focusNode: focusNode,
           onTap:
               onOpen ??

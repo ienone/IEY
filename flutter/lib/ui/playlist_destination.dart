@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
+import 'art_ink.dart';
 import 'design.dart';
 import 'moving_label.dart';
 import 'playlist_editor.dart';
@@ -139,7 +140,7 @@ class _PickerState extends State<_Picker> {
     return Material(
       key: ValueKey(id),
       color: c.surfaceContainerHighest,
-      child: InkWell(
+      child: ArtInk(
         onTap: pending == null ? () => add(list) : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),

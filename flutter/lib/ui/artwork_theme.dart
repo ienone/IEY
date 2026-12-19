@@ -182,6 +182,28 @@ class _Palettes {
   }
 }
 
+/// Uses the same small palette as the player. Ordinary rows never request it.
+class TrackTone extends StatelessWidget {
+  const TrackTone(this.url, {super.key, required this.builder});
+  final String? url;
+  final Widget Function(ColorScheme palette, Color accent) builder;
+  @override
+  Widget build(BuildContext context) {
+    final future = _Palettes.from(context, url);
+    final base = Theme.of(context).colorScheme;
+    return FutureBuilder(
+      future: future,
+      builder: (context, snapshot) {
+        final palette = future == null ? null : snapshot.data;
+        return builder(
+          palette?.scheme ?? base,
+          palette?.stops.first ?? base.primary,
+        );
+      },
+    );
+  }
+}
+
 class CoverTheme extends StatelessWidget {
   const CoverTheme({
     super.key,

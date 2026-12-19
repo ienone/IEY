@@ -3,14 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/player.dart';
 import 'actions.dart';
+import 'art_ink.dart';
 import 'design.dart';
-import 'playlist_destination.dart';
-import 'workspace.dart';
-import 'row_swipe.dart';
-import 'room_songs.dart';
 import 'moving_label.dart';
-import 'transport.dart';
+import 'playlist_destination.dart';
+import 'room_songs.dart';
+import 'row_swipe.dart';
 import 'song_cover.dart';
+import 'transport.dart';
+import 'workspace.dart';
 
 class QueuePanel extends StatefulWidget {
   const QueuePanel({super.key, this.pinned = false});
@@ -111,7 +112,7 @@ class _QueuePanelState extends State<QueuePanel> {
         color: colors.surfaceContainer,
         borderRadius: shape,
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
+        child: ArtInk(
           onSecondaryTapUp: (e) => menu.currentState?.open(e.globalPosition),
           onLongPress: () => menu.currentState?.open(),
           onTap: () {

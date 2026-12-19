@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'art_ink.dart';
 import 'moving_label.dart';
 
 /// The grouped cover / portrait rows shared by profiles and song details.
@@ -31,7 +32,7 @@ class ResultRow extends StatelessWidget {
           top: Radius.circular(index == 0 ? 16 : 4),
           bottom: Radius.circular(index == length - 1 ? 16 : 4),
         ),
-        child: InkWell(
+        child: ArtInk(
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

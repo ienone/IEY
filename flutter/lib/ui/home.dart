@@ -3,13 +3,14 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/catalog.dart';
 import '../core/browse.dart';
+import '../core/catalog.dart';
 import '../core/daily.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'actions.dart';
+import 'art_ink.dart';
 import 'design.dart';
 import 'library.dart';
 import 'login.dart';
@@ -372,7 +373,7 @@ class _DashboardState extends State<Dashboard> {
                             .surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(16),
                         clipBehavior: Clip.antiAlias,
-                        child: InkWell(
+                        child: ArtInk(
                           focusNode: node,
                           onTap: () => w.go('playlist', list['title'], {
                             'id': list['id'],

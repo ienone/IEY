@@ -7,13 +7,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
-import '../core/catalog.dart';
 import '../core/browse.dart';
+import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/player.dart';
+import 'art_ink.dart';
 import 'design.dart';
-import 'page_deck.dart';
 import 'moving_label.dart';
+import 'page_deck.dart';
 import 'shelf.dart';
 import 'workspace.dart';
 
@@ -313,7 +314,7 @@ class _StackState extends State<_StackedDeck> {
                           child: Semantics(
                             label: '预览${widget.rear[i - 1]['title']}',
                             button: true,
-                            child: InkWell(
+                            child: ArtInk(
                               onTap: () => move(i),
                               child: Stack(
                                 children: [
@@ -348,7 +349,7 @@ class _StackState extends State<_StackedDeck> {
                                 ): () =>
                                     move(1),
                               },
-                        child: InkWell(
+                        child: ArtInk(
                           borderRadius: BorderRadius.circular(14),
                           focusNode: coverFocus,
                           onTap: widget.open,
@@ -363,7 +364,7 @@ class _StackState extends State<_StackedDeck> {
             Row(
               children: [
                 Expanded(
-                  child: InkWell(
+                  child: ArtInk(
                     onTap: widget.open,
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(

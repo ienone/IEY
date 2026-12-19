@@ -7,6 +7,7 @@ import '../core/catalog.dart';
 import '../core/personal.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
+import 'art_ink.dart';
 import 'avatar.dart';
 import 'catalog_tiles.dart';
 import 'cloud_tools.dart';
@@ -520,7 +521,7 @@ class _FavoriteState extends State<_Favorites> {
       color: compact ? c.primary : c.primaryContainer,
       borderRadius: shape,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: ArtInk(
         onTap: () => w.go('likes', origin.title),
         onHover: (v) => setState(() => hover = v),
         onHighlightChanged: (v) {
