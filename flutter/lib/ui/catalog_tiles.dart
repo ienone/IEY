@@ -16,9 +16,11 @@ class CatalogTile extends StatelessWidget {
     super.key,
     this.short = false,
     this.focusNode,
+    this.onOpen,
     this.library = false,
   });
   final Json item;
+  final VoidCallback? onOpen;
   final String kind;
   final bool short, library;
   final FocusNode? focusNode;
@@ -69,8 +71,9 @@ class CatalogTile extends StatelessWidget {
         );
         return InkWell(
           focusNode: focusNode,
-          onTap: () =>
-              w.go(kind, item['title'], {'id': item['id'], 'item': item}),
+          onTap:
+              onOpen ??
+              () => w.go(kind, item['title'], {'id': item['id'], 'item': item}),
           borderRadius: BorderRadius.circular(14),
           child: short
               ? Row(

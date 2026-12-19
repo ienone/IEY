@@ -6,6 +6,8 @@ import 'core/native.dart';
 import 'core/preferences.dart';
 import 'ui/settings.dart';
 import 'ui/search.dart';
+import 'ui/search_page.dart';
+import 'core/catalog_search.dart';
 import 'core/catalog.dart';
 import 'core/player.dart';
 import 'core/resume.dart';
@@ -140,8 +142,23 @@ class _HomeState extends State<Home> {
     roots,
     roots[widget.prefs.get('startup') ?? 0],
   );
+  SearchVisit get currentSearch =>
+      navigation.entry.remember(() => SearchVisit(widget.catalog, page.args));
   void syncSearch() {
-    search.text = page.kind == 'search' ? page.args['query'] ?? '' : '';
+    final value = page.kind == 'search' ? currentSearch.query : '';
+    if (search.text != value) {
+      search.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+    }
+  }
+
+  void queryChanged(String value) {
+    if (page.kind != 'search') {
+      setState(() => navigation.open(const Destination('search', '搜索')));
+    }
+    currentSearch.search(value);
   }
 
   void settings() => visit(const Destination('settings', '设置'));
@@ -164,7 +181,9 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     focus.addListener(() {
-      if (mounted) setState(() {});
+      if (mounted && focus.hasFocus && page.kind != 'search') {
+        queryChanged(search.text);
+      }
     });
     if (widget.resume) restoreLocal();
     player.addListener(trackChanged);
@@ -391,7 +410,8 @@ class _HomeState extends State<Home> {
   void submit(String raw) {
     final q = raw.trim();
     if (q.isEmpty) {
-      visit(roots.first);
+      focus.unfocus();
+      queryChanged('');
       return;
     }
     final shared = musicLink(q);
@@ -409,7 +429,9 @@ class _HomeState extends State<Home> {
       return;
     }
     widget.prefs.remember(q);
-    visit(Destination('search', '“$q”的搜索结果', {'query': q, 'kind': 'song'}));
+    focus.unfocus();
+    queryChanged(q);
+    syncSearch();
   }
 
   @override
@@ -548,7 +570,6 @@ class _HomeState extends State<Home> {
                               ),
                             ),
                           ),
-                          if (focus.hasFocus) Suggestions(search, submit),
                         ],
                       ),
                     ),
@@ -621,6 +642,8 @@ class _HomeState extends State<Home> {
             ),
           ),
         );
+      case 'search':
+        return SearchPage(currentSearch, submit);
       case 'playlist':
       case 'album':
         return const RecordPage();
@@ -734,35 +757,12 @@ class _HomeState extends State<Home> {
         const SizedBox(width: 10),
         Expanded(
           flex: wide ? 2 : 1,
-          child: SearchBar(
+          child: SearchInput(
             controller: search,
-            focusNode: focus,
-            constraints: const BoxConstraints(minHeight: 50),
-            elevation: const WidgetStatePropertyAll(0),
-            leading: const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: Icon(Icons.search_rounded),
-            ),
-            hintText: '搜索音乐',
-            onSubmitted: submit,
-            trailing: [
-              ValueListenableBuilder(
-                valueListenable: search,
-                builder: (context, v, _) => v.text.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.only(right: 12),
-                        child: Text('⌘ K'),
-                      )
-                    : IconButton(
-                        tooltip: '清空',
-                        onPressed: () {
-                          search.clear();
-                          visit(roots.first);
-                        },
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-              ),
-            ],
+            focus: focus,
+            submit: submit,
+            changed: queryChanged,
+            visit: page.kind == 'search' ? currentSearch : null,
           ),
         ),
         const SizedBox(width: 10),

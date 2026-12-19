@@ -23,6 +23,7 @@ class TrackRow extends StatefulWidget {
     this.ordinal,
     this.subtitle,
     this.reason,
+    this.headline,
     this.label,
     this.fallbackCover,
     this.wideAt = 840,
@@ -35,6 +36,7 @@ class TrackRow extends StatefulWidget {
   final bool? last;
   final String? subtitle, reason, label, fallbackCover;
   final double wideAt;
+  final Widget Function(Widget title)? headline;
   final VoidCallback? onChoose, refresh;
 
   @override
@@ -198,7 +200,9 @@ class _RowState extends State<TrackRow> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (wide)
+                            if (wide && widget.headline != null)
+                              widget.headline!(name)
+                            else if (wide)
                               Row(
                                 spacing: 12,
                                 children: [

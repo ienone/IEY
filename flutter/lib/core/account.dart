@@ -86,6 +86,22 @@ class Session extends ChangeNotifier {
     };
   }
 
+  // Search's exact match and the artist page use the same top songs.
+  final _artists = <int, Future<Json>>{};
+  Future<Json> artist(int id, {bool refresh = false}) {
+    final cached = _artists.remove(id);
+    if (!refresh && cached != null) return _artists[id] = cached;
+    if (_artists.length >= 6) _artists.remove(_artists.keys.first);
+    late final Future<Json> request;
+    request = library('artist', {'id': id})
+        .then((data) => data as Json)
+        .catchError((Object error) {
+          if (_artists[id] == request) _artists.remove(id);
+          throw error;
+        });
+    return _artists[id] = request;
+  }
+
   List<Track> favorites = const [];
   Set<int> liked = {};
   final _editing = <int>{};
@@ -149,6 +165,7 @@ class Session extends ChangeNotifier {
     unread = {};
     _hearts.clear();
     _previews.clear();
+    _artists.clear();
     _revisions.clear();
     error = syncError = null;
     restoring = syncing = false;

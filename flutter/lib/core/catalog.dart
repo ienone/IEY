@@ -79,6 +79,19 @@ class Catalog {
     ];
   }
 
+  Future<List<Json>> search(String query, String kind, int offset) async {
+    final rows = await send({
+      'op': 'library',
+      'action': {
+        'section': 'search',
+        'query': query,
+        'kind': kind,
+        'offset': offset,
+      },
+    }) as List;
+    return rows.cast<Json>();
+  }
+
   Future<List<Track>> songs({String? query, int? chart}) async {
     final rows = await send(
       query != null

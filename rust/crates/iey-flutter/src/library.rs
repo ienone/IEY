@@ -484,27 +484,27 @@ pub async fn execute(request: Library) -> JsonResult {
             offset,
         } => match kind.as_str() {
             "lyrics" => tracks(
-                api.lyric_search(&query, offset, 50)
+                api.lyric_search(&query, offset, 24)
                     .await
                     .map_err(failure)?,
             ),
             "artist" => entries(
-                api.search_artists(&query, offset, 50)
+                api.search_artists(&query, offset, 24)
                     .await
                     .map_err(failure)?,
             ),
             "album" => entries(
-                api.search_albums(&query, offset, 50)
+                api.search_albums(&query, offset, 24)
                     .await
                     .map_err(failure)?,
             ),
             "playlist" => lists(
-                api.search_playlists(&query, offset, 50)
+                api.search_playlists(&query, offset, 24)
                     .await
                     .map_err(failure)?,
             ),
             _ => tracks(
-                api.search_tracks(&query, offset, 50)
+                api.search_tracks(&query, offset, 24)
                     .await
                     .map_err(failure)?,
             ),

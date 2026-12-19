@@ -29,8 +29,6 @@ class _FeedState extends State<Feed> {
   int generation = 0, offset = 0;
   bool more = false, loading = true;
   String get category => switch (kind) {
-    'search' =>
-      ['lyrics', 'all'].contains(args['kind']) ? 'song' : args['kind'],
     'context' || 'listener' => 'playlist',
     'artists' => 'artist',
     'albums' || 'artist_albums' => 'album',
@@ -66,12 +64,7 @@ class _FeedState extends State<Feed> {
       final List<Track> songs;
       List<Json> cards = const [];
       bool next = false;
-      if (kind == 'search' &&
-          ['song', 'all'].contains(args['kind']) &&
-          offset == 0) {
-        songs = await widget.catalog.songs(query: args['query']);
-        next = songs.length == 50;
-      } else {
+      {
         final data = await library(kind == 'releases' ? 'new' : kind, fields);
         if (!mounted || attempt != generation) return;
         if (kind == 'listener') {
@@ -135,9 +128,7 @@ class _FeedState extends State<Feed> {
           }
         } else {
           songs = tracks(data);
-          next =
-              (kind == 'search' || kind == 'artist_songs') &&
-              songs.length == 50;
+          next = kind == 'artist_songs' && songs.length == 50;
         }
       }
       if (!mounted || attempt != generation) return;
@@ -255,15 +246,6 @@ class _FeedState extends State<Feed> {
           child: const Text('全部歌曲'),
         ),
 
-      if (kind == 'search')
-        choices('kind', {
-          'all': '综合',
-          'song': '单曲',
-          'lyrics': '歌词',
-          'artist': '歌手',
-          'album': '专辑',
-          'playlist': '歌单',
-        }),
       if (kind == 'record') choices('week', {true: '最近一周', false: '所有时间'}),
       if (kind == 'inbox' && args['kind'] == 'history')
         FilledButton.tonalIcon(
@@ -321,22 +303,6 @@ class _FeedState extends State<Feed> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Wrap(spacing: 8, children: controls),
           ),
-        if (kind == 'search' && args['kind'] == 'all')
-          for (final group in const {
-            'artist': '歌手',
-            'album': '专辑',
-            'playlist': '歌单',
-          }.entries)
-            _Overview(
-              key: ValueKey(group.key),
-              query: args['query'],
-              kind: group.key,
-              label: group.value,
-              onMore: () {
-                args['kind'] = group.key;
-                load();
-              },
-            ),
         if (detail?['cover'] != null || detail?['avatar'] != null)
           Artwork(detail?['cover'] ?? detail?['avatar'], size: 92, radius: 22),
         if (detail?['published'] case final int date)
@@ -527,52 +493,4 @@ class _FeedState extends State<Feed> {
       sourceArgs: args,
     );
   }
-}
-
-class _Overview extends StatefulWidget {
-  const _Overview({
-    super.key,
-    required this.query,
-    required this.kind,
-    required this.label,
-    required this.onMore,
-  });
-  final String query, kind, label;
-  final VoidCallback onMore;
-  @override
-  State<_Overview> createState() => _OverviewState();
-}
-
-class _OverviewState extends State<_Overview> {
-  late final data = library('search', {
-    'query': widget.query,
-    'kind': widget.kind,
-    'offset': 0,
-  });
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: data,
-    builder: (_, snapshot) {
-      if (snapshot.hasError) {
-        return TextButton(
-          onPressed: widget.onMore,
-          child: Text('重新查找${widget.label}'),
-        );
-      }
-      if (snapshot.data == null) return const LinearProgressIndicator();
-      final list = (snapshot.data as List).cast<Json>();
-      if (list.isEmpty) return const SizedBox.shrink();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextButton.icon(
-            onPressed: widget.onMore,
-            label: Text(widget.label),
-            icon: const Icon(Icons.chevron_right),
-          ),
-          CatalogGrid(items: list.take(3).toList(), kind: widget.kind),
-        ],
-      );
-    },
-  );
 }

@@ -16,6 +16,15 @@ class TestCatalog extends Catalog {
   @override
   Future<List<Chart>> charts() async => [];
   @override
+  Future<List<Map<String, dynamic>>> search(
+    String query,
+    String kind,
+    int offset,
+  ) async => kind == 'song'
+      ? [for (final song in await result.future) song.toJson()]
+      : [];
+
+  @override
   Future<List<Track>> songs({String? query, int? chart}) async {
     if (query != null) return result.future;
     return [const Track(id: 1, title: '测试歌曲', artist: '测试歌手')];
@@ -113,7 +122,8 @@ void main() {
       await tester.enterText(find.byType(EditableText), '音乐');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
-      expect(find.text('“音乐”的搜索结果'), findsOneWidget);
+      expect(find.text('综合'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 250));
       await tester.tap(find.text('播放队列'));
       await tester.pumpAndSettle();
       catalog.result.complete([]);
@@ -122,7 +132,7 @@ void main() {
       expect(find.text('队列还是空的'), findsOneWidget);
       await tester.tap(find.byTooltip('返回'));
       await tester.pumpAndSettle();
-      expect(find.text('没有找到歌曲'), findsOneWidget);
+      expect(find.text('没有匹配结果'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

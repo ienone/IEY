@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
-import '../core/preferences.dart';
+import '../core/catalog_search.dart';
+import '../core/native.dart';
 import 'workspace.dart';
 
 final _url = RegExp(
@@ -39,120 +40,281 @@ Future<void> copyLink(BuildContext context, String kind, int id) async {
   if (context.mounted) message(context, '已复制链接');
 }
 
-class Suggestions extends StatefulWidget {
-  const Suggestions(this.controller, this.submit, {super.key});
+/// Search.kt keeps the editor alive across query and facet changes. In
+/// particular, never write a composing edit back into TextEditingController.
+class SearchInput extends StatefulWidget {
+  const SearchInput({
+    super.key,
+    required this.controller,
+    required this.focus,
+    required this.submit,
+    required this.changed,
+    this.visit,
+  });
   final TextEditingController controller;
-  final ValueChanged<String> submit;
+  final FocusNode focus;
+  final ValueChanged<String> submit, changed;
+  final SearchVisit? visit;
   @override
-  State<Suggestions> createState() => _SuggestionsState();
+  State<SearchInput> createState() => _SearchInputState();
 }
 
-class _SuggestionsState extends State<Suggestions> {
+class _SearchInputState extends State<SearchInput> {
+  final overlay = OverlayPortalController();
+  final scroll = ScrollController();
   Timer? timer;
-  List<String> terms = [];
-  String? query;
-  int request = 0;
+  String query = '';
+  List<String> terms = const [];
+  int selected = -1;
+  bool dismissed = false;
+  bool get composing => !widget.controller.value.composing.isCollapsed;
+  bool get expanded =>
+      widget.focus.hasFocus && !dismissed && !composing && terms.isNotEmpty;
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(update);
-    update();
-  }
-
-  void update() {
-    final q = widget.controller.text.trim();
-    if (q == query) return;
-    final ticket = ++request;
-    timer?.cancel();
-    setState(() {
-      terms = [];
-      query = q;
-    });
-    if (q.contains('://')) return;
-    timer = Timer(const Duration(milliseconds: 240), () async {
-      try {
-        final items = await library('terms', {'query': q}) as List;
-        if (mounted && request == ticket) {
-          setState(() => terms = items.cast<String>());
-        }
-      } catch (_) {
-        /* Local history is still usable offline. */
-      }
-    });
+    widget.focus.addListener(focusChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(keyEvent);
   }
 
   @override
   void dispose() {
     timer?.cancel();
     widget.controller.removeListener(update);
+    widget.focus.removeListener(focusChanged);
+    FocusManager.instance.removeEarlyKeyEventHandler(keyEvent);
+    scroll.dispose();
     super.dispose();
+  }
+
+  void focusChanged() {
+    dismissed = false;
+    selected = -1;
+    if (widget.focus.hasFocus) {
+      update(refresh: true);
+    } else {
+      timer?.cancel();
+      terms = const [];
+      sync();
+    }
+  }
+
+  void sync() {
+    if (!mounted) return;
+    if (expanded != overlay.isShowing) {
+      if (expanded) {
+        overlay.show();
+      } else {
+        overlay.hide();
+      }
+    }
+    setState(() {});
+  }
+
+  void update({bool refresh = false}) {
+    if (!widget.focus.hasFocus) return;
+    final text = widget.controller.text.trim();
+    if (!refresh && text == query) {
+      sync();
+      return;
+    }
+    timer?.cancel();
+    query = text;
+    terms = const [];
+    selected = -1;
+    dismissed = false;
+    sync();
+    if (text.isEmpty || text.contains('://') || musicLink(text) != null) return;
+    timer = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        final rows = await library('terms', {'query': text}) as List;
+        if (!mounted || !widget.focus.hasFocus || text != query || dismissed) {
+          return;
+        }
+        terms = rows
+            .cast<String>()
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty && s != query)
+            .toSet()
+            .take(6)
+            .toList();
+        sync();
+      } on MusicError {
+        // Suggestions are optional. The active result page handles its errors.
+      }
+    });
+  }
+
+  KeyEventResult keyEvent(KeyEvent event) {
+    if (!widget.focus.hasFocus || composing || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isShiftPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (expanded) {
+        dismissed = true;
+        sync();
+      } else {
+        widget.focus.unfocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (!expanded) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      selected = key == LogicalKeyboardKey.arrowDown
+          ? (selected + 1) % terms.length
+          : selected <= 0
+          ? terms.length - 1
+          : selected - 1;
+      if (scroll.hasClients) {
+        final top = selected * 48.0;
+        final position = scroll.position;
+        if (top < scroll.offset) scroll.jumpTo(top);
+        if (top + 48 > scroll.offset + position.viewportDimension) {
+          scroll.jumpTo(top + 48 - position.viewportDimension);
+        }
+      }
+      sync();
+      return KeyEventResult.handled;
+    }
+    if (selected >= 0 &&
+        (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter)) {
+      commit(terms[selected]);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void commit(String text) {
+    if (composing) return;
+    widget.submit(text);
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = Prefs.of(context);
-    final recent = p.terms.where(
-      (s) => s.toLowerCase().contains(query!.toLowerCase()),
-    );
-    return TextFieldTapRegion(
-      child: Material(
-        color: Theme.of(context).colorScheme.surface,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (query!.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.search),
-                title: Text(
-                  query!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final colors = Theme.of(context).colorScheme;
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: overlay,
+      overlayChildBuilder: (context, layout) {
+        final position = MatrixUtils.transformPoint(
+          layout.childPaintTransform,
+          Offset(0, layout.childSize.height - 1),
+        );
+        return Positioned(
+          left: position.dx,
+          top: position.dy,
+          width: layout.childSize.width,
+          child: TextFieldTapRegion(
+            child: Material(
+              color: colors.surfaceContainerHigh,
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(24),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (layout.overlaySize.height - position.dy - 16)
+                      .clamp(0.0, 302.0),
                 ),
-                onTap: () => widget.submit(query!),
-              ),
-            if (recent.isNotEmpty) ...[
-              Row(
-                children: [
-                  const Expanded(child: Text('最近搜索')),
-                  TextButton(
-                    onPressed: () async {
-                      if (await confirm(context, '清空搜索记录？', '将清除本机保存的搜索词。')) {
-                        p.save('terms', []);
-                      }
-                    },
-                    child: const Text('清空记录'),
-                  ),
-                ],
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final term in recent)
-                    InputChip(
-                      label: Text(term, overflow: TextOverflow.ellipsis),
-                      onPressed: () => widget.submit(term),
-                      onDeleted: () =>
-                          p.save('terms', [...p.terms]..remove(term)),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  primary: false,
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                  itemExtent: 48,
+                  itemCount: terms.length,
+                  itemBuilder: (context, i) => Semantics(
+                    selected: i == selected,
+                    child: Material(
+                      color: i == selected
+                          ? colors.secondaryContainer
+                          : colors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(16),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => commit(terms[i]),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            spacing: 10,
+                            children: [
+                              const Icon(Icons.search_rounded, size: 20),
+                              Expanded(
+                                child: Text(
+                                  terms[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                ],
+                  ),
+                ),
               ),
-            ],
-            if (terms.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text(
-                query!.isEmpty ? '热搜' : '搜索建议',
-                style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        );
+      },
+      child: ListenableBuilder(
+        listenable: Listenable.merge([widget.controller, widget.visit]),
+        builder: (_, child) {
+          final facet = widget.visit?.facet ?? 'all';
+          return SearchBar(
+            controller: widget.controller,
+            focusNode: widget.focus,
+            constraints: const BoxConstraints(minHeight: 50),
+            elevation: const WidgetStatePropertyAll(0),
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.vertical(
+                  top: const Radius.circular(25),
+                  bottom: Radius.circular(expanded ? 0 : 25),
+                ),
               ),
-              for (final (index, t) in terms.indexed)
-                ListTile(
-                  leading: Text('${index + 1}'),
-                  title: Text(t),
-                  onTap: () => widget.submit(t),
+            ),
+            backgroundColor: WidgetStatePropertyAll(
+              colors.surfaceContainerHigh,
+            ),
+            leading: const Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Icon(Icons.search_rounded),
+            ),
+            hintText: facet == 'all' ? '搜索音乐' : '搜索${searchFacets[facet]}',
+            textInputAction: TextInputAction.search,
+            onChanged: widget.changed,
+            onSubmitted: commit,
+            trailing: [
+              if (widget.controller.text.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(right: 12),
+                  child: Text('⌘ K'),
+                )
+              else
+                IconButton(
+                  tooltip: '清除搜索词',
+                  onPressed: () {
+                    widget.controller.clear();
+                    widget.changed('');
+                    widget.focus.requestFocus();
+                  },
+                  icon: const Icon(Icons.close_rounded),
                 ),
             ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }
