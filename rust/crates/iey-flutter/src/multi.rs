@@ -1,6 +1,6 @@
 // The IM channel and the listening room have different ids. Only project
 // displayable messages belonging to this listener and the current room.
-use super::{account::current, tracks, JsonResult, CORE};
+use super::{account::current, tracks, CORE};
 use iey_core::room::Invitation;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -8,8 +8,9 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum Multi {
-    Resolve {
-        link: String,
+    Detail {
+        room: String,
+        entry: String,
     },
     Status,
     Create {
@@ -79,6 +80,24 @@ fn object(v: &Value, k: &str) -> Value {
         o => o.clone(),
     }
 }
+fn artwork(v: &Value) -> Option<String> {
+    field(
+        v,
+        &["coverImgUrl", "picUrl", "coverUrl", "imgUrl", "avatarUrl"],
+    )
+    .map(|s| s.replacen("http://", "https://", 1))
+}
+fn artist(v: &Value) -> String {
+    let names = rows(v, "artistName")
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join(" / ");
+    if names.is_empty() {
+        field(v, &["artistName", "artist", "singer"]).unwrap_or_default()
+    } else {
+        names
+    }
+}
 fn member(v: &Value) -> Option<Value> {
     let id = number(v, &["userId", "uid", "sendUid", "id"]).filter(|i| *i > 0)?;
     Some(
@@ -93,16 +112,12 @@ fn song(v: &Value) -> Option<Value> {
     let s = if detail.is_object() { &detail } else { v };
     let id = number(s, &["resourceId", "songId"])?;
     let entry = field(s, &["bizId", "songBizId"])?;
-    let artists = rows(s, "artistName")
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>()
-        .join(" / ");
     Some(json!({
         "id":id,"entry":entry,"title":field(s,&["title","name"]).unwrap_or_else(||format!("歌曲 {id}")),
-        "artist":if artists.is_empty(){field(s,&["artistName","artist","singer"]).unwrap_or_default()}else{artists},
+        "artist":artist(s),"cover":artwork(s),
         "by":field(v,&["nickname","rcmdNickname"]),"mine":yes(v,"selfRcmd"),
-        "author":number(v,&["rcmdUid","songRcmdUid"]),"likes":number(s,&["zanCnt"]).unwrap_or(0),
-        "up":number(s,&["upCnt"]).unwrap_or(0),"liked":yes(s,"liked")||yes(v,"liked"),"voted":yes(s,"uped")||yes(v,"uped")
+        "author":number(v,&["rcmdUid","songRcmdUid"]),"likes":number(s,&["zanCnt"]),
+        "up":number(s,&["upCnt"]),"liked":yes(s,"liked")||yes(v,"liked"),"voted":yes(s,"uped")||yes(v,"uped")
     }))
 }
 fn playback(v: &Value) -> Value {
@@ -116,7 +131,7 @@ fn playback(v: &Value) -> Value {
             t["likes"] = json!(n.max(t["likes"].as_u64().unwrap_or(0)));
         }
     }
-    json!({"track":track,"specified":p.get("playSong").is_some(),"position":number(&p,&["playedTime"]),
+    json!({"track":track,"specified":p.get("playSong").is_some(),"liked":yes(&p,"liked"),"likes":number(&p,&["playingSongZanCnt"]),"position":number(&p,&["playedTime"]),
         "duration":number(&p,&["songDuration"]),"force":yes(&p,"forceSync"),"version":field(&p,&["version"]),
         "interval":number(v,&["heartBeatDuration"]).unwrap_or(4).clamp(1,30)})
 }
@@ -136,14 +151,26 @@ fn snapshot(v: &Value, owner: u64) -> Value {
         }
         .link()
     });
-    let members: Vec<_> = rows(&group, "onlineUserInfos")
-        .chain(rows(&names, "onlineUserInfos"))
-        .chain(rows(&info, "roomUsers"))
-        .chain(rows(&alt, "roomUsers"))
+    let users = if group.as_object().is_some_and(|g| !g.is_empty()) {
+        &group
+    } else {
+        &names
+    };
+    let online = number(users, &["onlineNums"]).filter(|n| *n > 0);
+    let mut known = std::collections::HashSet::new();
+    let mut people: Vec<_> = rows(users, "onlineUserInfos").collect();
+    if people.is_empty() {
+        people = rows(&info, "roomUsers")
+            .chain(rows(&alt, "roomUsers"))
+            .collect();
+    }
+    let members: Vec<_> = people
+        .into_iter()
         .filter_map(member)
+        .filter(|m| known.insert(m["id"].as_u64()))
         .collect();
     json!({"room":room,"link":link,"status":v["status"],"wait":number(v,&["maxWaitTimeMills"]).unwrap_or(60000).clamp(5000,120000),
-        "chat":field(&info,&["chatRoomId"]).or_else(||field(&alt,&["chatRoomId"])),"members":members,"play":playback(data)})
+        "chat":field(&info,&["chatRoomId"]).or_else(||field(&alt,&["chatRoomId"])),"members":members,"count":online,"play":playback(data)})
 }
 fn line(v: &Value, room: &str, owner: u64) -> Option<Value> {
     if field(v, &["roomId"]).is_some_and(|r| r != room) {
@@ -177,25 +204,36 @@ fn line(v: &Value, room: &str, owner: u64) -> Option<Value> {
     let sender=member(&object(v,"userInfo")).or_else(||member(&object(v,"fromUser"))).or_else(||number(v,&["sendUid","userId","uid"]).map(|id|json!({"id":id,"name":field(v,&["nickname","nickName","name"]).unwrap_or_else(||"听友".into())})));
     let time = number(v, &["sendTime", "time"])?;
     Some(
-        json!({"time":time,"sender":sender,"text":text,"key":field(v,&["msgId","id"]),"song":number(&song,&["resourceId","songId"])}),
+        json!({"time":time,"sender":sender,"text":text,"key":field(v,&["msgId","id"]),"song":number(&song,&["resourceId","songId"]),"title":field(&song,&["title","songName","name"]),"artist":artist(&song),"cover":artwork(&song)}),
     )
 }
-async fn request(owner: u64, op: &str, payload: Value) -> JsonResult {
+async fn request(owner: u64, op: &str, payload: Value) -> Result<Value, String> {
     let body = CORE
         .room_action(owner, op.into(), payload.to_string())
         .await
-        .map_err(|_| "房间请求未成功，请检查网络和房间状态")?;
-    serde_json::from_str(&body).map_err(|_| "无法读取房间信息")
+        .map_err(|e| match e {
+            iey_core::IeyError::RoomRejected(hint)
+                if op == "join" && hint == "暂时无法使用一起听功能" =>
+            {
+                "网易云暂未允许加入该房间，请稍后重试".to_owned()
+            }
+            iey_core::IeyError::RoomRejected(hint) => hint,
+            _ => "房间请求未成功，请检查网络和房间状态".to_owned(),
+        })?;
+    serde_json::from_str(&body).map_err(|_| "无法读取房间信息".to_owned())
 }
-pub async fn execute(owner: u64, action: Multi) -> JsonResult {
+pub async fn execute(owner: u64, action: Multi) -> Result<Value, String> {
     use Multi::*;
     if current()? != owner {
-        return Err("账号已切换");
+        return Err("账号已切换".into());
     }
     let response = match action {
-        Resolve { link } => {
-            let i = Invitation::parse(&link).ok_or("请粘贴有效的一起听链接")?;
-            json!({"multi":i.multi,"room":i.room,"inviter":i.inviter})
+        Detail {room,entry}=>{
+            let data=request(owner,"songInfo",json!({"roomId":room,"songBizId":entry})).await?;
+            let s=object(&data,"songInfo");
+            json!({"entry":field(&s,&["bizId","songBizId"]).unwrap_or(entry),
+              "likes":number(&data,&["playingSongZanCnt"]).max(number(&s,&["zanCnt"])),
+              "liked":yes(&s,"liked")||yes(&data,"liked")})
         }
         Status => snapshot(&request(owner, "status", json!({})).await?, owner),
         Create { song, public } => snapshot(
@@ -218,7 +256,7 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
                 owner,
             );
             if data["room"] != room {
-                return Err("未能确认加入的房间");
+                return Err("未能确认加入的房间".into());
             }
             data
         }
@@ -247,7 +285,7 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
         PairMembers { room } => {
             let info = object(&request(owner, "pairStatus", json!({})).await?, "roomInfo");
             if field(&info, &["roomId"]).as_deref() != Some(&room) {
-                return Err("双人房间已结束");
+                return Ok(Value::Null);
             }
             Value::Array(rows(&info, "roomUsers").filter_map(member).collect())
         }
@@ -255,7 +293,7 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
             let mut cursor = String::new();
             let mut seen = std::collections::HashSet::new();
             let mut entries = Vec::new();
-            while entries.len() < 1000 && seen.insert(cursor.clone()) {
+            while entries.len()<1000&&seen.insert(cursor.clone()) {
                 let mut payload = json!({"roomId":room,"page":json!({"cursor":cursor,"size":50}).to_string()});
                 if played {
                     payload["sort"] = json!(2);
@@ -269,6 +307,8 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
                 let Some(next) = field(&page, &["cursor"]) else { break };
                 cursor = next;
             }
+            let mut keys=std::collections::HashSet::new();
+            entries.retain(|item|keys.insert(item["entry"].as_str().unwrap_or_default().to_owned()));
             Value::Array(entries)
         }
         Vote {
@@ -277,8 +317,8 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
             song,
             operation,
         } => {
-            if !matches!(operation, 1 | 2 | 3 | 7) {
-                return Err("未知的歌曲操作");
+            if !matches!(operation, 1 | 2 | 3 | 4 | 7) {
+                return Err("未知的歌曲操作".into());
             }
             request(
                 owner,
@@ -312,12 +352,12 @@ pub async fn execute(owner: u64, action: Multi) -> JsonResult {
         Send { room, chat, text } => {
             let text = text.trim();
             if text.is_empty() || text.encode_utf16().count() > 100 {
-                return Err("请输入 1 至 100 个字符");
+                return Err("请输入 1 至 100 个字符".into());
             }
             let ext = json!({"bizType":"listenTogether","ltType":"MULTI_MATCH_SONG","roomId":room});
             let response=request(owner,"send",json!({"chatroomId":chat,"msgType":0,"clientExt":ext.to_string(),"msgBody":json!({"msg":text,"msgType":0}).to_string()})).await?;
             if response == false || response["result"] == false {
-                return Err("发送失败");
+                return Err("发送失败".into());
             }
             Value::Null
         }

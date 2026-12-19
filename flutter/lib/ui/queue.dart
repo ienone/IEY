@@ -7,6 +7,7 @@ import 'design.dart';
 import 'manager.dart';
 import 'workspace.dart';
 import 'row_swipe.dart';
+import 'room_songs.dart';
 
 class QueuePanel extends StatefulWidget {
   const QueuePanel({super.key, this.pinned = false});
@@ -48,6 +49,10 @@ class _QueuePanelState extends State<QueuePanel> {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
+    final room = w.room;
+    if (room != null && room.active) {
+      return RoomSongs(room, standalone: true, key: ValueKey(room.roomId));
+    }
     final p = w.player;
     final song = p.track;
     if (song == null) return const Notice('队列还是空的');

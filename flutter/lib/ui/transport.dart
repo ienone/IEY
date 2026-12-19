@@ -97,10 +97,8 @@ class PlayerBar extends StatelessWidget {
           const SizedBox.square(dimension: 48),
           slot(
             IconButton(
-              tooltip: '下一首',
-              onPressed: player.roomSelect != null
-                  ? null
-                  : () => player.step(1),
+              tooltip: player.roomSelect == null ? '下一首' : '请求切歌',
+              onPressed: () => player.step(1),
               icon: const Icon(Icons.skip_next_rounded),
             ),
           ),

@@ -1,11 +1,18 @@
 use super::{account::current, tracks, JsonResult, CORE};
-use iey_core::room::{accept_command, Invitation};
+use iey_core::room::Invitation;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 #[derive(Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum Pair {
+    Status,
+    Queue {
+        room: String,
+        song: u64,
+        ids: Vec<u64>,
+        sequence: u64,
+    },
     Connect {
         link: Option<String>,
     },
@@ -26,8 +33,7 @@ pub enum Pair {
         room: String,
         song: u64,
         ids: Vec<u64>,
-        last: u64,
-        local: bool,
+        known: Vec<u64>,
         beat: bool,
         playing: bool,
         progress: u64,
@@ -40,6 +46,28 @@ pub async fn execute(owner: u64, action: Pair) -> JsonResult {
     }
     const ERR: &str = "房间同步失败，请检查网络或重新连接";
     match action {
+        Pair::Status => {
+            let Some(r) = CORE.together_status(owner).await.map_err(|_| ERR)? else {
+                return Ok(Value::Null);
+            };
+            let invite = Invitation {
+                room: r.room_id,
+                inviter: owner,
+                multi: false,
+            };
+            Ok(json!({"room":invite.room,"link":invite.link(),"created":false}))
+        }
+        Pair::Queue {
+            room,
+            song,
+            ids,
+            sequence,
+        } => {
+            CORE.together_queue(owner, &room, song, ids, sequence)
+                .await
+                .map_err(|_| ERR)?;
+            Ok(Value::Null)
+        }
         Pair::Connect { link } => {
             let (room, inviter) = match link {
                 None => (None, None),
@@ -99,36 +127,39 @@ pub async fn execute(owner: u64, action: Pair) -> JsonResult {
             room,
             song,
             ids,
-            last,
-            local,
+            known,
             beat,
             playing,
             progress,
         } => {
             if beat {
+                if !CORE
+                    .together_status(owner)
+                    .await
+                    .map_err(|_| ERR)?
+                    .is_some_and(|r| r.room_id == room)
+                {
+                    return Ok(json!({"ended":true}));
+                }
+            }
+            if beat && song != 0 {
                 CORE.together_beat(owner, &room, song, playing, progress)
                     .await
                     .map_err(|_| ERR)?;
             }
             let snapshot = CORE
-                .together_poll(owner, &room, song, ids.clone())
+                .together_poll(owner, &room, song, ids)
                 .await
                 .map_err(|_| ERR)?;
-            let changed = !snapshot.order.is_empty() && snapshot.order != ids;
-            let play = snapshot
-                .play
-                .filter(|p| accept_command(p.sequence, last, p.user, owner, local));
-            let mut needed = if changed {
-                snapshot.order.clone()
-            } else {
-                vec![]
-            };
-            if let Some(p) = &play {
-                if !ids.contains(&p.song) {
-                    needed.push(p.song);
-                }
-            }
-            needed.retain(|id| !ids.contains(id));
+            let play = snapshot.play;
+            let known: std::collections::HashSet<_> = known.into_iter().collect();
+            let mut needed = snapshot
+                .order
+                .iter()
+                .copied()
+                .chain(play.as_ref().map(|p| p.song))
+                .filter(|id| !known.contains(id))
+                .collect::<Vec<_>>();
             needed.sort_unstable();
             needed.dedup();
             let mut added = Vec::new();
@@ -139,10 +170,8 @@ pub async fn execute(owner: u64, action: Pair) -> JsonResult {
                         .map_err(|_| ERR)?,
                 );
             }
-            let command=play.map(|p|json!({"sequence":p.sequence,"song":p.song,"playing":p.playing,"progress":p.progress}));
-            Ok(
-                json!({"order":if changed {snapshot.order}else{vec![]},"tracks":tracks(added),"play":command}),
-            )
+            let command=play.map(|p|json!({"sequence":p.sequence,"sender":p.user,"song":p.song,"playing":p.playing,"progress":p.progress}));
+            Ok(json!({"order":snapshot.order,"tracks":tracks(added),"play":command}))
         }
     }
 }

@@ -147,6 +147,30 @@ class _HomeState extends State<Home> {
   Resume? resume;
   late final pair = PairSession(player, session);
   late final multi = MultiSession(pair);
+  final roomKey = GlobalKey<RoomPanelState>();
+  String? roomInvitation;
+  String? lastFeedback;
+  void roomChanged() {
+    if (!mounted) return;
+    final feedback = multi.feedback;
+    if (feedback == lastFeedback) return;
+    lastFeedback = feedback;
+    if (dock != 'room' && feedback != null) message(context, feedback);
+  }
+
+  void together([String? invitation]) {
+    if (session.id == null) {
+      login(context, session);
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      roomInvitation = invitation;
+      inspected = null;
+      dock = 'room';
+    });
+  }
+
   late final desktop = Desktop(player);
   final search = TextEditingController();
   final focus = FocusNode();
@@ -236,17 +260,20 @@ class _HomeState extends State<Home> {
       }
     };
     session.addListener(sessionChanged);
+    multi.addListener(roomChanged);
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
         onResume: followCalendar,
         onShow: () {
           visible = true;
           mail?.visible = true;
+          roomKey.currentState?.windowVisible(true);
         },
         onHide: () {
           visible = false;
           midnight?.cancel();
           mail?.visible = false;
+          roomKey.currentState?.windowVisible(false);
         },
       );
       followCalendar();
@@ -336,7 +363,7 @@ class _HomeState extends State<Home> {
       return;
     }
     if (target.kind == 'room') {
-      showPair(context, multi, visit, invitation: target.args['invitation']);
+      together(target.args['invitation']);
       return;
     }
     if (target.kind == 'details' || target.kind == 'comments') {
@@ -490,7 +517,7 @@ class _HomeState extends State<Home> {
         login(context, session);
         return;
       }
-      showPair(context, multi, visit, invitation: q);
+      together(q);
       return;
     }
     widget.prefs.remember(q);
@@ -505,6 +532,7 @@ class _HomeState extends State<Home> {
     midnight?.cancel();
     resume?.dispose();
     mail?.dispose();
+    multi.removeListener(roomChanged);
     multi.dispose();
     pair.dispose();
     widget.prefs.removeListener(mediaSettings);
@@ -530,6 +558,7 @@ class _HomeState extends State<Home> {
   bool panelBack() => switch (dock) {
     'comments' => discussion?.back() == true,
     'inbox' => mail?.back() == true,
+    'room' => roomKey.currentState?.back() == true,
     _ => false,
   };
   bool visible = true;
@@ -704,6 +733,14 @@ class _HomeState extends State<Home> {
                   song: target,
                   discussion: discussion,
                   mail: mail,
+                  roomPanel: selected == 'room'
+                      ? RoomPanel(
+                          multi,
+                          key: roomKey,
+                          expanded: expanded,
+                          invitation: roomInvitation,
+                        )
+                      : null,
                   pinned: pinned,
                   canPin: canPin,
                   close: closeDock,
@@ -830,7 +867,6 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final window = MediaQuery.sizeOf(context);
     final workspaceWidth =
         window.width -
@@ -878,23 +914,7 @@ class _HomeState extends State<Home> {
             icon: const Icon(Icons.queue_music_rounded),
           ),
         if (logged)
-          ListenableBuilder(
-            listenable: Listenable.merge([pair, multi]),
-            builder: (context, _) => IconButton(
-              tooltip: multi.error ?? pair.error ?? '一起听',
-              isSelected: multi.connected,
-              onPressed: () => showPair(context, multi, visit),
-              icon: const Icon(Icons.headphones_outlined),
-              selectedIcon: Badge.count(
-                count: multi.unread,
-                isLabelVisible: multi.unread > 0,
-                child: Icon(
-                  Icons.headphones_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
+          RoomButton(multi, () => dock == 'room' ? closeDock() : together()),
         if (mail case final box?)
           ListenableBuilder(
             listenable: box,
@@ -979,7 +999,8 @@ class _HomeState extends State<Home> {
               entry: navigation.entry,
               files: openFiles,
               queue: toggleDock,
-              together: () => showPair(context, multi, visit),
+              together: together,
+              room: multi,
               forget: forget,
               daily: daily,
               dismissSong: (song) => setState(() => daily.dismiss(song)),

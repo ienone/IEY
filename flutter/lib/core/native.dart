@@ -80,7 +80,28 @@ Json receipts(Json marks, Json counts, Json action) => _invoke({
   'snapshot': {'marks': marks, 'counts': counts, 'action': action},
 }) as Json;
 
-Json? invitation(String raw) =>
+Json? parseInvitation(String raw) =>
     raw.contains('st.music.163.com/listen-together/')
     ? _invoke({'op': 'invitation', 'raw': raw}) as Json?
     : null;
+
+/// One native RoomSync per connected room. Only small playback samples, queue
+/// IDs and chat metadata cross the synchronous boundary.
+class RoomSync {
+  RoomSync(int owner, String room) {
+    call('attach', {'owner': owner, 'room': room});
+  }
+  static int _next = 0;
+  final int _session = ++_next;
+  Object? call(String kind, [Json args = const {}]) => _invoke({
+    'op': 'room_state',
+    'session': _session,
+    'action': {'kind': kind, ...args},
+  });
+  int get pending => call('pending') as int;
+  int get ticket => call('ticket') as int;
+  bool applicable(int ticket) => call('applicable', {'ticket': ticket}) == true;
+  List<int> get order => (call('order') as List).cast<int>();
+  void publish(List<int> ids) => call('publish', {'ids': ids});
+  void dispose() => call('dispose');
+}

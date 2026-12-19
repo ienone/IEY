@@ -305,10 +305,14 @@ class _Controls extends StatelessWidget {
               for (final dir in [-1, 1]) ...[
                 if (dir == 1) const SizedBox(width: 90),
                 IconButton.filledTonal(
-                  onPressed: player.roomSelect != null
+                  onPressed: player.roomSelect != null && dir < 0
                       ? null
                       : () => player.step(dir),
-                  tooltip: dir < 0 ? '上一首' : '下一首',
+                  tooltip: dir < 0
+                      ? '上一首'
+                      : player.roomSelect != null
+                      ? '请求切歌'
+                      : '下一首',
                   style: IconButton.styleFrom(
                     fixedSize: const Size.square(56),
                     shape: RoundedRectangleBorder(

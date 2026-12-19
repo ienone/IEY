@@ -156,7 +156,7 @@ class MessageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = Workspace.of(context), t = Theme.of(context), c = t.colorScheme;
     final link = item.link ?? item.text;
-    final invite = invitation(link);
+    final invite = parseInvitation(link);
     final music = invite == null ? musicLink(link) : null;
     final shade = mine ? c.primaryContainer : c.surfaceContainerHigh;
     if (invite == null && music == null) {

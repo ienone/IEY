@@ -1,447 +1,903 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/inbox.dart';
+import '../core/lyrics.dart';
 import '../core/multi.dart';
-import '../core/catalog.dart';
 import '../core/native.dart';
+import 'avatar.dart';
+import 'chat.dart';
+import 'design.dart';
+import 'moving_label.dart';
+import 'pane_stack.dart';
+import 'room_picker.dart';
+import 'room_songs.dart';
+import 'shelf.dart';
 import 'workspace.dart';
 
-Future<void> showPair(
-  BuildContext context,
-  MultiSession multi,
-  ValueChanged<Destination> visit, {
-  String? invitation,
-}) async {
-  final target = await showDialog<Destination>(
-    context: context,
-    builder: (_) => _RoomDialog(multi, invitation),
-  );
-  if (context.mounted && target != null) visit(target);
-}
-
-class _RoomDialog extends StatefulWidget {
-  const _RoomDialog(this.multi, this.invitation);
-  final MultiSession multi;
-  final String? invitation;
-  @override
-  State<_RoomDialog> createState() => _RoomState();
-}
-
-class _RoomState extends State<_RoomDialog> {
-  MultiSession get m => widget.multi;
-  late final invitation = TextEditingController(text: widget.invitation);
-  late final text = TextEditingController(text: m.draft);
-  final search = TextEditingController();
-  Future<List<Track>>? results;
-  int tab = 0;
-  bool copied = false;
-  @override
-  void initState() {
-    super.initState();
-    m.visible = m.reading = true;
-    m.unread = 0;
-    if (m.connected) unawaited(m.refresh());
-  }
-
-  @override
-  void dispose() {
-    m.visible = m.reading = false;
-    invitation.dispose();
-    text.dispose();
-    search.dispose();
-    super.dispose();
-  }
-
-  void selectTab(int index) {
-    setState(() => tab = index);
-    m.reading = index == 0 && m.active;
-    if (m.reading) {
-      m.unread = 0;
-      m.history();
-    }
-    if (index == 1 || index == 2 || index == 3) m.refresh();
-  }
-
-  Widget lobby(bool busy) => ListView(
-    children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          FilledButton.icon(
-            onPressed: busy
-                ? null
-                : () async {
-                    await m.pair.connect(null);
-                    if (mounted && m.pair.link != null) {
-                      m.error = null;
-                      m.refresh();
-                    }
-                  },
-            icon: const Icon(Icons.headphones_rounded),
-            label: const Text('创建或恢复双人房间'),
-          ),
-          OutlinedButton(
-            onPressed: busy ? null : () => m.enter('status'),
-            child: const Text('恢复多人房间'),
-          ),
-        ],
-      ),
-      const SizedBox(height: 18),
-      TextField(
-        controller: invitation,
-        decoration: const InputDecoration(labelText: '粘贴双人或多人邀请链接'),
-        onSubmitted: busy
-            ? null
-            : (q) {
-                if (q.trim().isNotEmpty) m.enter('join', invitation: q.trim());
-              },
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: ValueListenableBuilder(
-          valueListenable: invitation,
-          builder: (_, v, _) => FilledButton.tonal(
-            onPressed: busy || v.text.trim().isEmpty
-                ? null
-                : () => m.enter('join', invitation: v.text.trim()),
-            child: const Text('加入房间'),
-          ),
-        ),
-      ),
-      const SizedBox(height: 16),
-      Text('多人一起听', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final public in [false, true])
-            FilledButton.tonal(
-              onPressed: busy ? null : () => m.enter('create', public: public),
-              child: Text(public ? '创建公开房间' : '创建私密房间'),
-            ),
-          OutlinedButton(
-            onPressed: busy ? null : () => m.enter('match'),
-            child: const Text('匹配听友'),
-          ),
-        ],
-      ),
-    ],
-  );
-
-  Widget roster() => ListView(
-    children: [
-      for (final user in m.members)
-        ListTile(
-          title: Text(user['name']),
-          leading: const Icon(Icons.person_rounded),
-          trailing: user['id'] == m.pair.session.id
-              ? const Text('我')
-              : TextButton(
-                  onPressed: () => Navigator.pop(
-                    context,
-                    Destination('inbox', user['name'], {
-                      'kind': 'history',
-                      'peer': user['id'],
-                      'cursor': 0,
-                    }),
-                  ),
-                  child: const Text('私信'),
-                ),
-        ),
-      if (m.members.isEmpty) const ListTile(title: Text('等待听友加入')),
-      if (!m.active) const Text('双人房间同步在线队列和播放进度，可通过私信聊天。'),
-    ],
-  );
-
-  Widget entry(Json t, {bool current = false, bool played = false}) {
-    final pending = m.pending.contains('${t["entry"]}:${t["id"]}');
-    final voted = t[current ? 'liked' : 'voted'] == true;
-    return ListTile(
-      title: Text(t['title'], maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [t['artist'], if (t['by'] != null) t['by']].join('  '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: played
-          ? IconButton(
-              tooltip: '再次点歌',
-              onPressed: pending
-                  ? null
-                  : () => m.operate(1, {'id': t['id'], 'entry': '0'}),
-              icon: const Icon(Icons.add_rounded),
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextButton.icon(
-                  onPressed: voted || pending
-                      ? null
-                      : () => m.operate(current ? 3 : 2, t),
-                  icon: Icon(
-                    current
-                        ? Icons.favorite_rounded
-                        : Icons.arrow_upward_rounded,
-                  ),
-                  label: Text('${t[current ? "likes" : "up"]}'),
-                ),
-                if (!current &&
-                    (t['mine'] == true || t['author'] == m.pair.session.id))
-                  IconButton(
-                    tooltip: '撤回点歌',
-                    onPressed: pending ? null : () => m.operate(7, t),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-              ],
-            ),
-    );
-  }
-
-  Widget picker() => Column(
-    children: [
-      TextField(
-        controller: search,
-        decoration: const InputDecoration(labelText: '搜索点歌，留空查看喜欢的音乐'),
-        onSubmitted: (q) => setState(
-          () => results = q.trim().isEmpty
-              ? null
-              : Catalog().songs(query: q.trim()),
-        ),
-      ),
-      Expanded(
-        child: FutureBuilder(
-          future: results,
-          builder: (_, snap) {
-            if (snap.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snap.hasError) return const Center(child: Text('搜索失败，请重试'));
-            final rows = results == null
-                ? m.pair.session.favorites
-                : snap.data ?? [];
-            return ListView.builder(
-              itemCount: rows.length,
-              itemBuilder: (_, i) {
-                final t = rows[i];
-                final added = m.waiting.any((w) => w['id'] == t.id);
-                return ListTile(
-                  title: Text(t.title),
-                  subtitle: Text(t.artist),
-                  trailing: IconButton(
-                    tooltip: added ? '已点' : '点歌',
-                    onPressed: added || m.pending.contains('0:${t.id}')
-                        ? null
-                        : () => m.operate(1, {'entry': '0', 'id': t.id}),
-                    icon: Icon(added ? Icons.check : Icons.add),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ),
-    ],
-  );
-  Widget chat() => Column(
-    children: [
-      if (m.chatError != null) Text(m.chatError!),
-      Expanded(
-        child: ListView.builder(
-          reverse: true,
-          itemCount: m.messages.length + 1,
-          itemBuilder: (context, i) {
-            if (i == m.messages.length) {
-              return m.cursor == null
-                  ? const SizedBox()
-                  : TextButton(
-                      onPressed: () => m.history(older: true),
-                      child: const Text('加载更早的消息'),
-                    );
-            }
-            final row = m.messages[m.messages.length - 1 - i];
-            return ListTile(
-              title: Text(row['sender']?['name'] ?? '房间消息'),
-              subtitle: SelectableText(row['text']),
-              trailing: row['song'] == null
-                  ? null
-                  : IconButton(
-                      tooltip: '点这首歌',
-                      onPressed: () =>
-                          m.operate(1, {'id': row['song'], 'entry': '0'}),
-                      icon: const Icon(Icons.add_rounded),
-                    ),
-            );
-          },
-        ),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: text,
-              decoration: const InputDecoration(hintText: '发送房间消息'),
-              maxLength: 100,
-              onChanged: (v) => m.draft = v,
-              onSubmitted: (_) => sendMessage(),
-            ),
-          ),
-          IconButton.filled(
-            tooltip: '发送',
-            onPressed: m.busy || m.chat == null ? null : sendMessage,
-            icon: const Icon(Icons.send_rounded),
-          ),
-        ],
-      ),
-    ],
-  );
-  Future<void> sendMessage() async {
-    if (m.busy || m.chat == null || text.text.trim().isEmpty) return;
-    await m.post(text.text.trim());
-    if (mounted && m.draft.isEmpty) text.clear();
-  }
-
-  Widget room() => Column(
-    children: [
-      if (m.current case final t?) entry(t, current: true),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final (i, name) in ['聊天', '待播', '已播', '听友', '点歌'].indexed)
-              ChoiceChip(
-                selected: tab == i,
-                showCheckmark: false,
-                onSelected: (_) => selectTab(i),
-                label: Text(name),
-              ),
-          ],
-        ),
-      ),
-      Expanded(
-        child: switch (tab) {
-          0 => chat(),
-          3 => roster(),
-          4 => picker(),
-          _ => ListView(
-            children: [
-              for (final e in tab == 1 ? m.waiting : m.played)
-                entry(e, played: tab == 2),
-              if ((tab == 1 ? m.waiting : m.played).isEmpty)
-                const ListTile(title: Text('暂无歌曲')),
-            ],
-          ),
-        },
-      ),
-    ],
-  );
+class RoomButton extends StatelessWidget {
+  const RoomButton(this.room, this.open, {super.key});
+  final MultiSession room;
+  final VoidCallback open;
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([m, m.pair]),
+    listenable: room,
     builder: (context, _) {
-      final link = m.link ?? m.pair.link;
-      final busy = m.busy || m.pair.busy;
-      final error = m.error ?? m.pair.error;
-      return Dialog(
-        insetPadding: const EdgeInsets.all(18),
-        child: SizedBox(
-          width: 560,
-          height: m.active ? 610 : 460,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        m.active ? '多人一起听' : '一起听',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    if (link != null)
-                      TextButton.icon(
-                        icon: const Icon(Icons.copy_rounded),
-                        label: Text(copied ? '已复制' : '复制邀请链接'),
-                        onPressed: () async {
-                          await Clipboard.setData(ClipboardData(text: link));
-                          if (mounted) setState(() => copied = true);
-                        },
-                      ),
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                  ],
-                ),
-                if (busy) const LinearProgressIndicator(),
-                if (error != null)
-                  Text(
-                    error,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    maxLines: 2,
-                  ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: m.matching
-                      ? const Center(child: Text('正在匹配听友…'))
-                      : m.active
-                      ? room()
-                      : link == null
-                      ? lobby(busy)
-                      : roster(),
-                ),
-                if (m.connected)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (m.active)
-                        TextButton(
-                          onPressed: m.pair.player.toggle,
-                          child: Text(m.paused ? '恢复同步' : '本地暂停'),
-                        ),
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                if (!m.matching &&
-                                    !await confirm(
-                                      context,
-                                      '退出一起听？',
-                                      '将停止与房间同步播放。',
-                                    )) {
-                                  return;
-                                }
-                                if (!mounted) return;
-                                if (m.pair.link != null) {
-                                  await m.pair.leave();
-                                  if (m.pair.link == null) m.reset();
-                                } else {
-                                  await m.leave();
-                                }
-                                if (mounted) {
-                                  setState(() {
-                                    tab = 0;
-                                    copied = false;
-                                    text.clear();
-                                  });
-                                }
-                              },
-                        child: Text(m.matching ? '取消匹配' : '退出房间'),
-                      ),
-                    ],
-                  ),
-              ],
+      final c = Theme.of(context).colorScheme;
+      if (!room.live) {
+        return IconButton(
+          tooltip: room.problem ?? '一起听',
+          onPressed: open,
+          icon: const Icon(Icons.headphones_outlined),
+        );
+      }
+      return Tooltip(
+        message: '打开一起听',
+        child: TextButton.icon(
+          style: TextButton.styleFrom(
+            backgroundColor: c.secondaryContainer,
+            foregroundColor: c.onSecondaryContainer,
+            minimumSize: const Size(48, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 13),
+          ),
+          onPressed: open,
+          icon: const Icon(Icons.headphones_rounded, size: 18),
+          label: Badge.count(
+            count: room.unread,
+            isLabelVisible: room.unread > 0,
+            offset: const Offset(14, -5),
+            child: Text(
+              room.memberCount > 1 ? '${room.memberCount} 人一起听' : '等待好友',
             ),
           ),
         ),
       );
     },
   );
+}
+
+enum _Page { pick, members }
+
+enum _Tab { chat, queue, activity }
+
+class RoomPanel extends StatefulWidget {
+  const RoomPanel(
+    this.room, {
+    super.key,
+    required this.expanded,
+    this.invitation,
+  });
+  final MultiSession room;
+  final bool expanded;
+  final String? invitation;
+  @override
+  State<RoomPanel> createState() => RoomPanelState();
+}
+
+class RoomPanelState extends State<RoomPanel> {
+  MultiSession get m => widget.room;
+  final picker = GlobalKey<RoomPickerState>();
+  _Page? _page;
+  _Tab _tab = _Tab.chat;
+  String? roomId;
+  @override
+  void initState() {
+    super.initState();
+    roomId = m.roomId;
+    m.addListener(_roomChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      m.setVisible(true);
+      if (!m.connected) m.restore();
+      _reading();
+    });
+  }
+
+  void _roomChanged() {
+    if (m.roomId == roomId) return;
+    roomId = m.roomId;
+    _page = null;
+    _tab = _Tab.chat;
+    _reading();
+  }
+
+  void windowVisible(bool value) {
+    m.setVisible(value);
+    _reading();
+  }
+
+  void _reading() =>
+      m.setReading(m.live && _tab == _Tab.chat && _page == null && m.visible);
+  void _navigate(_Page? target) {
+    FocusScope.of(context).unfocus();
+    setState(() => _page = target);
+    if (target == _Page.members) m.refreshMembers();
+    _reading();
+  }
+
+  bool back() {
+    if (_page == null) return false;
+    if (_page == _Page.pick && picker.currentState?.up() == true) return true;
+    _navigate(null);
+    return true;
+  }
+
+  @override
+  void dispose() {
+    m.removeListener(_roomChanged);
+    m.setVisible(false);
+    super.dispose();
+  }
+
+  Future<void> leave() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('退出一起听？'),
+        content: const Text('收起面板可以继续一起听。退出后将离开当前房间。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('退出'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await m.leave();
+  }
+
+  void _select(_Tab value) {
+    setState(() => _tab = value);
+    _reading();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: m,
+    builder: (context, _) {
+      final c = Theme.of(context).colorScheme;
+      final main = Column(
+        children: [
+          if (m.live)
+            _Header(
+              m,
+              members: () => _navigate(_Page.members),
+              pick: () => _navigate(_Page.pick),
+              leave: leave,
+            ),
+          if (m.problem case final error?) RoomError(error),
+          Expanded(
+            child: m.live
+                ? _Live(
+                    m,
+                    _tab,
+                    _select,
+                    () => _navigate(_Page.pick),
+                    expanded: widget.expanded,
+                  )
+                : m.matching
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 16,
+                      children: [
+                        const CircularProgressIndicator(),
+                        const Text('正在匹配听友'),
+                        OutlinedButton(
+                          onPressed: m.busy ? null : m.leave,
+                          child: const Text('取消匹配'),
+                        ),
+                      ],
+                    ),
+                  )
+                : _Lobby(
+                    m,
+                    widget.invitation,
+                    key: ValueKey(widget.invitation),
+                  ),
+          ),
+        ],
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            child: PaneStack(
+              main: main,
+              detail: switch (_page) {
+                _Page.members => _Members(m, back),
+                _Page.pick => RoomPicker(m, back, key: picker),
+                null => null,
+              },
+            ),
+          ),
+          if (m.busy)
+            const Align(
+              alignment: Alignment.topCenter,
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          if (m.feedback case final feedback?)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: IgnorePointer(
+                child: Material(
+                  color: c.inverseSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      feedback,
+                      style: TextStyle(color: c.onInverseSurface),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class RoomError extends StatelessWidget {
+  const RoomError(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}
+
+class _Lobby extends StatefulWidget {
+  const _Lobby(this.room, this.invitation, {super.key});
+  final MultiSession room;
+  final String? invitation;
+  @override
+  State<_Lobby> createState() => _LobbyState();
+}
+
+class _LobbyState extends State<_Lobby> {
+  late final input = TextEditingController(text: widget.invitation);
+  final focus = FocusNode();
+  bool public = false;
+  @override
+  void dispose() {
+    input.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.room, online = m.pair.player.track?.id != null;
+    final available = !m.busy && online;
+    final t = Theme.of(context), c = t.colorScheme;
+    Widget row(
+      IconData icon,
+      String title,
+      VoidCallback? tap, {
+      bool first = false,
+      Widget? trailing,
+    }) {
+      final color = tap != null
+          ? c.onSurface
+          : c.onSurface.withValues(alpha: .38);
+      return Material(
+        clipBehavior: Clip.antiAlias,
+        color: c.surfaceContainer,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(first ? 22 : 4),
+          bottom: const Radius.circular(4),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: tap,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 66),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Icon(icon, color: tap == null ? color : c.primary),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: t.textTheme.titleMedium?.copyWith(
+                              color: color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        row(
+          Icons.groups_rounded,
+          '创建多人房间',
+          available ? () => m.enter('create', public: public) : null,
+          first: true,
+          trailing: Semantics(
+            label: '允许陌生人匹配加入',
+            toggled: public,
+            child: InkWell(
+              onTap: available ? () => setState(() => public = !public) : null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    Text(
+                      '公开',
+                      style: t.textTheme.labelMedium?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                    Switch(
+                      value: public,
+                      onChanged: available
+                          ? (v) => setState(() => public = v)
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        row(
+          Icons.headphones_rounded,
+          '创建双人房间',
+          m.busy ? null : () => m.enter('pair'),
+        ),
+        const SizedBox(height: 2),
+        row(
+          Icons.shuffle_rounded,
+          '匹配听友',
+          available ? () => m.enter('match') : null,
+        ),
+        const SizedBox(height: 2),
+        ValueListenableBuilder(
+          valueListenable: input,
+          builder: (_, value, _) {
+            final invite = parseInvitation(value.text);
+            final invalid = value.text.trim().isNotEmpty && invite == null;
+            void join() {
+              if (invite == null || m.busy) return;
+              focus.unfocus();
+              m.enter('join', invitation: invite['link']);
+            }
+
+            final shape = BorderRadius.vertical(
+              top: const Radius.circular(4),
+              bottom: Radius.circular(invalid ? 4 : 22),
+            );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Material(
+                  borderRadius: shape,
+                  clipBehavior: Clip.antiAlias,
+                  color: c.surfaceContainer,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 66),
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 14),
+                        Icon(Icons.link_rounded, color: c.primary),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: TextField(
+                            controller: input,
+                            focusNode: focus,
+                            inputFormatters: [
+                              LengthLimitingTextInputFormatter(4096),
+                            ],
+                            textInputAction: TextInputAction.go,
+                            onSubmitted: (_) => join(),
+                            style: t.textTheme.titleMedium,
+                            decoration: const InputDecoration.collapsed(
+                              hintText: '粘贴链接加入',
+                            ),
+                          ),
+                        ),
+                        if (invite != null)
+                          FilledButton(
+                            onPressed: m.busy ? null : join,
+                            child: const Text('加入'),
+                          )
+                        else if (value.text.isNotEmpty)
+                          IconButton(
+                            tooltip: '清空邀请链接',
+                            onPressed: input.clear,
+                            icon: const Icon(Icons.close_rounded),
+                          ),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  ),
+                ),
+                if (invalid) const RoomError('没有识别到网易云一起听邀请链接'),
+              ],
+            );
+          },
+        ),
+        if (!online)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              '多人建房和匹配需要先播放一首在线歌曲',
+              style: t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(
+    this.m, {
+    required this.members,
+    required this.pick,
+    required this.leave,
+  });
+  final MultiSession m;
+  final VoidCallback members, pick, leave;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context), c = t.colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight =
+            box.maxWidth < 330 ||
+            MediaQuery.textScalerOf(context).scale(14) > 16.8;
+        final stack =
+            box.maxWidth >= 345 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 15.4;
+        final people = m.members.isEmpty ? [m.me] : m.members;
+        final shown = people.take(stack ? 2 : 1).toList();
+        return SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  label: '在线成员',
+                  button: true,
+                  child: InkWell(
+                    onTap: members,
+                    borderRadius: BorderRadius.circular(22),
+                    child: SizedBox(
+                      height: 48,
+                      child: Row(
+                        spacing: 6,
+                        children: [
+                          if (!tight)
+                            SizedBox(
+                              width: 36 + (shown.length - 1) * 24.0,
+                              height: 36,
+                              child: Stack(
+                                children: [
+                                  for (final (i, person) in shown.indexed)
+                                    Positioned(
+                                      left: i * 24.0,
+                                      child: AccountAvatar(
+                                        person['avatar'] ??
+                                            (person['id'] == m.me['id']
+                                                ? m.me['avatar']
+                                                : null),
+                                        size: 36,
+                                        border: c.surfaceContainerLow,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          Flexible(
+                            child: MovingLabel(
+                              m.memberCount > 1
+                                  ? '${m.memberCount} 人一起听'
+                                  : '等待好友',
+                              style: t.textTheme.titleSmall,
+                            ),
+                          ),
+                          const Icon(Icons.expand_more_rounded, size: 16),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (!m.active)
+                IconButton(
+                  tooltip: '点歌',
+                  onPressed: m.busy ? null : pick,
+                  icon: const Icon(Icons.add_rounded),
+                )
+              else if (m.current case final item?)
+                RoomVote(m, item, queue: false),
+              if (m.invite case final link?)
+                IconButton(
+                  tooltip: '复制邀请',
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (context.mounted) m.notice('已复制邀请链接');
+                  },
+                  icon: const Icon(Icons.link_rounded),
+                ),
+              IconButton(
+                tooltip: '退出房间',
+                onPressed: m.busy ? null : leave,
+                icon: const Icon(Icons.logout_rounded),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Members extends StatelessWidget {
+  const _Members(this.m, this.back);
+  final MultiSession m;
+  final VoidCallback back;
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final missing = m.memberCount - m.members.length;
+    return Column(
+      children: [
+        Row(
+          children: [
+            IconButton(
+              tooltip: '返回一起听',
+              onPressed: back,
+              icon: const Icon(Icons.arrow_back_rounded),
+            ),
+            Text('在线成员', style: t.textTheme.titleLarge),
+          ],
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            itemCount: m.members.length + (missing > 0 ? 1 : 0),
+            separatorBuilder: (_, _) => const SizedBox(height: 2),
+            itemBuilder: (context, i) {
+              if (i == m.members.length) {
+                return Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('还有 $missing 位听友的信息正在同步'),
+                );
+              }
+              final person = m.members[i];
+              final mine = person['id'] == m.me['id'];
+              final Contact who = (
+                id: person['id'],
+                name: person['name'],
+                avatar: person['avatar'] ?? (mine ? m.me['avatar'] : null),
+              );
+              return Material(
+                color: t.colorScheme.surfaceContainer,
+                borderRadius: roomCorners(i, m.members.length),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => openContact(context, who),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        PersonIcon(who),
+                        Expanded(
+                          child: MovingLabel(
+                            who.name,
+                            style: t.textTheme.titleSmall,
+                          ),
+                        ),
+                        if (mine) Text('我', style: t.textTheme.labelMedium),
+                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Live extends StatelessWidget {
+  const _Live(
+    this.m,
+    this.tab,
+    this.select,
+    this.pick, {
+    required this.expanded,
+  });
+  final MultiSession m;
+  final _Tab tab;
+  final ValueChanged<_Tab> select;
+  final VoidCallback pick;
+  final bool expanded;
+  @override
+  Widget build(BuildContext context) {
+    final w = Workspace.of(context);
+    final queue = m.active && tab == _Tab.queue;
+    final activity = m.active && tab == _Tab.activity;
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              children: [
+                if (!expanded && box.maxHeight > 310 && w.player.track != null)
+                  _PlaybackBar(m),
+                if (m.active)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      spacing: 10,
+                      children: [
+                        Expanded(
+                          child: ConnectedChoices(
+                            choices: {
+                              _Tab.chat: m.unread > 0 ? '聊天 ${m.unread}' : '聊天',
+                              _Tab.queue: m.waiting.isNotEmpty
+                                  ? '队列 ${m.waiting.length}'
+                                  : '队列',
+                              _Tab.activity: '动态',
+                            },
+                            selected: tab,
+                            onSelect: select,
+                          ),
+                        ),
+                        IconButton.filled(
+                          onPressed: pick,
+                          tooltip: '点歌',
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(child: queue ? RoomSongs(m) : _Chat(m, activity)),
+              ],
+            ),
+          ),
+        ),
+        if (m.active && !queue && !activity)
+          Composer(
+            value: m.draft,
+            change: (v) => m.draft = v,
+            busy: m.busy || m.chat == null,
+            limit: 100,
+            send: () => m.post(m.draft.trim()),
+          ),
+      ],
+    );
+  }
+}
+
+class _Chat extends StatefulWidget {
+  const _Chat(this.room, this.activity);
+  final MultiSession room;
+  final bool activity;
+  @override
+  State<_Chat> createState() => _ChatState();
+}
+
+class _ChatState extends State<_Chat> {
+  List<Json>? last;
+  final chat = <Letter>[], events = <Letter>[];
+  void update() {
+    final rows = widget.room.messages;
+    if (identical(rows, last)) return;
+    last = rows;
+    chat.clear();
+    events.clear();
+    for (final raw in rows) {
+      final author = raw['sender'];
+      final Contact? sender = author == null
+          ? null
+          : (
+              id: author['id'],
+              name: author['name'] ?? '听友',
+              avatar: author['avatar'],
+            );
+      final item = Letter(
+        sender: sender,
+        time: raw['time'],
+        text: raw['text'],
+        id: raw['key'],
+        attachment: raw,
+        song: raw['song'],
+      );
+      if (item.song == null && sender != null) {
+        chat.add(item);
+      } else {
+        events.add(item);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.room, activity = widget.activity;
+    final w = Workspace.of(context);
+    final peer = m.active
+        ? null
+        : m.members.where((u) => u['id'] != m.me['id']).firstOrNull;
+    final t = Theme.of(context);
+    update();
+    final items = activity ? events : chat;
+    final older = m.cursor == null || m.loadingMore
+        ? null
+        : () => m.history(older: true);
+    if (items.isEmpty) {
+      return Center(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10,
+            children: [
+              Icon(
+                activity
+                    ? Icons.history_rounded
+                    : Icons.chat_bubble_outline_rounded,
+                size: 32,
+                color: t.colorScheme.onSurfaceVariant,
+              ),
+              Text(
+                m.chatError ??
+                    (activity
+                        ? '暂无房间动态'
+                        : peer != null
+                        ? '此设备可通过私信与听友聊天'
+                        : m.memberCount == 1
+                        ? '邀请好友一起听歌吧'
+                        : '聊聊正在听的歌吧'),
+                style: t.textTheme.bodyMedium,
+              ),
+              if (peer != null)
+                FilledButton.tonal(
+                  onPressed: () => w.go('inbox', peer['name'], {
+                    'peer': peer['id'],
+                    'avatar': peer['avatar'],
+                  }),
+                  child: Text(
+                    '给${peer['name']}发私信',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              if (older != null)
+                TextButton(onPressed: older, child: const Text('加载更早消息')),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        if (m.chatError case final error?)
+          Text(error, style: t.textTheme.bodySmall),
+        Expanded(
+          child: ChatList(
+            List.unmodifiable(items),
+            key: ValueKey(activity),
+            storage: (m.room, activity),
+            older: older,
+            activity: (_, item) => RoomActivity(item),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaybackBar extends StatelessWidget {
+  const _PlaybackBar(this.m);
+  final MultiSession m;
+  @override
+  Widget build(BuildContext context) {
+    final p = m.pair.player, song = p.track!;
+    final t = Theme.of(context), c = t.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: c.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+          child: Row(
+            children: [
+              Artwork(song.cover, size: 52, radius: 14),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MovingLabel(song.title, style: t.textTheme.titleSmall),
+                      MovingLabel(
+                        song.artist,
+                        style: t.textTheme.bodySmall?.copyWith(
+                          color: c.onSurfaceVariant,
+                        ),
+                      ),
+                      FutureBuilder(
+                        future: p.lyrics.load(song),
+                        builder: (_, snapshot) {
+                          final lines = snapshot.data;
+                          if (lines == null || lines.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return ValueListenableBuilder(
+                            valueListenable: p.clock,
+                            builder: (_, time, _) {
+                              final i = lyricIndex(lines, time.position);
+                              return Text(
+                                i < 0 ? '' : lines[i]['text'] ?? '',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: t.textTheme.bodySmall?.copyWith(
+                                  color: c.primary,
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton.filled(
+                onPressed: p.toggle,
+                tooltip: p.playing ? '暂停' : '播放',
+                icon: Icon(
+                  p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                ),
+              ),
+              if (!m.active || m.current != null)
+                IconButton(
+                  onPressed: () => p.step(1),
+                  tooltip: m.active ? '请求切歌' : '下一首',
+                  icon: const Icon(Icons.skip_next_rounded),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

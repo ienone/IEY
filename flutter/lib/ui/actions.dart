@@ -139,6 +139,8 @@ class SongActions extends StatelessWidget {
         },
         if (w.player.roomSelect == null && w.player.source?.kind != 'fm')
           '移出队列': () => w.player.removeCurrent(),
+      } else if (w.player.roomSelect != null) ...{
+        if (song.id != null) '点歌': () => w.player.roomSelect!(song),
       } else ...{
         '下一首播放': () {
           if (w.player.enqueue(song, next: true)) {

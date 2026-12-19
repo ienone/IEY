@@ -19,6 +19,7 @@ class ListeningPane extends StatelessWidget {
     required this.song,
     this.discussion,
     this.mail,
+    this.roomPanel,
     required this.pinned,
     required this.canPin,
     required this.close,
@@ -28,6 +29,7 @@ class ListeningPane extends StatelessWidget {
   final Track? song;
   final Discussion? discussion;
   final Mailbox? mail;
+  final Widget? roomPanel;
   final bool pinned, canPin;
   final VoidCallback close;
   final ValueChanged<String> choose;
@@ -47,6 +49,7 @@ class ListeningPane extends StatelessWidget {
     };
     final page = Destination(selected, song?.title ?? '', {'id': song?.id});
     final content = switch (selected) {
+      'room' => roomPanel!,
       'lyrics' => Lyrics(
         key: ObjectKey(active),
         pinned: true,
@@ -56,11 +59,15 @@ class ListeningPane extends StatelessWidget {
       'inbox' => InboxPanel(mail!),
       'comments' => CommentsPanel(song!, discussion!, key: ValueKey(song!.id)),
       'details' => SongDetails(key: ObjectKey(song), song: song!),
-      _ => const _Queue(),
+      _ =>
+        w.room?.active == true
+            ? const QueuePanel(pinned: true)
+            : const _Queue(),
     };
     return Workspace(
       session: w.session,
       daily: w.daily,
+      room: w.room,
       player: w.player,
       visit: w.visit,
       page: page,

@@ -351,6 +351,8 @@ class Player extends ChangeNotifier {
   VoidCallback? roomEnded;
   Future<void> Function(Track)? roomSelect;
   Future<void> Function()? roomToggle;
+  Future<void> Function(int)? roomStep;
+  void roomChanged() => notifyListeners();
   void _advance() {
     _ticker?.cancel();
     if (track case final song?) onFinish?.call(song, _heard ~/ 1000);
@@ -566,7 +568,7 @@ class Player extends ChangeNotifier {
   }
 
   Future<void> step(int delta) async {
-    if (roomSelect != null) return;
+    if (roomStep != null) return roomStep!(delta);
     if (queue.isNotEmpty) {
       if (delta > 0 && source?.kind == 'fm' && index == queue.length - 1) {
         final revision = _revision;

@@ -6,6 +6,7 @@ mod library;
 mod multi;
 mod pair;
 mod receipts;
+mod room_state;
 mod timeline;
 type JsonResult = Result<Value, &'static str>;
 
@@ -43,6 +44,10 @@ enum Request {
     Pair {
         owner: u64,
         action: pair::Pair,
+    },
+    RoomState {
+        session: u64,
+        action: room_state::Action,
     },
     Invitation {
         raw: String,
@@ -134,16 +139,17 @@ fn page_accept(key: Option<u64>, ids: Option<Vec<u64>>) -> JsonResult {
     }
 }
 
-fn dispatch(request: Request) -> Result<Value, &'static str> {
+fn dispatch(request: Request) -> Result<Value, String> {
     use Request::*;
     const NETWORK: &str = "无法获取音乐，请检查网络后重试";
     const UNAVAILABLE: &str = "当前歌曲暂不可播放，请换一首";
     const AUDIO: &str = "音频操作失败，请重新播放";
-    match request {
-        Multi { owner, action } => RUNTIME.block_on(multi::execute(owner, action)),
+    let result: JsonResult = match request {
+        Multi { owner, action } => return RUNTIME.block_on(multi::execute(owner, action)),
         Account { action } => account::execute(action),
         Library { action } => RUNTIME.block_on(library::execute(action)),
         Pair { owner, action } => RUNTIME.block_on(pair::execute(owner, action)),
+        RoomState{session,action}=>room_state::execute(session,action),
         Invitation { raw } => Ok(iey_core::room::Invitation::parse(&raw)
             .map(|v| serde_json::json!({"link":v.link(),"multi":v.multi,"inviter": v.inviter,"room":v.room}))
             .unwrap_or(Value::Null)),
@@ -193,7 +199,7 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
                 Err(_) if trial.is_some() => {
                     return Ok(json!({"kept":"切换音质失败，继续使用当前音质"}))
                 }
-                Err(_) => return Err(NETWORK),
+                Err(_) => return Err(NETWORK.into()),
             };
             if let Some(was_trial) = trial {
                 use iey_core::playback::{change_quality, QualityDecision};
@@ -219,7 +225,7 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
             }
             match source.availability {
                 Availability::Playable | Availability::TrialOnly => (),
-                _ => return Err(UNAVAILABLE),
+                _ => return Err(UNAVAILABLE.into()),
             }
             player()?
                 .load_url(source.url.as_deref().ok_or(UNAVAILABLE)?)
@@ -273,7 +279,8 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
                 "failed": matches!(s.state, PlaybackState::Failed { .. }),
             }))
         }
-    }
+    };
+    result.map_err(str::to_owned)
 }
 
 /// # Safety
@@ -285,7 +292,7 @@ pub unsafe extern "C" fn iey_call(input: *const c_char) -> *mut c_char {
             serde_json::from_slice(CStr::from_ptr(input).to_bytes()).map_err(|_| "请求格式错误")?;
         dispatch(request)
     })
-    .unwrap_or(Err("音乐服务异常"));
+    .unwrap_or_else(|_| Err("音乐服务异常".into()));
     let reply = match result {
         Ok(data) => json!({"data":data}),
         Err(message) => json!({"error":message}),
