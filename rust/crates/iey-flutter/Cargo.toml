@@ -8,6 +8,8 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+libc = "0.2"
+tempfile = "3"
 iey-core = { path = "../iey-core" }
 iey-audio = { path = "../iey-audio" }
 serde = { version = "1", features = ["derive"] }

@@ -983,8 +983,10 @@ version = "0.1.0"
 dependencies = [
  "iey-audio",
  "iey-core",
+ "libc",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

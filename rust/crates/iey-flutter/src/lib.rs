@@ -1,5 +1,11 @@
-//! macOS Flutter client. One anonymous session and one lazily opened audio device
+//! macOS Flutter client. One session and one lazily opened audio device
 //! per process. Isolates never own native handles or exchange stream URLs.
+#![cfg(unix)]
+mod account;
+mod library;
+mod pair;
+type JsonResult = Result<Value, &'static str>;
+
 use iey_audio::{DesktopAudioEngine, PlaybackState};
 use iey_core::{Availability, IeyCore, Quality, TrackSummary};
 use serde::Deserialize;
@@ -21,11 +27,16 @@ static PLAYER: OnceLock<DesktopAudioEngine> = OnceLock::new();
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
+    Account { action: account::Account },
+    Library { action: library::Library },
+    Pair { owner: u64, action: pair::Pair },
+    Eq { bands: Vec<i8>, balance: i8 },
+    Shuffle { size: i32, current: i32 },
     Charts,
     Songs,
     Search { query: String },
     Playlist { id: u64 },
-    Load { id: u64 },
+    Load { id: u64, quality: Option<Quality> },
     File { path: String },
     Play,
     Pause,
@@ -40,7 +51,7 @@ fn tracks(rows: Vec<TrackSummary>) -> Value {
             .map(|t| {
                 json!({
                     "id": t.id, "title": t.name, "artist": t.artists.join(" / "),
-                    "album": t.album, "cover": t.cover_url, "duration": t.duration_ms
+                    "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id), "cover": t.cover_url, "duration": t.duration_ms
                 })
             })
             .collect(),
@@ -62,6 +73,14 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
     const UNAVAILABLE: &str = "当前歌曲暂不可播放，请换一首";
     const AUDIO: &str = "音频操作失败，请重新播放";
     match request {
+        Account { action } => account::execute(action),
+        Library { action } => RUNTIME.block_on(library::execute(action)),
+        Pair { owner, action } => RUNTIME.block_on(pair::execute(owner, action)),
+        Eq { bands, balance } => player()?
+            .set_equalizer(bands, balance)
+            .map(|_| Value::Null)
+            .map_err(|_| AUDIO),
+        Shuffle { size, current } => Ok(json!(iey_core::queue::shuffled_slots(size, current))),
         Charts => {
             let rows = RUNTIME.block_on(CORE.toplists()).map_err(|_| NETWORK)?;
             Ok(Value::Array(
@@ -87,9 +106,9 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
                 .map_err(|_| NETWORK)?
                 .tracks,
         )),
-        Load { id } => {
+        Load { id, quality } => {
             let source = RUNTIME
-                .block_on(CORE.resolve_stream(id, Quality::Standard))
+                .block_on(CORE.playback_stream(id, quality.unwrap_or(Quality::Standard)))
                 .map_err(|_| NETWORK)?;
             match source.availability {
                 Availability::Playable => (),
