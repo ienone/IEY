@@ -1427,7 +1427,9 @@ class AppFlowTest {
     }
 
     @Test
-    fun expandingTheWindowKeepsPlayerDestinationsAndDismissesOnlyOneLayer() {
+    fun expandingTheWindowKeepsPlayerDestinationsAndDismissesOnlyOneLayer() = java.awt.EventQueue.invokeAndWait {
+        // Lazy layout callbacks use the AWT event thread even in an offscreen scene.
+        // Drive resizing, gesture dispatch, measure and disposal on that same thread.
         val state = PlayerState(expanded = 1f).apply { reduced = true }
         val gesture = Gesture()
         var width by mutableIntStateOf(779)
