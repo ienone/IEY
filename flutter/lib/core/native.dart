@@ -1,0 +1,47 @@
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:isolate';
+
+import 'package:ffi/ffi.dart';
+
+@Native<Pointer<Utf8> Function(Pointer<Utf8>)>(symbol: 'iey_call')
+external Pointer<Utf8> _call(Pointer<Utf8> request);
+
+@Native<Void Function(Pointer<Utf8>)>(symbol: 'iey_free')
+external void _free(Pointer<Utf8> reply);
+
+typedef Json = Map<String, dynamic>;
+
+Object? _invoke(Json request) {
+  final input = jsonEncode(request).toNativeUtf8();
+  try {
+    final output = _call(input);
+    try {
+      final result = jsonDecode(output.toDartString()) as Json;
+      if (result['error'] case final String message) throw MusicError(message);
+      return result['data'];
+    } finally {
+      _free(output);
+    }
+  } finally {
+    malloc.free(input);
+  }
+}
+
+class MusicError implements Exception {
+  const MusicError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+Future<Object?> send(Json request) => Isolate.run(() => _invoke(request));
+
+// Snapshot only reads the engine clock. No I/O or decoding on the UI isolate.
+Json? readClock() => _invoke({'op': 'snapshot'}) as Json?;
+
+@Native<Int32 Function(Int32, Int32, Int32)>(
+  symbol: 'iey_skip_slot',
+  isLeaf: true,
+)
+external int skipSlot(int size, int current, int delta);

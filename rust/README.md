@@ -64,7 +64,8 @@ JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入
 ```sh
 (cd rust && cargo test --offline --locked -p iey-core --test session)
 (cd rust && cargo test --offline --locked --workspace)
-(cd app && ./gradlew --offline :composeApp:desktopTest :composeApp:compileDebugKotlinAndroid)
+(cd app && ./gradlew --offline :composeApp:desktopTest)
+(cd android && ./gradlew --offline -PieyAndroidAbis=arm64-v8a :app:compileDebugKotlin)
 ```
 
 ## Kotlin 接口

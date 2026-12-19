@@ -1,0 +1,5 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+
+// Match the Apple Silicon comparison build distributed for IEY.
+EXCLUDED_ARCHS = x86_64

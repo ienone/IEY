@@ -978,6 +978,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "iey-flutter"
+version = "0.1.0"
+dependencies = [
+ "iey-audio",
+ "iey-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

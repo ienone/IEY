@@ -3,6 +3,8 @@ package studio.iey.data
 import studio.iey.bindings.PairEnvelope
 import studio.iey.bindings.checkedPairLine
 
+// Do not import another session's history if the provider has reused a chatroom.
+// Older official clients encode extension objects as JSON strings.
 internal fun PairTarget.line(
     channel: String?, id: String?, fromSelf: Boolean, text: String?, time: Long,
     extension: String?, history: Boolean,

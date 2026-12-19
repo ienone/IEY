@@ -1,0 +1,15 @@
+[package]
+name = "iey-flutter"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+iey-core = { path = "../iey-core" }
+iey-audio = { path = "../iey-audio" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }

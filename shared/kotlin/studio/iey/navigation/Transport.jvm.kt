@@ -51,6 +51,7 @@ internal fun radioBatch(
 ) = studio.iey.bindings.radioCandidates(batch.map { it.id }, discarded.toList(), current, played.map { it.id }, fallback)
     .map { batch[it.toInt()] }
 
+// A preview can be an excerpt whose decoder starts at zero, or a range in the full file.
 internal fun TrialRange.isExcerpt(durationMs: Long?) = studio.iey.bindings.isExcerpt(startMs, endMs, durationMs)
 
 internal fun createTransport(): TransportCommands = object : TransportCommands {

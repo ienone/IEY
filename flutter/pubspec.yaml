@@ -1,0 +1,26 @@
+name: iey_flutter
+description: IEY macOS client
+publish_to: none
+version: 0.1.1+6
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  ffi: ^2.1.5
+  flutter:
+    sdk: flutter
+  material_ui: ^1.14.0
+  file_selector: ^1.1.0
+  hooks: ^2.2.0
+  code_assets: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
