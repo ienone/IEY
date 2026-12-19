@@ -348,7 +348,12 @@ class _Cover extends StatelessWidget {
     final actions = LayoutBuilder(
       builder: (context, box) => CollectionPlayback(
         available: box.maxWidth,
-        play: songs.isEmpty ? null : () => player.fromSource(source, songs),
+        play: songs.isEmpty && !owns
+            ? null
+            : () => player.fromSource(source, songs),
+        shuffle: songs.length > 1 && player.roomSelect == null
+            ? () => player.fromSource(source, songs, shuffle: true)
+            : null,
         resume: owns,
         playing: owns && player.playing,
       ),

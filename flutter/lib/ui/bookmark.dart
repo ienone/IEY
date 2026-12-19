@@ -62,7 +62,9 @@ class _BookmarkState extends State<BookmarkAction> {
       'album' => '专辑',
       _ => '歌单',
     };
-    return IconButton.filledTonal(
+    return IconButton.outlined(
+      isSelected: saved!,
+      style: IconButton.styleFrom(fixedSize: const Size.square(48)),
       tooltip: saved! ? '取消收藏$name' : '收藏$name',
       onPressed: busy
           ? null
@@ -84,7 +86,9 @@ class _BookmarkState extends State<BookmarkAction> {
               });
               if (mounted) setState(() => busy = false);
             },
-      icon: Icon(saved! ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+      icon: Icon(
+        saved! ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
+      ),
     );
   }
 }

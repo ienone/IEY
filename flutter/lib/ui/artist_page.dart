@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 
 import '../core/account.dart';
 import '../core/artist.dart';
@@ -19,6 +20,10 @@ import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
+
+Color _tone(Color source, int level) => Color(
+  mcu.TonalPalette.fromHct(mcu.Hct.fromInt(source.toARGB32())).get(level),
+);
 
 class ArtistPage extends StatefulWidget {
   const ArtistPage({super.key});
@@ -125,7 +130,7 @@ class _ArtistState extends State<ArtistPage> {
               (compact || square ? artist.portrait : artist.cover) ??
               artist.cover ??
               artist.portrait;
-          final gutter = compact ? 16.0 : 24.0;
+          final gutter = PageInsets.gutter(context, box.maxWidth);
           final source = PlaySource('artist', artist.title, {'id': browser.id});
           return CoverTheme(
             surface: true,
@@ -133,12 +138,13 @@ class _ArtistState extends State<ArtistPage> {
             child: Builder(
               builder: (context) {
                 final t = Theme.of(context), c = t.colorScheme;
-                final panel = Color.lerp(
-                  c.surfaceContainer,
-                  c.primaryContainer,
-                  .68,
+                final dark = c.brightness == Brightness.dark;
+                final panel = _tone(c.primary, dark ? 19 : 92);
+                final bar = Color.lerp(
+                  _tone(c.surface, dark ? 10 : 94),
+                  panel,
+                  .60,
                 )!;
-                final bar = Color.lerp(c.surfaceContainer, panel, .6)!;
                 return NestedScrollView(
                   key: nested,
                   controller: outer,
@@ -163,6 +169,7 @@ class _ArtistState extends State<ArtistPage> {
                           }
                         },
                         child: ArtistPicture(
+                          feather: !compact,
                           url: url,
                           preview: url == artist.portrait
                               ? artist.cover
@@ -256,19 +263,17 @@ class _Header extends StatelessWidget {
     final bio = artist.biography?.trim() ?? '';
     final bridge = Color.lerp(
       panel,
-      c.primary,
+      _tone(c.primary, 55),
       c.brightness == Brightness.dark ? .36 : .24,
     )!;
+    double smooth(double t) => t * t * (3 - 2 * t);
     final wash = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      stops: const [.34, .56, .72, .84, 1],
+      stops: [for (var i = 0; i <= 32; i++) .34 + .66 * (i / 32)],
       colors: [
-        panel.withValues(alpha: 0),
-        panel.withValues(alpha: .06),
-        panel.withValues(alpha: .39),
-        panel.withValues(alpha: .77),
-        panel,
+        for (var i = 0; i <= 32; i++)
+          panel.withValues(alpha: smooth(i / 32) * smooth(i / 32)),
       ],
     );
     return ColoredBox(
@@ -284,14 +289,28 @@ class _Header extends StatelessWidget {
               ? 0.0
               : math.min(300.0, math.min(width * .34, width * .48 / aspect));
           final photoWidth = compact ? width : photoHeight * aspect;
+          final band = compact ? width : photoWidth * 1.38;
+          final start = (1 - band / width).clamp(0.0, 1.0);
           return Stack(
             children: [
+              if (!compact && picture != null)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        stops: [0, start * .38, start, 1],
+                        colors: [panel, panel, bridge, bridge],
+                      ),
+                    ),
+                  ),
+                ),
               if (picture != null)
                 Positioned(
                   top: 0,
                   right: 0,
-                  width: photoWidth,
-                  height: photoHeight,
+                  width: band,
+                  height: compact ? photoHeight : null,
+                  bottom: compact ? null : 0,
                   child: picture!,
                 )
               else if (compact)
@@ -310,18 +329,15 @@ class _Header extends StatelessWidget {
                 Positioned(
                   top: 0,
                   right: 0,
-                  width: photoWidth * 1.38,
-                  height: photoHeight,
+                  width: band,
+                  bottom: 0,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        stops: const [0, .22, .31, .53, .68],
+                        end: const Alignment(-.04, 0),
                         colors: [
-                          panel,
-                          bridge,
-                          bridge,
-                          bridge.withValues(alpha: .18),
-                          bridge.withValues(alpha: 0),
+                          for (var i = 0; i <= 32; i++)
+                            bridge.withValues(alpha: 1 - smooth(i / 32)),
                         ],
                       ),
                     ),
@@ -332,7 +348,8 @@ class _Header extends StatelessWidget {
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: photoHeight,
+                  height: compact ? photoHeight : null,
+                  bottom: compact ? null : 0,
                   child: DecoratedBox(
                     decoration: BoxDecoration(gradient: wash),
                   ),
@@ -344,7 +361,9 @@ class _Header extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(
                   gutter,
                   compact ? photoHeight - 20 : 24,
-                  compact ? gutter : gutter + photoWidth * 1.38,
+                  compact
+                      ? gutter
+                      : PageInsets.gutter(context) + photoWidth * 1.38,
                   compact ? 6 : 20,
                 ),
                 child: Column(
@@ -364,7 +383,16 @@ class _Header extends StatelessWidget {
                     ),
                     if (bio.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      DescriptionPreview('歌手简介', bio, lines: compact ? 2 : 3),
+                      DescriptionPreview(
+                        '歌手简介',
+                        bio,
+                        lines: compact ? 2 : 3,
+                        style:
+                            (compact
+                                    ? t.textTheme.bodyMedium
+                                    : t.textTheme.bodyLarge)
+                                ?.copyWith(color: c.onSurface),
+                      ),
                     ],
                     const SizedBox(height: 12),
                     LayoutBuilder(
@@ -376,6 +404,15 @@ class _Header extends StatelessWidget {
                           if (artist.songs.isNotEmpty)
                             CollectionPlayback(
                               play: () => p.fromSource(source, artist.songs),
+                              shuffle:
+                                  artist.songs.length > 1 &&
+                                      p.roomSelect == null
+                                  ? () => p.fromSource(
+                                      source,
+                                      artist.songs,
+                                      shuffle: true,
+                                    )
+                                  : null,
                               resume: resume,
                               playing: resume && p.playing,
                               startLabel: '播放热门歌曲',
@@ -384,9 +421,9 @@ class _Header extends StatelessWidget {
                           if (saved)
                             BookmarkAction(kind: 'artist', id: id, saved: null),
                           IconButton(
-                            tooltip: '复制链接',
+                            tooltip: '复制歌手链接',
                             onPressed: () => copyLink(context, 'artist', id),
-                            icon: const Icon(Icons.link_rounded),
+                            icon: const Icon(Icons.copy_rounded, size: 20),
                           ),
                         ],
                       ),
@@ -439,128 +476,140 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
         : const Duration(milliseconds: 170);
     return SizedBox.expand(
       child: Material(
-        color: pinned ? bar : panel,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: const Interval(.5, 1, curve: Curves.easeOut),
-            switchOutCurve: const Interval(.5, 1, curve: Curves.easeIn),
-            child: pinned
-                ? Row(
-                    key: const ValueKey('bar'),
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: InkWell(
-                          onTap: top,
-                          borderRadius: BorderRadius.circular(22),
-                          child: SizedBox(
-                            height: 48,
-                            child: Row(
-                              spacing: 8,
-                              children: [
-                                Artwork(
-                                  artist.portrait ?? artist.cover,
-                                  size: 34,
-                                  radius: 17,
-                                ),
-                                Expanded(
-                                  child: MovingLabel(
-                                    artist.title,
-                                    hoverOnly: true,
-                                    style: t.textTheme.titleMedium,
+        type: MaterialType.transparency,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: pinned ? bar : null,
+            gradient: pinned
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [panel, c.surface],
+                  ),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: AnimatedSwitcher(
+              duration: duration,
+              switchInCurve: const Interval(.5, 1, curve: Curves.easeOut),
+              switchOutCurve: const Interval(.5, 1, curve: Curves.easeIn),
+              child: pinned
+                  ? Row(
+                      key: const ValueKey('bar'),
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: top,
+                            borderRadius: BorderRadius.circular(22),
+                            child: SizedBox(
+                              height: 48,
+                              child: Row(
+                                spacing: 8,
+                                children: [
+                                  Artwork(
+                                    artist.portrait ?? artist.cover,
+                                    size: 34,
+                                    radius: 17,
                                   ),
-                                ),
+                                  Expanded(
+                                    child: MovingLabel(
+                                      artist.title,
+                                      hoverOnly: true,
+                                      style: t.textTheme.titleMedium,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        PopupMenuButton<ArtistSection>(
+                          tooltip: '切换分区',
+                          onSelected: select,
+                          itemBuilder: (_) => [
+                            for (final item in ArtistSection.values)
+                              CheckedPopupMenuItem(
+                                checked: active == item,
+                                value: item,
+                                child: Text(item.label),
+                              ),
+                          ],
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Row(
+                              children: [
+                                if (MediaQuery.sizeOf(context).width >=
+                                    400 * scale)
+                                  Text(active.label),
+                                const Icon(Icons.expand_more_rounded),
                               ],
                             ),
                           ),
                         ),
-                      ),
-                      PopupMenuButton<ArtistSection>(
-                        tooltip: '切换分区',
-                        onSelected: select,
-                        itemBuilder: (_) => [
-                          for (final item in ArtistSection.values)
-                            CheckedPopupMenuItem(
-                              checked: active == item,
-                              value: item,
-                              child: Text(item.label),
-                            ),
-                        ],
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Row(
-                            children: [
-                              if (MediaQuery.sizeOf(context).width >=
-                                  400 * scale)
-                                Text(active.label),
-                              const Icon(Icons.expand_more_rounded),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Align(
-                    key: const ValueKey('tabs'),
-                    alignment: Alignment.centerLeft,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          for (final tab in ArtistSection.values)
-                            Semantics(
-                              selected: tab == active,
-                              button: true,
-                              child: InkWell(
-                                onTap: () => select(tab),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                          minHeight: 44,
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            tab.label,
-                                            style: t.textTheme.titleLarge
-                                                ?.copyWith(
-                                                  color: tab == active
-                                                      ? c.onSurface
-                                                      : c.onSurfaceVariant,
-                                                ),
+                      ],
+                    )
+                  : Align(
+                      key: const ValueKey('tabs'),
+                      alignment: Alignment.centerLeft,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            for (final tab in ArtistSection.values)
+                              Semantics(
+                                selected: tab == active,
+                                button: true,
+                                child: InkWell(
+                                  onTap: () => select(tab),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 44,
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              tab.label,
+                                              style: t.textTheme.titleLarge
+                                                  ?.copyWith(
+                                                    color: tab == active
+                                                        ? c.onSurface
+                                                        : c.onSurfaceVariant,
+                                                  ),
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      AnimatedContainer(
-                                        width: tab == active ? 34 : 0,
-                                        height: 4,
-                                        duration: duration,
-                                        curve: Curves.easeOutCubic,
-                                        decoration: BoxDecoration(
-                                          color: c.primary,
-                                          borderRadius: BorderRadius.circular(
-                                            2,
+                                        AnimatedContainer(
+                                          width: tab == active ? 34 : 0,
+                                          height: 4,
+                                          duration: duration,
+                                          curve: Curves.easeOutCubic,
+                                          decoration: BoxDecoration(
+                                            color: c.primary,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+            ),
           ),
         ),
       ),
@@ -675,9 +724,9 @@ class _SectionState extends State<_Section> {
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
                     widget.gutter,
-                    6,
+                    0,
                     widget.gutter,
-                    24,
+                    PageInsets.gutter(context) + PageInsets.bottom(context),
                   ),
                   sliver: SliverList.builder(
                     key: anchor.rowsKey,
@@ -702,8 +751,21 @@ class _SectionState extends State<_Section> {
                           load: page.loadMore,
                         );
                       }
+                      if (albums) {
+                        final start = row * columns;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: AlbumGalleryRow(
+                            browser.releases.items.sublist(
+                              start,
+                              math.min(count, start + columns),
+                            ),
+                            columns,
+                          ),
+                        );
+                      }
                       return Padding(
-                        padding: EdgeInsets.only(bottom: albums ? 20 : 4),
+                        padding: const EdgeInsets.only(bottom: 2),
                         child: Row(
                           spacing: 16,
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -716,12 +778,6 @@ class _SectionState extends State<_Section> {
                               Expanded(
                                 child: i >= count
                                     ? const SizedBox.shrink()
-                                    : albums
-                                    ? CatalogTile(
-                                        browser.releases.items[i],
-                                        'album',
-                                        showArtists: false,
-                                      )
                                     : TrackRow(
                                         songs,
                                         i,

@@ -3,7 +3,14 @@ import 'package:material_ui/material_ui.dart';
 /// Material primary tabs, shared by search and detail pages. Keep the
 /// indicator in sync when a "view all" button changes the section.
 class FacetTabs<T> extends StatefulWidget {
-  const FacetTabs(this.labels, this.active, this.choose, {super.key});
+  const FacetTabs(
+    this.labels,
+    this.active,
+    this.choose, {
+    super.key,
+    this.fill = false,
+  });
+  final bool fill;
   final Map<T, String> labels;
   final T active;
   final ValueChanged<T> choose;
@@ -56,14 +63,25 @@ class _TabsState<T> extends State<FacetTabs<T>> with TickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => TabBar(
-    controller: controller,
-    isScrollable: true,
-    tabAlignment: TabAlignment.start,
-    dividerHeight: 0,
-    dividerColor: Colors.transparent,
-    labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-    onTap: (i) => widget.choose(widget.labels.keys.elementAt(i)),
-    tabs: [for (final label in widget.labels.values) Tab(text: label)],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final fill =
+          widget.fill &&
+          box.maxWidth >=
+              58 *
+                  widget.labels.length *
+                  MediaQuery.textScalerOf(context).scale(14) /
+                  14;
+      return TabBar(
+        controller: controller,
+        isScrollable: !fill,
+        tabAlignment: fill ? TabAlignment.fill : TabAlignment.start,
+        dividerHeight: 0,
+        dividerColor: Colors.transparent,
+        labelPadding: EdgeInsets.symmetric(horizontal: fill ? 6 : 18),
+        onTap: (i) => widget.choose(widget.labels.keys.elementAt(i)),
+        tabs: [for (final label in widget.labels.values) Tab(text: label)],
+      );
+    },
   );
 }

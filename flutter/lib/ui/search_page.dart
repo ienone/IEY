@@ -86,12 +86,17 @@ class _SearchState extends State<SearchPage> {
     };
     return LayoutBuilder(
       builder: (context, box) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: box.maxWidth < 620 ? 14 : 24),
+        padding: EdgeInsets.symmetric(
+          horizontal: PageInsets.gutter(context, box.maxWidth),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 12, bottom: 8),
+              padding: EdgeInsets.only(
+                top: box.maxWidth < 600 ? 8 : 16,
+                bottom: 8,
+              ),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 480),
                 child: FacetTabs(searchFacets, facet, visit.select),
@@ -165,7 +170,9 @@ class _RecentSearch extends StatelessWidget {
       child: Text(name, style: t.textTheme.titleLarge),
     );
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.only(
+        bottom: PageInsets.bottom(context) + PageInsets.gutter(context),
+      ),
       children: [
         if (prefs.terms.isNotEmpty) ...[
           Row(
@@ -252,7 +259,9 @@ class _Combined extends StatelessWidget {
         if (sections.isEmpty) return const Notice('没有匹配结果');
         final source = _source(results, 'all');
         return ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: EdgeInsets.only(
+            bottom: PageInsets.bottom(context) + PageInsets.gutter(context),
+          ),
           children: [
             for (final entry in sections) ...[
               Row(
@@ -267,15 +276,26 @@ class _Combined extends StatelessWidget {
                       (!entry.value.complete ||
                           entry.value.items.length >
                               (entry.key == 'song' ? 4 : 3)))
-                    TextButton(
-                      onPressed: () => show(entry.key),
-                      child: const Text('查看全部'),
+                    SizedBox(
+                      height: 48,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: () => show(entry.key),
+                        child: const Text('查看全部'),
+                      ),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               if (entry.value.items.isEmpty)
-                _SearchStatus(entry.value, entry.key)
+                entry.value.error != null
+                    ? _SearchStatus(entry.value, entry.key)
+                    : LoadingTracks(
+                        '正在搜索${searchFacets[entry.key]}',
+                        count: entry.key == 'song' ? 4 : 3,
+                      )
               else if (entry.key == 'song')
                 for (
                   var i = 0;
@@ -295,7 +315,12 @@ class _Combined extends StatelessWidget {
                   )
               else if (entry.key == 'playlist')
                 for (final item in results.playlists.items.take(3))
-                  _PlaylistMatch(results, item, key: ValueKey(item['id']))
+                  _PlaylistMatch(
+                    results,
+                    item,
+                    overview: true,
+                    key: ValueKey(item['id']),
+                  )
               else
                 for (final (i, item)
                     in entry.value.items.take(3).cast<Json>().indexed)
@@ -306,7 +331,7 @@ class _Combined extends StatelessWidget {
                     first: i == 0,
                     last: i + 1 == math.min(3, entry.value.items.length),
                   ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
             ],
           ],
         );
@@ -327,7 +352,15 @@ class _SearchStatus extends StatelessWidget {
     if (page.items.isEmpty && page.complete) {
       return Notice('没有找到${facet == 'lyrics' ? '歌曲' : searchFacets[facet]}');
     }
-    if (page.items.isEmpty) return const SizedBox(height: 92, child: Busy());
+    if (page.items.isEmpty) {
+      if (facet == 'song' || facet == 'lyrics') {
+        return const LoadingTracks('正在搜索歌曲');
+      }
+      return const SizedBox(
+        height: 48,
+        child: Center(child: LinearProgressIndicator()),
+      );
+    }
     return PageEnd(key: ValueKey(page.offset), load: page.loadMore);
   }
 }
@@ -403,7 +436,12 @@ class _SongState extends State<_Songs> {
                     controller: scroll,
                     slivers: [
                       SliverPadding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 20),
+                        padding: EdgeInsets.only(
+                          top: 4,
+                          bottom:
+                              PageInsets.bottom(context) +
+                              PageInsets.gutter(context),
+                        ),
                         sliver: SliverList.builder(
                           key: scroll.rowsKey,
                           itemCount: rows.length + (page.complete ? 0 : 1),
@@ -551,6 +589,7 @@ class _SearchGrid extends StatelessWidget {
             // a gap under its neighbour. Only one column owns the paging trigger.
             return CustomScrollView(
               slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 6)),
                 if (exact != null)
                   SliverToBoxAdapter(child: _LeadArtist(results, exact)),
                 if (playlist)
@@ -563,7 +602,7 @@ class _SearchGrid extends StatelessWidget {
                             padding: EdgeInsets.only(
                               left: column == 0 ? 0 : 4,
                               right: column == columns - 1 ? 0 : 4,
-                              bottom: 22,
+                              bottom: 0,
                             ),
                             sliver: SliverList.builder(
                               itemCount:
@@ -609,6 +648,7 @@ class _SearchGrid extends StatelessWidget {
                                     : CatalogTile(
                                         items[j],
                                         facet,
+                                        doubleTitle: facet == 'album',
                                         onOpen: () => _open(
                                           context,
                                           facet,
@@ -622,6 +662,12 @@ class _SearchGrid extends StatelessWidget {
                       );
                     },
                   ),
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height:
+                        PageInsets.bottom(context) + PageInsets.gutter(context),
+                  ),
+                ),
               ],
             );
           },
@@ -776,7 +822,13 @@ class _CatalogMatch extends StatelessWidget {
 }
 
 class _PlaylistMatch extends StatefulWidget {
-  const _PlaylistMatch(this.results, this.item, {super.key});
+  const _PlaylistMatch(
+    this.results,
+    this.item, {
+    super.key,
+    this.overview = false,
+  });
+  final bool overview;
   final CatalogSearch results;
   final Json item;
   @override
@@ -799,7 +851,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
       'item': item,
     });
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: EdgeInsets.only(bottom: widget.overview ? 2 : 4),
       child: Material(
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
@@ -860,7 +912,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
                         }
                         final sample = snap.data;
                         if (sample == null) {
-                          return const SizedBox(height: 56, child: Busy());
+                          return const LoadingTracks('正在加载歌单曲目');
                         }
                         if (sample.rows.isEmpty) return const Notice('暂无曲目');
                         return Padding(

@@ -149,7 +149,9 @@ class _RecordState extends State<RecordPage> {
                 playing: resume && p.playing,
                 resume: resume,
                 busy: shuffling,
-                shuffle: !album && p.roomSelect == null
+                shuffle:
+                    (album ? songs.length > 1 : data.total > 1) &&
+                        p.roomSelect == null
                     ? () => shuffle(p, origin)
                     : null,
               ),
@@ -519,41 +521,126 @@ class _RecordDetails extends StatelessWidget {
   }
 }
 
+/// Match the measured line break before exposing the long description.
 class DescriptionPreview extends StatelessWidget {
   const DescriptionPreview(
     this.title,
     this.description, {
     super.key,
     this.lines = 2,
+    this.style,
   });
   final int lines;
   final String title, description;
+  final TextStyle? style;
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    return InkWell(
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          scrollable: true,
-          content: SelectableText(description),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('关闭'),
+    final theme = Theme.of(context);
+    final ink =
+        style ??
+        theme.textTheme.bodyMedium!.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final measure = TextPainter(
+          text: TextSpan(
+            text: description,
+            style: DefaultTextStyle.of(context).style.merge(ink),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: lines,
+          ellipsis: '…',
+        )..layout(maxWidth: box.maxWidth);
+        final clipped = measure.didExceedMaxLines;
+        measure.dispose();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              description,
+              maxLines: lines,
+              overflow: TextOverflow.ellipsis,
+              style: ink,
             ),
+            if (clipped)
+              SizedBox(
+                height: 48,
+                child: TextButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (ctx) => Dialog(
+                      insetPadding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 16,
+                      ),
+                      constraints: BoxConstraints(
+                        maxWidth: 640,
+                        maxHeight: math.min(
+                          720.0,
+                          MediaQuery.sizeOf(ctx).height * .78,
+                        ),
+                      ),
+                      backgroundColor: theme.colorScheme.surfaceContainerHigh,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                28,
+                                16,
+                                16,
+                                12,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      title,
+                                      style: theme.textTheme.headlineSmall,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: '关闭',
+                                    onPressed: () => Navigator.pop(ctx),
+                                    icon: const Icon(Icons.close_rounded),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                primary: false,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 28,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: SelectableText(
+                                    description,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      height: 27 / 16,
+                                      color: theme.colorScheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: const Text('完整简介'),
+                ),
+              ),
           ],
-        ),
-      ),
-      child: Text(
-        description,
-        maxLines: lines,
-        overflow: TextOverflow.ellipsis,
-        style: t.textTheme.bodyMedium?.copyWith(
-          color: t.colorScheme.onSurfaceVariant,
-        ),
-      ),
+        );
+      },
     );
   }
 }

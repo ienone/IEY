@@ -165,28 +165,42 @@ class CollectionPlayback extends StatelessWidget {
         : filtered
         ? '播放结果'
         : startLabel;
-    final icon = Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded);
+    final colors = Theme.of(context).colorScheme;
+    final icon = Icon(
+      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+      size: 22,
+    );
     final textWidth =
         MediaQuery.textScalerOf(context).scale(14) *
-        (startLabel.length + 0.6).clamp(4.6, 8.6);
+        startLabel.length.clamp(4, 8);
     return Wrap(
       spacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (available < (shuffle == null ? 76 : 132) + textWidth)
-          IconButton.filled(tooltip: label, onPressed: play, icon: icon)
-        else
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          IconButton.filled(
+            style: IconButton.styleFrom(fixedSize: const Size.square(48)),
+            tooltip: label,
             onPressed: play,
             icon: icon,
-            label: SizedBox(
-              width: textWidth,
-              child: Text(label, textAlign: TextAlign.center),
+          )
+        else
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              minimumSize: Size(textWidth + 76, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
             ),
+            onPressed: play,
+            icon: icon,
+            label: Text(label, maxLines: 1, softWrap: false),
           ),
         if (shuffle != null)
           IconButton.filledTonal(
+            style: IconButton.styleFrom(
+              fixedSize: const Size.square(48),
+              backgroundColor: colors.tertiaryContainer,
+              foregroundColor: colors.onTertiaryContainer,
+            ),
             tooltip: busy ? '正在准备随机播放' : '随机播放',
             onPressed: busy ? null : shuffle,
             icon: busy

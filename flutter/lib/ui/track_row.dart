@@ -141,6 +141,13 @@ class _RowState extends State<TrackRow> {
                       ? (scale >= 1.65 ? 4 : 2)
                       : 1,
                 );
+                final gap = compact
+                    ? 8.0
+                    : album
+                    ? 14.0
+                    : artist
+                    ? 10.0
+                    : 12.0;
                 final vertical = album || artist || scale > 1.05 ? 6.0 : 4.0;
                 return Container(
                   constraints: BoxConstraints(
@@ -149,21 +156,29 @@ class _RowState extends State<TrackRow> {
                         : (preview || album ? 56 : rowHeight),
                   ),
                   padding: EdgeInsets.fromLTRB(
-                    10,
+                    album && !compact ? gap : 10,
                     vertical,
-                    compact ? 4 : 10,
+                    compact
+                        ? 4
+                        : album
+                        ? gap
+                        : 10,
                     vertical,
                   ),
                   child: Row(
-                    spacing: compact ? 8 : 12,
+                    spacing: gap,
                     children: [
                       Row(
-                        spacing: 8,
+                        spacing: album || artist ? gap : 8,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (ranked)
                             SizedBox(
-                              width: album ? 24 : 23,
+                              width: album
+                                  ? 24
+                                  : artist
+                                  ? 20
+                                  : 23,
                               child: artist && current
                                   ? Center(child: TrackSignal(playing: playing))
                                   : album && playing
@@ -174,7 +189,8 @@ class _RowState extends State<TrackRow> {
                                     )
                                   : Text(
                                       '${widget.ordinal ?? i + 1}',
-                                      style: theme.textTheme.labelMedium
+                                      textAlign: TextAlign.center,
+                                      style: theme.textTheme.labelLarge
                                           ?.copyWith(
                                             color: current
                                                 ? c.primary

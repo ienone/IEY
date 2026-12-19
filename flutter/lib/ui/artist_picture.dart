@@ -42,8 +42,10 @@ class ArtistPicture extends StatefulWidget {
     required this.url,
     this.preview,
     required this.builder,
+    required this.feather,
   });
   final String? url, preview;
+  final bool feather;
   final Widget Function(double aspect, Widget? image) builder;
   @override
   State<ArtistPicture> createState() => _PictureState();
@@ -144,7 +146,7 @@ class _PictureState extends State<ArtistPicture> {
       image.width / (image.height - crop),
       RepaintBoundary(
         child: CustomPaint(
-          painter: _Portrait(image, crop),
+          painter: _Portrait(image, crop, widget.feather),
           size: Size.infinite,
         ),
       ),
@@ -153,7 +155,8 @@ class _PictureState extends State<ArtistPicture> {
 }
 
 class _Portrait extends CustomPainter {
-  _Portrait(this.image, this.crop);
+  _Portrait(this.image, this.crop, this.feather);
+  final bool feather;
   final ui.Image image;
   final int crop;
   @override
@@ -162,19 +165,41 @@ class _Portrait extends CustomPainter {
       image.width.toDouble(),
       (image.height - crop).toDouble(),
     );
-    final fit = applyBoxFit(BoxFit.cover, source, size);
+    final width = feather ? size.width / 1.38 : size.width;
+    final left = size.width - width;
+    final fit = applyBoxFit(BoxFit.cover, source, Size(width, size.height));
     final rect = Alignment.topCenter.inscribe(
       fit.source,
       Offset(0, crop.toDouble()) & source,
     );
+    // Extend only the colour of the first interior pixel into the
+    // feather. Keep the face of the portrait unfiltered at its own scale.
+    if (feather) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, left + 1, size.height));
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(rect.left + 1, rect.top, 1, rect.height),
+        Rect.fromLTWH(0, 0, left + 1, size.height),
+        Paint()
+          ..filterQuality = FilterQuality.low
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: 0,
+            sigmaY: 8,
+            tileMode: TileMode.clamp,
+          ),
+      );
+      canvas.restore();
+    }
     canvas.drawImageRect(
       image,
       rect,
-      Offset.zero & size,
+      Rect.fromLTWH(left, 0, width, size.height),
       Paint()..filterQuality = FilterQuality.low,
     );
   }
 
   @override
-  bool shouldRepaint(_Portrait old) => image != old.image || crop != old.crop;
+  bool shouldRepaint(_Portrait old) =>
+      image != old.image || crop != old.crop || feather != old.feather;
 }
