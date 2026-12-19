@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/player.dart';
+import 'package:iey_flutter/core/resume.dart';
 import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/seek_bar.dart';
 import 'package:integration_test/integration_test.dart';
@@ -89,6 +91,38 @@ void main() {
       await player.toggle();
     },
   );
+  test('Save and restore a duplicate queue without autoplay or cross-account leakage', () async {
+    final owner = -DateTime.now().microsecondsSinceEpoch;
+    addTearDown(() async {
+      await Resume.channel.invokeMethod<void>('forget', owner);
+    });
+    const a = Track(id: 1, title: 'A', artist: 'artist', duration: 60000);
+    const b = Track(id: 2, title: 'B', artist: 'artist', duration: 40000);
+    final player = Player();
+    addTearDown(player.dispose);
+    final store = Resume(player);
+    addTearDown(store.dispose);
+    await store.switchAccount(owner);
+    player.restoreQueue([a, b, a], 2, 12000, 1);
+    await store.flush();
+    await store.switchAccount(null);
+    player.clear();
+    await store.switchAccount(owner - 1);
+    expect(player.track, isNull);
+    await store.switchAccount(owner);
+    expect(player.queue.map((t) => t.id), [1, 2, 1]);
+    expect(player.index, 2);
+    expect(player.mode, 1);
+    expect(player.clock.value.position, 12000);
+    expect(player.playing, isFalse);
+    await player.cycle();
+    expect(player.index, 0);
+    await player.cycle();
+    expect(player.index, 2);
+    player.setRemember(false);
+    await store.flush();
+    expect(await Resume.channel.invokeMethod<Object?>('resume', owner), isNull);
+  });
   testWidgets('The player bar controls the running decoder', (tester) async {
     await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));
     await tester.tap(
@@ -109,4 +143,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('0:02'), findsOneWidget);
   });
+  testWidgets(
+    'A fresh QR challenge can be cancelled or switched without submitting credentials',
+    (tester) async {
+      await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));
+      await tester.tap(find.text('登录'));
+      for (
+        var i = 0;
+        i < 100 && find.byType(QrImageView).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(QrImageView), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('邮箱'));
+      for (var i = 0; i < 80 && find.text('网易邮箱').evaluate().isEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('网易邮箱'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('登录'), findsOneWidget);
+    },
+  );
 }

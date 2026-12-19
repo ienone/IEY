@@ -1,0 +1,93 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/core/account.dart';
+import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/native.dart';
+import 'package:iey_flutter/core/pair.dart';
+import 'package:iey_flutter/core/player.dart';
+import 'package:iey_flutter/ui/stage.dart';
+
+class TestPair extends PairSession {
+  TestPair(super.player, super.session);
+  final response = Completer<Json>();
+  final writes = <Json>[];
+  @override
+  Future<Object?> call(String method, [Json data = const {}]) async {
+    switch (method) {
+      case 'connect':
+        return {'link': 'fixture', 'room': 'test', 'created': false};
+      case 'poll':
+        return response.future;
+      case 'send':
+        writes.add(data);
+      case 'leave':
+        return null;
+      default:
+        fail('unexpected command');
+    }
+    return null;
+  }
+}
+
+void main() {
+  const a = Track(id: 1, title: 'first', artist: 'artist', duration: 3000);
+  const b = Track(id: 2, title: 'second', artist: 'artist', duration: 4000);
+  const file = Track(path: 'local.wav', title: 'local', artist: '');
+  test('Appending a late playlist page cannot undo a queue edit', () {
+    final player = Player();
+    addTearDown(player.dispose);
+    final rows = [a, b, a];
+    player.restoreQueue(rows, 2, 1700, 0);
+    player.reorder(2, 1);
+    player.appendPage(rows, [b]);
+    expect(player.queue, [a, a, b]);
+    expect(player.index, 1);
+    player.appendPage(player.queue, [b]);
+    expect(player.queue, [a, a, b, b]);
+    expect(player.index, 1);
+    expect(player.clock.value.position, 1700);
+  });
+
+  test(
+    'Room polling yields to local input and stops on account change',
+    () async {
+      final account = Session()..profile = {'id': 42};
+      final player = Player()..restoreQueue([a, b, file], 0, 90, 0);
+      final pair = TestPair(player, account);
+      addTearDown(account.dispose);
+      addTearDown(player.dispose);
+      addTearDown(pair.dispose);
+      await pair.connect(null);
+      expect(pair.link, isNotNull);
+      player.reorder(0, 1);
+      pair.response.complete({
+        'tracks': [],
+        'order': [1, 2],
+        'play': null,
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(player.queue, [b, a, file]);
+      expect(pair.writes.single['ids'], [2, 1]);
+      account.adopt(null);
+      expect(pair.link, isNull);
+      player.reorder(0, 1);
+      expect(pair.writes.length, 1);
+    },
+  );
+  test(
+    'Lyrics follow seeks before the first line and at repeated timestamps',
+    () {
+      final lines = [
+        {'ms': 50},
+        {'ms': 100},
+        {'ms': 100},
+        {'ms': 300},
+      ];
+      expect(lyricIndex(lines, 0), -1);
+      expect(lyricIndex(lines, 100), 2);
+      expect(lyricIndex(lines, 900), 3);
+      expect(lyricIndex(lines, 75), 0);
+    },
+  );
+}

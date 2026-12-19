@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import 'design.dart';
+import 'workspace.dart';
 import 'seek_bar.dart';
 
 class PlayerBar extends StatelessWidget {
@@ -34,7 +35,20 @@ class PlayerBar extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Artwork(song.cover, size: 48, radius: 14),
+                    Tooltip(
+                      message: '打开播放器',
+                      child: InkWell(
+                        onTap: () {
+                          final w = Workspace.of(context);
+                          if (w.page.kind == 'stage') {
+                            w.back();
+                          } else {
+                            w.go('stage', song.title);
+                          }
+                        },
+                        child: Artwork(song.cover, size: 48, radius: 14),
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       flex: 3,
@@ -60,11 +74,23 @@ class PlayerBar extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (!narrow && song.id != null) Heart(song),
                     if (!narrow) ...[
                       const SizedBox(width: 12),
                       Expanded(flex: 5, child: progress),
                       const SizedBox(width: 12),
                     ],
+                    IconButton(
+                      tooltip: const ['列表循环', '单曲循环', '随机播放'][player.mode],
+                      onPressed: player.cycle,
+                      icon: Icon(
+                        const [
+                          Icons.repeat_rounded,
+                          Icons.repeat_one_rounded,
+                          Icons.shuffle_rounded,
+                        ][player.mode],
+                      ),
+                    ),
                     IconButton(
                       tooltip: '上一首',
                       onPressed: () => player.step(-1),

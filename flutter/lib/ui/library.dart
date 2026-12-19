@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/account.dart';
 import '../core/player.dart';
 import 'design.dart';
+import 'workspace.dart';
+import 'actions.dart';
 
 class Charts extends StatefulWidget {
   const Charts({
@@ -167,26 +170,156 @@ class TrackList extends StatelessWidget {
     required this.player,
     required this.empty,
     this.header,
+    this.footer,
+    this.labels,
+    this.refresh,
+    this.remaining = const [],
   });
   final String title;
   final List<Track> rows;
   final Player player;
   final Widget empty;
-  final Widget? header;
-
+  final Widget? header, footer;
+  final List<String>? labels;
+  final VoidCallback? refresh;
+  final List<int> remaining;
   @override
   Widget build(BuildContext context) {
+    final w = Workspace.of(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final full =
-        MediaQuery.sizeOf(context).width > 900 &&
-        MediaQuery.textScalerOf(context).scale(14) < 19;
+    final large = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final full = MediaQuery.sizeOf(context).width > 970 && !large;
+    final queue = w.page.kind == 'queue';
     final padding = full ? 24.0 : 14.0;
+    Future<void> choose(int index) async {
+      await player.select(rows, index);
+      var expected = rows;
+      try {
+        for (var i = 0; i < remaining.length; i += 500) {
+          if (!identical(player.queue, expected)) return;
+          final ids = remaining.skip(i).take(500).toList();
+          final page = tracks(await library('playlist_songs', {'ids': ids}));
+          if (!identical(player.queue, expected)) return;
+          player.appendPage(expected, page);
+          expected = player.queue;
+        }
+      } catch (_) {
+        if (context.mounted && identical(player.queue, expected)) {
+          message(context, '部分歌曲未能加载，请重新打开歌单');
+        }
+      }
+    }
+
+    Widget row(BuildContext context, int i) {
+      final song = rows[i];
+      final active = identical(rows, player.queue)
+          ? i == player.index
+          : song.id != null
+          ? player.track?.id == song.id
+          : player.track?.path == song.path;
+      return Padding(
+        key: ValueKey((song, i)),
+        padding: const EdgeInsets.only(bottom: 3),
+        child: Material(
+          color: active
+              ? colors.secondaryContainer
+              : colors.surfaceContainerLow,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(i == 0 ? 22 : 5),
+            bottom: Radius.circular(i == rows.length - 1 ? 22 : 5),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => choose(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  if (queue)
+                    ReorderableDragStartListener(
+                      index: i,
+                      child: const MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Icon(Icons.drag_indicator_rounded),
+                        ),
+                      ),
+                    ),
+                  Artwork(song.cover, size: 46),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: active ? colors.onSecondaryContainer : null,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Text(
+                          song.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (full || labels != null)
+                    Expanded(
+                      flex: 3,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          labels?[i] ?? song.album,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (active)
+                    Icon(
+                      player.playing
+                          ? Icons.equalizer_rounded
+                          : Icons.music_note_rounded,
+                      color: colors.primary,
+                    ),
+                  if (song.id != null && !large) Heart(song),
+                  if (song.duration > 0 && !large)
+                    SizedBox(
+                      width: 54,
+                      child: Text(
+                        timeLabel(song.duration),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                    ),
+                  SongActions(song: song, index: i, refresh: refresh),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return CustomScrollView(
       key: PageStorageKey(title),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(padding, 18, padding, 12),
+          padding: EdgeInsets.fromLTRB(padding, 16, padding, 12),
           sliver: SliverToBoxAdapter(
             child: Column(
               children: [
@@ -203,9 +336,15 @@ class TrackList extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (queue && rows.isNotEmpty)
+                      IconButton(
+                        tooltip: '清空队列',
+                        onPressed: player.clear,
+                        icon: const Icon(Icons.clear_all_rounded),
+                      ),
                     if (rows.isNotEmpty)
                       FilledButton.icon(
-                        onPressed: () => player.select(rows, 0),
+                        onPressed: () => choose(0),
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: const Text('播放全部'),
                       ),
@@ -220,96 +359,15 @@ class TrackList extends StatelessWidget {
         else
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padding, 0, padding, 18),
-            sliver: SliverList.separated(
-              itemCount: rows.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 3),
-              itemBuilder: (context, i) {
-                final song = rows[i];
-                final active = identical(rows, player.queue)
-                    ? i == player.index
-                    : song.id != null && player.track?.id == song.id;
-                return Material(
-                  color: active
-                      ? colors.secondaryContainer
-                      : colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(i == 0 ? 22 : 5),
-                    bottom: Radius.circular(i == rows.length - 1 ? 22 : 5),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => player.select(rows, i),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 9, 18, 9),
-                      child: Row(
-                        children: [
-                          Artwork(song.cover, size: 46),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            flex: 5,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  song.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: active
-                                        ? colors.onSecondaryContainer
-                                        : null,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  song.artist,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (full)
-                            Expanded(
-                              flex: 3,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                ),
-                                child: Text(
-                                  song.album,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (active)
-                            Icon(
-                              player.playing
-                                  ? Icons.equalizer_rounded
-                                  : Icons.music_note_rounded,
-                              color: colors.primary,
-                            ),
-                          const SizedBox(width: 10),
-                          if (song.duration != 0)
-                            Text(
-                              timeLabel(song.duration),
-                              style: theme.textTheme.labelLarge,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+            sliver: queue
+                ? SliverReorderableList(
+                    itemCount: rows.length,
+                    itemBuilder: row,
+                    onReorderItem: player.reorder,
+                  )
+                : SliverList.builder(itemCount: rows.length, itemBuilder: row),
           ),
+        if (footer != null) SliverToBoxAdapter(child: footer),
       ],
     );
   }

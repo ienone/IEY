@@ -7,6 +7,8 @@ class Track {
     required this.title,
     required this.artist,
     this.album = '',
+    this.artistId,
+    this.albumId,
     this.cover,
     this.id,
     this.path,
@@ -14,13 +16,25 @@ class Track {
   });
   final String title, artist, album;
   final String? cover, path;
-  final int? id;
+  final int? id, artistId, albumId;
   final int duration;
 
+  Json toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'album': album,
+    'artistId': artistId,
+    'albumId': albumId,
+    'cover': cover,
+    'duration': duration,
+  };
   factory Track.online(Json song) => Track(
     title: song['title'],
     artist: song['artist'],
     album: song['album'],
+    artistId: song['artistId'],
+    albumId: song['albumId'],
     cover: song['cover'],
     id: song['id'],
     duration: song['duration'],
