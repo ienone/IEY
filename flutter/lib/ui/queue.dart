@@ -1,6 +1,3 @@
-import 'dart:async';
-
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
@@ -9,6 +6,7 @@ import 'actions.dart';
 import 'design.dart';
 import 'manager.dart';
 import 'workspace.dart';
+import 'row_swipe.dart';
 
 class QueuePanel extends StatefulWidget {
   const QueuePanel({super.key, this.pinned = false});
@@ -171,9 +169,9 @@ class _QueuePanelState extends State<QueuePanel> {
         key: key,
         padding: const EdgeInsets.only(bottom: 3),
         child: editable && !sorting
-            ? _SwipeRow(
-                onRemove: drop,
-                onNext: at > 0 ? () => move(0) : null,
+            ? RowSwipe(
+                onStart: drop,
+                onEnd: at > 0 ? () => move(0) : null,
                 child: tile,
               )
             : tile,
@@ -401,161 +399,6 @@ class _Current extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SwipeRow extends StatefulWidget {
-  const _SwipeRow({
-    required this.onRemove,
-    required this.onNext,
-    required this.child,
-  });
-  final VoidCallback onRemove;
-  final VoidCallback? onNext;
-  final Widget child;
-  @override
-  State<_SwipeRow> createState() => _SwipeRowState();
-}
-
-class _SwipeRowState extends State<_SwipeRow>
-    with SingleTickerProviderStateMixin {
-  late final motion = AnimationController.unbounded(vsync: this);
-  Timer? wheel;
-  bool? horizontal;
-  void drag(double dx) {
-    motion.value = (motion.value + dx / context.size!.width).clamp(
-      -1.0,
-      widget.onNext == null ? 0.0 : 1.0,
-    );
-  }
-
-  Future<void> finish({bool cancel = false}) async {
-    if (motion.value == 0) return;
-    final commit = !cancel && motion.value.abs() >= .4;
-    // Keep a sliver inside the clip until the list commits the move. macOS
-    // accessibility otherwise drops the focused row mid-animation.
-    final end = commit ? motion.value.sign * .99 : 0.0;
-    final action = end < 0 ? widget.onRemove : widget.onNext;
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      try {
-        await motion
-            .animateTo(
-              end,
-              duration: const Duration(milliseconds: 155),
-              curve: Curves.easeOutCubic,
-            )
-            .orCancel;
-      } on TickerCanceled {
-        return;
-      }
-    }
-    if (!mounted) return;
-    motion.value = 0;
-    if (commit) action?.call();
-  }
-
-  @override
-  void dispose() {
-    wheel?.cancel();
-    motion.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    return Listener(
-      onPointerDown: (_) {
-        wheel?.cancel();
-        horizontal = null;
-        motion.stop();
-      },
-      onPointerSignal: (event) {
-        if (event is! PointerScrollEvent) return;
-        final delta = event.scrollDelta;
-        horizontal ??= delta.dx.abs() > delta.dy.abs() * 1.35;
-        if (horizontal!) {
-          GestureBinding.instance.pointerSignalResolver.register(
-            event,
-            (_) => drag(-delta.dx),
-          );
-        }
-        wheel?.cancel();
-        wheel = Timer(const Duration(milliseconds: 170), () {
-          if (horizontal == true) finish();
-          horizontal = null;
-        });
-      },
-      child: GestureDetector(
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) {
-          wheel?.cancel();
-          horizontal = null;
-          motion.stop();
-        },
-        onHorizontalDragUpdate: (event) => drag(event.delta.dx),
-        onHorizontalDragCancel: () => finish(cancel: true),
-        onHorizontalDragEnd: (_) => finish(),
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          child: AnimatedBuilder(
-            animation: motion,
-            child: widget.child,
-            builder: (_, child) {
-              final remove = motion.value < 0;
-              final armed = motion.value.abs() >= .4;
-              return ClipRect(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: motion.value == 0
-                          ? const SizedBox.shrink()
-                          : ExcludeSemantics(
-                              child: Container(
-                                alignment: remove
-                                    ? Alignment.centerRight
-                                    : Alignment.centerLeft,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: remove
-                                      ? colors.errorContainer
-                                      : colors.primaryContainer,
-                                  borderRadius: BorderRadius.circular(40),
-                                ),
-                                child: AnimatedScale(
-                                  duration: reduced
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 160),
-                                  curve: Curves.easeOutBack,
-                                  scale: armed ? 1.22 : .9,
-                                  child: Icon(
-                                    remove
-                                        ? Icons.delete_outline_rounded
-                                        : Icons.queue_play_next_rounded,
-                                    color: remove
-                                        ? colors.onErrorContainer
-                                        : colors.onPrimaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ),
-                    ),
-                    FractionalTranslation(
-                      translation: Offset(motion.value, 0),
-                      child: child,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
       ),
     );
   }

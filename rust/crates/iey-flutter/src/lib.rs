@@ -5,6 +5,7 @@ mod account;
 mod library;
 mod multi;
 mod pair;
+mod receipts;
 mod timeline;
 type JsonResult = Result<Value, &'static str>;
 
@@ -42,6 +43,12 @@ enum Request {
     Pair {
         owner: u64,
         action: pair::Pair,
+    },
+    Invitation {
+        raw: String,
+    },
+    Receipts {
+        snapshot: receipts::Snapshot,
     },
     Eq {
         bands: Vec<i8>,
@@ -137,6 +144,10 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
         Account { action } => account::execute(action),
         Library { action } => RUNTIME.block_on(library::execute(action)),
         Pair { owner, action } => RUNTIME.block_on(pair::execute(owner, action)),
+        Invitation { raw } => Ok(iey_core::room::Invitation::parse(&raw)
+            .map(|v| serde_json::json!({"link":v.link(),"multi":v.multi,"inviter": v.inviter,"room":v.room}))
+            .unwrap_or(Value::Null)),
+        Receipts { snapshot } => Ok(receipts::apply(snapshot)),
         Eq { bands, balance } => player()?
             .set_equalizer(bands, balance)
             .map(|_| Value::Null)

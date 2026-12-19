@@ -74,3 +74,13 @@ class PageIndex {
     }
   }
 }
+
+Json receipts(Json marks, Json counts, Json action) => _invoke({
+  'op': 'receipts',
+  'snapshot': {'marks': marks, 'counts': counts, 'action': action},
+}) as Json;
+
+Json? invitation(String raw) =>
+    raw.contains('st.music.163.com/listen-together/')
+    ? _invoke({'op': 'invitation', 'raw': raw}) as Json?
+    : null;

@@ -409,12 +409,7 @@ class _ProfileState extends State<UserProfilePage> {
                   FilledButton.tonalIcon(
                     onPressed: () => session.id == null
                         ? login(context, session)
-                        : w.go('inbox', name, {
-                            'kind': 'history',
-                            'cursor': 0,
-                            'peer': user,
-                            'avatar': avatar,
-                          }),
+                        : w.go('inbox', name, {'peer': user, 'avatar': avatar}),
                     icon: const Icon(
                       Icons.chat_bubble_outline_rounded,
                       size: 18,

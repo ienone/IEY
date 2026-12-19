@@ -162,6 +162,7 @@ pub enum Library {
         latest: bool,
         page: u32,
         cursor: String,
+        parent: Option<u64>,
     },
     Similar {
         id: u64,
@@ -620,11 +621,16 @@ pub async fn execute(request: Library) -> JsonResult {
             latest,
             page,
             cursor,
+            parent,
         } => {
-            let p = api
-                .song_comments(id, latest, page, &cursor)
-                .await
-                .map_err(failure)?;
+            let p = match parent {
+                Some(parent) => {
+                    api.comment_replies(id, parent, cursor.parse::<i64>().ok().filter(|n| *n > 0))
+                        .await
+                }
+                None => api.song_comments(id, latest, page, &cursor).await,
+            }
+            .map_err(failure)?;
             let items: Vec<_> = p
                 .comments
                 .into_iter()
@@ -636,6 +642,8 @@ pub async fn execute(request: Library) -> JsonResult {
                         "text": c.content,
                         "liked": c.liked,
                         "likes": c.likes,
+                    "time": c.time_ms,
+                    "replies": c.reply_count,
                         "quote": c.quote,
                         "author": c.author_id
                     })
@@ -684,7 +692,9 @@ pub async fn execute(request: Library) -> JsonResult {
                         "avatar": m.sender.as_ref().map(|s|&s.avatar),
                         "id": m.sender.map(|s|s.id),
                         "unread": m.unread,
-                        "attachment": m.shared.map(|a|a.title)
+                        "messageId": m.message_id,
+                    "link": m.link,
+                    "attachment": m.shared.map(|a|json!({"title":a.title,"caption":a.caption,"image":a.image}))
                     })
                 })
                 .collect();

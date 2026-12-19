@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/preferences.dart';
 import 'design.dart';
-import 'feed.dart';
+import 'comments.dart';
+import '../core/discussion.dart';
+import '../core/inbox.dart';
+import 'inbox.dart';
 import 'lyrics.dart';
 import 'queue.dart';
 import 'song_details.dart';
@@ -14,7 +17,8 @@ class ListeningPane extends StatelessWidget {
     super.key,
     required this.selected,
     required this.song,
-    required this.catalog,
+    this.discussion,
+    this.mail,
     required this.pinned,
     required this.canPin,
     required this.close,
@@ -22,7 +26,8 @@ class ListeningPane extends StatelessWidget {
   });
   final String selected;
   final Track? song;
-  final Catalog catalog;
+  final Discussion? discussion;
+  final Mailbox? mail;
   final bool pinned, canPin;
   final VoidCallback close;
   final ValueChanged<String> choose;
@@ -48,12 +53,14 @@ class ListeningPane extends StatelessWidget {
         track: active!,
         player: w.player,
       ),
-      'comments' => Feed(key: ValueKey(song!.id), page: page, catalog: catalog),
+      'inbox' => InboxPanel(mail!),
+      'comments' => CommentsPanel(song!, discussion!, key: ValueKey(song!.id)),
       'details' => SongDetails(key: ObjectKey(song), song: song!),
       _ => const _Queue(),
     };
     return Workspace(
       session: w.session,
+      daily: w.daily,
       player: w.player,
       visit: w.visit,
       page: page,
@@ -78,47 +85,50 @@ class ListeningPane extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        final target = canPin ? 44.0 : 48.0;
-                        final labels =
-                            box.maxWidth >=
-                            tabs.length * target +
-                                MediaQuery.textScalerOf(context).scale(64);
-                        return SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final tab in tabs.entries)
-                                if (tab.key == selected && labels)
-                                  FilledButton.tonalIcon(
-                                    onPressed: () {},
-                                    label: Text(tab.value.$1),
-                                    icon: Icon(tab.value.$2, size: 20),
-                                  )
-                                else
-                                  SizedBox.square(
-                                    dimension: target,
-                                    child: IconButton(
-                                      tooltip: tab.value.$1,
-                                      isSelected: tab.key == selected,
-                                      selectedIcon: Icon(
-                                        tab.value.$2,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                      ),
-                                      onPressed: () => tab.key == 'room'
-                                          ? w.together()
-                                          : choose(tab.key),
-                                      icon: Icon(tab.value.$2, size: 22),
-                                    ),
-                                  ),
-                            ],
+                    child: selected == 'inbox'
+                        ? InboxHeader(mail!)
+                        : LayoutBuilder(
+                            builder: (context, box) {
+                              final target = canPin ? 44.0 : 48.0;
+                              final labels =
+                                  box.maxWidth >=
+                                  tabs.length * target +
+                                      MediaQuery.textScalerOf(context)
+                                          .scale(64);
+                              return SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final tab in tabs.entries)
+                                      if (tab.key == selected && labels)
+                                        FilledButton.tonalIcon(
+                                          onPressed: () {},
+                                          label: Text(tab.value.$1),
+                                          icon: Icon(tab.value.$2, size: 20),
+                                        )
+                                      else
+                                        SizedBox.square(
+                                          dimension: target,
+                                          child: IconButton(
+                                            tooltip: tab.value.$1,
+                                            isSelected: tab.key == selected,
+                                            selectedIcon: Icon(
+                                              tab.value.$2,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .primary,
+                                            ),
+                                            onPressed: () => tab.key == 'room'
+                                                ? w.together()
+                                                : choose(tab.key),
+                                            icon: Icon(tab.value.$2, size: 22),
+                                          ),
+                                        ),
+                                  ],
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                   if (canPin)
                     IconButton(

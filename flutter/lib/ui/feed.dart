@@ -33,9 +33,6 @@ class _FeedState extends State<Feed> {
   void initState() {
     super.initState();
     if (kind == 'fm') args['mode'] ??= 'default';
-    if (kind == 'comments') {
-      args.addAll({'latest': false, 'page': 1, 'cursor': '0'});
-    }
     load();
   }
 
@@ -49,8 +46,6 @@ class _FeedState extends State<Feed> {
         items = const [];
         offset = 0;
         more = false;
-        if (kind == 'inbox') args['cursor'] = 0;
-        if (kind == 'comments') args.addAll({'page': 1, 'cursor': '0'});
       }
     });
     try {
@@ -66,32 +61,8 @@ class _FeedState extends State<Feed> {
           cards = (data as List).cast<Json>();
           next = cards.length >= 50;
           songs = const [];
-        } else if (kind == 'inbox') {
-          final result = data as Json;
-          cards = (result['items'] as List).cast<Json>();
-          final nextCursor = cards.isEmpty
-              ? 0
-              : switch (args['kind']) {
-                  'history' ||
-                  'comments' ||
-                  'private' => cards.last['time'] as int,
-                  _ => offset + cards.length,
-                };
-          next =
-              result['more'] == true &&
-              nextCursor > 0 &&
-              nextCursor != args['cursor'];
-          args['cursor'] = nextCursor;
-          songs = const [];
         } else if (kind == 'info') {
           cards = (data as List).cast<Json>();
-          songs = const [];
-        } else if (kind == 'comments') {
-          final result = data as Json;
-          cards = (result['items'] as List).cast<Json>();
-          next = result['more'] == true && cards.isNotEmpty;
-          args['cursor'] = result['cursor'] ?? '0';
-          args['page']++;
           songs = const [];
         } else {
           songs = tracks(data);
@@ -102,7 +73,7 @@ class _FeedState extends State<Feed> {
         rows = append ? [...rows, ...songs] : songs;
         items = append ? [...items, ...cards] : cards;
         more = next;
-        offset += kind == 'inbox' ? cards.length : 50;
+        offset += 50;
       });
     } catch (e) {
       if (mounted && attempt == generation) {
@@ -113,59 +84,7 @@ class _FeedState extends State<Feed> {
     }
   }
 
-  Future<void> post(BuildContext context, Json? parent) async {
-    final w = Workspace.of(context);
-    final private = kind == 'inbox';
-    String text = '';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          private
-              ? '发私信给${widget.page.title}'
-              : parent == null
-              ? '写评论'
-              : '回复 ${parent['name']}',
-        ),
-        content: TextField(
-          autofocus: true,
-          maxLines: 4,
-          onChanged: (v) => text = v,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('发送'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true && text.trim().isNotEmpty && context.mounted) {
-      await perform(context, () async {
-        if (private) {
-          await w.session.change('message', {
-            'peer': args['peer'],
-            'content': text.trim(),
-          });
-        } else {
-          await w.session.change('comment', {
-            'id': args['id'],
-            'action': 'post',
-            'comment': parent?['id'],
-            'content': text,
-          });
-        }
-        if (mounted) await load();
-      });
-    }
-  }
-
-  Widget toolbar(Workspace w) {
-    final s = w.session;
+  Widget toolbar() {
     Widget choices(String key, Map<dynamic, String> values) => Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -190,27 +109,6 @@ class _FeedState extends State<Feed> {
               copyLink(context, kind == 'single' ? 'song' : kind, args['id']),
           icon: const Icon(Icons.link_rounded),
         ),
-      if (kind == 'inbox' && args['kind'] == 'history')
-        FilledButton.tonalIcon(
-          onPressed: () => post(context, null),
-          icon: const Icon(Icons.send_rounded),
-          label: const Text('发私信'),
-        ),
-      if (kind == 'inbox' && args['kind'] != 'history')
-        choices('kind', {
-          'private': '私信',
-          'comments': '评论',
-          'mentions': '提及',
-          'notices': '通知',
-        }),
-      if (kind == 'comments') ...[
-        choices('latest', {false: '热门', true: '最新'}),
-        if (s.id != null)
-          TextButton(
-            onPressed: () => post(context, null),
-            child: const Text('写评论'),
-          ),
-      ],
       if (kind == 'releases')
         choices('region', {0: '全部', 7: '华语', 96: '欧美', 8: '日本', 16: '韩国'}),
       if (kind == 'fm')
@@ -241,100 +139,6 @@ class _FeedState extends State<Feed> {
     );
   }
 
-  Future<void> deleteComment(Json entry, Session s) async {
-    if (!await confirm(context, '删除评论？', '删除后无法恢复这条评论。') || !mounted) return;
-    await perform(context, () async {
-      await s.change('comment', {
-        'id': args['id'],
-        'comment': entry['id'],
-        'action': 'delete',
-        'content': '',
-      });
-      if (mounted) await load();
-    });
-  }
-
-  Widget itemView(Json entry, Workspace w) {
-    final s = w.session;
-    if (kind == 'info') {
-      return ListTile(
-        title: Text(entry['title']),
-        subtitle: Text((entry['values'] as List).join(' / ')),
-      );
-    }
-    final comment = kind == 'comments';
-    return ListTile(
-      leading: InkWell(
-        onTap: (comment ? entry['author'] : entry['id']) == null
-            ? null
-            : () => w.go('listener', entry['name'] ?? '听友', {
-                'id': comment ? entry['author'] : entry['id'],
-              }),
-        child: Artwork(entry['avatar'], size: 42, radius: 21),
-      ),
-      onLongPress: comment && s.id != null && entry['author'] == s.id
-          ? () => deleteComment(entry, s)
-          : null,
-      title: Text(entry['name'] ?? '网易云音乐'),
-      subtitle: Text(
-        [
-          if (entry['quote'] != null) '「${entry['quote']}」',
-          entry['text'],
-          if (entry['attachment'] != null) entry['attachment'],
-        ].join('\n'),
-      ),
-      onTap: comment
-          ? s.id == null
-                ? null
-                : () => post(context, entry)
-          : args['kind'] == 'private' && entry['id'] != null
-          ? () => w.go('inbox', entry['name'] ?? '私信', {
-              'kind': 'history',
-              'cursor': 0,
-              'peer': entry['id'],
-            })
-          : null,
-      trailing: comment
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (s.id != null && entry['author'] == s.id)
-                  IconButton(
-                    tooltip: '删除评论',
-                    onPressed: () => deleteComment(entry, s),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                TextButton.icon(
-                  icon: Icon(
-                    entry['liked'] ? Icons.thumb_up : Icons.thumb_up_outlined,
-                  ),
-                  label: Text('${entry['likes']}'),
-                  onPressed: s.id == null
-                      ? null
-                      : () => perform(context, () async {
-                          final liked = entry['liked'] == true;
-                          await s.change('comment', {
-                            'id': args['id'],
-                            'comment': entry['id'],
-                            'action': liked ? 'unlike' : 'like',
-                            'content': '',
-                          });
-                          if (mounted) {
-                            setState(() {
-                              entry['liked'] = !liked;
-                              entry['likes'] += liked ? -1 : 1;
-                            });
-                          }
-                        }),
-                ),
-              ],
-            )
-          : entry['unread'] != null && entry['unread'] > 0
-          ? Badge.count(count: entry['unread'])
-          : null,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
@@ -358,12 +162,12 @@ class _FeedState extends State<Feed> {
             ),
           )
         : null;
-    if (category != 'song' || ['inbox', 'comments', 'info'].contains(kind)) {
+    if (category != 'song' || kind == 'info') {
       return ListView(
         key: PageStorageKey(title),
         padding: const EdgeInsets.all(20),
         children: [
-          toolbar(w),
+          toolbar(),
           Text(title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
           if (items.isEmpty)
@@ -375,7 +179,11 @@ class _FeedState extends State<Feed> {
           else if (category != 'song')
             CatalogGrid(items: items, kind: category)
           else
-            for (final entry in items) itemView(entry, w),
+            for (final entry in items)
+              ListTile(
+                title: Text(entry['title']),
+                subtitle: Text((entry['values'] as List).join(' / ')),
+              ),
           ?footer,
         ],
       );
@@ -384,7 +192,7 @@ class _FeedState extends State<Feed> {
       title: title,
       rows: rows,
       player: w.player,
-      header: toolbar(w),
+      header: toolbar(),
       footer: footer,
       empty: empty,
       refresh: () => load(),

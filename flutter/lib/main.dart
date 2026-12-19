@@ -24,6 +24,8 @@ import 'ui/discovery.dart';
 import 'ui/playlist_browser.dart';
 import 'ui/home.dart';
 import 'core/daily.dart';
+import 'core/discussion.dart';
+import 'core/inbox.dart';
 import 'ui/daily.dart';
 import 'ui/library.dart';
 import 'ui/record_page.dart';
@@ -207,6 +209,7 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(editingChanged);
     focus.addListener(() {
       if (mounted && focus.hasFocus && page.kind != 'search') {
         queryChanged(search.text);
@@ -236,7 +239,15 @@ class _HomeState extends State<Home> {
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
         onResume: followCalendar,
-        onHide: () => midnight?.cancel(),
+        onShow: () {
+          visible = true;
+          mail?.visible = true;
+        },
+        onHide: () {
+          visible = false;
+          midnight?.cancel();
+          mail?.visible = false;
+        },
       );
       followCalendar();
       if (widget.resume) resume = Resume(player);
@@ -269,12 +280,18 @@ class _HomeState extends State<Home> {
             displayedUser == null &&
             player.track == null &&
             navigation.starting;
+        mail?.dispose();
+        mail = null;
         dock = null;
         paneStorage = PageStorageBucket();
         inspected = null;
         expanded = false;
+        discussion = null;
         displayedUser = session.id;
         widget.prefs.owner = session.id;
+        if (session.id != null) {
+          mail = Mailbox(session, widget.prefs, visible);
+        }
         navigation = MusicNavigation(
           roots,
           starting ? roots[widget.prefs.get('startup') ?? 0] : roots.first,
@@ -301,6 +318,25 @@ class _HomeState extends State<Home> {
     focus.unfocus();
     if (target.kind == 'stage') {
       expand(true);
+      return;
+    }
+    if (target.kind == 'inbox' && mail != null) {
+      final id = target.args['peer'] as int?;
+      if (id != null && id != 0) {
+        mail!.chat((
+          id: id,
+          name: target.title,
+          avatar: target.args['avatar'] as String?,
+        ));
+      }
+      setState(() {
+        inspected = null;
+        dock = 'inbox';
+      });
+      return;
+    }
+    if (target.kind == 'room') {
+      showPair(context, multi, visit, invitation: target.args['invitation']);
       return;
     }
     if (target.kind == 'details' || target.kind == 'comments') {
@@ -333,7 +369,7 @@ class _HomeState extends State<Home> {
 
   void back() {
     if (overlay) {
-      closeDock();
+      if (!panelBack()) closeDock();
       return;
     }
     if (expanded) {
@@ -468,6 +504,7 @@ class _HomeState extends State<Home> {
     lifecycle?.dispose();
     midnight?.cancel();
     resume?.dispose();
+    mail?.dispose();
     multi.dispose();
     pair.dispose();
     widget.prefs.removeListener(mediaSettings);
@@ -476,12 +513,34 @@ class _HomeState extends State<Home> {
     player.dispose();
     session.dispose();
     search.dispose();
+    FocusManager.instance.removeListener(editingChanged);
     focus.dispose();
     super.dispose();
   }
 
   var paneStorage = PageStorageBucket();
-  String? dock;
+  Discussion? discussion;
+  bool editing = false;
+  void editingChanged() {
+    final field = FocusManager.instance.primaryFocus?.context;
+    final active = field?.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (mounted && editing != active) setState(() => editing = active);
+  }
+
+  bool panelBack() => switch (dock) {
+    'comments' => discussion?.back() == true,
+    'inbox' => mail?.back() == true,
+    _ => false,
+  };
+  bool visible = true;
+  Mailbox? mail;
+  String? _dock;
+  String? get dock => _dock;
+  set dock(String? value) {
+    _dock = value;
+    mail?.open = value == 'inbox';
+  }
+
   Track? inspected;
   bool expanded = false;
   bool get canPin => MediaQuery.sizeOf(context).width >= 1120;
@@ -544,6 +603,9 @@ class _HomeState extends State<Home> {
       'comments' when target?.id == null => 'queue',
       _ => dock,
     };
+    if (selected == 'comments' && discussion?.song != target!.id) {
+      discussion = Discussion(target.id!);
+    }
     final main = NowPlaying(
       player: player,
       expanded: expanded,
@@ -640,7 +702,8 @@ class _HomeState extends State<Home> {
                 child: ListeningPane(
                   selected: selected,
                   song: target,
-                  catalog: widget.catalog,
+                  discussion: discussion,
+                  mail: mail,
                   pinned: pinned,
                   canPin: canPin,
                   close: closeDock,
@@ -832,20 +895,20 @@ class _HomeState extends State<Home> {
               ),
             ),
           ),
-        if (logged)
-          IconButton(
-            tooltip: '消息',
-            onPressed: () => visit(
-              const Destination('inbox', '消息', {
-                'kind': 'private',
-                'peer': 0,
-                'cursor': 0,
-              }),
-            ),
-            icon: Badge.count(
-              count: session.totalUnread,
-              isLabelVisible: session.totalUnread > 0,
-              child: const Icon(Icons.chat_rounded),
+        if (mail case final box?)
+          ListenableBuilder(
+            listenable: box,
+            builder: (_, _) => IconButton(
+              tooltip: '消息',
+              isSelected: dock == 'inbox',
+              onPressed: () => dock == 'inbox'
+                  ? closeDock()
+                  : visit(const Destination('inbox', '消息')),
+              icon: Badge.count(
+                count: box.total,
+                isLabelVisible: box.total > 0,
+                child: const Icon(Icons.chat_rounded),
+              ),
             ),
           ),
         if (!session.restoring && !logged)
@@ -872,15 +935,15 @@ class _HomeState extends State<Home> {
           if (focus.hasFocus) {
             focus.unfocus();
           } else if (dock != null) {
-            closeDock();
+            if (!panelBack()) closeDock();
           } else if (expanded) {
             expand(false);
           } else if (navigation.entry.onBack != null ||
-              ['queue', 'comments', 'settings'].contains(page.kind)) {
+              ['queue', 'settings'].contains(page.kind)) {
             back();
           }
         },
-        if (!focus.hasFocus) ...{
+        if (!focus.hasFocus && !editing) ...{
           const SingleActivator(
             LogicalKeyboardKey.arrowLeft,
             meta: true,
