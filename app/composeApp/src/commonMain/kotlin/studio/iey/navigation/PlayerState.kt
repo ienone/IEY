@@ -1957,8 +1957,15 @@ class PlayerState(
             }
     }
 
-    private fun skipTarget(delta: Int): Int? =
-        skipSlot(upcoming.size, queueIndex, delta, fmActive, playbackMode == PlaybackMode.InOrder).takeIf { it >= 0 }
+    private fun skipTarget(delta: Int): Int? {
+        val current = queueIndex
+        val size = upcoming.size
+        // Adjacent rows are already in the published order. Only crossing its
+        // boundary requires the core's loop, stop or radio decision.
+        val position = current.toLong() + delta
+        if (position >= 0 && position < size) return position.toInt()
+        return skipSlot(size, current, delta, fmActive, playbackMode == PlaybackMode.InOrder).takeIf { it >= 0 }
+    }
 
     internal fun adjacent(delta: Int): TrackSummary? =
         if (together?.multi != null) null else skipTarget(delta)?.takeIf { it != queueIndex }?.let { upcoming[it] }
