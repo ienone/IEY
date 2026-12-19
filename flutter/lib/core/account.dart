@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'catalog.dart';
 import 'native.dart';
+import 'personal.dart';
 
 Future<Object?> account(String method, [Json fields = const {}]) => send({
   'op': 'account',
@@ -28,6 +29,7 @@ class ArtistInfo {
 }
 
 class Session extends ChangeNotifier {
+  var music = PersonalLibrary();
   Json? profile;
   int? get id => profile?['id'] as int?;
   bool restoring = false;
@@ -198,6 +200,7 @@ class Session extends ChangeNotifier {
     _hearts.clear();
     _previews.clear();
     _artists.clear();
+    music = PersonalLibrary();
     _recent = null;
     _revisions.clear();
     error = syncError = null;
@@ -260,6 +263,13 @@ class Session extends ChangeNotifier {
     final epoch = _epoch;
     final result = await library(section, {'owner': id, ...args});
     if (_epoch != epoch) throw const MusicError('账号已切换');
+    if (section == 'save' && args['kind'] != 'playlist') {
+      music.changed(args['kind']);
+      notifyListeners();
+    }
+    if (section == 'match_cloud' || section == 'remove_cloud') {
+      music.invalidateCloud();
+    }
     if (const {
       'edit',
       'delete',

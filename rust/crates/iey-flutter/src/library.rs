@@ -22,6 +22,9 @@ pub enum Library {
     Listener {
         id: u64,
     },
+    ListenerLists {
+        id: u64,
+    },
     Counts,
     Hearts {
         id: u64,
@@ -281,6 +284,21 @@ pub fn failure(e: IeyError) -> &'static str {
         _ => "暂时无法完成操作，请稍后重试",
     }
 }
+fn saved_page(page: iey_core::SavedCatalogPage) -> Value {
+    json!({"items": entries(page.items), "total": page.total, "more": page.more})
+}
+
+fn facts(d: iey_core::ListenerDetails) -> Value {
+    json!({
+        "signature": d.signature,
+        "background": d.background_url,
+        "level": d.level,
+        "songs": d.listen_songs,
+        "follows": d.follows,
+        "fans": d.followeds
+    })
+}
+
 fn edition(selection: iey_core::DailySelection) -> Value {
     json!({ "tracks": tracks(selection.tracks), "reasons": selection.reasons })
 }
@@ -297,16 +315,7 @@ pub async fn execute(request: Library) -> JsonResult {
             };
             Value::Bool(api.catalog_saved(kind, id).await.map_err(failure)?)
         }
-        Profile => {
-            let d = api.listener_details(current()?).await.map_err(failure)?;
-            json!({
-                "signature": d.signature,
-                "level": d.level,
-                "songs": d.listen_songs,
-                "follows": d.follows,
-                "fans": d.followeds
-            })
-        }
+        Profile => facts(api.listener_details(current()?).await.map_err(failure)?),
         Lists => lists(api.user_playlists(current()?).await.map_err(failure)?),
         Likes => {
             let fav = api.favorites(current()?).await.map_err(failure)?;
@@ -451,17 +460,15 @@ pub async fn execute(request: Library) -> JsonResult {
                 .map(|e| e.song)
                 .collect(),
         ),
-        Albums { offset } => entries(
-            api.saved_catalog(CatalogKind::Album, offset, 50)
+        Albums { offset } => saved_page(
+            api.saved_catalog(CatalogKind::Album, offset, 24)
                 .await
-                .map_err(failure)?
-                .items,
+                .map_err(failure)?,
         ),
-        Artists { offset } => entries(
-            api.saved_catalog(CatalogKind::Artist, offset, 50)
+        Artists { offset } => saved_page(
+            api.saved_catalog(CatalogKind::Artist, offset, 24)
                 .await
-                .map_err(failure)?
-                .items,
+                .map_err(failure)?,
         ),
         Album { id } => {
             let d = api.album_detail(id).await.map_err(failure)?;
@@ -553,11 +560,12 @@ pub async fn execute(request: Library) -> JsonResult {
         ),
         Listener { id } => {
             let user = api.public_profile(id).await.map_err(failure)?;
-            let lists = lists(api.user_playlists(id).await.map_err(failure)?);
-            let d = user.details;
-            json!({"name":user.contact.name,"avatar":user.contact.avatar,"signature":d.signature,
-                "level":d.level,"songs":d.listen_songs,"follows":d.follows,"fans":d.followeds,"lists":lists})
+            let mut data = facts(user.details);
+            data["name"] = json!(user.contact.name);
+            data["avatar"] = json!(user.contact.avatar);
+            data
         }
+        ListenerLists { id } => lists(api.user_playlists(id).await.map_err(failure)?),
         Context { id } => lists(
             api.song_context(id, "playlists".into())
                 .await

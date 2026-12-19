@@ -1,0 +1,142 @@
+import 'account.dart';
+import 'browse.dart';
+import 'catalog.dart';
+import 'native.dart';
+
+enum SavedMedia {
+  artists('artist', '歌手', '位'),
+  albums('album', '专辑', '张');
+
+  const SavedMedia(this.kind, this.label, this.unit);
+  final String kind, label, unit;
+  String get title => '收藏的$label';
+  String count(int n) => '$n $unit';
+}
+
+class CloudContents {
+  CloudContents(Json data)
+    : used = data['used'],
+      capacity = data['total'],
+      songs = [
+        for (final item in (data['tracks'] as List).cast<Json>())
+          Track.online(item..['cloud'] = true),
+      ];
+  final int? used, capacity;
+  final List<Track> songs;
+}
+
+class ListenerFacts {
+  ListenerFacts(Json data)
+    : avatar = data['avatar'],
+      name = data['name'],
+      background = data['background'],
+      signature = data['signature'],
+      level = data['level'],
+      songs = data['songs'],
+      follows = data['follows'],
+      fans = data['fans'];
+  final String? avatar, name, background, signature;
+  final int? level, songs, follows, fans;
+}
+
+typedef RankingArtist = ({int id, String name, int songs});
+
+class PlayRanking {
+  PlayRanking(Json data)
+    : songs = tracks(data['tracks']),
+      counts = (data['counts'] as List).cast<int>();
+  final List<Track> songs;
+  final List<int> counts;
+  late final List<RankingArtist> artists = _rankArtists();
+
+  List<RankingArtist> _rankArtists() {
+    // Each credited artist counts once per ranked song. Break ties by first credit.
+    final credits = <int, ({String name, int songs, int first})>{};
+    for (final song in songs) {
+      final seen = <int>{};
+      for (final artist in song.artists) {
+        final id = artist['id'] as int?;
+        if (id == null || id <= 0 || !seen.add(id)) continue;
+        final prev = credits[id];
+        credits[id] = (
+          name: prev?.name ?? artist['name'] as String,
+          songs: (prev?.songs ?? 0) + 1,
+          first: prev?.first ?? credits.length,
+        );
+      }
+    }
+    final entries = credits.entries.toList()
+      ..sort((a, b) {
+        final order = b.value.songs.compareTo(a.value.songs);
+        return order != 0 ? order : a.value.first.compareTo(b.value.first);
+      });
+    return [
+      for (final e in entries.take(3))
+        (id: e.key, name: e.value.name, songs: e.value.songs),
+    ];
+  }
+}
+
+/// Owned by one signed-in session. Overview panels and full pages read the same
+/// pages, and a successful library mutation invalidates just its collection.
+class PersonalLibrary {
+  final _saved = <SavedMedia, CatalogPage<Json>>{};
+  CatalogPage<Json> saved(SavedMedia media) => _saved.putIfAbsent(
+    media,
+    () => CatalogPage<Json>((v) => v['id'], (offset) async {
+      final data = await library(media.name, {'offset': offset}) as Json;
+      return (
+        items: (data['items'] as List).cast<Json>(),
+        more: data['more'] == true,
+        total: data['total'] as int?,
+      );
+    }),
+  );
+  void changed(String kind) {
+    for (final item in SavedMedia.values) {
+      if (kind == item.kind) _saved.remove(item);
+    }
+  }
+
+  Future<ListenerFacts>? _profile;
+  Future<ListenerFacts> profile({bool refresh = false}) {
+    if (refresh) _profile = null;
+    return _profile ??= library('profile')
+        .then((data) => ListenerFacts(data as Json));
+  }
+
+  Future<CloudContents>? _cloud;
+  void invalidateCloud() => _cloud = null;
+  Future<CloudContents> cloud({bool refresh = false}) {
+    if (refresh) invalidateCloud();
+    return _cloud ??= library('cloud')
+        .then((data) => CloudContents(data as Json));
+  }
+
+  DateTime? _date;
+  final _ranking = <bool, Future<PlayRanking>>{};
+  Future<PlayRanking> ranking(DateTime day, bool week, {bool refresh = false}) {
+    if (day != _date) {
+      _date = day;
+      _ranking.clear();
+    }
+    if (refresh) _ranking.remove(week);
+    return _ranking.putIfAbsent(
+      week,
+      () => library('record', {
+        'week': week,
+      }).then((data) => PlayRanking(data as Json)),
+    );
+  }
+
+  final _portraits = <int, Future<String?>>{};
+  Future<String?> portrait(int id) {
+    if (_portraits.length >= 12 && !_portraits.containsKey(id)) {
+      _portraits.remove(_portraits.keys.first);
+    }
+    return _portraits.putIfAbsent(
+      id,
+      () => library('portrait', {'id': id}).then((value) => value as String?),
+    );
+  }
+}
