@@ -61,6 +61,12 @@ class _RowState extends State<TrackRow> {
     final playing = current && p.playing;
     final theme = Theme.of(context), c = theme.colorScheme;
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final screen = MediaQuery.sizeOf(context).width;
+    final rowHeight = screen < 600
+        ? 64.0
+        : screen < 840
+        ? 58.0
+        : 56.0;
     final album = widget.style == RowStyle.album;
     final artist = widget.style == RowStyle.artist;
     final ranking = widget.plays != null;
@@ -137,7 +143,11 @@ class _RowState extends State<TrackRow> {
                 );
                 final vertical = album || artist || scale > 1.05 ? 6.0 : 4.0;
                 return Container(
-                  constraints: BoxConstraints(minHeight: artist ? 72 : 56),
+                  constraints: BoxConstraints(
+                    minHeight: artist
+                        ? 72
+                        : (preview || album ? 56 : rowHeight),
+                  ),
                   padding: EdgeInsets.fromLTRB(
                     10,
                     vertical,

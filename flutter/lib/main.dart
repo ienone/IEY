@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show HttpClient, HttpOverrides, SecurityContext;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,7 +46,20 @@ import 'ui/saved_media.dart';
 import 'ui/saved_playlists.dart';
 import 'ui/feed.dart';
 
-void main() => runApp(IeyApp(catalog: Catalog(), restore: true, resume: true));
+void main() => runIey(IeyApp(catalog: Catalog(), restore: true, resume: true));
+
+// NetworkImage adds per-request headers to the default user-agent. Give its
+// shared client an application identity before the first artwork request.
+class _IeyHttp extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)..userAgent = 'IEY Flutter';
+}
+
+void runIey(Widget app) {
+  HttpOverrides.global = _IeyHttp();
+  runApp(app);
+}
 
 class IeyApp extends StatefulWidget {
   const IeyApp({
@@ -675,6 +689,7 @@ class _HomeState extends State<Home> {
                   motion: navigation.motion,
                   inset: reserve,
                   child: ArtworkSurface(
+                    playing: player.playing,
                     url: switch (widget.prefs.get('ambient') ?? 1) {
                       2 when page.kind == 'artist' =>
                         (page.args['item'] as Json?)?['cover'],

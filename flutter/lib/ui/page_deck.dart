@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
 import 'workspace.dart';
+
+part 'shared_art.dart';
 
 /// PageNavigation.kt. Fade through the opaque surface, without compositing
 /// two full-window textures. Only keep the old subtree for the 80 ms exit.
@@ -38,9 +41,60 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
   late final clock = AnimationController(vsync: this, value: 1)
     ..addListener(release);
   PageDeck? previous;
+  final slots = <_ArtSlot>{};
+  List<_Flight> flights = const [];
+
+  void matchArt(PageVisit before, PageVisit after) {
+    final page = widget.motion == PageMotion.back ? before.page : after.page;
+    final id = page.args['id'];
+    if (id is! int || !(page.kind == 'playlist' || page.kind == 'album')) {
+      return;
+    }
+    Map<bool, _Slot> slotsOf(PageVisit visit) {
+      final result = <bool, _Slot>{};
+      for (final slot in slots) {
+        final art = slot.widget;
+        if (slot.visit != visit || art.id != id || art.kind != page.kind) {
+          continue;
+        }
+        final measured = slot.measure();
+        if (measured != null) result[art.title != null] = measured;
+      }
+      return result;
+    }
+
+    final source = slotsOf(before);
+    if (source.isEmpty) return;
+    var attempts = 0;
+    void match(Duration _) {
+      if (!mounted || widget.visit != after || reduced || clock.isCompleted) {
+        return;
+      }
+      final target = slotsOf(after);
+      if (target.isEmpty) {
+        if (++attempts < 3 && time < 80) {
+          WidgetsBinding.instance.addPostFrameCallback(match);
+        }
+        return;
+      }
+      setState(
+        () => flights = [
+          for (final entry in source.entries)
+            if (target[entry.key] case final dest?)
+              (source: entry.value, destination: dest),
+        ],
+      );
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback(match);
+  }
+
   bool reduced = false;
   double get time => (clock.duration?.inMilliseconds ?? 500) * clock.value;
   void release() {
+    if (flights.isNotEmpty && clock.isCompleted) {
+      setState(() => flights = const []);
+    }
     if (previous != null && time >= 80) setState(() => previous = null);
   }
 
@@ -50,6 +104,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
     reduced = MediaQuery.disableAnimationsOf(context);
     if (reduced) {
       previous = null;
+      flights = const [];
       clock.value = 1;
     }
   }
@@ -58,13 +113,16 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
   void didUpdateWidget(PageDeck old) {
     super.didUpdateWidget(old);
     if (old.visit == widget.visit || reduced) return;
+    flights = const [];
     if (previous?.visit == widget.visit) {
       previous = null;
+      flights = const [];
       clock.value = 1;
       return;
     }
     // A second click before reveal replaces the still-invisible destination.
     if (previous != null) return;
+    if (!widget.motion.tab) matchArt(old.visit, widget.visit);
     previous = old;
     clock.duration = Duration(milliseconds: widget.motion.tab ? 240 : 520);
     clock.forward(from: 0);
@@ -206,12 +264,18 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final color = Theme.of(context).colorScheme.surface;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (previous case final page?) layer(page, w, color, exiting: true),
-        layer(widget, w, color, exiting: false),
-      ],
+    return _FlightLayer(
+      hidden: {
+        for (final f in flights) ...[f.source.token, f.destination.token],
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (previous case final page?) layer(page, w, color, exiting: true),
+          layer(widget, w, color, exiting: false),
+          for (final f in flights) _FlyingArt(f, clock),
+        ],
+      ),
     );
   }
 }

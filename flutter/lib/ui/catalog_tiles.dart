@@ -6,6 +6,7 @@ import '../core/native.dart';
 import '../core/browse.dart';
 import '../core/preferences.dart';
 import 'design.dart';
+import 'page_deck.dart';
 import 'moving_label.dart';
 import 'workspace.dart';
 
@@ -48,11 +49,17 @@ class CatalogTile extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 3,
       children: [
-        MovingLabel(
-          item['title'],
+        SharedArt(
+          kind,
+          item['id'],
+          title: item['title'],
           style: theme.textTheme.titleSmall,
-          maxLines: 2,
-          hoverOnly: true,
+          child: MovingLabel(
+            item['title'],
+            style: theme.textTheme.titleSmall,
+            maxLines: 2,
+            hoverOnly: true,
+          ),
         ),
         if (album && showArtists && by != null && by.trim().isNotEmpty)
           MovingLabel(
@@ -75,13 +82,17 @@ class CatalogTile extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final width = short ? 64.0 : box.maxWidth;
-        final cover = Artwork(
-          item['cover'],
-          playlistId: kind == 'playlist' ? item['id'] : null,
-          size: width,
-          radius: artist && Prefs.of(context).get('squareArtist') == false
-              ? width / 2
-              : 14,
+        final cover = SharedArt(
+          kind,
+          item['id'],
+          child: Artwork(
+            item['cover'],
+            playlistId: kind == 'playlist' ? item['id'] : null,
+            size: width,
+            radius: artist && Prefs.of(context).get('squareArtist') == false
+                ? width / 2
+                : 14,
+          ),
         );
         return InkWell(
           focusNode: focusNode,

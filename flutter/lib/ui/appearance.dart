@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
 import 'settings_group.dart';
+import 'artwork_theme.dart';
 
 const palettes = {
   '嫩绿': 0xff82a443,
@@ -17,17 +18,6 @@ const palettes = {
   '珊瑚': 0xffd65145,
   '杏橙': 0xffc77947,
   '琥珀': 0xffbd910d,
-};
-const variants = {
-  '原调': DynamicSchemeVariant.fidelity,
-  '邻近': DynamicSchemeVariant.content,
-  '表现': DynamicSchemeVariant.expressive,
-  '鲜明': DynamicSchemeVariant.vibrant,
-  '柔和': DynamicSchemeVariant.tonalSpot,
-  '淡雅': DynamicSchemeVariant.neutral,
-  '黑白': DynamicSchemeVariant.monochrome,
-  '彩虹': DynamicSchemeVariant.rainbow,
-  '果彩': DynamicSchemeVariant.fruitSalad,
 };
 
 class AppearancePalette extends StatefulWidget {

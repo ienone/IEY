@@ -12,6 +12,7 @@ import '../core/browse.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import 'design.dart';
+import 'page_deck.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
 import 'workspace.dart';
@@ -251,12 +252,16 @@ class _StackState extends State<_StackedDeck> {
             child: fade,
           );
         },
-        child: Artwork(
-          p['cover'],
+        child: SharedArt(
+          'playlist',
+          p['id'],
           key: ValueKey(p['id']),
-          playlistId: p['id'],
-          size: side,
-          radius: 14,
+          child: Artwork(
+            p['cover'],
+            playlistId: p['id'],
+            size: side,
+            radius: 14,
+          ),
         ),
       ),
     );
@@ -367,11 +372,17 @@ class _StackState extends State<_StackedDeck> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 3,
                         children: [
-                          MovingLabel(
-                            item['title'],
-                            maxLines: 2,
-                            hoverOnly: true,
+                          SharedArt(
+                            'playlist',
+                            item['id'],
+                            title: item['title'],
                             style: theme.textTheme.titleSmall,
+                            child: MovingLabel(
+                              item['title'],
+                              maxLines: 2,
+                              hoverOnly: true,
+                              style: theme.textTheme.titleSmall,
+                            ),
                           ),
                           if (label.isNotEmpty)
                             MovingLabel(

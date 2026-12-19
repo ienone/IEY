@@ -5,9 +5,8 @@ import '../core/native.dart';
 import 'artist_link.dart';
 import 'workspace.dart';
 import 'search.dart';
-import 'playlist_editor.dart';
+import 'manager.dart';
 import 'cloud_tools.dart';
-import 'design.dart';
 
 class SongMenuRegion extends StatelessWidget {
   const SongMenuRegion({
@@ -87,45 +86,17 @@ class SongActions extends StatelessWidget {
         current['favorites'] != true;
 
     Future<void> add() async {
-      final selected = await showDialog<Json>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: const Text('添加到歌单'),
-          children: [
-            for (final list in s.lists.where(
-              (p) => p['owner'] == s.id && p['favorites'] != true,
-            ))
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, list),
-                child: Row(
-                  children: [
-                    Artwork(list['cover'], size: 40),
-                    const SizedBox(width: 12),
-                    Flexible(child: Text(list['title'])),
-                  ],
-                ),
-              ),
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, <String, dynamic>{}),
-              child: const Text('新建歌单'),
-            ),
-          ],
-        ),
-      );
+      final selected = await choosePlaylist(context, s, title: '添加到歌单');
       if (selected == null || !context.mounted) return;
-      if (selected.isEmpty) {
-        if (await editList(context, s) && context.mounted) await add();
-        return;
-      }
       await perform(context, () async {
         final present = await s.change('add', {
-          'id': selected['id'],
+          'id': selected,
           'song': song.id,
         });
         if (context.mounted) {
           message(context, present == true ? '这首歌已在歌单中' : '已添加到歌单');
         }
-        if (current?['id'] == selected['id']) refresh?.call();
+        if (current?['id'] == selected) refresh?.call();
         await s.refresh();
       });
     }

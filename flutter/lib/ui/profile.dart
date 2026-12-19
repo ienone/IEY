@@ -45,7 +45,7 @@ class _CoverState extends State<ProfileCover> {
         final panel = compact ? c.secondaryContainer : c.surfaceContainerHigh;
         final pad = compact || box.maxWidth >= 930 ? 16.0 : 28.0;
         final size = compact ? 62.0 : 76.0;
-        final photoWidth = photo && !compact
+        final photoWidth = facts?.background?.isNotEmpty == true && !compact
             ? math.min(
                 box.maxWidth * .49,
                 math.max(0.0, box.maxWidth - pad - 284 * scale),

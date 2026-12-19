@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
+export 'artwork_theme.dart' show ArtworkSurface, CoverTheme;
 
 ThemeData ieyTheme(
   Brightness brightness, {
@@ -216,104 +217,6 @@ class Notice extends StatelessWidget {
   );
 }
 
-class ArtworkSurface extends StatefulWidget {
-  const ArtworkSurface({super.key, required this.url, required this.child});
-  final String? url;
-  final Widget child;
-  @override
-  State<ArtworkSurface> createState() => _ArtworkSurfaceState();
-}
-
-class _ArtworkSurfaceState extends State<ArtworkSurface> {
-  static final colors = <String, Future<ColorScheme?>>{};
-  static Future<ColorScheme?>? palette(BuildContext context, String? cover) {
-    final uri = Uri.tryParse(cover ?? '');
-    if (uri == null ||
-        !uri.hasAuthority ||
-        !['https', 'http'].contains(uri.scheme)) {
-      return null;
-    }
-    final url = uri
-        .replace(
-          scheme: 'https',
-          queryParameters: {...uri.queryParameters, 'param': '96y96'},
-        )
-        .toString();
-    final brightness = Theme.of(context).brightness;
-    final key = '$url/$brightness';
-    if (colors.length >= 20 && !colors.containsKey(key)) {
-      colors.remove(colors.keys.first);
-    }
-    return colors.putIfAbsent(key, () async {
-      try {
-        return await ColorScheme.fromImageProvider(
-          provider: ResizeImage(NetworkImage(url), width: 96),
-          brightness: brightness,
-        );
-      } catch (_) {
-        colors.remove(key);
-        return null;
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = palette(context, widget.url);
-    final base = Theme.of(context).colorScheme;
-    return FutureBuilder(
-      future: scheme,
-      builder: (context, snapshot) {
-        final c = scheme == null ? null : snapshot.data;
-        return AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 420),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.alphaBlend(
-                  (c?.primary ?? base.primary).withValues(
-                    alpha: c == null ? 0 : .12,
-                  ),
-                  base.surface,
-                ),
-                base.surface,
-                Color.alphaBlend(
-                  (c?.tertiary ?? base.tertiary).withValues(
-                    alpha: c == null ? 0 : .08,
-                  ),
-                  base.surface,
-                ),
-              ],
-            ),
-          ),
-          child: widget.child,
-        );
-      },
-    );
-  }
-}
-
-class CoverTheme extends StatelessWidget {
-  const CoverTheme({super.key, required this.url, required this.child});
-  final String? url;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _ArtworkSurfaceState.palette(context, url),
-    builder: (context, snap) {
-      final t = Theme.of(context);
-      return Theme(
-        data: snap.data == null ? t : t.copyWith(colorScheme: snap.data),
-        child: child,
-      );
-    },
-  );
-}
-
 String releaseDate(int published) {
   final date = DateTime.fromMillisecondsSinceEpoch(
     published,
@@ -344,7 +247,7 @@ class PageInsets extends InheritedWidget {
         ? 32.0
         : window >= 600
         ? 24.0
-        : 16.0;
+        : 18.0;
     return pad + (width != null && width > 1120 ? (width - 1120) / 2 : 0);
   }
 

@@ -12,8 +12,9 @@ import 'listening_settings.dart';
 import 'pane_stack.dart';
 import 'login_cover.dart';
 import 'avatar.dart';
+import 'artwork_theme.dart' show variants;
 
-export 'appearance.dart' show variants;
+export 'artwork_theme.dart' show variants;
 export 'listening_settings.dart' show PlayerOptions;
 
 enum _Pane {

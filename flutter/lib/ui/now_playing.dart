@@ -166,11 +166,12 @@ class _NowPlayingState extends State<NowPlaying>
             backdrop,
             if (song != null)
               CoverTheme(
-                url: song.cover,
+                url: prefs.get('ambient') == 0 ? null : song.cover,
                 child: Builder(
                   builder: (context) {
                     final colors = Theme.of(context).colorScheme;
                     final surface = ArtworkSurface(
+                      playing: player.playing,
                       url: prefs.get('ambient') == 0 ? null : song.cover,
                       child: const SizedBox.expand(),
                     );

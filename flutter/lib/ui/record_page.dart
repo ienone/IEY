@@ -8,9 +8,9 @@ import '../core/preferences.dart';
 import '../core/track_view.dart';
 import 'bookmark.dart';
 import 'catalog_tiles.dart';
-import 'playlist_editor.dart';
 import 'collection_frame.dart';
 import 'design.dart';
+import 'page_deck.dart';
 import 'manager.dart';
 import 'search.dart';
 import 'track_row.dart';
@@ -28,7 +28,7 @@ class _RecordState extends State<RecordPage> {
   late final RecordVisit data;
   final originalScroll = TrackScroll(), filterScroll = TrackScroll();
   TrackScroll get scroll => data.view.opened ? filterScroll : originalScroll;
-  bool shuffling = false, managing = false;
+  bool shuffling = false;
 
   @override
   void initState() {
@@ -76,48 +76,15 @@ class _RecordState extends State<RecordPage> {
     }
   }
 
-  Future<void> manage(bool mine) async {
-    setState(() => managing = true);
-    try {
-      if (!data.complete) await data.load(requireAll: () => mounted);
-      if (!mounted || !data.complete) return;
-      final change = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) =>
-            PlaylistManager(data.session, data.id, data.tracksLoaded, mine),
-      );
-      if (mounted && change == true) data.refresh();
-    } finally {
-      if (mounted) setState(() => managing = false);
-    }
-  }
-
-  Future<void> edit(String action, Json entry) async {
-    final s = data.session;
+  Future<void> manage(bool edit, Json entry) async {
     final w = Workspace.of(context);
-    if (action == 'edit') {
-      if (await editList(
-            context,
-            s,
-            item: entry,
-            description: data.detail?['description'],
-          ) &&
-          mounted) {
-        data.refresh();
-      }
-    } else if (await confirm(
-          context,
-          '删除歌单？',
-          '将从账号中删除「${entry['title']}」，此操作不可撤销。',
-        ) &&
-        mounted) {
-      final ok = await perform(context, () async {
-        await s.change('delete', {'id': data.id});
-        await s.refresh();
-      });
-      if (ok && mounted) w.back();
-    }
+    final result = await showDialog<PlaylistChange>(
+      context: context,
+      builder: (_) => PlaylistManager(data, entry, canEdit: edit),
+    );
+    if (!mounted) return;
+    if (result == PlaylistChange.deleted) w.back();
+    if (result == PlaylistChange.edited) data.refresh();
   }
 
   @override
@@ -209,6 +176,8 @@ class _RecordState extends State<RecordPage> {
         );
 
         return CoverTheme(
+          surface: true,
+          fallback: data.tracksLoaded.firstOrNull?.cover,
           url: cover,
           child: Builder(
             builder: (context) {
@@ -223,6 +192,7 @@ class _RecordState extends State<RecordPage> {
                 subtitle: album ? artist : '',
                 cover: cover,
                 playlistId: album ? null : id,
+                albumId: album ? id : null,
                 filter: filtering
                     ? TrackTools(
                         view,
@@ -249,32 +219,14 @@ class _RecordState extends State<RecordPage> {
                       ),
                     if (editable)
                       TextButton(
-                        onPressed: managing ? null : () => manage(true),
-                        child: Text(managing ? '加载中…' : '管理'),
-                      ),
-                    if (editable || s.id != null && data.total > 0)
-                      PopupMenuButton<String>(
-                        tooltip: '歌单操作',
-                        onSelected: (value) => value == 'save'
-                            ? manage(false)
-                            : edit(value, entry!),
-                        itemBuilder: (_) => [
-                          if (!editable)
-                            const PopupMenuItem(
-                              value: 'save',
-                              child: Text('批量保存到歌单'),
-                            ),
-                          if (editable) ...[
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Text('编辑歌单'),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Text('删除歌单'),
-                            ),
-                          ],
-                        ],
+                        onPressed: () => manage(true, entry!),
+                        child: const Text('管理'),
+                      )
+                    else if (s.id != null && entry != null && data.total > 0)
+                      IconButton(
+                        tooltip: '批量保存到歌单',
+                        onPressed: () => manage(false, entry),
+                        icon: const Icon(Icons.playlist_add_rounded),
                       ),
                     IconButton(
                       tooltip: '歌单内查找和排序',
@@ -491,17 +443,25 @@ class _RecordDetails extends StatelessWidget {
     final seconds = album
         ? data.tracksLoaded.fold<int>(0, (sum, t) => sum + t.duration) ~/ 1000
         : 0;
+    final style = titleStyle?.copyWith(
+      fontWeight: album ? FontWeight.bold : FontWeight.w600,
+      color: c.onSurface,
+    );
+    final heading = Text(title, style: style);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 6,
       children: [
-        Text(
-          title,
-          style: titleStyle?.copyWith(
-            fontWeight: album ? FontWeight.bold : FontWeight.w600,
-            color: c.onSurface,
+        if (album)
+          heading
+        else
+          SharedArt(
+            'playlist',
+            data.id,
+            title: title,
+            style: style,
+            child: heading,
           ),
-        ),
         if (album) ...[
           if (artists.isNotEmpty)
             Wrap(

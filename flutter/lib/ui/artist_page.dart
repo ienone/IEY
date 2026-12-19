@@ -128,6 +128,7 @@ class _ArtistState extends State<ArtistPage> {
           final gutter = compact ? 16.0 : 24.0;
           final source = PlaySource('artist', artist.title, {'id': browser.id});
           return CoverTheme(
+            surface: true,
             url: url,
             child: Builder(
               builder: (context) {

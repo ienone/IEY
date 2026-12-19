@@ -4,6 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
+import 'page_deck.dart';
 import 'moving_label.dart';
 
 LinearGradient collectionBrush(ColorScheme colors) => LinearGradient(
@@ -98,6 +99,7 @@ class CollectionFrame extends StatefulWidget {
     required this.content,
     this.subtitle = '',
     this.playlistId,
+    this.albumId,
     this.filter,
     this.emblem,
     this.dock = true,
@@ -109,7 +111,7 @@ class CollectionFrame extends StatefulWidget {
   final ScrollController controller;
   final String title, subtitle;
   final String? cover;
-  final int? playlistId;
+  final int? playlistId, albumId;
   final Widget? filter, emblem, collapsedAction;
   final bool dock, overlay;
   final Color? barColor;
@@ -125,6 +127,22 @@ class _FrameState extends State<CollectionFrame> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final filter = widget.filter;
+    final record = widget.albumId ?? widget.playlistId;
+    final art = Artwork(
+      widget.cover,
+      playlistId: widget.playlistId,
+      size: 164,
+      radius: 18,
+      decodePixels: 640,
+    );
+    final shared = record == null
+        ? art
+        : SharedArt(
+            widget.albumId == null ? 'playlist' : 'album',
+            record,
+            bounds: origin,
+            child: art,
+          );
     final reduced = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, box) {
@@ -188,14 +206,7 @@ class _FrameState extends State<CollectionFrame> {
                                       reduced,
                                     ),
                                     children: [
-                                      widget.emblem ??
-                                          Artwork(
-                                            widget.cover,
-                                            playlistId: widget.playlistId,
-                                            size: 164,
-                                            radius: 18,
-                                            decodePixels: 640,
-                                          ),
+                                      widget.emblem ?? shared,
                                       Column(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,

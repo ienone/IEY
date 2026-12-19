@@ -42,6 +42,7 @@ class Collection extends StatefulWidget {
 
 class _CollectionState extends State<Collection> {
   final scroll = ScrollController();
+  bool overAccount = false, focusAccount = false;
   late final visit = context
       .getInheritedWidgetOfExactType<Workspace>()!
       .entry!
@@ -125,15 +126,39 @@ class _CollectionState extends State<Collection> {
                       children: [
                         FutureBuilder(
                           future: s.music.profile(),
-                          builder: (_, snap) => Stack(
-                            children: [
-                              ProfileCover(slot!, snap.data, scroll),
-                              Positioned(
-                                top: 10,
-                                right: 10,
-                                child: accountMenu(w),
+                          builder: (_, snap) => MouseRegion(
+                            onEnter: (_) => setState(() => overAccount = true),
+                            onExit: (_) => setState(() => overAccount = false),
+                            child: Focus(
+                              canRequestFocus: false,
+                              onFocusChange: (v) {
+                                if (mounted) setState(() => focusAccount = v);
+                              },
+                              child: Stack(
+                                children: [
+                                  ProfileCover(slot!, snap.data, scroll),
+                                  Positioned(
+                                    top: 10,
+                                    right: 10,
+                                    child: IgnorePointer(
+                                      ignoring: !overAccount && !focusAccount,
+                                      child: AnimatedOpacity(
+                                        opacity: overAccount || focusAccount
+                                            ? 1
+                                            : 0,
+                                        duration:
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 140),
+                                        child: accountMenu(w),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                         if (s.syncError != null)
