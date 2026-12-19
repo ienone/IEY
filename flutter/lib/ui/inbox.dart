@@ -70,6 +70,7 @@ class InboxPanel extends StatefulWidget {
 
 class _InboxState extends State<InboxPanel> {
   final reveal = RowReveal();
+  final wheelAxis = RowWheelAxis();
   @override
   Widget build(BuildContext context) {
     final mail = widget.mail;
@@ -79,7 +80,7 @@ class _InboxState extends State<InboxPanel> {
         final peer = mail.peer;
         return PaneStack(
           reveal: reveal,
-          main: _MailIndex(mail, reveal),
+          main: _MailIndex(mail, reveal, wheelAxis),
           detail: peer == null
               ? null
               : _Conversation(mail, peer, key: ValueKey(peer.id)),
@@ -90,7 +91,8 @@ class _InboxState extends State<InboxPanel> {
 }
 
 class _MailIndex extends StatelessWidget {
-  const _MailIndex(this.mail, this.reveal);
+  const _MailIndex(this.mail, this.reveal, this.wheelAxis);
+  final RowWheelAxis wheelAxis;
   final Mailbox mail;
   final RowReveal reveal;
   @override
@@ -172,6 +174,7 @@ class _MailIndex extends StatelessWidget {
                   mail,
                   letter,
                   reveal,
+                  wheelAxis: wheelAxis,
                   key: ValueKey(
                     contacts ? letter.sender?.id ?? letter.key : letter.key,
                   ),
@@ -198,11 +201,13 @@ class _MailRow extends StatelessWidget {
     this.reveal, {
     super.key,
     required this.shape,
+    required this.wheelAxis,
   });
   final Mailbox mail;
   final Letter letter;
   final RowReveal reveal;
   final BorderRadius shape;
+  final RowWheelAxis wheelAxis;
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
@@ -302,8 +307,8 @@ class _MailRow extends StatelessWidget {
           onStart: hide,
           onEnd: unread > 0 ? read : null,
           corners: shape,
-          iconStart: Icons.visibility_off_outlined,
-          iconEnd: Icons.mark_chat_read_outlined,
+          axis: wheelAxis,
+          message: true,
           child: row,
         ),
       ),

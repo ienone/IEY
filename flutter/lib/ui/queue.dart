@@ -23,6 +23,7 @@ class _QueuePanelState extends State<QueuePanel> {
   bool searching = false, editing = false;
   String query = '';
   final scroll = ScrollController();
+  final wheelAxis = RowWheelAxis();
   @override
   void dispose() {
     scroll.dispose();
@@ -102,12 +103,13 @@ class _QueuePanelState extends State<QueuePanel> {
           '移出队列': drop,
         },
       };
+      final shape = BorderRadius.vertical(
+        top: Radius.circular(i == 0 ? 18 : 4),
+        bottom: Radius.circular(i == length - 1 ? 18 : 4),
+      );
       final tile = Material(
         color: colors.surfaceContainer,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(i == 0 ? 18 : 4),
-          bottom: Radius.circular(i == length - 1 ? 18 : 4),
-        ),
+        borderRadius: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onSecondaryTapUp: (e) => menu.currentState?.open(e.globalPosition),
@@ -187,6 +189,8 @@ class _QueuePanelState extends State<QueuePanel> {
         padding: const EdgeInsets.only(bottom: 2),
         child: editable && !sorting
             ? RowSwipe(
+                axis: wheelAxis,
+                corners: shape,
                 onStart: drop,
                 onEnd: at > 0 ? () => move(0) : null,
                 child: tile,
