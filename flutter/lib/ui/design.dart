@@ -1,8 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
-ThemeData ieyTheme(Brightness brightness) {
+import '../core/account.dart';
+
+ThemeData ieyTheme(
+  Brightness brightness, {
+  int seed = 0xff388563,
+  DynamicSchemeVariant variant = DynamicSchemeVariant.fidelity,
+  bool contrast = false,
+}) {
   final colors = ColorScheme.fromSeed(
-    seedColor: const Color(0xff277d5f),
+    seedColor: Color(seed),
+    dynamicSchemeVariant: variant,
+    contrastLevel: contrast && brightness == Brightness.dark ? 0.8 : 0.0,
     brightness: brightness,
   );
   return ThemeData(
@@ -28,7 +37,40 @@ String timeLabel(int ms) =>
     '${ms ~/ 60000}:${(ms ~/ 1000 % 60).toString().padLeft(2, "0")}';
 
 class Artwork extends StatelessWidget {
-  const Artwork(this.url, {super.key, required this.size, this.radius = 12});
+  const Artwork(
+    this.url, {
+    super.key,
+    required this.size,
+    this.radius = 12,
+    this.playlistId,
+  });
+  final int? playlistId;
+  static final _recovered = <(int, String), Future<String?>>{};
+  Widget recover(Widget fallback) {
+    final id = playlistId;
+    if (id == null) return fallback;
+    final k = (id, url ?? '');
+    if (_recovered.length >= 64 && !_recovered.containsKey(k)) {
+      _recovered.remove(_recovered.keys.first);
+    }
+    final future = _recovered.putIfAbsent(k, () async {
+      try {
+        return await library('track_cover', {'id': id}) as String?;
+      } catch (_) {
+        _recovered.remove(k);
+        return null;
+      }
+    });
+    return FutureBuilder(
+      future: future,
+      builder: (_, snap) {
+        final cover = snap.data;
+        if (cover == null || cover == url) return fallback;
+        return Artwork(cover, size: size, radius: radius);
+      },
+    );
+  }
+
   final String? url;
   final double size, radius;
 
@@ -51,26 +93,33 @@ class Artwork extends StatelessWidget {
     final src =
         safe != null &&
             safe.hasAuthority &&
-            ['http', 'https'].contains(safe.scheme)
-        ? safe.replace(
-            scheme: 'https',
-            queryParameters: {
-              ...safe.queryParameters,
-              'param': '${pixels}y$pixels',
-            },
-          )
+            ['https', 'http'].contains(safe.scheme)
+        ? safe.replace(scheme: 'https')
         : null;
+    final thumb =
+        src != null &&
+            src.host.endsWith('.music.126.net') &&
+            (!src.hasQuery || RegExp(r'^param=\d+y\d+$').hasMatch(src.query))
+        ? src.replace(queryParameters: {'param': '${pixels}y$pixels'})
+        : src;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
         dimension: size,
-        child: src == null
-            ? fallback
+        child: src == null || thumb == null
+            ? recover(fallback)
             : Image.network(
-                src.toString(),
+                thumb.toString(),
                 fit: BoxFit.cover,
                 cacheWidth: pixels,
-                errorBuilder: (_, _, _) => fallback,
+                errorBuilder: (_, _, _) => thumb == src
+                    ? recover(fallback)
+                    : Image.network(
+                        src.toString(),
+                        fit: BoxFit.cover,
+                        cacheWidth: pixels,
+                        errorBuilder: (_, _, _) => recover(fallback),
+                      ),
               ),
       ),
     );
@@ -107,5 +156,103 @@ class Notice extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+class ArtworkSurface extends StatefulWidget {
+  const ArtworkSurface({super.key, required this.url, required this.child});
+  final String? url;
+  final Widget child;
+  @override
+  State<ArtworkSurface> createState() => _ArtworkSurfaceState();
+}
+
+class _ArtworkSurfaceState extends State<ArtworkSurface> {
+  static final colors = <String, Future<ColorScheme?>>{};
+  static Future<ColorScheme?>? palette(BuildContext context, String? cover) {
+    final uri = Uri.tryParse(cover ?? '');
+    if (uri == null ||
+        !uri.hasAuthority ||
+        !['https', 'http'].contains(uri.scheme)) {
+      return null;
+    }
+    final url = uri
+        .replace(
+          scheme: 'https',
+          queryParameters: {...uri.queryParameters, 'param': '96y96'},
+        )
+        .toString();
+    final brightness = Theme.of(context).brightness;
+    final key = '$url/$brightness';
+    if (colors.length >= 20 && !colors.containsKey(key)) {
+      colors.remove(colors.keys.first);
+    }
+    return colors.putIfAbsent(key, () async {
+      try {
+        return await ColorScheme.fromImageProvider(
+          provider: ResizeImage(NetworkImage(url), width: 96),
+          brightness: brightness,
+        );
+      } catch (_) {
+        colors.remove(key);
+        return null;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = palette(context, widget.url);
+    final base = Theme.of(context).colorScheme;
+    return FutureBuilder(
+      future: scheme,
+      builder: (context, snapshot) {
+        final c = scheme == null ? null : snapshot.data;
+        return AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 420),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.alphaBlend(
+                  (c?.primary ?? base.primary).withValues(
+                    alpha: c == null ? 0 : .12,
+                  ),
+                  base.surface,
+                ),
+                base.surface,
+                Color.alphaBlend(
+                  (c?.tertiary ?? base.tertiary).withValues(
+                    alpha: c == null ? 0 : .08,
+                  ),
+                  base.surface,
+                ),
+              ],
+            ),
+          ),
+          child: widget.child,
+        );
+      },
+    );
+  }
+}
+
+class CoverTheme extends StatelessWidget {
+  const CoverTheme({super.key, required this.url, required this.child});
+  final String? url;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _ArtworkSurfaceState.palette(context, url),
+    builder: (context, snap) {
+      final t = Theme.of(context);
+      return Theme(
+        data: snap.data == null ? t : t.copyWith(colorScheme: snap.data),
+        child: child,
+      );
+    },
   );
 }

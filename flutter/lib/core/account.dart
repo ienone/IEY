@@ -26,6 +26,37 @@ class Session extends ChangeNotifier {
   Set<int> liked = {};
   final _editing = <int>{};
   bool syncing = false;
+  Json unread = {};
+  int get totalUnread =>
+      unread.values.whereType<int>().fold(0, (a, b) => a + b);
+  Future<void> refreshCounts() async {
+    if (id == null) return;
+    final epoch = _epoch;
+    try {
+      final data = await library('counts') as Json;
+      if (_epoch == epoch && !mapEquals(unread, data)) {
+        unread = data;
+        notifyListeners();
+      }
+    } catch (_) {
+      /* Keep last known counts on a transient network failure. */
+    }
+  }
+
+  final Map<int, Future<int?>> _hearts = {};
+  Future<int?> hearts(int id) {
+    if (_hearts.length >= 300 && !_hearts.containsKey(id)) {
+      _hearts.remove(_hearts.keys.first);
+    }
+    return _hearts.putIfAbsent(id, () async {
+      try {
+        return await library('hearts', {'id': id}) as int?;
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
   bool likesReady = false;
   int _epoch = 0;
   int _likesVersion = 0;
@@ -51,6 +82,8 @@ class Session extends ChangeNotifier {
   void adopt(Json? user) {
     ++_epoch;
     profile = user;
+    unread = {};
+    _hearts.clear();
     error = syncError = null;
     restoring = syncing = false;
     lists = const [];
@@ -59,7 +92,10 @@ class Session extends ChangeNotifier {
     likesReady = false;
     _editing.clear();
     notifyListeners();
-    if (user != null) refresh();
+    if (user != null) {
+      refresh();
+      refreshCounts();
+    }
   }
 
   Future<void> refresh() async {
@@ -122,6 +158,7 @@ class Session extends ChangeNotifier {
     try {
       await change('heart', {'id': key, 'liked': add});
       ++_likesVersion;
+      _hearts.remove(key);
       if (add) {
         liked.add(key);
       } else {

@@ -6,6 +6,56 @@ use serde_json::{json, Value};
 #[derive(Deserialize)]
 #[serde(tag = "section", rename_all = "snake_case")]
 pub enum Library {
+    Terms {
+        query: String,
+    },
+    Single {
+        id: u64,
+    },
+    ArtistSongs {
+        id: u64,
+        offset: u32,
+    },
+    Listener {
+        id: u64,
+    },
+    Counts,
+    Hearts {
+        id: u64,
+    },
+    TrackCover {
+        id: u64,
+    },
+    Context {
+        id: u64,
+    },
+    Metadata {
+        id: u64,
+    },
+    Lrc {
+        source: String,
+    },
+    Dislike {
+        owner: u64,
+        id: u64,
+    },
+    Trash {
+        owner: u64,
+        id: u64,
+        seconds: u32,
+    },
+    Report {
+        owner: u64,
+        id: u64,
+        seconds: u32,
+        source: Option<u64>,
+    },
+    EditTracks {
+        owner: u64,
+        id: u64,
+        operation: String,
+        ids: Vec<u64>,
+    },
     Profile,
     Saved {
         kind: String,
@@ -20,6 +70,16 @@ pub enum Library {
     },
     Recent,
     Cloud,
+    CloudLyrics {
+        id: u64,
+    },
+    RadioMore {
+        mode: String,
+        played: Vec<u64>,
+        discarded: Vec<u64>,
+        current_id: u64,
+        fallback: bool,
+    },
     Record {
         week: bool,
     },
@@ -147,6 +207,21 @@ pub enum Library {
     },
 }
 
+fn lyrics(doc: iey_core::LyricDocument) -> Value {
+    Value::Array(doc.lines
+                .into_iter()
+                .map(|l| {
+                    json!({
+                        "ms": l.start_ms,
+                        "text": l.text,
+                        "translation": l.translation,
+                        "romanization": l.romanization,
+                        "words": l.words.iter().map(|w|json!([w.start_ms,w.duration_ms,w.text])).collect::<Vec<_>>()
+                    })
+                })
+                .collect(),
+        )
+}
 fn list(p: PlaylistSummary) -> Value {
     json!({
         "id": p.id,
@@ -200,7 +275,11 @@ pub async fn execute(request: Library) -> JsonResult {
     let api = &*CORE;
     let result = match request {
         Saved { kind, id } => {
-            let kind = if kind == "artist" { CatalogKind::Artist } else { CatalogKind::Album };
+            let kind = if kind == "artist" {
+                CatalogKind::Artist
+            } else {
+                CatalogKind::Album
+            };
             Value::Bool(api.catalog_saved(kind, id).await.map_err(failure)?)
         }
         Profile => {
@@ -224,7 +303,55 @@ pub async fn execute(request: Library) -> JsonResult {
         Daily => tracks(api.daily_recommend_songs().await.map_err(failure)?),
         Dates => json!(api.recommendation_dates().await.map_err(failure)?),
         Past { date } => tracks(api.past_selection(&date).await.map_err(failure)?.tracks),
-        Recent => tracks(api.recent_songs(100).await.map_err(failure)?),
+        Recent => {
+            let history = api.recent_history(100).await.map_err(failure)?;
+            Value::Array(
+                history
+                    .into_iter()
+                    .map(|entry| {
+                        let mut item = super::track(entry.track);
+                        item["at"] = json!(entry.played_at_ms);
+                        item
+                    })
+                    .collect(),
+            )
+        }
+        CloudLyrics { id } => {
+            if let Ok(doc) = api.cloud_lyrics(current()?, id).await {
+                if !doc.lines.is_empty() {
+                    return Ok(lyrics(doc));
+                }
+            }
+            lyrics(api.lyrics(id).await.map_err(failure)?)
+        }
+        RadioMore {
+            mode,
+            played,
+            discarded,
+            current_id,
+            fallback,
+        } => {
+            let batch = if mode == "default" {
+                api.personal_fm().await
+            } else {
+                api.radio_mode(current()?, mode).await
+            }
+            .map_err(failure)?;
+            let slots = iey_core::playback::radio_candidates(
+                batch.iter().map(|t| t.id).collect(),
+                discarded,
+                Some(current_id),
+                played,
+                fallback,
+            );
+            let mut rows: Vec<_> = batch.into_iter().map(Some).collect();
+            tracks(
+                slots
+                    .into_iter()
+                    .filter_map(|i| rows[i as usize].take())
+                    .collect(),
+            )
+        }
         Cloud => {
             let (rows, used, total) = api.cloud_tracks(current()?).await.map_err(failure)?;
             json!({
@@ -234,7 +361,10 @@ pub async fn execute(request: Library) -> JsonResult {
             })
         }
         Record { week } => {
-            let records = api.user_play_record(current()?, week).await.map_err(failure)?;
+            let records = api
+                .user_play_record(current()?, week)
+                .await
+                .map_err(failure)?;
             let counts: Vec<_> = records.iter().map(|it| it.play_count).collect();
             json!({
                 "tracks": tracks(records.into_iter().map(|it|it.track).collect()),
@@ -243,39 +373,123 @@ pub async fn execute(request: Library) -> JsonResult {
         }
         Fm { mode } => match mode.as_deref() {
             None | Some("default") => tracks(api.personal_fm().await.map_err(failure)?),
-            Some(m) => tracks(api.radio_mode(current()?, m.to_owned()).await.map_err(failure)?),
+            Some(m) => tracks(
+                api.radio_mode(current()?, m.to_owned())
+                    .await
+                    .map_err(failure)?,
+            ),
         },
-        Smart { playlist, song } => tracks(api.heart_tracks(current()?, playlist, song).await.map_err(failure)?),
+        Smart { playlist, song } => tracks(
+            api.heart_tracks(current()?, playlist, song)
+                .await
+                .map_err(failure)?,
+        ),
         RemoveCloud { owner, song } => {
             api.delete_cloud_song(owner, song).await.map_err(failure)?;
             Value::Null
         }
-        MatchCloud { owner, song, target } => {
-            api.match_cloud_song(owner, song, target).await.map_err(failure)?;
+        MatchCloud {
+            owner,
+            song,
+            target,
+        } => {
+            api.match_cloud_song(owner, song, target)
+                .await
+                .map_err(failure)?;
             Value::Null
         }
-        Message { owner, peer, content } => {
-            api.inbox(owner, "send".into(), peer, 0, content).await.map_err(failure)?;
+        Message {
+            owner,
+            peer,
+            content,
+        } => {
+            api.inbox(owner, "send".into(), peer, 0, content)
+                .await
+                .map_err(failure)?;
             Value::Null
         }
         Recommended => lists(api.personalized_playlists(24).await.map_err(failure)?),
-        Categories => json!(api.playlist_categories().await.map_err(failure)?.into_iter().map(|c| c.name).collect::<Vec<_>>()),
-        Discover { category, offset } => lists(api.browse_playlists(&category, false, offset, 0, 40).await.map_err(failure)?.items),
-        New { region } => tracks(api.new_releases(region).await.map_err(failure)?.into_iter().map(|e| e.song).collect()),
-        Albums { offset } => entries(api.saved_catalog(CatalogKind::Album, offset, 50).await.map_err(failure)?.items),
-        Artists { offset } => entries(api.saved_catalog(CatalogKind::Artist, offset, 50).await.map_err(failure)?.items),
-        Album { id } => tracks(api.album_detail(id).await.map_err(failure)?.tracks),
-        Artist { id } => tracks(api.artist_top_songs(id).await.map_err(failure)?.tracks),
-        ArtistAlbums { id, offset } => entries(api.artist_albums(id, offset, 50).await.map_err(failure)?),
-        Search { kind, query, offset } => match kind.as_str() {
-            "artist" => entries(api.search_artists(&query, offset, 50).await.map_err(failure)?),
-            "album" => entries(api.search_albums(&query, offset, 50).await.map_err(failure)?),
-            "playlist" => lists(api.search_playlists(&query, offset, 50).await.map_err(failure)?),
-            _ => tracks(api.search_tracks(&query, offset, 50).await.map_err(failure)?),
+        Categories => json!(api
+            .playlist_categories()
+            .await
+            .map_err(failure)?
+            .into_iter()
+            .map(|c| c.name)
+            .collect::<Vec<_>>()),
+        Discover { category, offset } => lists(
+            api.browse_playlists(&category, false, offset, 0, 40)
+                .await
+                .map_err(failure)?
+                .items,
+        ),
+        New { region } => tracks(
+            api.new_releases(region)
+                .await
+                .map_err(failure)?
+                .into_iter()
+                .map(|e| e.song)
+                .collect(),
+        ),
+        Albums { offset } => entries(
+            api.saved_catalog(CatalogKind::Album, offset, 50)
+                .await
+                .map_err(failure)?
+                .items,
+        ),
+        Artists { offset } => entries(
+            api.saved_catalog(CatalogKind::Artist, offset, 50)
+                .await
+                .map_err(failure)?
+                .items,
+        ),
+        Album { id } => {
+            let d = api.album_detail(id).await.map_err(failure)?;
+            json!({"title":d.name,"cover":d.cover_url,"description":d.artists.join(" / "),"published":d.published_ms,"tracks":tracks(d.tracks)})
+        }
+        Artist { id } => {
+            let d = api.artist_top_songs(id).await.map_err(failure)?;
+            json!({"title":d.name,"cover":d.portrait_url.or(d.cover_url),"description":d.biography,"tracks":tracks(d.tracks)})
+        }
+        ArtistAlbums { id, offset } => {
+            entries(api.artist_albums(id, offset, 50).await.map_err(failure)?)
+        }
+        Search {
+            kind,
+            query,
+            offset,
+        } => match kind.as_str() {
+            "lyrics" => tracks(
+                api.lyric_search(&query, offset, 50)
+                    .await
+                    .map_err(failure)?,
+            ),
+            "artist" => entries(
+                api.search_artists(&query, offset, 50)
+                    .await
+                    .map_err(failure)?,
+            ),
+            "album" => entries(
+                api.search_albums(&query, offset, 50)
+                    .await
+                    .map_err(failure)?,
+            ),
+            "playlist" => lists(
+                api.search_playlists(&query, offset, 50)
+                    .await
+                    .map_err(failure)?,
+            ),
+            _ => tracks(
+                api.search_tracks(&query, offset, 50)
+                    .await
+                    .map_err(failure)?,
+            ),
         },
         PlaylistSongs { ids } => tracks(api.playlist_songs(ids).await.map_err(failure)?),
         Playlist { id, offset } => {
-            let p = api.playlist_detail(id, offset, 100).await.map_err(failure)?;
+            let p = api
+                .playlist_detail(id, offset, 100)
+                .await
+                .map_err(failure)?;
             json!({
                 "tracks": tracks(p.tracks),
                 "total": p.total_tracks,
@@ -284,38 +498,107 @@ pub async fn execute(request: Library) -> JsonResult {
                 "summary": list(p.summary)
             })
         }
-        Lyrics { id } => Value::Array(
-            api.lyrics(id)
+        Lyrics { id } => lyrics(api.lyrics(id).await.map_err(failure)?),
+        Lrc { source } => lyrics(iey_core::local_lyrics(&source)),
+        Terms { query } => json!(api.search_terms(query).await.map_err(failure)?),
+        Single { id } => tracks(vec![api.track_detail(id).await.map_err(failure)?]),
+        ArtistSongs { id, offset } => {
+            tracks(api.artist_songs(id, offset, 50).await.map_err(failure)?)
+        }
+        Hearts { id } => json!(api.song_hearts(id).await.map_err(failure)?),
+        // A playlist's own artwork can return 403 even for its owner.
+        TrackCover { id } => {
+            let page = api.playlist_detail(id, 0, 1).await.map_err(failure)?;
+            json!(page.tracks.into_iter().find_map(|song| song.cover_url))
+        }
+        Counts => json!(
+            api.inbox(current()?, "counts".into(), 0, -1, String::new())
                 .await
                 .map_err(failure)?
-                .lines
+                .counts
+        ),
+        Listener { id } => {
+            let user = api.public_profile(id).await.map_err(failure)?;
+            let lists = lists(api.user_playlists(id).await.map_err(failure)?);
+            let d = user.details;
+            json!({"name":user.contact.name,"avatar":user.contact.avatar,"signature":d.signature,
+                "level":d.level,"songs":d.listen_songs,"follows":d.follows,"fans":d.followeds,"lists":lists})
+        }
+        Context { id } => lists(
+            api.song_context(id, "playlists".into())
+                .await
+                .map_err(failure)?
+                .playlists,
+        ),
+        Metadata { id } => {
+            let d = api
+                .song_context(id, "metadata".into())
+                .await
+                .map_err(failure)?;
+            json!({"aliases":d.aliases,"published":d.published_ms})
+        }
+        Dislike { owner, id } => {
+            api.dislike_daily(owner, id).await.map_err(failure)?;
+            Value::Null
+        }
+        Trash {
+            owner: uid,
+            id,
+            seconds,
+        } => {
+            owner(uid)?;
+            api.discard_fm_track(id, seconds).await.map_err(failure)?;
+            Value::Null
+        }
+        Report {
+            owner,
+            id,
+            seconds,
+            source,
+        } => {
+            api.report_listen(owner, id, source, seconds)
+                .await
+                .map_err(failure)?;
+            Value::Null
+        }
+        EditTracks {
+            owner,
+            id,
+            operation,
+            ids,
+        } => {
+            api.change_playlist_tracks(owner, id, operation, ids)
+                .await
+                .map_err(failure)?;
+            Value::Null
+        }
+        Similar { id } => tracks(api.similar_tracks(id).await.map_err(failure)?),
+        Comments {
+            id,
+            latest,
+            page,
+            cursor,
+        } => {
+            let p = api
+                .song_comments(id, latest, page, &cursor)
+                .await
+                .map_err(failure)?;
+            let items: Vec<_> = p
+                .comments
                 .into_iter()
-                .map(|l| {
+                .map(|c| {
                     json!({
-                        "ms": l.start_ms,
-                        "text": l.text,
-                        "translation": l.translation,
-                        "romanization": l.romanization,
-                        "words": l.words.iter().map(|w|json!([w.start_ms,w.duration_ms,w.text])).collect::<Vec<_>>()
+                        "id": c.id,
+                        "name": c.author,
+                        "avatar": c.avatar_url,
+                        "text": c.content,
+                        "liked": c.liked,
+                        "likes": c.likes,
+                        "quote": c.quote,
+                        "author": c.author_id
                     })
                 })
-                .collect(),
-        ),
-        Similar { id } => tracks(api.similar_tracks(id).await.map_err(failure)?),
-        Comments { id, latest, page, cursor } => {
-            let p = api.song_comments(id, latest, page, &cursor).await.map_err(failure)?;
-            let items: Vec<_> = p.comments.into_iter().map(|c| {
-                json!({
-                    "id": c.id,
-                    "name": c.author,
-                    "avatar": c.avatar_url,
-                    "text": c.content,
-                    "liked": c.liked,
-                    "likes": c.likes,
-                    "quote": c.quote,
-                    "author": c.author_id
-                })
-            }).collect();
+                .collect();
             json!({
                 "total": p.total_count,
                 "more": p.has_more,
@@ -324,7 +607,10 @@ pub async fn execute(request: Library) -> JsonResult {
             })
         }
         Info { id } => {
-            let info = api.song_context(id, "credits".to_string()).await.map_err(failure)?;
+            let info = api
+                .song_context(id, "credits".to_string())
+                .await
+                .map_err(failure)?;
             json!(info
                 .credits
                 .into_iter()
@@ -335,10 +621,16 @@ pub async fn execute(request: Library) -> JsonResult {
                 .collect::<Vec<_>>())
         }
         Inbox { kind, peer, cursor } => {
-            if !matches!(kind.as_str(), "notices" | "comments" | "mentions" | "private" | "history") {
+            if !matches!(
+                kind.as_str(),
+                "notices" | "comments" | "mentions" | "private" | "history"
+            ) {
                 return Err("无效的消息类型");
             }
-            let page = api.inbox(current()?, kind, peer, cursor, String::new()).await.map_err(failure)?;
+            let page = api
+                .inbox(current()?, kind, peer, cursor, String::new())
+                .await
+                .map_err(failure)?;
             let items: Vec<_> = page
                 .messages
                 .into_iter()
@@ -359,37 +651,83 @@ pub async fn execute(request: Library) -> JsonResult {
                 "more": page.more
             })
         }
-        Heart { owner: id_owner, id, liked } => {
+        Heart {
+            owner: id_owner,
+            id,
+            liked,
+        } => {
             owner(id_owner)?;
             api.like_track(id, liked).await.map_err(failure)?;
             Value::Null
         }
-        Save { owner: uid, kind, id, saved } => {
+        Save {
+            owner: uid,
+            kind,
+            id,
+            saved,
+        } => {
             owner(uid)?;
             match kind.as_str() {
-                "artist" => api.set_catalog_saved(uid, CatalogKind::Artist, id, saved).await.map_err(failure)?,
-                "album" => api.set_catalog_saved(uid, CatalogKind::Album, id, saved).await.map_err(failure)?,
+                "artist" => api
+                    .set_catalog_saved(uid, CatalogKind::Artist, id, saved)
+                    .await
+                    .map_err(failure)?,
+                "album" => api
+                    .set_catalog_saved(uid, CatalogKind::Album, id, saved)
+                    .await
+                    .map_err(failure)?,
                 "playlist" => api.set_playlist_saved(id, saved).await.map_err(failure)?,
                 _ => return Err("收藏类型错误"),
             }
             Value::Null
         }
-        Add { owner, id, song } => json!(api.add_playlist_song(owner, id, song).await.map_err(failure)?.already_present),
+        Add { owner, id, song } => json!(
+            api.add_playlist_song(owner, id, song)
+                .await
+                .map_err(failure)?
+                .already_present
+        ),
         Remove { owner, id, song } => {
-            api.change_playlist_tracks(owner, id, "del".into(), vec![song]).await.map_err(failure)?;
+            api.change_playlist_tracks(owner, id, "del".into(), vec![song])
+                .await
+                .map_err(failure)?;
             Value::Null
         }
-        Create { owner, name, private, draft } => list(api.create_playlist(owner, &name, private, draft).await.map_err(failure)?),
-        Edit { owner, id, name, description } => {
-            api.edit_playlist_info(owner, id, name, description).await.map_err(failure)?;
+        Create {
+            owner,
+            name,
+            private,
+            draft,
+        } => list(
+            api.create_playlist(owner, &name, private, draft)
+                .await
+                .map_err(failure)?,
+        ),
+        Edit {
+            owner,
+            id,
+            name,
+            description,
+        } => {
+            api.edit_playlist_info(owner, id, name, description)
+                .await
+                .map_err(failure)?;
             Value::Null
         }
         Delete { owner, id } => {
             api.delete_playlist(owner, id).await.map_err(failure)?;
             Value::Null
         }
-        Comment { owner, id, comment, action, content } => {
-            api.change_song_comment(owner, id, comment, action, content).await.map_err(failure)?;
+        Comment {
+            owner,
+            id,
+            comment,
+            action,
+            content,
+        } => {
+            api.change_song_comment(owner, id, comment, action, content)
+                .await
+                .map_err(failure)?;
             Value::Null
         }
     };

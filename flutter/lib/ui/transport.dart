@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import 'design.dart';
+import 'actions.dart';
 import 'workspace.dart';
 import 'seek_bar.dart';
 
@@ -15,7 +16,10 @@ class PlayerBar extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Material(
-      color: colors.surfaceContainerHighest,
+      color: Color.alphaBlend(
+        colors.primary.withValues(alpha: .1),
+        colors.surfaceContainer,
+      ),
       borderRadius: BorderRadius.circular(32),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
@@ -28,7 +32,7 @@ class PlayerBar extends StatelessWidget {
               key: ValueKey(player.selection),
               clock: player.clock,
               playing: player.playing,
-              onSeek: player.canSeek ? player.seek : null,
+              onSeek: player.canScrub ? player.seek : null,
             );
             return Column(
               mainAxisSize: MainAxisSize.min,
@@ -61,14 +65,26 @@ class PlayerBar extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium,
                           ),
-                          Text(
-                            player.error ?? song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: player.error != null
-                                  ? colors.error
-                                  : colors.onSurfaceVariant,
+                          InkWell(
+                            onTap: song.artistId == null
+                                ? null
+                                : () => Workspace.of(context).go(
+                                    'artist',
+                                    song.artist,
+                                    {'id': song.artistId},
+                                  ),
+                            child: Text(
+                              player.error ??
+                                  (player.trial
+                                      ? '试听  ${song.artist}'
+                                      : song.artist),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: player.error != null
+                                    ? colors.error
+                                    : colors.onSurfaceVariant,
+                              ),
                             ),
                           ),
                         ],
@@ -81,19 +97,27 @@ class PlayerBar extends StatelessWidget {
                       const SizedBox(width: 12),
                     ],
                     IconButton(
-                      tooltip: const ['列表循环', '单曲循环', '随机播放'][player.mode],
+                      tooltip: const [
+                        '列表循环',
+                        '单曲循环',
+                        '随机播放',
+                        '顺序播放',
+                      ][player.mode],
                       onPressed: player.cycle,
                       icon: Icon(
                         const [
                           Icons.repeat_rounded,
                           Icons.repeat_one_rounded,
                           Icons.shuffle_rounded,
+                          Icons.arrow_forward_rounded,
                         ][player.mode],
                       ),
                     ),
                     IconButton(
                       tooltip: '上一首',
-                      onPressed: () => player.step(-1),
+                      onPressed: player.roomSelect != null
+                          ? null
+                          : () => player.step(-1),
                       icon: const Icon(Icons.skip_previous_rounded),
                     ),
                     IconButton.filled(
@@ -124,7 +148,9 @@ class PlayerBar extends StatelessWidget {
                     ),
                     IconButton(
                       tooltip: '下一首',
-                      onPressed: () => player.step(1),
+                      onPressed: player.roomSelect != null
+                          ? null
+                          : () => player.step(1),
                       icon: const Icon(Icons.skip_next_rounded),
                     ),
                     MenuAnchor(
@@ -139,13 +165,19 @@ class PlayerBar extends StatelessWidget {
                             ? controller.close
                             : controller.open,
                       ),
-                      menuChildren: [_Volume(player)],
+                      menuChildren: [VolumeMenu(player)],
                     ),
                     IconButton(
                       tooltip: '查看队列',
                       onPressed: showQueue,
                       icon: const Icon(Icons.queue_music_rounded),
                     ),
+                    if (!narrow)
+                      SongActions(
+                        song: song,
+                        index: player.index,
+                        playback: true,
+                      ),
                   ],
                 ),
                 if (narrow) progress,
@@ -158,14 +190,14 @@ class PlayerBar extends StatelessWidget {
   }
 }
 
-class _Volume extends StatefulWidget {
-  const _Volume(this.player);
+class VolumeMenu extends StatefulWidget {
+  const VolumeMenu(this.player, {super.key});
   final Player player;
   @override
-  State<_Volume> createState() => _VolumeState();
+  State<VolumeMenu> createState() => _VolumeState();
 }
 
-class _VolumeState extends State<_Volume> {
+class _VolumeState extends State<VolumeMenu> {
   late double level = widget.player.volume;
   @override
   Widget build(BuildContext context) => SizedBox(

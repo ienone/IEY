@@ -13,10 +13,22 @@ class Desktop {
   static const channel = MethodChannel('studio.iey.music.flutter/player');
   Track? _track;
   bool _closed = false;
+  bool _enabled = true;
+  set enabled(bool value) {
+    if (_enabled == value) return;
+    _enabled = value;
+    if (!value) {
+      channel.invokeMethod<void>('state');
+    } else {
+      sync();
+    }
+  }
+
   Timer? _save;
   String? _prefs;
   Future<void> attach() async {
     channel.setMethodCallHandler((call) async {
+      if (!_enabled) return;
       switch (call.method) {
         case 'previous':
           await player.step(-1);
@@ -64,6 +76,7 @@ class Desktop {
         () => channel.invokeMethod<void>('save', value),
       );
     }
+    if (!_enabled) return;
     final song = player.track;
     if (song == null && _track == null) return;
     _track = song;

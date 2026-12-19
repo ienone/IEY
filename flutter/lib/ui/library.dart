@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/native.dart';
 import '../core/account.dart';
 import '../core/player.dart';
 import 'design.dart';
 import 'workspace.dart';
 import 'actions.dart';
+import 'manager.dart';
 
 class Charts extends StatefulWidget {
   const Charts({
@@ -63,7 +65,7 @@ class _ChartsState extends State<Charts> {
             children: [
               Expanded(
                 child: Text(
-                  '热门榜单',
+                  '官方排行榜',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -162,7 +164,7 @@ class Library extends StatelessWidget {
   );
 }
 
-class TrackList extends StatelessWidget {
+class TrackList extends StatefulWidget {
   const TrackList({
     super.key,
     required this.title,
@@ -174,6 +176,7 @@ class TrackList extends StatelessWidget {
     this.labels,
     this.refresh,
     this.remaining = const [],
+    this.sourceArgs,
   });
   final String title;
   final List<Track> rows;
@@ -183,6 +186,47 @@ class TrackList extends StatelessWidget {
   final List<String>? labels;
   final VoidCallback? refresh;
   final List<int> remaining;
+  final Json? sourceArgs;
+  @override
+  State<TrackList> createState() => _TrackListState();
+}
+
+class _TrackListState extends State<TrackList> {
+  bool filtering = false, loading = false;
+  String query = '', sort = '默认';
+  List<Track>? all;
+  @override
+  void didUpdateWidget(TrackList old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.rows, widget.rows)) all = null;
+  }
+
+  Future<void> filter() async {
+    if (filtering) {
+      setState(() {
+        filtering = false;
+        query = '';
+        sort = '默认';
+      });
+      return;
+    }
+    if (all == null && widget.remaining.isNotEmpty) {
+      final before = widget.rows;
+      setState(() => loading = true);
+      try {
+        final loaded = await loadTail(before, widget.remaining);
+        if (!mounted || widget.rows != before) return;
+        all = loaded;
+      } catch (e) {
+        if (mounted) message(context, '无法加载完整歌单，请重试');
+        return;
+      } finally {
+        if (mounted) setState(() => loading = false);
+      }
+    }
+    setState(() => filtering = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
@@ -191,8 +235,52 @@ class TrackList extends StatelessWidget {
     final large = MediaQuery.textScalerOf(context).scale(14) > 18;
     final full = MediaQuery.sizeOf(context).width > 970 && !large;
     final queue = w.page.kind == 'queue';
+    final player = widget.player;
+    final title = widget.title;
+    final header = widget.header;
+    final footer = filtering ? null : widget.footer;
+    final labels = widget.labels;
+    final refresh = widget.refresh;
+    final empty = filtering ? const Notice('没有匹配的歌曲') : widget.empty;
+    final base = filtering ? all ?? widget.rows : widget.rows;
+    final slots = filtering
+        ? [
+            for (final (i, t) in base.indexed)
+              if ('${t.title} ${t.artist} ${t.album}'.toLowerCase().contains(
+                query,
+              ))
+                i,
+          ]
+        : null;
+    if (slots != null && sort != '默认') {
+      Comparable key(Track t) => switch (sort) {
+        '歌手' => t.artist,
+        '专辑' => t.album,
+        '时长' => t.duration,
+        _ => t.title,
+      };
+      slots.sort((i, j) {
+        final cmp = key(base[i]).compareTo(key(base[j]));
+        return cmp == 0 ? i.compareTo(j) : cmp;
+      });
+    }
+    final rows = slots == null ? base : [for (final i in slots) base[i]];
+    final remaining = filtering ? const <int>[] : widget.remaining;
     final padding = full ? 24.0 : 14.0;
     Future<void> choose(int index) async {
+      if (queue) {
+        await player.select(base, slots?[index] ?? index);
+        return;
+      }
+      if (player.roomSelect != null) {
+        await player.roomSelect!(rows[index]);
+        return;
+      }
+      player.source = (
+        kind: w.page.kind,
+        title: w.page.title,
+        args: Json.of(widget.sourceArgs ?? w.page.args),
+      );
       await player.select(rows, index);
       var expected = rows;
       try {
@@ -213,8 +301,10 @@ class TrackList extends StatelessWidget {
 
     Widget row(BuildContext context, int i) {
       final song = rows[i];
-      final active = identical(rows, player.queue)
-          ? i == player.index
+      final menuKey = GlobalKey<PopupMenuButtonState<String>>();
+      final slot = slots?[i] ?? i;
+      final active = identical(base, player.queue)
+          ? slot == player.index
           : song.id != null
           ? player.track?.id == song.id
           : player.track?.path == song.path;
@@ -232,11 +322,13 @@ class TrackList extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => choose(i),
+            onSecondaryTap: () => menuKey.currentState?.showButtonMenu(),
+            onLongPress: () => menuKey.currentState?.showButtonMenu(),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
                 children: [
-                  if (queue)
+                  if (queue && !filtering)
                     ReorderableDragStartListener(
                       index: i,
                       child: const MouseRegion(
@@ -280,7 +372,7 @@ class TrackList extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Text(
-                          labels?[i] ?? song.album,
+                          labels?[slot] ?? song.album,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyMedium?.copyWith(
@@ -296,7 +388,7 @@ class TrackList extends StatelessWidget {
                           : Icons.music_note_rounded,
                       color: colors.primary,
                     ),
-                  if (song.id != null && !large) Heart(song),
+                  if (song.id != null && !large) Heart(song, withCount: full),
                   if (song.duration > 0 && !large)
                     SizedBox(
                       width: 54,
@@ -306,7 +398,12 @@ class TrackList extends StatelessWidget {
                         style: theme.textTheme.labelLarge,
                       ),
                     ),
-                  SongActions(song: song, index: i, refresh: refresh),
+                  SongActions(
+                    song: song,
+                    index: slot,
+                    refresh: refresh,
+                    menuKey: menuKey,
+                  ),
                 ],
               ),
             ),
@@ -324,6 +421,33 @@ class TrackList extends StatelessWidget {
             child: Column(
               children: [
                 ?header,
+                if (filtering)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            hintText: '查找歌曲、歌手或专辑',
+                            prefixIcon: Icon(Icons.search),
+                          ),
+                          onChanged: (v) =>
+                              setState(() => query = v.toLowerCase().trim()),
+                        ),
+                      ),
+                      if (!queue)
+                        DropdownButton<String>(
+                          value: sort,
+                          items: [
+                            for (final k in ['默认', '歌名', '歌手', '专辑', '时长'])
+                              DropdownMenuItem(value: k, child: Text(k)),
+                          ],
+                          onChanged: (v) => setState(() => sort = v!),
+                        ),
+                      Text('${rows.length} 首'),
+                    ],
+                  ),
+                if (loading) const LinearProgressIndicator(),
                 Row(
                   children: [
                     Expanded(
@@ -336,11 +460,65 @@ class TrackList extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (queue && rows.isNotEmpty)
+                    if (base.isNotEmpty || filtering)
                       IconButton(
-                        tooltip: '清空队列',
-                        onPressed: player.clear,
-                        icon: const Icon(Icons.clear_all_rounded),
+                        tooltip: filtering ? '结束查找' : '列表内查找',
+                        onPressed: loading ? null : filter,
+                        icon: Icon(
+                          filtering ? Icons.close : Icons.manage_search_rounded,
+                        ),
+                      ),
+                    if (queue && base.isNotEmpty)
+                      PopupMenuButton<String>(
+                        tooltip: '队列操作',
+                        onSelected: (key) async {
+                          if (key == 'keep') {
+                            final undo = player.keepCurrent();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('已清理待播歌曲'),
+                                action: SnackBarAction(
+                                  label: '撤销',
+                                  onPressed: undo,
+                                ),
+                              ),
+                            );
+                          } else if (key == 'clear') {
+                            if (await confirm(context, '清空队列？', '将同时停止播放') &&
+                                context.mounted &&
+                                base == player.queue) {
+                              player.clear();
+                            }
+                          } else if (key == 'save') {
+                            await perform(
+                              context,
+                              () => saveSongs(context, w.session, base),
+                            );
+                          } else if (player.source case final s?) {
+                            w.go(s.kind, s.title, s.args);
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          if (player.source != null)
+                            const PopupMenuItem(
+                              value: 'source',
+                              child: Text('回到来源'),
+                            ),
+                          if (w.session.id != null)
+                            const PopupMenuItem(
+                              value: 'save',
+                              child: Text('保存到歌单'),
+                            ),
+                          if (base.length > 1)
+                            const PopupMenuItem(
+                              value: 'keep',
+                              child: Text('清理待播'),
+                            ),
+                          const PopupMenuItem(
+                            value: 'clear',
+                            child: Text('清空队列'),
+                          ),
+                        ],
                       ),
                     if (rows.isNotEmpty)
                       FilledButton.icon(
@@ -359,7 +537,7 @@ class TrackList extends StatelessWidget {
         else
           SliverPadding(
             padding: EdgeInsets.fromLTRB(padding, 0, padding, 18),
-            sliver: queue
+            sliver: queue && !filtering
                 ? SliverReorderableList(
                     itemCount: rows.length,
                     itemBuilder: row,

@@ -5,6 +5,9 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import 'collection.dart';
 import 'design.dart';
+import 'manager.dart';
+import 'search.dart';
+import '../core/preferences.dart';
 import 'library.dart';
 import 'workspace.dart';
 
@@ -21,15 +24,17 @@ class _FeedState extends State<Feed> {
   late final args = Json.of(widget.page.args);
   List<Track> rows = const [];
   List<Json> items = const [];
-  Json? summary;
+  Json? summary, detail;
+  bool managing = false;
   List<String>? labels;
   List<int> playlistIds = const [];
   String? description, error;
   int generation = 0, offset = 0;
   bool more = false, loading = true;
   String get category => switch (kind) {
-    'search' => args['kind'],
-    'discover' || 'recommended' => 'playlist',
+    'search' =>
+      ['lyrics', 'all'].contains(args['kind']) ? 'song' : args['kind'],
+    'discover' || 'recommended' || 'context' || 'listener' => 'playlist',
     'artists' => 'artist',
     'albums' || 'artist_albums' => 'album',
     _ => 'song',
@@ -37,7 +42,7 @@ class _FeedState extends State<Feed> {
   @override
   void initState() {
     super.initState();
-    if (kind == 'fm') args['mode'] = 'default';
+    if (kind == 'fm') args['mode'] ??= 'default';
     if (kind == 'comments') {
       args.addAll({'latest': false, 'page': 1, 'cursor': '0'});
     }
@@ -72,13 +77,19 @@ class _FeedState extends State<Feed> {
           }),
         );
         next = offset + 100 < playlistIds.length;
-      } else if (kind == 'search' && category == 'song' && offset == 0) {
+      } else if (kind == 'search' &&
+          ['song', 'all'].contains(args['kind']) &&
+          offset == 0) {
         songs = await widget.catalog.songs(query: args['query']);
         next = songs.length == 50;
       } else {
         final data = await library(kind, fields);
         if (!mounted || attempt != generation) return;
-        if (category != 'song') {
+        if (kind == 'listener') {
+          detail = data as Json;
+          cards = (detail!['lists'] as List).cast<Json>();
+          songs = const [];
+        } else if (category != 'song') {
           cards = (data as List).cast<Json>();
           next = kind == 'discover' ? cards.length >= 40 : cards.length >= 50;
           songs = const [];
@@ -115,8 +126,16 @@ class _FeedState extends State<Feed> {
           args['page']++;
           songs = const [];
         } else if (data is Json) {
+          if (kind == 'cloud') {
+            for (final t in data['tracks']) {
+              t['cloud'] = true;
+            }
+          }
           songs = tracks(data['tracks']);
-          if (kind == 'playlist') {
+          if (kind == 'album' || kind == 'artist') {
+            detail = data;
+            description = data['description'];
+          } else if (kind == 'playlist') {
             playlistIds = (data['ids'] as List?)?.cast<int>() ?? const [];
             next = offset + 100 < data['total'];
             summary = data['summary'];
@@ -124,12 +143,17 @@ class _FeedState extends State<Feed> {
           } else if (kind == 'record') {
             labels = [for (final count in data['counts']) '$count 次'];
           } else if (kind == 'cloud' && data['used'] != null) {
-            description =
-                '已使用 ${(data['used'] / 1073741824).toStringAsFixed(2)} GB';
+            description = [
+              '已使用 ${(data['used'] / 1073741824).toStringAsFixed(2)} GB',
+              if (data['total'] != null)
+                '共 ${(data['total'] / 1073741824).toStringAsFixed(2)} GB',
+            ].join('  ');
           }
         } else {
           songs = tracks(data);
-          next = kind == 'search' && songs.length == 50;
+          next =
+              (kind == 'search' || kind == 'artist_songs') &&
+              songs.length == 50;
         }
       }
       if (!mounted || attempt != generation) return;
@@ -229,10 +253,89 @@ class _FeedState extends State<Feed> {
           ),
       ],
     );
+    final prefs = Prefs.of(context);
+    final pinned = prefs.pins.contains(args['id']);
     final controls = <Widget>[
+      if (kind == 'listener' && detail != null) ...[
+        if (detail!['signature'] != null) Text(detail!['signature']),
+        Text(
+          '关注 ${detail!["follows"] ?? 0}   粉丝 ${detail!["fans"] ?? 0}   听过 ${detail!["songs"] ?? 0} 首',
+        ),
+        if (s.id != null && s.id != args['id'])
+          TextButton.icon(
+            icon: const Icon(Icons.chat_outlined),
+            label: const Text('发私信'),
+            onPressed: () => w.go('inbox', detail!['name'], {
+              'kind': 'history',
+              'cursor': 0,
+              'peer': args['id'],
+            }),
+          ),
+      ],
+      if (kind == 'playlist' && item != null) ...[
+        if (item['owner'] != null && item['by'] != null)
+          TextButton(
+            onPressed: () =>
+                w.go('listener', item['by'], {'id': item['owner']}),
+            child: Text(item['by']),
+          ),
+        if (s.id != null && s.lists.any((p) => p['id'] == args['id']))
+          TextButton.icon(
+            onPressed: () => prefs.pin(args['id']),
+            icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
+            label: Text(pinned ? '取消固定' : '固定歌单'),
+          ),
+        if (s.id != null && rows.isNotEmpty)
+          TextButton(
+            onPressed: managing || loading
+                ? null
+                : () async {
+                    setState(() => managing = true);
+                    final before = rows;
+                    try {
+                      final all = await loadTail(
+                        before,
+                        playlistIds.skip(offset).toList(),
+                      );
+                      if (!mounted || before != rows) return;
+                      final changed = await showDialog<bool>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => PlaylistManager(
+                          s,
+                          args['id'],
+                          all,
+                          mine && item['favorites'] != true,
+                        ),
+                      );
+                      if (mounted && changed == true) await load();
+                    } catch (e) {
+                      if (mounted) message(context, e.toString());
+                    } finally {
+                      if (mounted) setState(() => managing = false);
+                    }
+                  },
+            child: Text(managing ? '正在加载全部歌曲…' : '批量管理'),
+          ),
+      ],
+      if (['artist', 'album', 'playlist', 'single'].contains(kind))
+        IconButton(
+          tooltip: '复制链接',
+          onPressed: () =>
+              copyLink(context, kind == 'single' ? 'song' : kind, args['id']),
+          icon: const Icon(Icons.link_rounded),
+        ),
+      if (kind == 'artist')
+        TextButton(
+          onPressed: () => w.go('artist_songs', '全部歌曲', {'id': args['id']}),
+          child: const Text('全部歌曲'),
+        ),
+
       if (kind == 'search')
         choices('kind', {
+          'all': '综合',
           'song': '单曲',
+          'lyrics': '歌词',
           'artist': '歌手',
           'album': '专辑',
           'playlist': '歌单',
@@ -261,9 +364,51 @@ class _FeedState extends State<Feed> {
       ],
       if (kind == 'discover') ...[
         choices('category', {
-          for (final key in ['全部', '华语', '流行', '摇滚', '电子', '轻音乐', '民谣', '古典'])
+          for (final key in {
+            '全部',
+            '华语',
+            '流行',
+            '摇滚',
+            '电子',
+            '轻音乐',
+            '民谣',
+            '古典',
+            args['category'] as String,
+          })
             key: key,
         }),
+        TextButton(
+          onPressed: () => perform(context, () async {
+            final list = await library('categories') as List;
+            if (!mounted) return;
+            final choice = await showDialog<String>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: const Text('全部分类'),
+                scrollable: true,
+                content: SizedBox(
+                  width: 500,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      for (final c in list)
+                        ActionChip(
+                          label: Text(c),
+                          onPressed: () => Navigator.pop(dialog, c),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            if (choice != null && mounted) {
+              args['category'] = choice;
+              await load();
+            }
+          }),
+          child: const Text('更多分类'),
+        ),
         TextButton(
           onPressed: () => w.go('new', '新歌速递', {'region': 0}),
           child: const Text('新歌速递'),
@@ -345,17 +490,65 @@ class _FeedState extends State<Feed> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Wrap(spacing: 8, children: controls),
           ),
+        if (kind == 'search' && args['kind'] == 'all')
+          for (final group in const {
+            'artist': '歌手',
+            'album': '专辑',
+            'playlist': '歌单',
+          }.entries)
+            _Overview(
+              key: ValueKey(group.key),
+              query: args['query'],
+              kind: group.key,
+              label: group.value,
+              onMore: () {
+                args['kind'] = group.key;
+                load();
+              },
+            ),
+        if (detail?['cover'] != null || detail?['avatar'] != null)
+          Artwork(detail?['cover'] ?? detail?['avatar'], size: 92, radius: 22),
+        if (detail?['published'] case final int date)
+          Text(
+            DateTime.fromMillisecondsSinceEpoch(date)
+                .toString()
+                .split(' ')
+                .first,
+          ),
         if (description?.isNotEmpty == true)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              description!,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            child: InkWell(
+              onTap: () => showDialog<void>(
+                context: context,
+                builder: (_) => AlertDialog(
+                  scrollable: true,
+                  title: const Text('简介'),
+                  content: SelectableText(description!),
+                ),
+              ),
+              child: Text(
+                description!,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
       ],
     );
+  }
+
+  Future<void> deleteComment(Json entry, Session s) async {
+    if (!await confirm(context, '删除评论？', '删除后无法恢复这条评论。') || !mounted) return;
+    await perform(context, () async {
+      await s.change('comment', {
+        'id': args['id'],
+        'comment': entry['id'],
+        'action': 'delete',
+        'content': '',
+      });
+      if (mounted) await load();
+    });
   }
 
   Widget itemView(Json entry, Workspace w) {
@@ -374,7 +567,17 @@ class _FeedState extends State<Feed> {
     }
     final comment = kind == 'comments';
     return ListTile(
-      leading: Artwork(entry['avatar'], size: 42, radius: 21),
+      leading: InkWell(
+        onTap: (comment ? entry['author'] : entry['id']) == null
+            ? null
+            : () => w.go('listener', entry['name'] ?? '听友', {
+                'id': comment ? entry['author'] : entry['id'],
+              }),
+        child: Artwork(entry['avatar'], size: 42, radius: 21),
+      ),
+      onLongPress: comment && s.id != null && entry['author'] == s.id
+          ? () => deleteComment(entry, s)
+          : null,
       title: Text(entry['name'] ?? '网易云音乐'),
       subtitle: Text(
         [
@@ -395,29 +598,42 @@ class _FeedState extends State<Feed> {
             })
           : null,
       trailing: comment
-          ? TextButton.icon(
-              icon: Icon(
-                entry['liked'] ? Icons.thumb_up : Icons.thumb_up_outlined,
-              ),
-              label: Text('${entry['likes']}'),
-              onPressed: s.id == null
-                  ? null
-                  : () => perform(context, () async {
-                      final liked = entry['liked'] == true;
-                      await s.change('comment', {
-                        'id': args['id'],
-                        'comment': entry['id'],
-                        'action': liked ? 'unlike' : 'like',
-                        'content': '',
-                      });
-                      if (mounted) {
-                        setState(() {
-                          entry['liked'] = !liked;
-                          entry['likes'] += liked ? -1 : 1;
-                        });
-                      }
-                    }),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (s.id != null && entry['author'] == s.id)
+                  IconButton(
+                    tooltip: '删除评论',
+                    onPressed: () => deleteComment(entry, s),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                TextButton.icon(
+                  icon: Icon(
+                    entry['liked'] ? Icons.thumb_up : Icons.thumb_up_outlined,
+                  ),
+                  label: Text('${entry['likes']}'),
+                  onPressed: s.id == null
+                      ? null
+                      : () => perform(context, () async {
+                          final liked = entry['liked'] == true;
+                          await s.change('comment', {
+                            'id': args['id'],
+                            'comment': entry['id'],
+                            'action': liked ? 'unlike' : 'like',
+                            'content': '',
+                          });
+                          if (mounted) {
+                            setState(() {
+                              entry['liked'] = !liked;
+                              entry['likes'] += liked ? -1 : 1;
+                            });
+                          }
+                        }),
+                ),
+              ],
             )
+          : entry['unread'] != null && entry['unread'] > 0
+          ? Badge.count(count: entry['unread'])
           : null,
     );
   }
@@ -425,7 +641,11 @@ class _FeedState extends State<Feed> {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final title = summary?['title'] ?? widget.page.title;
+    final title =
+        summary?['title'] ??
+        detail?['title'] ??
+        detail?['name'] ??
+        widget.page.title;
     final empty = loading
         ? const Busy()
         : error != null
@@ -477,6 +697,7 @@ class _FeedState extends State<Feed> {
       footer: footer,
       empty: empty,
       refresh: () => load(),
+      sourceArgs: args,
       remaining: playlistIds.isEmpty
           ? const []
           : playlistIds.skip(offset).toList(),
@@ -547,4 +768,52 @@ class _SaveState extends State<_Save> {
       child: Text(saved! ? '取消收藏' : '收藏'),
     );
   }
+}
+
+class _Overview extends StatefulWidget {
+  const _Overview({
+    super.key,
+    required this.query,
+    required this.kind,
+    required this.label,
+    required this.onMore,
+  });
+  final String query, kind, label;
+  final VoidCallback onMore;
+  @override
+  State<_Overview> createState() => _OverviewState();
+}
+
+class _OverviewState extends State<_Overview> {
+  late final data = library('search', {
+    'query': widget.query,
+    'kind': widget.kind,
+    'offset': 0,
+  });
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: data,
+    builder: (_, snapshot) {
+      if (snapshot.hasError) {
+        return TextButton(
+          onPressed: widget.onMore,
+          child: Text('重新查找${widget.label}'),
+        );
+      }
+      if (snapshot.data == null) return const LinearProgressIndicator();
+      final list = (snapshot.data as List).cast<Json>();
+      if (list.isEmpty) return const SizedBox.shrink();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            onPressed: widget.onMore,
+            label: Text(widget.label),
+            icon: const Icon(Icons.chevron_right),
+          ),
+          CatalogGrid(items: list.take(3).toList(), kind: widget.kind),
+        ],
+      );
+    },
+  );
 }

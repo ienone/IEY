@@ -19,6 +19,7 @@ static AUTH: Mutex<Option<(u64, QrChallenge)>> = Mutex::new(None);
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum Account {
     Restore,
+    Regions,
     Logout,
     Qr {
         ticket: u64,
@@ -96,9 +97,20 @@ pub fn current() -> Result<u64, &'static str> {
 
 pub fn execute(action: Account) -> JsonResult {
     use Account::*;
+    if matches!(action, Regions) {
+        let data = RUNTIME
+            .block_on(CORE.dialing_regions())
+            .map_err(|_| "暂时无法加载区号")?;
+        return Ok(Value::Array(
+            data.into_iter()
+                .map(|r| json!({"name":r.zh,"en":r.en,"code":r.code,"locale":r.locale}))
+                .collect(),
+        ));
+    }
     let mut challenge = AUTH.lock().map_err(|_| LOGIN)?;
     let dir = directory()?;
     let user = match action {
+        Regions => unreachable!(),
         Restore => {
             if let Some(p) = CORE.profile().map_err(|_| LOGIN)? {
                 return Ok(profile(p));

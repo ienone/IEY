@@ -5,9 +5,9 @@ import 'package:flutter/services.dart';
 
 import 'catalog.dart';
 import 'player.dart';
+import 'preferences.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
-/// A selected file's sandbox grant does not survive a restart.
 class Resume {
   Resume(this.player) {
     player.addListener(save);
@@ -21,7 +21,7 @@ class Resume {
   int? _position;
   Timer? _pending;
 
-  Future<void> switchAccount(int? id) async {
+  Future<void> switchAccount(int? id, {Preferences? prefs}) async {
     final ticket = ++_generation;
     _pending?.cancel();
     _owner = null;
@@ -30,6 +30,7 @@ class Resume {
     if (id == null) return;
     final before = player.selection;
     try {
+      final imported = await prefs?.importPlayback(id);
       final data = await channel.invokeMapMethod<String, dynamic>('resume', id);
       if (ticket != _generation) return;
       if (player.remember &&
@@ -46,6 +47,18 @@ class Resume {
           data['mode'],
         );
         _saved = queue;
+      } else if (player.remember &&
+          data == null &&
+          before == player.selection &&
+          player.track == null &&
+          imported != null &&
+          (imported['queue'] as List).isNotEmpty) {
+        player.restoreQueue(
+          [for (final t in imported['queue']) Track.online(t)],
+          imported['index'],
+          imported['position'],
+          0,
+        );
       }
     } on PlatformException {
       // A missing or unreadable local checkpoint must not block login.
@@ -65,7 +78,7 @@ class Resume {
     if (_owner != null &&
         player.playing &&
         player.remember &&
-        player.track?.id != null &&
+        player.track != null &&
         _position != player.clock.value.position ~/ 15000) {
       save();
     }
@@ -82,7 +95,7 @@ class Resume {
     if (owner == null || player.busy) return;
     final queue = player.queue;
     final position = player.clock.value.position;
-    final retain = player.remember && player.track?.id != null;
+    final retain = player.remember && player.track != null;
     final updated = queue != _saved;
     final ticket = _generation;
     try {
@@ -93,17 +106,13 @@ class Resume {
         if (ticket == _generation) _saved = null;
         return;
       }
-      final index = queue.take(player.index).where((s) => s.id != null).length;
+      final index = player.index;
       await channel.invokeMethod<void>('checkpoint', {
         'owner': owner,
         'index': index,
         'position': position,
         'mode': player.mode,
-        if (updated)
-          'queue': jsonEncode([
-            for (final t in queue)
-              if (t.id != null) t.toJson(),
-          ]),
+        if (updated) 'queue': jsonEncode([for (final t in queue) t.toJson()]),
       });
       if (ticket == _generation) {
         _saved = queue;

@@ -5,13 +5,48 @@ import MediaPlayer
 class MainFlutterWindow: NSWindow {
   private var channel: FlutterMethodChannel!
   private var registered = false
+  private var fileAccess = [String: URL]()
+
+  // Keep read-only access to files and folders explicitly chosen in the picker.
+  private func libraryAccess(_ paths: [String]?) -> [String] {
+    let defaults = UserDefaults.standard
+    var saved = defaults.dictionary(forKey: "musicBookmarks") as? [String: Data] ?? [:]
+    if let paths = paths {
+      let keep = Set(paths)
+      for path in saved.keys where !keep.contains(path) {
+        saved.removeValue(forKey: path)
+        fileAccess.removeValue(forKey: path)?.stopAccessingSecurityScopedResource()
+      }
+      for path in paths where saved[path] == nil {
+        saved[path] = try? URL(fileURLWithPath: path).bookmarkData(
+          options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+          includingResourceValuesForKeys: nil, relativeTo: nil)
+      }
+    }
+    for (path, data) in saved where fileAccess[path] == nil {
+      var stale = false
+      guard let url = try? URL(resolvingBookmarkData: data,
+        options: [.withSecurityScope, .withoutUI], relativeTo: nil,
+        bookmarkDataIsStale: &stale), url.startAccessingSecurityScopedResource() else { continue }
+      fileAccess[path] = url
+      if stale, let updated = try? url.bookmarkData(
+        options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
+        includingResourceValuesForKeys: nil, relativeTo: nil) { saved[path] = updated }
+    }
+    defaults.set(saved, forKey: "musicBookmarks")
+    return Array(fileAccess.keys)
+  }
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     isReleasedWhenClosed = false
     self.contentViewController = flutterViewController
     minSize = NSSize(width: 660, height: 480)
-    setContentSize(NSSize(width: 1120, height: 740))
+    styleMask.insert(.fullSizeContentView)
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
+    isMovableByWindowBackground = false
+    setContentSize(NSSize(width: 1280, height: 850))
     center()
 
     RegisterGeneratedPlugins(registry: flutterViewController)
@@ -22,6 +57,17 @@ class MainFlutterWindow: NSWindow {
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
+      case "version":
+        result(Bundle.main.object(forInfoDictionaryKey: "IEYProductVersion") as? String)
+      case "musicAccess":
+        result(self.libraryAccess(call.arguments as? [String]))
+      case "preferences":
+        if let value = call.arguments as? String {
+          UserDefaults.standard.set(value, forKey: "preferences")
+          result(nil)
+        } else {
+          result(UserDefaults.standard.string(forKey: "preferences"))
+        }
       case "restore":
         result(UserDefaults.standard.string(forKey: "audioSettings"))
       case "save":
@@ -86,6 +132,7 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  private var handlers = [(MPRemoteCommand,Any)]()
   private func controls() {
     guard !registered else { return }
     registered = true
@@ -96,17 +143,21 @@ class MainFlutterWindow: NSWindow {
       (remote.previousTrackCommand, "previous"), (remote.changePlaybackPositionCommand, "seek")
     ]
     for (command, action) in commands {
-      command.addTarget { [weak self] event in
+      let token = command.addTarget { [weak self] event in
         let time = (event as? MPChangePlaybackPositionCommandEvent).map { Int($0.positionTime * 1000) }
         DispatchQueue.main.async { self?.channel.invokeMethod(action, arguments: time) }
         return .success
       }
+      handlers.append((command,token))
     }
   }
 
   private func update(_ state: [String: Any]?) {
     let center = MPNowPlayingInfoCenter.default()
     guard let data = state, let title = data["title"] as? String else {
+      for (command, token) in handlers { command.removeTarget(token) }
+      handlers.removeAll()
+      registered = false
       center.playbackState = .stopped
       center.nowPlayingInfo = nil
       return

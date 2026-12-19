@@ -6,6 +6,7 @@ import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/pair.dart';
 import 'package:iey_flutter/core/player.dart';
+import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/ui/stage.dart';
 
 class TestPair extends PairSession {
@@ -34,6 +35,40 @@ void main() {
   const a = Track(id: 1, title: 'first', artist: 'artist', duration: 3000);
   const b = Track(id: 2, title: 'second', artist: 'artist', duration: 4000);
   const file = Track(path: 'local.wav', title: 'local', artist: '');
+  test(
+    'Recent music merges local and cloud history in stable playback order',
+    () {
+      final prefs = Preferences(false);
+      addTearDown(prefs.dispose);
+      prefs.save('recent', [
+        {...a.toJson(), 'at': 30},
+        {...b.toJson(), 'at': 20},
+      ]);
+      final rows = prefs.mergedRecent([
+        {...b.toJson(), 'title': 'newer', 'at': 40},
+        {...a.toJson(), 'title': 'duplicate', 'at': 30},
+        {...a.toJson(), 'id': 4},
+        {...a.toJson(), 'id': 3},
+      ]);
+      expect(rows.map((s) => s.id), [2, 1, 4, 3]);
+      expect(rows.first.title, 'newer');
+      expect(rows[1].title, a.title);
+      expect(prefs.mergedRecent([]).map((s) => s.id), [1, 2]);
+    },
+  );
+  test('A restored queue can scrub before the decoder starts', () async {
+    final player = Player()..restoreQueue([a, b], 1, 2500, 3);
+    addTearDown(player.dispose);
+    expect(player.canScrub, isTrue);
+    await player.seek(1370);
+    expect(player.clock.value.position, 1370);
+    expect(player.playing, isFalse);
+    expect(player.canSeek, isFalse);
+    await player.seek(-100);
+    expect(player.clock.value.position, 0);
+    await player.seek(5000);
+    expect(player.clock.value.position, 4000);
+  });
   test('Appending a late playlist page cannot undo a queue edit', () {
     final player = Player();
     addTearDown(player.dispose);

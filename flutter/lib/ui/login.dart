@@ -200,12 +200,23 @@ class _LoginState extends State<_Login> {
                 children: [
                   if (mode != 3) ...[
                     SizedBox(
-                      width: 80,
+                      width: 114,
                       child: TextField(
                         controller: country,
                         keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: '区号',
+                          suffixIcon: IconButton(
+                            tooltip: '选择国家或地区',
+                            icon: const Icon(Icons.expand_more),
+                            onPressed: () async {
+                              final code = await showDialog<String>(
+                                context: context,
+                                builder: (_) => const _Regions(),
+                              );
+                              if (code != null && mounted) country.text = code;
+                            },
+                          ),
                           prefixText: '+',
                         ),
                       ),
@@ -267,5 +278,66 @@ class _LoginState extends State<_Login> {
           ),
       ],
     ),
+  );
+}
+
+class _Regions extends StatefulWidget {
+  const _Regions();
+  @override
+  State<_Regions> createState() => _RegionsState();
+}
+
+class _RegionsState extends State<_Regions> {
+  late final data = account('regions');
+  String query = '';
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('国家或地区'),
+    content: SizedBox(
+      width: 380,
+      height: 400,
+      child: Column(
+        children: [
+          TextField(
+            autofocus: true,
+            onChanged: (q) => setState(
+              () => query = q.trim().replaceFirst('+', '').toLowerCase(),
+            ),
+            decoration: const InputDecoration(hintText: '名称或区号'),
+          ),
+          Expanded(
+            child: FutureBuilder(
+              future: data,
+              builder: (_, snap) {
+                if (snap.hasError) return const Notice('暂时无法加载，可返回手动输入区号');
+                if (!snap.hasData) return const Busy();
+                final rows = (snap.data as List)
+                    .cast<Json>()
+                    .where(
+                      (r) => r.values.any(
+                        (v) => v.toString().toLowerCase().contains(query),
+                      ),
+                    )
+                    .toList();
+                return ListView.builder(
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) => ListTile(
+                    title: Text(rows[i]['name']),
+                    trailing: Text('+${rows[i]['code']}'),
+                    onTap: () => Navigator.pop(context, rows[i]['code']),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('返回'),
+      ),
+    ],
   );
 }

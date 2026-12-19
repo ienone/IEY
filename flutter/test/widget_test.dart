@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/ui/workspace.dart';
+import 'package:iey_flutter/ui/search.dart';
+import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/main.dart';
@@ -19,6 +23,82 @@ class TestCatalog extends Catalog {
 }
 
 void main() {
+  test('Shared links, user preferences and search history stay scoped', () {
+    expect(
+      musicLink('分享 https://music.163.com/#/song?id=234&userid=5')?.kind,
+      'single',
+    );
+    expect(
+      musicLink('https://y.music.163.com/m/playlist/44?userid=1')?.args['id'],
+      44,
+    );
+    expect(musicLink('https://music.163.com/artist?userid=12'), isNull);
+    expect(musicLink('https://music.163.com.example/songs?id=1'), isNull);
+    final p = Preferences(false)..owner = 1;
+    const track = Track(id: 7, title: 'test', artist: 'a');
+    p
+      ..remember('a')
+      ..remember('b')
+      ..remember('a')
+      ..record(track)
+      ..record(track)
+      ..adjust(track, -100)
+      ..pin(33);
+    expect(p.terms, ['a', 'b']);
+    expect(p.recent.single['count'], 2);
+    p.owner = 2;
+    expect(p.offset(track), 0);
+    expect(p.pins, isEmpty);
+    expect(p.terms, isEmpty);
+    expect(p.recent, isEmpty);
+    p.owner = 1;
+    expect(p.pins, [33]);
+    expect(p.offset(track), -100);
+    p.dispose();
+  });
+  testWidgets('Keyboard history and controls at the minimum Mac window size', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(660, 480);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
+    await tester.pumpAndSettle();
+    Future<void> command(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+    }
+
+    await command(LogicalKeyboardKey.comma);
+    expect(find.text('外观'), findsOneWidget);
+    await command(LogicalKeyboardKey.bracketLeft);
+    expect(find.text('测试歌曲'), findsOneWidget);
+    await command(LogicalKeyboardKey.bracketRight);
+    expect(find.text('外观'), findsOneWidget);
+    final w = tester.widget<Workspace>(find.byType(Workspace).first);
+    w.go('local', '本地音乐');
+    await tester.pumpAndSettle();
+    expect(find.text('导入文件夹'), findsOneWidget);
+    w.player.restoreQueue(
+      List.generate(4, (i) => Track(id: i + 1, title: '歌曲$i', artist: '艺人')),
+      1,
+      0,
+      0,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('查看队列'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('列表内查找'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, '歌曲1');
+    await tester.pumpAndSettle();
+    expect(find.text('歌曲2'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Narrow and wide navigation remains usable while a search completes',
     (tester) async {

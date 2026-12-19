@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 
 import 'native.dart';
@@ -7,6 +9,7 @@ class Track {
     required this.title,
     required this.artist,
     this.album = '',
+    this.cloud = false,
     this.artistId,
     this.albumId,
     this.cover,
@@ -18,9 +21,12 @@ class Track {
   final String? cover, path;
   final int? id, artistId, albumId;
   final int duration;
+  final bool cloud;
 
   Json toJson() => {
     'id': id,
+    if (path != null) 'path': path,
+    if (cloud) 'cloud': true,
     'title': title,
     'artist': artist,
     'album': album,
@@ -31,6 +37,8 @@ class Track {
   };
   factory Track.online(Json song) => Track(
     title: song['title'],
+    path: song['path'],
+    cloud: song['cloud'] == true,
     artist: song['artist'],
     album: song['album'],
     artistId: song['artistId'],
@@ -39,6 +47,7 @@ class Track {
     id: song['id'],
     duration: song['duration'],
   );
+  factory Track.fromPath(String path) => Track.local(XFile(path));
   factory Track.local(XFile file) => Track(
     title: file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
     artist: '本地音乐',
@@ -72,11 +81,24 @@ class Catalog {
     return rows.cast<Json>().map(Track.online).toList(growable: false);
   }
 
+  static const extensions = ['mp3', 'flac', 'm4a', 'wav', 'ogg', 'aac'];
+  Future<String?> folder() => getDirectoryPath();
+  Future<List<Track>> scan(String root) async {
+    final paths = <String>[];
+    await for (final f in Directory(
+      root,
+    ).list(recursive: true, followLinks: false)) {
+      if (f is File &&
+          extensions.contains(f.path.split('.').last.toLowerCase())) {
+        paths.add(f.path);
+      }
+    }
+    paths.sort();
+    return paths.map(Track.fromPath).toList();
+  }
+
   Future<List<Track>> open() async {
-    const music = XTypeGroup(
-      label: '音频',
-      extensions: ['mp3', 'flac', 'm4a', 'wav', 'ogg', 'aac'],
-    );
+    const music = XTypeGroup(label: '音频', extensions: extensions);
     return (await openFiles(acceptedTypeGroups: [music]))
         .map(Track.local)
         .toList(growable: false);

@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/account.dart';
 import '../core/native.dart';
 import 'workspace.dart';
+import 'search.dart';
 import 'collection.dart';
 import 'design.dart';
 
@@ -12,22 +14,27 @@ class SongActions extends StatelessWidget {
     required this.song,
     required this.index,
     this.refresh,
+    this.menuKey,
+    this.playback = false,
   });
   final Track song;
+  final bool playback;
   final int index;
   final VoidCallback? refresh;
+  final GlobalKey<PopupMenuButtonState<String>>? menuKey;
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final s = w.session;
     final current = w.page.args['item'] as Json?;
     final mine =
+        !playback &&
         current != null &&
         current['owner'] == s.id &&
         s.id != null &&
         w.page.kind == 'playlist' &&
         current['favorites'] != true;
-    final queue = w.page.kind == 'queue';
+    final queue = playback || w.page.kind == 'queue';
     Future<void> add() async {
       final selected = await showDialog<Json>(
         context: context,
@@ -82,9 +89,11 @@ class SongActions extends StatelessWidget {
           message(context, '已加入队列');
         },
       },
+      if (!playback && w.page.kind == 'local' && song.path != null)
+        '从本地列表移除': () => w.forget(song),
       if (song.id != null) ...{
         if (s.id != null) '添加到歌单': add,
-        if (w.page.kind == 'cloud') ...{
+        if (!playback && w.page.kind == 'cloud') ...{
           '匹配曲库': () async {
             final target = await showDialog<Track>(
               context: context,
@@ -138,12 +147,71 @@ class SongActions extends StatelessWidget {
           '歌手': () => w.go('artist', song.artist, {'id': song.artistId}),
         if (song.albumId != null)
           '专辑': () => w.go('album', song.album, {'id': song.albumId}),
+        '复制歌曲链接': () => copyLink(context, 'song', song.id!),
+        '收录歌单': () => w.go('context', '收录歌单', {'id': song.id}),
+        '歌曲信息': () => perform(context, () async {
+          final d = await library('metadata', {'id': song.id}) as Json;
+          if (!context.mounted) return;
+          await showDialog<void>(
+            context: context,
+            builder: (dialog) => AlertDialog(
+              title: Text(song.title),
+              scrollable: true,
+              content: SelectableText(
+                [
+                  song.artist,
+                  song.album,
+                  ...(d['aliases'] as List).cast<String>(),
+                  if (d['published'] case final int time)
+                    DateTime.fromMillisecondsSinceEpoch(time)
+                        .toString()
+                        .split(' ')
+                        .first,
+                  timeLabel(song.duration),
+                ].where((s) => s.isNotEmpty).join('\n'),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog),
+                  child: const Text('关闭'),
+                ),
+              ],
+            ),
+          );
+        }),
+        if (!playback &&
+            s.id != null &&
+            ['home', 'daily', 'fm'].contains(w.page.kind))
+          '减少此类推荐': () async {
+            if (!await confirm(context, '减少此类推荐？', song.title) ||
+                !context.mounted) {
+              return;
+            }
+            await perform(context, () async {
+              await s.change(w.page.kind == 'fm' ? 'trash' : 'dislike', {
+                'id': song.id,
+                'seconds': w.player.track?.id == song.id
+                    ? w.player.clock.value.position ~/ 1000
+                    : 0,
+              });
+              if (context.mounted) {
+                if (w.page.kind == 'fm') {
+                  await w.player.discard(song.id!);
+                  if (!context.mounted) return;
+                  refresh?.call();
+                } else {
+                  w.dismissSong(song);
+                }
+              }
+            });
+          },
         '评论': () => w.go('comments', song.title, {'id': song.id}),
         '相似歌曲': () => w.go('similar', '相似歌曲', {'id': song.id}),
         '制作人员': () => w.go('info', '制作人员', {'id': song.id}),
       },
     };
     return PopupMenuButton<String>(
+      key: menuKey,
       tooltip: '歌曲操作',
       icon: const Icon(Icons.more_horiz_rounded),
       onSelected: (key) => options[key]!(),

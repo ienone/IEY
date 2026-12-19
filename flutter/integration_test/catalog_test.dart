@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/account.dart';
+import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/resume.dart';
 import 'package:iey_flutter/main.dart';
@@ -88,6 +90,52 @@ void main() {
       await Future.wait([player.select(rows, 1), player.select(rows, 0)]);
       expect(player.index, 0);
       expect(player.playing, isTrue);
+      await player.toggle();
+    },
+  );
+  test(
+    'Folder import, LRC parsing, and mixed local queue restoration',
+    () async {
+      final song = await fixture();
+      final dir = File(song.path!).parent;
+      await File('${dir.path}/unrelated.txt').writeAsString('fixture');
+      final file = await File('${dir.path}/silence.lrc')
+          .writeAsString('[00:00.20]first\n[00:01.80]second');
+      expect((await Catalog().scan(dir.path)).single.path, song.path);
+      final lines =
+          await library('lrc', {'source': await file.readAsString()}) as List;
+      expect(lines.last['ms'], 1800);
+      final owner = -DateTime.now().microsecondsSinceEpoch;
+      addTearDown(() async {
+        await Resume.channel.invokeMethod<void>('forget', owner);
+      });
+      final player = Player();
+      final store = Resume(player);
+      addTearDown(player.dispose);
+      addTearDown(store.dispose);
+      await store.switchAccount(owner);
+      player.restoreQueue(
+        [const Track(id: 1, title: 'a', artist: 'a'), song],
+        1,
+        1300,
+        3,
+      );
+      await store.flush();
+      await store.switchAccount(null);
+      player.clear();
+      await store.switchAccount(owner);
+      expect(player.track?.path, song.path);
+      expect(player.clock.value.position, 1300);
+      expect(player.mode, 3);
+      await player.toggle();
+      expect(player.playing, isTrue, reason: player.error);
+      // The engine enables its FFT on demand and publishes on the next audio callback.
+      var frame = readSpectrum();
+      for (int i = 0; i < 20 && frame.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        frame = readSpectrum();
+      }
+      expect(frame.length, 64);
       await player.toggle();
     },
   );

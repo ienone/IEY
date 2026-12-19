@@ -1,0 +1,153 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'catalog.dart';
+import 'native.dart';
+
+class Preferences extends ChangeNotifier {
+  Preferences(this.persistent);
+  static const channel = MethodChannel('studio.iey.music.flutter/player');
+  final bool persistent;
+  Json data = {};
+  int? owner;
+  Timer? _flush;
+  int _partMs = 0;
+  int seconds(DateTime day) =>
+      own('days')?[day.toIso8601String().split('T').first] ?? 0;
+  void listened(int delta) {
+    if (get('record') == false) return;
+    _partMs += delta;
+    if (_partMs < 1000) return;
+    final day = DateTime.now();
+    final key = day.toIso8601String().split('T').first;
+    final days =
+        data.putIfAbsent('${_prefix}days', () => <String, dynamic>{}) as Json;
+    days[key] = (days[key] ?? 0) + _partMs ~/ 1000;
+    _partMs %= 1000;
+    _flush ??= Timer(const Duration(seconds: 10), () {
+      _flush = null;
+      if (!_closed) set('daysUpdated', DateTime.now().millisecondsSinceEpoch);
+    });
+  }
+
+  Future<Json?> importPlayback(int id) async {
+    if (!persistent || own('imported') == true) return null;
+    final file = File(
+      '${Platform.environment['HOME']}/Library/Application Support/studio.iey.music.flutter/import-$id.json',
+    );
+    try {
+      if (!await file.exists()) return null;
+      final snapshot = jsonDecode(await file.readAsString()) as Json;
+      if (_closed || id != owner) return null;
+      if (recent.isEmpty) data['${_prefix}recent'] = snapshot['recent'];
+      data['${_prefix}days'] = {
+        ...snapshot['days'] as Json,
+        ...?own('days') as Json?,
+      };
+      save('imported', true);
+      return snapshot;
+    } on FileSystemException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  bool _closed = false;
+  String get _prefix => 'user.${owner ?? "guest"}.';
+  dynamic get(String key) => data[key];
+  dynamic own(String key) => get('$_prefix$key');
+  void set(String key, dynamic value) {
+    data[key] = value;
+    notifyListeners();
+    if (persistent) channel.invokeMethod<void>('preferences', jsonEncode(data));
+  }
+
+  void save(String key, dynamic value) => set('$_prefix$key', value);
+  Future<void> load() async {
+    if (!persistent) return;
+    final raw = await channel.invokeMethod<String>('preferences');
+    if (raw != null && !_closed) {
+      try {
+        data = jsonDecode(raw) as Json;
+      } on FormatException {
+        return;
+      }
+      notifyListeners();
+    }
+  }
+
+  static const tools = {
+    'favorite': '喜欢',
+    'queue': '待播队列',
+    'comments': '歌曲评论',
+    'together': '一起听',
+    'timer': '定时关闭',
+    'quality': '音质',
+    'volume': '音量',
+    'settings': '播放器显示',
+  };
+  List<String> get playerTools =>
+      (get('tools') as List? ?? ['favorite', 'queue', 'comments'])
+          .cast<String>();
+  List<String> get terms => (own('terms') as List? ?? []).cast<String>();
+  void remember(String term) {
+    if (get('storeSearch') != false) {
+      save('terms', [term, ...terms.where((s) => s != term).take(19)]);
+    }
+  }
+
+  List<int> get pins => (own('pins') as List? ?? []).cast<int>();
+  void pin(int id) =>
+      save('pins', pins.contains(id) ? ([...pins]..remove(id)) : [id, ...pins]);
+  List<Json> get recent => (own('recent') as List? ?? []).cast<Json>();
+  // CMP orders both sources by time. Prefer local metadata on a tie
+  // and preserve the service's order when timestamps are missing.
+  List<Track> mergedRecent(List<Json> remote) {
+    final entries = [...recent, ...remote].indexed.toList();
+    int time(Json e) => e['at'] ?? 0;
+    entries.sort((a, b) {
+      final order = time(b.$2).compareTo(time(a.$2));
+      return order != 0 ? order : a.$1.compareTo(b.$1);
+    });
+    final seen = <int>{};
+    return [
+      for (final (_, item) in entries)
+        if (seen.add(item['id'])) Track.online(item),
+    ];
+  }
+
+  void record(Track song) {
+    if (get('record') == false || song.id == null) return;
+    final count =
+        recent.where((e) => e['id'] == song.id).firstOrNull?['count'] ?? 0;
+    save('recent', [
+      {
+        ...song.toJson(),
+        'count': count + 1,
+        'at': DateTime.now().millisecondsSinceEpoch,
+      },
+      ...recent.where((e) => e['id'] != song.id).take(99),
+    ]);
+  }
+
+  int offset(Track song) => own('offset.${song.id ?? song.path}') ?? 0;
+  void adjust(Track song, int ms) => save('offset.${song.id ?? song.path}', ms);
+  @override
+  void dispose() {
+    _flush?.cancel();
+    _closed = true;
+    super.dispose();
+  }
+}
+
+class Prefs extends InheritedNotifier<Preferences> {
+  const Prefs({super.key, required Preferences settings, required super.child})
+    : super(notifier: settings);
+  static Preferences of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Prefs>()!.notifier!;
+}

@@ -18,6 +18,7 @@ class PairSession extends ChangeNotifier {
   Timer? _timer;
   int? _owner;
   String? _room;
+  String? get room => _room;
   String? link;
   bool busy = false;
   String? error;

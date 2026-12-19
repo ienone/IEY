@@ -3,6 +3,7 @@
 #![cfg(unix)]
 mod account;
 mod library;
+mod multi;
 mod pair;
 type JsonResult = Result<Value, &'static str>;
 
@@ -27,35 +28,66 @@ static PLAYER: OnceLock<DesktopAudioEngine> = OnceLock::new();
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
-    Account { action: account::Account },
-    Library { action: library::Library },
-    Pair { owner: u64, action: pair::Pair },
-    Eq { bands: Vec<i8>, balance: i8 },
-    Shuffle { size: i32, current: i32 },
+    Multi {
+        owner: u64,
+        action: multi::Multi,
+    },
+    Account {
+        action: account::Account,
+    },
+    Library {
+        action: library::Library,
+    },
+    Pair {
+        owner: u64,
+        action: pair::Pair,
+    },
+    Eq {
+        bands: Vec<i8>,
+        balance: i8,
+    },
+    Shuffle {
+        size: i32,
+        current: i32,
+    },
     Charts,
     Songs,
-    Search { query: String },
-    Playlist { id: u64 },
-    Load { id: u64, quality: Option<Quality> },
-    File { path: String },
+    Search {
+        query: String,
+    },
+    Playlist {
+        id: u64,
+    },
+    Load {
+        id: u64,
+        quality: Option<Quality>,
+        previous: Option<Quality>,
+        trial: Option<bool>,
+    },
+    File {
+        path: String,
+    },
     Play,
     Pause,
-    Seek { ms: u64 },
-    Volume { level: f32 },
+    Seek {
+        ms: u64,
+    },
+    Volume {
+        level: f32,
+    },
     Snapshot,
+    Spectrum,
+}
+
+fn track(t: TrackSummary) -> Value {
+    json!({
+        "id": t.id, "title": t.name, "artist": t.artists.join(" / "),
+        "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id), "cover": t.cover_url, "duration": t.duration_ms
+    })
 }
 
 fn tracks(rows: Vec<TrackSummary>) -> Value {
-    Value::Array(
-        rows.into_iter()
-            .map(|t| {
-                json!({
-                    "id": t.id, "title": t.name, "artist": t.artists.join(" / "),
-                    "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id), "cover": t.cover_url, "duration": t.duration_ms
-                })
-            })
-            .collect(),
-    )
+    Value::Array(rows.into_iter().map(track).collect())
 }
 
 fn player() -> Result<&'static DesktopAudioEngine, &'static str> {
@@ -73,6 +105,7 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
     const UNAVAILABLE: &str = "当前歌曲暂不可播放，请换一首";
     const AUDIO: &str = "音频操作失败，请重新播放";
     match request {
+        Multi { owner, action } => RUNTIME.block_on(multi::execute(owner, action)),
         Account { action } => account::execute(action),
         Library { action } => RUNTIME.block_on(library::execute(action)),
         Pair { owner, action } => RUNTIME.block_on(pair::execute(owner, action)),
@@ -106,19 +139,68 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
                 .map_err(|_| NETWORK)?
                 .tracks,
         )),
-        Load { id, quality } => {
-            let source = RUNTIME
+        Load {
+            id,
+            quality,
+            previous,
+            trial,
+        } => {
+            let source = match RUNTIME
                 .block_on(CORE.playback_stream(id, quality.unwrap_or(Quality::Standard)))
-                .map_err(|_| NETWORK)?;
+            {
+                Ok(s) => s,
+                Err(_) if trial.is_some() => {
+                    return Ok(json!({"kept":"切换音质失败，继续使用当前音质"}))
+                }
+                Err(_) => return Err(NETWORK),
+            };
+            if let Some(was_trial) = trial {
+                use iey_core::playback::{change_quality, QualityDecision};
+                let old = if was_trial {
+                    Availability::TrialOnly
+                } else {
+                    Availability::Playable
+                };
+                match change_quality(
+                    Some(old),
+                    previous,
+                    source.availability,
+                    source.actual_quality,
+                    quality.unwrap_or(Quality::Standard),
+                    source.url.is_some(),
+                ) {
+                    QualityDecision::Switch => (),
+                    QualityDecision::KeepFull => {
+                        return Ok(json!({"kept":"该音质仅支持试听，已保留完整版"}))
+                    }
+                    _ => return Ok(json!({"kept":"本曲暂不支持该音质，继续使用当前音质"})),
+                }
+            }
             match source.availability {
-                Availability::Playable => (),
-                Availability::TrialOnly => return Err("这首歌仅支持试听，请换一首"),
+                Availability::Playable | Availability::TrialOnly => (),
                 _ => return Err(UNAVAILABLE),
             }
             player()?
                 .load_url(source.url.as_deref().ok_or(UNAVAILABLE)?)
                 .map_err(|_| AUDIO)?;
-            Ok(Value::Null)
+            let mut origin = 0;
+            if let Some(t) = &source.trial_range {
+                let duration = player()?.snapshot().duration_ms;
+                if iey_core::playback::excerpt(
+                    t.start_ms as i64,
+                    t.end_ms as i64,
+                    duration.map(|n| n as i64),
+                ) {
+                    origin = t.start_ms;
+                }
+            }
+            Ok(
+                json!({"quality":source.actual_quality, "codec":source.format.codec,
+                "hz":source.format.sample_rate_hz, "bps":source.format.bitrate_bps,
+                "bytes":source.format.size_bytes, "origin":origin,
+                "start":source.trial_range.as_ref().map(|t|t.start_ms),
+                "end":source.trial_range.as_ref().map(|t|t.end_ms)}),
+            )
         }
         File { path } => player()?
             .load_file(&path)
@@ -134,6 +216,10 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
             .set_volume(level)
             .map(|_| Value::Null)
             .map_err(|_| AUDIO),
+        Spectrum => Ok(json!(PLAYER
+            .get()
+            .map(|p| p.waveform())
+            .unwrap_or_default())),
         Snapshot => {
             let Some(player) = PLAYER.get() else {
                 return Ok(Value::Null);

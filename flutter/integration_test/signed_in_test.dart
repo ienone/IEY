@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/stage.dart';
+import 'package:iey_flutter/ui/workspace.dart';
+import 'package:iey_flutter/ui/collection.dart';
+import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/ui/library.dart';
@@ -30,9 +33,34 @@ void main() {
 
     await tester.pumpWidget(IeyApp(catalog: Catalog(), restore: true));
     await visible(find.text('今日推荐'));
+    await visible(find.byTooltip('播放私人 FM'));
+    await visible(find.byTooltip('播放最近播放'));
+    await tester.tap(find.byTooltip('调频  默认'));
+    await visible(find.text('探索'));
+    await tester.tap(find.text('探索'));
+    await visible(find.byTooltip('调频  探索'));
+    await tester.tap(find.text('发现'));
+    await visible(find.text('官方排行榜'));
+    await visible(find.text('歌单广场'));
+    await tester.tap(find.text('歌单广场'));
+    await visible(find.byType(CatalogGrid));
+    expect(
+      tester.widget<CatalogGrid>(find.byType(CatalogGrid).first).items,
+      isNotEmpty,
+    );
     await tester.tap(find.text('我的'));
     await visible(find.text('创建的歌单'));
     await visible(find.byTooltip('播放喜欢的音乐'));
+    await tester.tap(find.byTooltip('上一周'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('下一周'));
+    await tester.pump();
+    await tester.tap(find.text('本地音乐'));
+    await visible(find.text('导入本地音乐'));
+    await tester.tap(find.text('云盘'));
+    await visible(find.byTooltip('打开云盘'));
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(find.text('云盘加载失败'), findsNothing);
     await tester.tap(find.text('我喜欢的音乐'));
     await visible(find.text('播放全部'));
     final list = tester.widget<TrackList>(find.byType(TrackList));
@@ -43,10 +71,38 @@ void main() {
     await visible(find.text('最近播放'));
     await tester.tap(find.text('最近播放'));
     await visible(find.text('播放全部'));
-    await tester.tap(find.text('播放队列'));
+    await tester.tap(find.byTooltip('播放队列'));
     await visible(find.text('队列还是空的'));
     await tester.tap(find.byTooltip('返回'));
     await visible(find.text('播放全部'));
+    final shell = tester.widget<Workspace>(find.byType(Workspace).first);
+    final owned = shell.session.lists
+        .where(
+          (p) =>
+              p['owner'] == shell.session.id &&
+              p['favorites'] != true &&
+              p['size'] > 0,
+        )
+        .firstOrNull;
+    if (owned != null) {
+      final cover = await library('track_cover', {'id': owned['id']});
+      expect(cover is String, isTrue);
+      shell.go('playlist', owned['title'], {'id': owned['id'], 'item': owned});
+      await tester.pump();
+      await visible(find.text('播放全部'));
+      await tester.tap(find.byTooltip('列表内查找'));
+      await visible(find.byTooltip('结束查找'));
+      await tester.tap(find.byTooltip('结束查找'));
+      await tester.pump();
+      await tester.tap(find.text('批量管理'));
+      await visible(find.text('全选'));
+      await tester.tap(find.text('全选'));
+      await visible(find.text('取消全选'));
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.byTooltip('返回'));
+      await visible(find.byType(TrackList));
+    }
     // Prepare silently, then mute only the Rust device. Do not change the
     // user's volume preference or the Mac's output level.
     final player = list.player;
@@ -68,6 +124,57 @@ void main() {
       await tester.tap(find.byTooltip('打开播放器'));
       await visible(find.byType(Stage));
       await tester.pump(const Duration(milliseconds: 900));
+      await tester.tap(find.byTooltip('歌词时间'));
+      await visible(find.text('提前 0.1 秒'));
+      await tester.tap(find.text('提前 0.1 秒'));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('提前 0.1 秒'), findsNWidgets(2));
+      await tester.tap(find.text('重置'));
+      await tester.tap(find.text('完成'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byTooltip('返回'));
+      await visible(find.byType(TrackList));
+      await tester.tap(find.byTooltip('查看队列'));
+      await visible(find.byTooltip('关闭侧栏'));
+      await tester.tap(find.text('歌词'));
+      await visible(find.byType(Lyrics));
+      await tester.tap(find.text('评论'));
+      await visible(find.text('写评论'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('重试'), findsNothing);
+      await tester.tap(find.byTooltip('关闭侧栏'));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.byTooltip('设置'));
+      await visible(find.text('外观'));
+      await tester.tap(find.text('深色'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.widget<Prefs>(find.byType(Prefs)).notifier!.get('mode'), 2);
+      await tester.tap(find.byTooltip('返回'));
+      await visible(find.byType(TrackList));
+      final song = player.track!;
+      expect(player.format, isNotEmpty);
+      expect((await library('single', {'id': song.id}) as List).length, 1);
+      expect(
+        (await library('terms', {'query': '晴天'}) as List).isNotEmpty,
+        isTrue,
+      );
+      if (song.albumId != null) {
+        final album = await library('album', {'id': song.albumId}) as Json;
+        expect((album['tracks'] as List).isNotEmpty, isTrue);
+      }
+      if (song.artistId != null) {
+        final artist = await library('artist', {'id': song.artistId}) as Json;
+        expect((artist['tracks'] as List).isNotEmpty, isTrue);
+      }
+      final w = tester.widget<Workspace>(find.byType(Workspace).first);
+      w.go('search', '搜索', {'query': '晴天', 'kind': 'lyrics'});
+      await tester.pump();
+      await visible(find.text('播放全部'));
+      await tester.tap(find.text('综合'));
+      await visible(find.byType(CatalogGrid));
+      await tester.tap(find.text('专辑').first);
+      await tester.pump();
+      await visible(find.byType(CatalogGrid));
       await tester.tap(find.byTooltip('返回'));
       await visible(find.byType(TrackList));
     } finally {

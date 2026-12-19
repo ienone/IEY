@@ -38,6 +38,8 @@ class MusicError implements Exception {
 Future<Object?> send(Json request) => Isolate.run(() => _invoke(request));
 
 // Snapshot only reads the engine clock. No I/O or decoding on the UI isolate.
+List<int> readSpectrum() => (_invoke({'op': 'spectrum'}) as List).cast<int>();
+
 Json? readClock() => _invoke({'op': 'snapshot'}) as Json?;
 
 @Native<Int32 Function(Int32, Int32, Int32)>(

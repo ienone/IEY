@@ -20,6 +20,10 @@ class Workspace extends InheritedWidget {
     required this.visit,
     required this.back,
     required this.files,
+    required this.queue,
+    required this.together,
+    required this.forget,
+    required this.dismissSong,
     required this.local,
     required this.page,
     required super.child,
@@ -27,7 +31,8 @@ class Workspace extends InheritedWidget {
   final Session session;
   final Player player;
   final ValueChanged<Destination> visit;
-  final VoidCallback back, files;
+  final VoidCallback back, files, queue, together;
+  final ValueChanged<Track> dismissSong, forget;
   final List<Track> local;
   final Destination page;
   void go(String kind, String title, [Json args = const {}]) =>
@@ -88,13 +93,14 @@ Future<bool> confirm(BuildContext context, String title, String detail) async =>
     false;
 
 class Heart extends StatelessWidget {
-  const Heart(this.song, {super.key});
+  const Heart(this.song, {super.key, this.withCount = false});
+  final bool withCount;
   final Track song;
   @override
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
     final liked = session.liked.contains(song.id);
-    return IconButton(
+    final button = IconButton(
       tooltip: liked ? '取消喜欢' : '喜欢',
       onPressed: session.syncing && !session.likesReady
           ? null
@@ -116,5 +122,39 @@ class Heart extends StatelessWidget {
         ),
       ),
     );
+    if (!withCount || song.id == null) return button;
+    return SizedBox(
+      width: 62,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          button,
+          Positioned(
+            top: 1,
+            right: 1,
+            child: IgnorePointer(
+              child: FutureBuilder(
+                future: session.hearts(song.id!),
+                builder: (_, snap) => Text(
+                  snap.data == null ? '' : compactCount(snap.data!),
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
+}
+
+String compactCount(int count) {
+  if (count < 10000) return count.toString();
+  final unit = count < 100000000 ? 10000 : 100000000;
+  final whole = count ~/ unit;
+  final tenth = (count % unit) * 10 ~/ unit;
+  return '$whole${whole < 100 && tenth != 0 ? '.$tenth' : ''}${unit == 10000 ? '万' : '亿'}';
 }
