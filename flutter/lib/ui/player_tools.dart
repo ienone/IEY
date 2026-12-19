@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'detail_options.dart';
+
 import '../core/account.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'login.dart';
 import 'playback_options.dart';
 import 'settings.dart';
+import 'player_tool_editor.dart';
 import 'transport.dart';
 import 'workspace.dart';
 
@@ -64,19 +67,9 @@ class PlayerTools extends StatelessWidget {
       'settings': (
         Icons.display_settings_rounded,
         '播放器显示选项',
-        () => showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            scrollable: true,
-            title: const Text('播放器显示'),
-            content: SizedBox(width: 400, child: PlayerOptions(player)),
-            actions: [
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('完成'),
-              ),
-            ],
-          ),
+        () => detailOptions(
+          context,
+          DetailOptions('播放器显示', child: PlayerOptions(player)),
         ),
       ),
     };
@@ -116,10 +109,7 @@ class PlayerTools extends StatelessWidget {
       'tools': (
         Icons.sort_rounded,
         '编辑快捷按钮',
-        () => showDialog<void>(
-          context: context,
-          builder: (_) => const PlayerToolEditor(),
-        ),
+        () => detailOptions(context, const PlayerToolEditor()),
       ),
     };
     return Material(

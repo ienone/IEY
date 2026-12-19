@@ -1,365 +1,388 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
 import '../core/player.dart';
 import 'workspace.dart';
-import 'playback_options.dart';
+import 'appearance.dart';
+import 'settings_group.dart';
+import 'settings_sections.dart';
+import 'listening_settings.dart';
+import 'pane_stack.dart';
+import 'login_cover.dart';
+import 'avatar.dart';
 
-const palettes = {
-  '嫩绿': 0xff82a443,
-  '竹青': 0xff388563,
-  '湖青': 0xff079caa,
-  '海蓝': 0xff397dc3,
-  '靛蓝': 0xff5459bd,
-  '鸢紫': 0xff8963b5,
-  '蔷薇': 0xffc44584,
-  '珊瑚': 0xffd65145,
-  '杏橙': 0xffc77947,
-  '琥珀': 0xffbd910d,
-};
-const variants = {
-  '原调': DynamicSchemeVariant.fidelity,
-  '邻近': DynamicSchemeVariant.content,
-  '表现': DynamicSchemeVariant.expressive,
-  '鲜明': DynamicSchemeVariant.vibrant,
-  '柔和': DynamicSchemeVariant.tonalSpot,
-  '淡雅': DynamicSchemeVariant.neutral,
-  '黑白': DynamicSchemeVariant.monochrome,
-  '彩虹': DynamicSchemeVariant.rainbow,
-  '果彩': DynamicSchemeVariant.fruitSalad,
-};
+export 'appearance.dart' show variants;
+export 'listening_settings.dart' show PlayerOptions;
 
-class SettingsPage extends StatelessWidget {
+enum _Pane {
+  appearance('外观与动效', Icons.wb_sunny_outlined),
+  lyrics('歌词显示', Icons.lyrics_outlined),
+  playback('启动与播放', Icons.play_arrow_rounded),
+  player('播放器与系统', Icons.radio_outlined),
+  history('历史记录', Icons.history_rounded),
+  storage('存储空间', Icons.storage_rounded),
+  keyboard('键盘快捷键', Icons.keyboard_outlined),
+  about('关于', Icons.info_outline_rounded);
+
+  const _Pane(this.title, this.icon);
+  final String title;
+  final IconData icon;
+}
+
+class _Selection {
+  _Pane? pane;
+}
+
+class SettingsPage extends StatefulWidget {
   const SettingsPage(this.player, {super.key});
   final Player player;
   @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final _Selection local = _Selection();
+  late final entry = context.getInheritedWidgetOfExactType<Workspace>()!.entry;
+  late final selection = entry?.remember(_Selection.new) ?? local;
+  void clearSelection() => setState(() => selection.pane = null);
+
+  @override
+  void dispose() {
+    if (entry?.onBack == clearSelection) entry?.onBack = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final gutter = MediaQuery.sizeOf(context).width >= 840 ? 32.0 : 24.0;
+    final scale = math.max(
+      1.0,
+      MediaQuery.textScalerOf(context).scale(14) / 14,
+    );
+    final selected = selection.pane;
+    final current = selected ?? _Pane.appearance;
+    final player = widget.player;
     final p = Prefs.of(context);
-    final theme = Theme.of(context);
-    Widget heading(String name) => Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 10),
-      child: Text(name, style: theme.textTheme.titleLarge),
-    );
-    Widget choices(String key, Map<dynamic, String> items) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          for (final e in items.entries)
-            ChoiceChip(
-              label: Text(e.value),
-              selected: (p.get(key) ?? items.keys.first) == e.key,
-              onSelected: (_) => p.set(key, e.key),
-            ),
-        ],
-      ),
-    );
-    Widget toggle(String key, String label, bool fallback) => SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      value: p.get(key) ?? fallback,
-      onChanged: (v) => p.set(key, v),
-    );
-    return ListView(
-      key: const PageStorageKey('prefs'),
-      padding: const EdgeInsets.fromLTRB(26, 6, 26, 32),
+    final theme = Theme.of(context), c = theme.colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    void choose(_Pane pane) => setState(() => selection.pane = pane);
+    Widget detail(_Pane pane) => switch (pane) {
+      _Pane.appearance => const AppearancePalette(),
+      _Pane.lyrics => LyricSettings(player),
+      _Pane.playback => PlaybackSettings(player),
+      _Pane.player => PlayerOptions(player, system: true),
+      _Pane.history => const HistorySettings(),
+      _Pane.storage => const StorageSettings(),
+      _Pane.keyboard => const KeyboardSettings(),
+      _Pane.about => const AboutSettings(),
+    };
+    String summary(_Pane pane) => switch (pane) {
+      _Pane.appearance => [
+        ['跟随系统', '浅色', '深色'][p.get('mode') ?? 0],
+        palettes.entries
+                .where((e) => e.value == (p.get('seed') ?? 0xff397dc3))
+                .firstOrNull
+                ?.key ??
+            '自定义',
+        p.get('style') ?? variants.keys.first,
+      ].join('　'),
+      _Pane.lyrics => [
+        '${lyricSizes[p.get('size') ?? 1]}字号',
+        lyricAlignment[p.get('align') ?? 1],
+        if (player.romanization) '音译',
+        if (player.translations) '译文',
+      ].join('　'),
+      _Pane.playback => playbackSummary(p, player),
+      _Pane.player => '播放页、系统媒体控制与一起听',
+      _Pane.history => '播放与搜索',
+      _Pane.storage => '封面与头像缓存',
+      _Pane.keyboard => '桌面播放与导航',
+      _Pane.about => 'IEY',
+    };
+    Widget index(bool wide) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        heading('外观'),
-        choices('mode', {0: '跟随系统', 1: '浅色', 2: '深色'}),
-        toggle('contrast', '高对比度深色主题', false),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final e in palettes.entries)
-              Tooltip(
-                message: e.key,
-                child: IconButton.filled(
-                  style: IconButton.styleFrom(backgroundColor: Color(e.value)),
-                  onPressed: () => p.set('seed', e.value),
-                  icon: Icon(
-                    Icons.check,
-                    color: (p.get('seed') ?? 0xff397dc3) == e.value
-                        ? Colors.white
-                        : Colors.transparent,
+        if (wide) ...[
+          const SizedBox(height: 16),
+          const _AccountRow(),
+          const SizedBox(height: 16),
+          for (final pane in _Pane.values)
+            Material(
+              color: current == pane
+                  ? c.secondaryContainer
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(28),
+              animationDuration: reduced
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(28),
+                onTap: () => choose(pane),
+                child: Semantics(
+                  selected: current == pane,
+                  inMutuallyExclusiveGroup: true,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Icon(
+                          pane.icon,
+                          size: 24,
+                          color: current == pane
+                              ? c.onSecondaryContainer
+                              : c.onSurfaceVariant,
+                        ),
+                        Expanded(
+                          child: Text(
+                            pane.title,
+                            style: theme.textTheme.bodyLarge!.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: current == pane
+                                  ? c.onSecondaryContainer
+                                  : c.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            IconButton(
-              tooltip: '自定义颜色',
-              icon: const Icon(Icons.colorize_rounded),
-              onPressed: () async {
-                String hex = '';
-                final result = await showDialog<int>(
-                  context: context,
-                  builder: (context) => StatefulBuilder(
-                    builder: (context, set) {
-                      final rgb = RegExp(r'^[a-fA-F0-9]{6}$').hasMatch(hex)
-                          ? int.parse(hex, radix: 16)
-                          : null;
-                      return AlertDialog(
-                        title: const Text('自定义主题色'),
-                        content: TextField(
-                          autofocus: true,
-                          decoration: InputDecoration(
-                            hintText: 'RRGGBB',
-                            prefixText: '#',
-                            suffixIcon: rgb == null
-                                ? null
-                                : Icon(
-                                    Icons.circle,
-                                    color: Color(0xff000000 | rgb),
-                                  ),
-                          ),
-                          onChanged: (v) =>
-                              set(() => hex = v.trim().replaceFirst('#', '')),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('取消'),
-                          ),
-                          FilledButton(
-                            onPressed: rgb == null
-                                ? null
-                                : () =>
-                                      Navigator.pop(context, 0xff000000 | rgb),
-                            child: const Text('应用'),
-                          ),
-                        ],
-                      );
-                    },
+            ),
+        ] else ...[
+          if (Workspace.of(context).session.id == null)
+            const LoginCover()
+          else
+            const SettingsGroup('账号', [_AccountRow()], joined: true),
+          SettingsGroup('偏好设置', [
+            for (final pane in _Pane.values)
+              SettingsRow(
+                pane.title,
+                detail: summary(pane),
+                icon: pane.icon,
+                onTap: () => choose(pane),
+              ),
+          ]),
+        ],
+      ],
+    );
+    Widget column(_Pane? pane, bool wide) => _SettingsScroll(
+      key: PageStorageKey(('settings', pane)),
+      pane: pane,
+      wide: wide,
+      child: pane == null ? index(wide) : detail(pane),
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final wide = box.maxWidth >= 720 * scale;
+              entry?.onBack = !wide && selected != null ? clearSelection : null;
+              if (!wide) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: PaneStack(
+                      main: column(null, false),
+                      detail: selected == null ? null : column(selected, false),
+                      color: c.surface,
+                    ),
                   ),
                 );
-                if (result != null && context.mounted) p.set('seed', result);
-              },
-            ),
-          ],
-        ),
-        choices('style', {for (final v in variants.keys) v: v}),
-        toggle('compactRail', '收起导航栏文字', false),
-        toggle('squareArtist', '使用方形歌手照片', true),
-        const Text('封面流光'),
-        choices('ambient', {1: '仅播放器', 0: '关闭', 2: '播放器和浏览页'}),
-        heading('启动与播放'),
-        toggle('media', '系统媒体键与正在播放', true),
-        choices('startup', {0: '首页', 1: '发现', 2: '我的', 3: '播放队列'}),
-        toggle('auto', '启动时继续播放', false),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('音质、均衡器和定时关闭'),
-          trailing: const Icon(Icons.tune_rounded),
-          onTap: () => audioSettings(context, player),
-        ),
-        toggle('record', '记录本机播放', true),
-        if (p.owner != null) toggle('sync', '自然播完后同步实际收听时长到网易云', false),
-        if (p.recent.isNotEmpty)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('清空本机播放记录'),
-            onTap: () async {
-              if (await confirm(context, '清空本机播放记录？', '仅清除当前账号在本机的记录。')) {
-                p.save('recent', []);
               }
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: Row(
+                    spacing: 28,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 36, child: column(null, true)),
+                      Expanded(
+                        flex: 64,
+                        child: AnimatedSwitcher(
+                          duration: reduced
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          reverseDuration: reduced
+                              ? Duration.zero
+                              : const Duration(milliseconds: 90),
+                          switchInCurve: Curves.fastOutSlowIn,
+                          layoutBuilder: (active, outgoing) => Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (outgoing.isNotEmpty)
+                                IgnorePointer(
+                                  child: ExcludeSemantics(child: outgoing.last),
+                                ),
+                              ?active,
+                            ],
+                          ),
+                          child: column(current, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
             },
           ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('保存最近搜索'),
-          value: p.get('storeSearch') ?? true,
-          onChanged: (v) async {
-            if (!v &&
-                p.terms.isNotEmpty &&
-                !await confirm(context, '关闭搜索记录？', '将清除当前账号在本机保存的搜索词。')) {
-              return;
-            }
-            if (!v) p.save('terms', []);
-            p.set('storeSearch', v);
-          },
         ),
-        heading('播放器'),
-        PlayerOptions(player),
-        toggle('reduced', '减少动效', false),
-        heading('键盘快捷键'),
-        for (final e in const {
-          '播放或暂停': '空格',
-          '上一首 / 下一首': '⌘ ← / ⌘ →',
-          '调节音量': '⌘ ↑ / ⌘ ↓',
-          '后退 / 前进': '⌘ [ / ⌘ ]',
-          '搜索': '⌘ K',
-          '打开本地音乐': '⌘ O',
-          '设置': '⌘ ,',
-          '收起播放面板': 'Esc',
-        }.entries)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(e.key),
-            trailing: Text(e.value),
-          ),
-        heading('缓存'),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('清理封面内存缓存'),
-          subtitle: Text(
-            '${(PaintingBinding.instance.imageCache.currentSizeBytes / 1048576).toStringAsFixed(1)} MiB',
-          ),
-          onTap: () {
-            PaintingBinding.instance.imageCache.clear();
-            message(context, '已清理封面缓存');
-          },
-        ),
-        heading('关于 IEY'),
-        FutureBuilder(
-          future: Preferences.channel.invokeMethod<String>('version'),
-          builder: (_, v) => Text(v.data ?? 'IEY Flutter'),
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('开源许可'),
-          onTap: () =>
-              showLicensePage(context: context, applicationName: 'IEY Flutter'),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class PlayerToolEditor extends StatelessWidget {
-  const PlayerToolEditor({super.key});
+class _AccountRow extends StatelessWidget {
+  const _AccountRow();
   @override
   Widget build(BuildContext context) {
-    final p = Prefs.of(context);
-    final tools = p.playerTools;
-    final all = [
-      ...tools,
-      ...Preferences.tools.keys.where((k) => !tools.contains(k)),
-    ];
-    return AlertDialog(
-      title: const Text('自定义快捷工具'),
-      content: SizedBox(
-        width: 380,
-        height: 464,
-        child: ListView(
-          children: [
-            for (final (i, key) in all.indexed)
-              CheckboxListTile(
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(Preferences.tools[key]!),
-                value: tools.contains(key),
-                onChanged: (v) => p.set(
-                  'tools',
-                  v == true ? [...tools, key] : ([...tools]..remove(key)),
+    final user = Workspace.of(context).session;
+    final t = Theme.of(context);
+    final profile = user.profile;
+    if (profile == null) return const LoginCover();
+    final name = profile['name'] as String;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 68),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        spacing: 12,
+        children: [
+          AccountAvatar(profile['avatar'], size: 40, name: name),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.textTheme.titleMedium,
                 ),
-                secondary: i < tools.length
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final d in [-1, 1])
-                            IconButton(
-                              tooltip: d < 0 ? '上移' : '下移',
-                              onPressed: i + d < 0 || i + d >= tools.length
-                                  ? null
-                                  : () {
-                                      final order = [...tools]..removeAt(i);
-                                      order.insert(i + d, key);
-                                      p.set('tools', order);
-                                    },
-                              icon: Icon(
-                                d < 0
-                                    ? Icons.arrow_upward
-                                    : Icons.arrow_downward,
-                              ),
-                            ),
-                        ],
-                      )
-                    : null,
-              ),
-          ],
-        ),
+                Text(
+                  '网易云音乐账号',
+                  style: t.textTheme.bodySmall?.copyWith(
+                    color: t.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              if (await confirm(context, '退出登录？', '将在这台设备上退出「$name」并停止播放。') &&
+                  context.mounted) {
+                await perform(context, user.logout);
+              }
+            },
+            child: const Text('退出登录'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => p.set('tools', null),
-          child: const Text('恢复默认'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('完成'),
-        ),
-      ],
     );
   }
 }
 
-class PlayerOptions extends StatelessWidget {
-  const PlayerOptions(this.player, {super.key});
-  final Player player;
+class _SettingsScroll extends StatefulWidget {
+  const _SettingsScroll({
+    super.key,
+    required this.pane,
+    required this.wide,
+    required this.child,
+  });
+  final _Pane? pane;
+  final bool wide;
+  final Widget child;
+  @override
+  State<_SettingsScroll> createState() => _SettingsScrollState();
+}
+
+class _SettingsScrollState extends State<_SettingsScroll> {
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final p = Prefs.of(context);
-    Widget choices(String key, Map<dynamic, String> items) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 6,
+    final t = Theme.of(context);
+    final title = widget.pane?.title ?? '设置';
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13
+        ? t.textTheme.headlineSmall!
+        : t.textTheme.headlineLarge!;
+    final wide = widget.wide;
+    final list = SingleChildScrollView(
+      controller: scroll,
+      padding: EdgeInsets.only(top: wide ? 16 : 8, bottom: 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final e in items.entries)
-            ChoiceChip(
-              label: Text(e.value),
-              selected: (p.get(key) ?? items.keys.first) == e.key,
-              onSelected: (_) => p.set(key, e.key),
+          if (wide) ...[
+            Container(
+              alignment: Alignment.centerLeft,
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style:
+                      (widget.pane == null ? large : t.textTheme.headlineSmall!)
+                          .copyWith(fontWeight: FontWeight.w500),
+                ),
+              ),
             ),
+            if (widget.pane != null) const SizedBox(height: 12),
+          ],
+          widget.child,
         ],
       ),
     );
-    Widget toggle(String key, String label, bool fallback) => SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(label),
-      value: p.get(key) ?? fallback,
-      onChanged: (v) => p.set(key, v),
-    );
-
-    return ListenableBuilder(
-      listenable: player,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          toggle('showTools', '显示播放器快捷工具', true),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('自定义快捷工具'),
-            subtitle: Text(
-              p.playerTools.map((k) => Preferences.tools[k]).join('  '),
-            ),
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (_) => const PlayerToolEditor(),
-            ),
-          ),
-          toggle('credits', '歌手与专辑', true),
-          toggle('side', '宽屏并排显示歌词', true),
-          const Text('单栏展开播放器时显示'),
-          choices('openOnLyrics', {false: '封面', true: '歌词'}),
-          toggle('spectrum', '显示频谱', true),
-          choices('align', {1: '居中', 0: '左对齐', 2: '右对齐'}),
-          choices('size', {1.0: '标准歌词', 0.84: '小号歌词', 1.24: '大号歌词'}),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('显示译文'),
-            value: player.translations,
-            onChanged: (v) => player.setDetails(translation: v),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('显示音译'),
-            value: player.romanization,
-            onChanged: (v) => player.setDetails(reading: v),
-          ),
-          toggle('word', '逐字高亮', true),
-          toggle('blur', '柔化远处歌词', true),
-        ],
-      ),
+    if (wide) return list;
+    return Column(
+      children: [
+        ListenableBuilder(
+          listenable: scroll,
+          builder: (context, _) {
+            final p = Curves.easeInOut.transform(
+              ((scroll.hasClients ? scroll.offset : 0) / 64).clamp(0, 1),
+            );
+            return Container(
+              alignment: Alignment.centerLeft,
+              constraints: const BoxConstraints(minHeight: 56),
+              color: t.colorScheme.surfaceContainer.withValues(alpha: p),
+              padding: EdgeInsets.symmetric(horizontal: 8 * p),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: TextStyle.lerp(
+                    large,
+                    t.textTheme.titleLarge,
+                    p,
+                  )!.copyWith(fontWeight: FontWeight.w500),
+                ),
+              ),
+            );
+          },
+        ),
+        Expanded(child: list),
+      ],
     );
   }
 }

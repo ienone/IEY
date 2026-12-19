@@ -13,6 +13,7 @@ typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 class Preferences extends ChangeNotifier {
   Preferences(this.persistent);
   static const channel = MethodChannel('studio.iey.music.flutter/player');
+  static const defaultImageCache = 24 * 1024 * 1024;
   final bool persistent;
   Json data = {};
   int? owner;
@@ -93,9 +94,9 @@ class Preferences extends ChangeNotifier {
     'volume': '音量',
     'settings': '播放器显示',
   };
+  static const defaultTools = ['favorite', 'queue', 'comments'];
   List<String> get playerTools =>
-      (get('tools') as List? ?? ['favorite', 'queue', 'comments'])
-          .cast<String>();
+      (get('tools') as List? ?? defaultTools).cast<String>();
   List<String> get terms => (own('terms') as List? ?? []).cast<String>();
   void remember(String term) {
     if (get('storeSearch') != false) {

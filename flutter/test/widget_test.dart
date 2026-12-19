@@ -82,11 +82,11 @@ void main() {
     }
 
     await command(LogicalKeyboardKey.comma);
-    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('外观与动效'), findsOneWidget);
     await command(LogicalKeyboardKey.bracketLeft);
     expect(find.text('测试歌曲'), findsOneWidget);
     await command(LogicalKeyboardKey.bracketRight);
-    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('外观与动效'), findsOneWidget);
     final w = tester.widget<Workspace>(find.byType(Workspace).first);
     w.go('local', '本地音乐');
     await tester.pumpAndSettle();

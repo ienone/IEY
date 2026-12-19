@@ -57,6 +57,12 @@ class MainFlutterWindow: NSWindow {
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
+      case "project":
+        let paths = ["home": "", "releases": "/releases", "issues": "/issues", "latest": "/releases/latest"]
+        guard let key = call.arguments as? String, let path = paths[key],
+              let url = URL(string: "https://github.com/ienone/IEY" + path)
+        else { result(false); return }
+        result(NSWorkspace.shared.open(url))
       case "version":
         result(Bundle.main.object(forInfoDictionaryKey: "IEYProductVersion") as? String)
       case "musicAccess":

@@ -123,9 +123,13 @@ class Player extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<String?> setQuality(String value) async {
+  void preferQuality(String value) {
     quality = value;
     notifyListeners();
+  }
+
+  Future<String?> setQuality(String value) async {
+    preferQuality(value);
     if (busy || !_ready || track?.id == null || format['quality'] == value) {
       return null;
     }

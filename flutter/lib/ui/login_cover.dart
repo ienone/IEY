@@ -73,7 +73,7 @@ class LoginCover extends StatelessWidget {
               if (record)
                 Positioned.fill(
                   left: narrow ? box.maxWidth * .26 : 36,
-                  child: CustomPaint(painter: _RecordLabel(c)),
+                  child: CustomPaint(painter: RecordLabel(c)),
                 ),
               FractionallySizedBox(
                 widthFactor: !record
@@ -145,8 +145,8 @@ class LoginCover extends StatelessWidget {
 }
 
 // About.kt draws the two-colour IEY mark directly on the vinyl label.
-class _RecordLabel extends CustomPainter {
-  const _RecordLabel(this.c);
+class RecordLabel extends CustomPainter {
+  const RecordLabel(this.c);
   final ColorScheme c;
   @override
   void paint(Canvas canvas, Size size) {
@@ -196,5 +196,5 @@ class _RecordLabel extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RecordLabel old) => c != old.c;
+  bool shouldRepaint(RecordLabel old) => c != old.c;
 }

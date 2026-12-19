@@ -4,6 +4,7 @@ import '../core/catalog.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'workspace.dart';
+import 'listening_settings.dart';
 
 const qualities = {
   'standard': '标准',
@@ -68,42 +69,7 @@ Future<void> audioSettings(
               ),
               const SizedBox(height: 16),
               const Text('均衡器'),
-              for (final (i, label) in const [
-                '60 Hz',
-                '230 Hz',
-                '910 Hz',
-                '3.6 kHz',
-                '14 kHz',
-                '平衡',
-              ].indexed)
-                Row(
-                  children: [
-                    SizedBox(width: 60, child: Text(label)),
-                    Expanded(
-                      child: Slider(
-                        value: (i == 5 ? player.balance : player.bands[i])
-                            .toDouble(),
-                        min: i == 5 ? -100 : -12,
-                        max: i == 5 ? 100 : 12,
-                        divisions: i == 5 ? 100 : 24,
-                        onChanged: (v) => set(() {
-                          if (i == 5) {
-                            player.balance = v.round();
-                          } else {
-                            player.bands[i] = v.round();
-                          }
-                        }),
-                        onChangeEnd: (_) => perform(context, player.applyEq),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 44,
-                      child: Text(
-                        '${i == 5 ? player.balance : player.bands[i]}',
-                      ),
-                    ),
-                  ],
-                ),
+              EqualizerControls(player),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('记住在线队列和播放进度'),
@@ -135,16 +101,6 @@ Future<void> audioSettings(
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
-              set(() {
-                player.bands.fillRange(0, 5, 0);
-                player.balance = 0;
-              });
-              perform(context, player.applyEq);
-            },
-            child: const Text('重置音效'),
-          ),
           FilledButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('完成'),
