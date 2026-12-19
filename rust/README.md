@@ -31,24 +31,39 @@ cd app
 
 Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :composeApp:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新两端共用的 Kotlin 绑定。
 
-## Compose 与 Rust 的职责
+## 客户端与 Rust 的职责
 
-Android 和桌面端共用 `iey-core` 的业务规则，通过 `iey-ffi` 和生成的 Kotlin 绑定调用。修改导出接口后运行 `./generate-kotlin.sh`，将绑定与调用端一起提交。
+Android 和桌面端共用 `iey-core`，通过 `iey-ffi` 和生成的 Kotlin 绑定调用。修改导出接口后在 `rust/` 运行 `./generate-kotlin.sh`，把绑定和调用端一起提交。
 
-| 业务 | Rust | Kotlin 与平台 |
+| 业务 | Rust | Compose 与平台 |
 | --- | --- | --- |
-| 歌曲和历史 | `song_info`、`lyrics`、`history` 解析详情与本地歌词，计算有效收听时长和最近 100 首的归档顺序 | 提供播放器采样，保存历史记录 |
-| 队列 | `queue` 计算随机顺序、越界切歌和恢复位置，按出现次序区分重复歌曲 | 保留分块列表，应用位置变化，执行拖动和撤销，保存队列 |
-| 播放 | `intent`、`playback`、`stream` 处理播放指令、曲终、定时关闭、FM、试听、音质和预取 | 调度异步任务、驱动桌面播放引擎或 Android Media3 |
-| 账号与内容 | `catalog`、`inbox`、`receipts` 处理分页去重、歌单创建结果核对、个人资料、消息和已读计数 | 持有可观察页面状态、收藏状态和安全存储 |
-| 一起听与本地音乐 | `room` 处理邀请、成员选择、心跳和进度校准，`library` 读写兼容旧版的 `library.json` | 运行房间协程，处理平台文件访问、媒体标签及封面 |
+| 队列 | `Timeline` 管理播放顺序、重复歌曲、随机播放、分页追加、编辑和撤销 | `PlayerState` 保留只读显示快照。拖动只更新跨过的列表分块 |
+| 播放 | `Transport` 处理播放、暂停、定位、切换音源和请求序号。`playback` 与 `stream` 处理曲终、定时、FM、试听、音质和预取 | 运行协程与时钟，驱动桌面音频引擎或 Media3，接收系统媒体指令 |
+| 账号和内容 | `IeyCore` 管理登录会话、歌单写入核对、收藏、消息和分页。会话变更时清空收藏、歌单页、待核对的创建请求及预取音源 | 凭据安全存储、页面快照、加载状态和用户提示 |
+| 一起听 | `connect_pair` 先核对已有房间。`RoomSync` 管理输入顺序、回声过滤、心跳版本、试听结束和重新对齐。`Chat` 合并聊天记录、去重并计算新增未读数 | 调度请求、连接平台聊天 SDK，展示成员、队列、聊天和投票结果 |
+| 持久化 | `Store` 读写各账号的队列、进度、历史和已读标记。`Journal` 记录播放次数、收听时长，保留最近 100 首的完整资料。`library` 管理本地曲库索引 | 选择数据目录、授予平台文件权限、获取歌曲标签和封面 |
 
-队列顺序和房间名单跨语言传递的是位置。保留对应输入快照，按返回下标取出对象，才能区分同一 ID 的不同记录。预取音源和待核对的歌单创建请求跟随账号会话失效。
+### 无界面播放会话
 
-在仓库根目录运行离线回归。桌面测试中的 `CoreMigrationTest` 经实际原生库验证 Kotlin 调用和本地文件兼容性。
+新的客户端可直接使用 `iey_core::player::Player`，对应 UniFFI 对象为 `SessionPlayer`。现有 Compose 客户端分别调用相同的底层 `PlaybackQueue` 和 `PlaybackTransport`，保留已有的列表快照和平台播放器。一个播放会话只需选用一种接入方式。
+
+1. 用 `start` 打开曲目列表，或把 `SessionFiles.load` 读出的检查点传给 `load`。恢复后默认暂停。队列行的 key 对应一次出现，同一首歌可有多个 key。
+2. `command`、`select` 和 `step` 返回播放事件。客户端按 `revision` 区分更新，用 `selection` 标识本次解码。重新选择同一首歌也会更新标识。解码回调带原标识调用 `sample` 或 `finish`，过期结果会被丢弃。
+3. 发起分页请求前记录 `generation` 和偏移，返回后传入 `append`。更换队列或清空待播会使旧请求失效。撤销时将 `remove` 返回的行 key 传给 `undo`。
+4. 结构变动时调用 `checkpoint`，向 `SessionFiles.save` 传队列与进度。仅进度变化时在同一个文件会话内传空队列参数和新的游标。`.position` 只在修订号匹配时生效，否则使用 `.queue` 中的初始进度。
+5. 用 `RoomSession.attach` 切换房间。发起轮询前取得 `ticket`，异步请求返回后用 `applicable` 判断能否应用。退出房间、更换账号或本地播放操作都会使旧轮询失效。
+
+JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入口，使用 `PlaybackQueue.handle()` 取得的标识。它和 UniFFI 操作同一条队列。客户端在使用期间持有 `PlaybackQueue`，释放对象后标识失效。其他客户端可直接使用 UniFFI 方法。
+
+磁盘错误通过 `BridgeError.Storage` 返回。Kotlin 文件适配器转换为既有的 `IOException`，业务错误和过期会话仍按 `BridgeError` 类型区分。
+
+### 离线回归
+
+从仓库根目录运行。第一条命令只用 Rust，在临时目录验证旧文件恢复、队列编辑、曲终切换、一起听校准和重启恢复。桌面端 `CoreMigrationTest` 另测 Kotlin 和 Rust 双向读写以及原生绑定。
 
 ```sh
-(cd rust && cargo test --offline --locked --workspace --lib)
+(cd rust && cargo test --offline --locked -p iey-core --test session)
+(cd rust && cargo test --offline --locked --workspace)
 (cd app && ./gradlew --offline :composeApp:desktopTest :composeApp:compileDebugKotlinAndroid)
 ```
 
