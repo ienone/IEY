@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/native.dart';
+import '../core/browse.dart';
 import '../core/preferences.dart';
 import 'design.dart';
 import 'moving_label.dart';
@@ -210,4 +211,57 @@ class CatalogGrid extends StatelessWidget {
       },
     );
   }
+}
+
+class PagedCatalog extends StatelessWidget {
+  const PagedCatalog({
+    super.key,
+    required this.page,
+    required this.kind,
+    this.empty = '暂无内容',
+    this.failure = '加载失败',
+    this.short = false,
+  });
+  final String kind, empty, failure;
+  final CatalogPage<Json> page;
+  final bool short;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: page,
+    builder: (context, _) {
+      if (page.complete && page.items.isEmpty) return Notice(empty);
+      return CatalogRows(
+        items: page.items,
+        kind: kind,
+        short: short,
+        footer: page.complete
+            ? null
+            : page.error != null
+            ? Notice(failure, action: '重试', onTap: page.loadMore)
+            : PageEnd(key: ValueKey(page.offset), load: page.loadMore),
+      );
+    },
+  );
+}
+
+/// Mounting the last row asks for one more page, including on a tall window.
+class PageEnd extends StatefulWidget {
+  const PageEnd({super.key, required this.load});
+  final VoidCallback load;
+  @override
+  State<PageEnd> createState() => _PageEndState();
+}
+
+class _PageEndState extends State<PageEnd> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const SizedBox(height: 64, child: Busy());
 }

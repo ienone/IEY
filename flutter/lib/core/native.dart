@@ -49,3 +49,28 @@ Object? timeline(int session, String kind, [Json fields = const {}]) =>
       'session': session,
       'action': {'kind': kind, ...fields},
     });
+
+/// One Rust PageIndex per distinct result stream. Completed streams release it
+/// immediately. An abandoned page's visit can be collected with its history.
+class PageIndex {
+  static void _release(int key) => _invoke({'op': 'page', 'key': key});
+  static final _cleanup = Finalizer<int>(_release);
+  int? _key;
+
+  List<int> accept(List<int> ids) {
+    final reply = _invoke({'op': 'page', 'key': _key, 'ids': ids}) as Json;
+    if (_key == null) {
+      _key = reply['key'];
+      _cleanup.attach(this, _key!, detach: this);
+    }
+    return (reply['indices'] as List).cast<int>();
+  }
+
+  void dispose() {
+    if (_key case final key?) {
+      _cleanup.detach(this);
+      _key = null;
+      _release(key);
+    }
+  }
+}

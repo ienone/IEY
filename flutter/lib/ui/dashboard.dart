@@ -1,14 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
-import '../core/catalog.dart';
-import '../core/native.dart';
 import '../core/preferences.dart';
-import 'shelf.dart';
 import 'moving_label.dart';
 import 'design.dart';
-import 'library.dart';
-import 'catalog_tiles.dart';
 import 'workspace.dart';
 
 class Sidebar extends StatelessWidget {
@@ -184,85 +179,6 @@ class Sidebar extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class Discovery extends StatefulWidget {
-  const Discovery(this.charts, this.retry, {super.key});
-  final Future<List<Chart>> charts;
-  final VoidCallback retry;
-  @override
-  State<Discovery> createState() => _DiscoveryState();
-}
-
-class _DiscoveryState extends State<Discovery> {
-  late Future<List<Track>> songs = library('new', {'region': 0}).then(tracks);
-  late Future<Object?> lists = library('discover', {
-    'category': '全部',
-    'offset': 0,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final w = Workspace.of(context);
-    return ListView(
-      key: const PageStorageKey('discovery'),
-      padding: const EdgeInsets.fromLTRB(26, 24, 26, 38),
-      children: [
-        const Text(
-          '发现',
-          style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 18),
-        Charts(
-          future: widget.charts,
-          retry: widget.retry,
-          open: (c) => w.go('playlist', c.title, {'id': c.id}),
-        ),
-        ShelfTitle('歌单广场', () => w.go('discover', '歌单广场', {'category': '全部'})),
-        FutureBuilder(
-          future: lists,
-          builder: (_, snap) => snap.hasError
-              ? Notice(
-                  '歌单加载失败',
-                  action: '重试',
-                  onTap: () => setState(
-                    () => lists = library('discover', {
-                      'category': '全部',
-                      'offset': 0,
-                    }),
-                  ),
-                )
-              : !snap.hasData
-              ? const Busy()
-              : CatalogGrid(
-                  items: (snap.data as List).cast<Json>().take(5).toList(),
-                  kind: 'playlist',
-                ),
-        ),
-        const SizedBox(height: 18),
-        ShelfTitle('推荐新歌', () => w.go('new', '推荐新歌', {'region': 0})),
-        FutureBuilder(
-          future: songs,
-          builder: (_, snap) => snap.hasError
-              ? Notice(
-                  '新歌加载失败',
-                  action: '重试',
-                  onTap: () => setState(
-                    () => songs = library('new', {'region': 0}).then(tracks),
-                  ),
-                )
-              : !snap.hasData
-              ? const Busy()
-              : SongPreview(
-                  snap.data!,
-                  'new',
-                  '推荐新歌',
-                  args: const {'region': 0},
-                  limit: 10,
-                ),
-        ),
-      ],
     );
   }
 }

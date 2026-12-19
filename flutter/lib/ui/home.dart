@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
+import '../core/browse.dart';
 import '../core/account.dart';
 import '../core/native.dart';
 import '../core/player.dart';
@@ -255,7 +256,13 @@ class _HeroCover extends StatelessWidget {
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key, required this.daily, required this.retry});
+  const Dashboard({
+    super.key,
+    required this.feed,
+    required this.daily,
+    required this.retry,
+  });
+  final DiscoverFeed feed;
   final Future<List<Track>> daily;
   final VoidCallback retry;
   @override
@@ -263,7 +270,6 @@ class Dashboard extends StatefulWidget {
 }
 
 class _DashboardState extends State<Dashboard> {
-  Future<Object?>? playlists;
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
@@ -403,19 +409,21 @@ class _DashboardState extends State<Dashboard> {
             const SizedBox(height: 20),
             Builder(
               builder: (context) => FutureBuilder(
-                future: playlists ??= library('recommended'),
+                future: widget.feed.recommended(),
                 builder: (_, snap) {
                   if (snap.hasError) {
                     return Notice(
                       '推荐歌单加载失败',
                       action: '重试',
-                      onTap: () => setState(() => playlists = null),
+                      onTap: () => setState(
+                        () => widget.feed.recommended(refresh: true),
+                      ),
                     );
                   }
                   if (!snap.hasData) {
                     return const SizedBox(height: 200, child: Busy());
                   }
-                  final items = (snap.data as List).cast<Json>();
+                  final items = snap.data!;
                   if (items.isEmpty) return const Notice('暂无推荐歌单');
                   return PlaylistDeck(
                     key: PageStorageKey(('deck', w.session.id)),

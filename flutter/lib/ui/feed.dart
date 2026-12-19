@@ -35,7 +35,7 @@ class _FeedState extends State<Feed> {
   String get category => switch (kind) {
     'search' =>
       ['lyrics', 'all'].contains(args['kind']) ? 'song' : args['kind'],
-    'discover' || 'recommended' || 'context' || 'listener' => 'playlist',
+    'context' || 'listener' => 'playlist',
     'artists' => 'artist',
     'albums' || 'artist_albums' => 'album',
     _ => 'song',
@@ -89,7 +89,7 @@ class _FeedState extends State<Feed> {
                   .getInheritedWidgetOfExactType<Workspace>()!
                   .session
                   .firstPage(args['id'])
-            : await library(kind, fields);
+            : await library(kind == 'releases' ? 'new' : kind, fields);
         if (!mounted || attempt != generation) return;
         if (kind == 'listener') {
           detail = data as Json;
@@ -97,7 +97,7 @@ class _FeedState extends State<Feed> {
           songs = const [];
         } else if (category != 'song') {
           cards = (data as List).cast<Json>();
-          next = kind == 'discover' ? cards.length >= 40 : cards.length >= 50;
+          next = cards.length >= 50;
           songs = const [];
         } else if (kind == 'dates') {
           cards = [
@@ -171,8 +171,6 @@ class _FeedState extends State<Feed> {
             ? cards.length
             : kind == 'playlist'
             ? 100
-            : kind == 'discover'
-            ? 40
             : 50;
       });
     } catch (e) {
@@ -368,59 +366,7 @@ class _FeedState extends State<Feed> {
             child: const Text('写评论'),
           ),
       ],
-      if (kind == 'discover') ...[
-        choices('category', {
-          for (final key in {
-            '全部',
-            '华语',
-            '流行',
-            '摇滚',
-            '电子',
-            '轻音乐',
-            '民谣',
-            '古典',
-            args['category'] as String,
-          })
-            key: key,
-        }),
-        TextButton(
-          onPressed: () => perform(context, () async {
-            final list = await library('categories') as List;
-            if (!mounted) return;
-            final choice = await showDialog<String>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: const Text('全部分类'),
-                scrollable: true,
-                content: SizedBox(
-                  width: 500,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final c in list)
-                        ActionChip(
-                          label: Text(c),
-                          onPressed: () => Navigator.pop(dialog, c),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-            if (choice != null && mounted) {
-              args['category'] = choice;
-              await load();
-            }
-          }),
-          child: const Text('更多分类'),
-        ),
-        TextButton(
-          onPressed: () => w.go('new', '新歌速递', {'region': 0}),
-          child: const Text('新歌速递'),
-        ),
-      ],
-      if (kind == 'new')
+      if (kind == 'releases')
         choices('region', {0: '全部', 7: '华语', 96: '欧美', 8: '日本', 16: '韩国'}),
       if (kind == 'artist')
         TextButton(

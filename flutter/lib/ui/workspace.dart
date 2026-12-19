@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
 import '../core/catalog.dart';
-import '../core/player.dart';
 import '../core/native.dart';
+import '../core/player.dart';
 import 'login.dart';
 import 'navigation.dart';
 export 'navigation.dart';

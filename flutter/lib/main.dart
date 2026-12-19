@@ -14,7 +14,10 @@ import 'core/multi.dart';
 import 'ui/pair.dart';
 import 'core/desktop.dart';
 import 'ui/design.dart';
+import 'core/browse.dart';
 import 'ui/dashboard.dart';
+import 'ui/discovery.dart';
+import 'ui/playlist_browser.dart';
 import 'ui/home.dart';
 import 'ui/library.dart';
 import 'ui/queue.dart';
@@ -153,7 +156,7 @@ class _HomeState extends State<Home> {
   Destination get page => navigation.entry.page;
   List<Track> local = const [];
   int? displayedUser;
-  late Future<List<Chart>> charts = widget.catalog.charts();
+  late DiscoverFeed feed = DiscoverFeed(widget.catalog);
   late Future<List<Track>> songs = homeSongs();
 
   @override
@@ -238,8 +241,8 @@ class _HomeState extends State<Home> {
             player.toggle();
           }
         });
+        feed = DiscoverFeed(widget.catalog);
         songs = homeSongs();
-        charts = widget.catalog.charts();
       }
     });
   }
@@ -574,9 +577,21 @@ class _HomeState extends State<Home> {
     if (session.restoring) return const Busy();
     switch (page.kind) {
       case 'discovery':
-        return Discovery(
-          charts,
-          () => setState(() => charts = widget.catalog.charts()),
+        return Discovery(feed);
+      case 'new':
+        return NewSongs(feed);
+      case 'discover':
+      case 'recommended':
+        return PlaylistBrowser(
+          feed,
+          navigation.entry.remember(
+            () => PlaylistDiscovery(
+              tab: page.kind == 'recommended'
+                  ? PlaylistTab.recommended
+                  : PlaylistTab.popular,
+              category: page.args['category'] ?? '全部',
+            ),
+          ),
         );
       case 'daily':
         return Library(
@@ -596,6 +611,7 @@ class _HomeState extends State<Home> {
         );
       case 'home':
         return Dashboard(
+          feed: feed,
           key: ValueKey(session.id),
           daily: songs,
           retry: () => setState(() => songs = homeSongs()),

@@ -43,9 +43,9 @@ void main() {
     await visible(find.text('官方排行榜'));
     await visible(find.text('歌单广场'));
     await tester.tap(find.text('歌单广场'));
-    await visible(find.byType(CatalogGrid));
+    await visible(find.byType(CatalogRows));
     expect(
-      tester.widget<CatalogGrid>(find.byType(CatalogGrid).first).items,
+      tester.widget<CatalogRows>(find.byType(CatalogRows).first).items,
       isNotEmpty,
     );
     await tester.tap(find.text('我的'));

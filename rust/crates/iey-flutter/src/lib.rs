@@ -51,6 +51,10 @@ enum Request {
         session: i64,
         action: timeline::Action,
     },
+    Page {
+        key: Option<u64>,
+        ids: Option<Vec<u64>>,
+    },
     Charts,
     Songs,
     Search {
@@ -102,6 +106,27 @@ fn player() -> Result<&'static DesktopAudioEngine, &'static str> {
     Ok(PLAYER.get().unwrap())
 }
 
+// CatalogPage requests send only the new IDs, never the preceding result set.
+fn page_accept(key: Option<u64>, ids: Option<Vec<u64>>) -> JsonResult {
+    use std::collections::HashMap;
+    use std::sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    };
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    static PAGES: LazyLock<Mutex<HashMap<u64, iey_core::PageIndex>>> =
+        LazyLock::new(Default::default);
+    let mut pages = PAGES.lock().map_err(|_| "分页状态不可用")?;
+    let key = key.unwrap_or_else(|| NEXT.fetch_add(1, Ordering::Relaxed));
+    if let Some(ids) = ids {
+        let indices = pages.entry(key).or_default().accept(ids);
+        Ok(json!({"key":key,"indices":indices}))
+    } else {
+        pages.remove(&key);
+        Ok(Value::Null)
+    }
+}
+
 fn dispatch(request: Request) -> Result<Value, &'static str> {
     use Request::*;
     const NETWORK: &str = "无法获取音乐，请检查网络后重试";
@@ -117,18 +142,20 @@ fn dispatch(request: Request) -> Result<Value, &'static str> {
             .map(|_| Value::Null)
             .map_err(|_| AUDIO),
         Timeline { session, action } => timeline::execute(session, action),
+        Page { key, ids } => page_accept(key, ids),
         Charts => {
             let rows = RUNTIME.block_on(CORE.toplists()).map_err(|_| NETWORK)?;
             Ok(Value::Array(
-                rows.into_iter()
-                    .take(12)
+                [19723756, 3779629, 3778678, 2884035]
+                    .into_iter()
+                    .filter_map(|id| rows.iter().find(|p| p.id == id))
                     .map(|p| json!({"id":p.id, "title":p.name, "cover":p.cover_url}))
                     .collect(),
             ))
         }
         Songs => Ok(tracks(
             RUNTIME
-                .block_on(CORE.personalized_new_songs(30))
+                .block_on(CORE.personalized_new_songs(18))
                 .map_err(|_| NETWORK)?,
         )),
         Search { query } => Ok(tracks(

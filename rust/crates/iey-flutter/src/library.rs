@@ -115,6 +115,8 @@ pub enum Library {
     Discover {
         category: String,
         offset: u32,
+        featured: bool,
+        before: u64,
     },
     New {
         region: u32,
@@ -147,7 +149,7 @@ pub enum Library {
         id: u64,
         offset: usize,
         #[serde(default)]
-        preview: bool,
+        limit: Option<usize>,
     },
     Lyrics {
         id: u64,
@@ -422,14 +424,20 @@ pub async fn execute(request: Library) -> JsonResult {
             .await
             .map_err(failure)?
             .into_iter()
-            .map(|c| c.name)
+            .map(|c| json!({"name":c.name,"group":c.group,"hot":c.hot,"featured":c.featured}))
             .collect::<Vec<_>>()),
-        Discover { category, offset } => lists(
-            api.browse_playlists(&category, false, offset, 0, 40)
+        Discover {
+            category,
+            offset,
+            featured,
+            before,
+        } => {
+            let page = api
+                .browse_playlists(&category, featured, offset, before, 24)
                 .await
-                .map_err(failure)?
-                .items,
-        ),
+                .map_err(failure)?;
+            json!({"items":lists(page.items),"more":page.more,"before":page.before})
+        }
         New { region } => tracks(
             api.new_releases(region)
                 .await
@@ -497,13 +505,9 @@ pub async fn execute(request: Library) -> JsonResult {
             ),
         },
         PlaylistSongs { ids } => tracks(api.playlist_songs(ids).await.map_err(failure)?),
-        Playlist {
-            id,
-            offset,
-            preview,
-        } => {
+        Playlist { id, offset, limit } => {
             let p = api
-                .playlist_detail(id, offset, if preview { 5 } else { 100 })
+                .playlist_detail(id, offset, limit.unwrap_or(100))
                 .await
                 .map_err(failure)?;
             json!({

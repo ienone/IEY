@@ -48,7 +48,7 @@ class Session extends ChangeNotifier {
       _previews.remove(_previews.keys.first);
     }
     late final Future<Json> load;
-    load = library('playlist', {'id': id, 'offset': 0, 'preview': true})
+    load = library('playlist', {'id': id, 'offset': 0, 'limit': 5})
         .then((value) => value as Json)
         .catchError((Object e) {
           if (_previews[id] == load) _previews.remove(id);

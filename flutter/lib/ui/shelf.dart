@@ -93,10 +93,11 @@ class SongPreview extends StatelessWidget {
     super.key,
     this.args = const {},
     this.limit = 4,
+    this.columns = 1,
     this.remaining = const [],
   });
   final List<Track> rows;
-  final int limit;
+  final int limit, columns;
   final List<int> remaining;
   final String kind, title;
   final Json args;
@@ -105,76 +106,83 @@ class SongPreview extends StatelessWidget {
     final w = Workspace.of(context);
     final c = Theme.of(context).colorScheme;
     final origin = PlaySource(kind, title, args);
+    final count = rows.length.clamp(0, limit);
+    Widget tile(int i) {
+      final song = rows[i];
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Material(
+          color: w.player.currentRow(origin, rows, i)
+              ? c.secondaryContainer
+              : c.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(4),
+          child: SongMenuRegion(
+            song: song,
+            index: i,
+            onTap: () =>
+                w.player.fromSource(origin, rows, at: i, remaining: remaining),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(
+                children: [
+                  Artwork(song.cover, size: 38, radius: 10),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MovingLabel(
+                          song.title,
+                          hoverOnly: true,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        MovingLabel(
+                          song.artist,
+                          hoverOnly: true,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: c.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    timeLabel(song.duration),
+                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
+                  ),
+                  const SizedBox(width: 8),
+                  Heart(song, withCount: true),
+                  SongActions(song: song, index: i),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Column(
         children: [
-          for (final (i, song) in rows.take(limit).indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Material(
-                color: w.player.currentRow(origin, rows, i)
-                    ? c.secondaryContainer
-                    : c.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(4),
-                child: SongMenuRegion(
-                  song: song,
-                  index: i,
-                  onTap: () => w.player.fromSource(
-                    origin,
-                    rows,
-                    at: i,
-                    remaining: remaining,
-                  ),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+          for (int i = 0; i < count; i += columns)
+            if (columns == 1)
+              tile(i)
+            else
+              Row(
+                spacing: 12,
+                children: [
+                  for (int j = i; j < i + columns; j++)
+                    Expanded(
+                      child: j < count ? tile(j) : const SizedBox.shrink(),
                     ),
-                    child: Row(
-                      children: [
-                        Artwork(song.cover, size: 38, radius: 10),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              MovingLabel(
-                                song.title,
-                                hoverOnly: true,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              MovingLabel(
-                                song.artist,
-                                hoverOnly: true,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: c.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          timeLabel(song.duration),
-                          style: TextStyle(
-                            color: c.onSurfaceVariant,
-                            fontSize: 13,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Heart(song, withCount: true),
-                        SongActions(song: song, index: i),
-                      ],
-                    ),
-                  ),
-                ),
+                ],
               ),
-            ),
         ],
       ),
     );
@@ -287,4 +295,28 @@ class _StripState extends State<ShelfStrip> {
             ),
     );
   }
+}
+
+// Temporary adapter for the CMP connected single-choice group.
+class ConnectedChoices<T extends Object> extends StatelessWidget {
+  const ConnectedChoices({
+    super.key,
+    required this.choices,
+    required this.selected,
+    required this.onSelect,
+  });
+  final Map<T, String> choices;
+  final T selected;
+  final ValueChanged<T> onSelect;
+  @override
+  Widget build(BuildContext context) => SegmentedButton<T>(
+    expandedInsets: EdgeInsets.zero,
+    segments: [
+      for (final e in choices.entries)
+        ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1)),
+    ],
+    showSelectedIcon: false,
+    selected: {selected},
+    onSelectionChanged: (v) => onSelect(v.first),
+  );
 }

@@ -8,14 +8,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
 import '../core/catalog.dart';
+import '../core/browse.dart';
 import '../core/native.dart';
 import '../core/player.dart';
 import 'design.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
 import 'workspace.dart';
-
-typedef _Preview = ({List<Track> rows, List<int> remaining, int total});
 
 class PlaylistDeck extends StatefulWidget {
   const PlaylistDeck({super.key, required this.items});
@@ -28,7 +27,7 @@ class _DeckState extends State<PlaylistDeck> {
   int index = 0, direction = 1;
   bool restored = false;
   Timer? preload;
-  Future<_Preview>? preview;
+  Future<PlaylistSample>? preview;
   Json get current => relative(0);
   Json relative(int delta) =>
       widget.items[(index + delta) % widget.items.length];
@@ -53,7 +52,7 @@ class _DeckState extends State<PlaylistDeck> {
     });
   }
 
-  Future<_Preview> load(Session session) async {
+  Future<PlaylistSample> load(Session session) async {
     final id = current['id'];
     final page = await session.playlistPreview(id);
     if (mounted && current['id'] == id && widget.items.length > 1) {
@@ -73,13 +72,7 @@ class _DeckState extends State<PlaylistDeck> {
         }
       });
     }
-    final rows = tracks(page['tracks']);
-    final ids = (page['ids'] as List?)?.cast<int>() ?? const <int>[];
-    return (
-      rows: rows,
-      remaining: ids.skip(rows.length).toList(growable: false),
-      total: page['total'] as int,
-    );
+    return sample(page);
   }
 
   @override
