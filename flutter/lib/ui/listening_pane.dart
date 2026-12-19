@@ -9,6 +9,8 @@ import '../core/inbox.dart';
 import 'inbox.dart';
 import 'lyrics.dart';
 import 'queue.dart';
+import 'shelf.dart';
+import 'motion.dart';
 import 'song_details.dart';
 import 'workspace.dart';
 
@@ -64,6 +66,102 @@ class ListeningPane extends StatelessWidget {
             ? const QueuePanel(pinned: true)
             : const _Queue(),
     };
+    final toolbar = SizedBox(
+      height: 62,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: selected == 'inbox'
+                  ? InboxHeader(mail!)
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        final target = canPin ? 44.0 : 48.0;
+                        final labels =
+                            box.maxWidth >=
+                            tabs.length * target +
+                                MediaQuery.textScalerOf(context).scale(64);
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final tab in tabs.entries)
+                                if (tab.key == selected && labels)
+                                  FilledButton.tonalIcon(
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                    ),
+                                    onPressed: () => choose(tab.key),
+                                    label: Text(tab.value.$1),
+                                    icon: Icon(tab.value.$2, size: 20),
+                                  )
+                                else
+                                  SizedBox.square(
+                                    dimension: target,
+                                    child: IconButton(
+                                      tooltip: tab.value.$1,
+                                      isSelected: tab.key == selected,
+                                      selectedIcon: Icon(
+                                        tab.value.$2,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                      ),
+                                      onPressed: () => tab.key == 'room'
+                                          ? w.together()
+                                          : choose(tab.key),
+                                      icon: Icon(tab.value.$2, size: 22),
+                                    ),
+                                  ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            if (canPin)
+              IconButton(
+                tooltip: pinned ? '取消固定' : '固定侧栏',
+                icon: Icon(
+                  pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+                ),
+                onPressed: () => settings.set('pinPanel', !pinned),
+              ),
+            IconButton(
+              tooltip: selected == 'queue' && !pinned ? '关闭队列' : '关闭侧栏',
+              onPressed: close,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
+        ),
+      ),
+    );
+    final panel = CoverTheme(
+      url: selected == 'inbox' || settings.get('ambient') == 0
+          ? null
+          : song?.cover,
+      child: Builder(
+        builder: (context) {
+          final colors = Theme.of(context).colorScheme;
+          return Material(
+            color: colors.surfaceContainerLow,
+            borderRadius: pinned
+                ? BorderRadius.circular(36)
+                : const BorderRadius.horizontal(left: Radius.circular(28)),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                if (!pinned) toolbar,
+                Expanded(child: content),
+              ],
+            ),
+          );
+        },
+      ),
+    );
     return Workspace(
       session: w.session,
       daily: w.daily,
@@ -78,84 +176,15 @@ class ListeningPane extends StatelessWidget {
       forget: w.forget,
       dismissSong: w.dismissSong,
       local: w.local,
-      child: Material(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        elevation: pinned ? 0 : 5,
-        borderRadius: pinned
-            ? null
-            : const BorderRadius.horizontal(left: Radius.circular(28)),
-        clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: EdgeInsets.only(
+          right: pinned ? 14 : 0,
+          bottom: pinned ? 14 : 0,
+        ),
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: selected == 'inbox'
-                        ? InboxHeader(mail!)
-                        : LayoutBuilder(
-                            builder: (context, box) {
-                              final target = canPin ? 44.0 : 48.0;
-                              final labels =
-                                  box.maxWidth >=
-                                  tabs.length * target +
-                                      MediaQuery.textScalerOf(context)
-                                          .scale(64);
-                              return SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: [
-                                    for (final tab in tabs.entries)
-                                      if (tab.key == selected && labels)
-                                        FilledButton.tonalIcon(
-                                          onPressed: () {},
-                                          label: Text(tab.value.$1),
-                                          icon: Icon(tab.value.$2, size: 20),
-                                        )
-                                      else
-                                        SizedBox.square(
-                                          dimension: target,
-                                          child: IconButton(
-                                            tooltip: tab.value.$1,
-                                            isSelected: tab.key == selected,
-                                            selectedIcon: Icon(
-                                              tab.value.$2,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .primary,
-                                            ),
-                                            onPressed: () => tab.key == 'room'
-                                                ? w.together()
-                                                : choose(tab.key),
-                                            icon: Icon(tab.value.$2, size: 22),
-                                          ),
-                                        ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                  if (canPin)
-                    IconButton(
-                      tooltip: pinned ? '取消固定' : '固定侧栏',
-                      icon: Icon(
-                        pinned
-                            ? Icons.push_pin_rounded
-                            : Icons.push_pin_outlined,
-                      ),
-                      onPressed: () => settings.set('pinPanel', !pinned),
-                    ),
-                  IconButton(
-                    tooltip: selected == 'queue' && !pinned ? '关闭队列' : '关闭侧栏',
-                    onPressed: close,
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: content),
+            if (pinned) toolbar,
+            Expanded(child: panel),
           ],
         ),
       ),
@@ -175,16 +204,11 @@ class _QueueState extends State<_Queue> {
   Widget build(BuildContext context) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-        child: SegmentedButton<bool>(
-          expandedInsets: EdgeInsets.zero,
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: false, label: Text('待播')),
-            ButtonSegment(value: true, label: Text('历史')),
-          ],
-          selected: {history},
-          onSelectionChanged: (v) => setState(() => history = v.single),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: ConnectedChoices<bool>(
+          choices: const {false: '待播', true: '历史'},
+          selected: history,
+          onSelect: (v) => setState(() => history = v),
         ),
       ),
       Expanded(
@@ -212,4 +236,99 @@ class _History extends StatelessWidget {
       );
     },
   );
+}
+
+/// ListeningWorkspace keeps the outgoing pane alive while it slides offscreen.
+/// One continuous spring also handles a click that reverses an unfinished exit.
+class ListeningFrame extends StatefulWidget {
+  const ListeningFrame({
+    super.key,
+    required this.owner,
+    required this.pinned,
+    required this.paneWidth,
+    required this.main,
+    required this.pane,
+    required this.close,
+  });
+  final int? owner;
+  final bool pinned;
+  final double paneWidth;
+  final Widget main;
+  final Widget? pane;
+  final VoidCallback close;
+  @override
+  State<ListeningFrame> createState() => _ListeningFrameState();
+}
+
+class _ListeningFrameState extends State<ListeningFrame> {
+  Widget? leaving;
+  bool wasPinned = false;
+  double lastWidth = 420;
+  @override
+  void didUpdateWidget(ListeningFrame old) {
+    super.didUpdateWidget(old);
+    if (widget.owner != old.owner || widget.pane != null) {
+      leaving = null;
+    } else if (old.pane != null) {
+      leaving = old.pane;
+      lastWidth = old.paneWidth;
+      wasPinned = old.pinned;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = widget.pane != null;
+    final pin = open ? widget.pinned : wasPinned;
+    final width = open ? widget.paneWidth : lastWidth;
+    final shade = Theme.of(context).colorScheme.scrim;
+    return SpringProgress(
+      active: open,
+      child: ExcludeFocus(excluding: open && !pin, child: widget.main),
+      builder: (context, p, main) {
+        if (p == 0 && !open) leaving = null;
+        final pane = widget.pane ?? leaving;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Padding(
+              padding: EdgeInsets.only(
+                right: pin && pane != null ? width * p : 0,
+              ),
+              child: main,
+            ),
+            if (pane != null && !pin)
+              IgnorePointer(
+                ignoring: !open,
+                child: ModalBarrier(
+                  color: shade.withValues(alpha: .42 * p),
+                  onDismiss: widget.close,
+                  semanticsLabel: '关闭侧栏',
+                ),
+              ),
+            if (pane != null)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: width,
+                child: FractionalTranslation(
+                  translation: Offset(1 - p, 0),
+                  child: IgnorePointer(
+                    ignoring: !open,
+                    child: ExcludeFocus(
+                      excluding: !open,
+                      child: ExcludeSemantics(
+                        excluding: !open,
+                        child: RepaintBoundary(child: pane),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }

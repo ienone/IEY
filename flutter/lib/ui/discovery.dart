@@ -29,7 +29,7 @@ class _DiscoverState extends State<Discovery> {
         w.go('discover', '歌单广场', {'category': category});
     return ListView(
       key: const PageStorageKey('discover'),
-      padding: const EdgeInsets.fromLTRB(26, 16, 26, 28),
+      padding: PageInsets.list(context),
       children: [
         Text('发现', style: theme.textTheme.headlineLarge),
         const SizedBox(height: 16),
@@ -106,7 +106,7 @@ class NewSongs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     key: const PageStorageKey('new'),
-    padding: const EdgeInsets.fromLTRB(26, 16, 26, 24),
+    padding: PageInsets.list(context),
     children: [
       Row(
         children: [

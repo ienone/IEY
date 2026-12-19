@@ -84,7 +84,7 @@ class PlayerTools extends StatelessWidget {
     final hidden = ordered.skip(count);
     Widget control(String id) {
       final (icon, label, run) = actions[id]!;
-      if (id == 'favorite') return Heart(song, withCount: true);
+      if (id == 'favorite') return Heart(song, withCount: true, player: true);
       if (id == 'volume') return VolumeButton(player);
       final button = IconButton(
         tooltip: label,
@@ -92,7 +92,12 @@ class PlayerTools extends StatelessWidget {
         icon: Icon(icon),
       );
       if (id == 'comments') {
-        return _Comments(key: ValueKey(song.id), id: song.id!, child: button);
+        return _Comments(
+          key: ValueKey(song.id),
+          id: song.id!,
+          label: label,
+          onTap: run,
+        );
       }
       return id == 'timer'
           ? Badge(isLabelVisible: timer, child: button)
@@ -155,9 +160,15 @@ class PlayerTools extends StatelessWidget {
 }
 
 class _Comments extends StatefulWidget {
-  const _Comments({required super.key, required this.id, required this.child});
+  const _Comments({
+    required super.key,
+    required this.id,
+    required this.label,
+    required this.onTap,
+  });
   final int id;
-  final Widget child;
+  final String label;
+  final VoidCallback onTap;
   @override
   State<_Comments> createState() => _CommentsState();
 }
@@ -165,24 +176,14 @@ class _Comments extends StatefulWidget {
 class _CommentsState extends State<_Comments> {
   late final count = library('comment_count', {'id': widget.id});
   @override
-  Widget build(BuildContext context) => Stack(
-    clipBehavior: Clip.none,
-    children: [
-      widget.child,
-      Positioned(
-        right: -3,
-        top: 0,
-        child: IgnorePointer(
-          child: FutureBuilder(
-            future: count,
-            builder: (_, snap) => Text(
-              snap.data is int ? compactCount(snap.data as int) : '',
-              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => FutureBuilder(
+    future: count,
+    builder: (_, snap) => SongMetric(
+      label: widget.label,
+      onTap: widget.onTap,
+      player: true,
+      count: snap.data as int?,
+    ),
   );
 }
 

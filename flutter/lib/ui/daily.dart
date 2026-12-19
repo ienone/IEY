@@ -72,7 +72,7 @@ class _DailyState extends State<DailyPage> {
         : PlaySource('past', title, {'date': dateKey(selected)});
     return LayoutBuilder(
       builder: (context, box) {
-        final gutter = box.maxWidth >= 760 ? 24.0 : 16.0;
+        final gutter = PageInsets.gutter(context, box.maxWidth);
         final width =
             (box.maxWidth - gutter * 2) /
             math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
@@ -314,7 +314,13 @@ class _EditionState extends State<_Edition> {
                           ? const Busy()
                           : const Notice('当天没有推荐曲目'),
                     ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                  SliverToBoxAdapter(
+                    child: SizedBox(
+                      height:
+                          PageInsets.gutter(context) +
+                          PageInsets.bottom(context),
+                    ),
+                  ),
                 ],
               );
             },

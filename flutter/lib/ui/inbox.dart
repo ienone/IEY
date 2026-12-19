@@ -1,3 +1,5 @@
+import 'shelf.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/daily.dart';
@@ -126,27 +128,11 @@ class _MailIndex extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
-            child: SegmentedButton<InboxTab>(
-              showSelectedIcon: false,
-              expandedInsets: EdgeInsets.zero,
-              segments: [
-                for (final item in InboxTab.values)
-                  ButtonSegment(
-                    value: item,
-                    label: Badge(
-                      isLabelVisible: mail.count(item) > 0,
-                      offset: const Offset(5, -3),
-                      child: Text(
-                        item.label,
-                        semanticsLabel: mail.count(item) > 0
-                            ? '${item.label}，${mail.count(item)} 条未读'
-                            : item.label,
-                      ),
-                    ),
-                  ),
-              ],
-              selected: {tab},
-              onSelectionChanged: (next) => mail.select(next.single),
+            child: ConnectedChoices<InboxTab>(
+              choices: {for (final item in InboxTab.values) item: item.label},
+              selected: tab,
+              onSelect: mail.select,
+              unread: mail.count,
             ),
           ),
           if (page.loading && rows.isEmpty) const LinearProgressIndicator(),

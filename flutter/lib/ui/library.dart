@@ -393,8 +393,10 @@ class _TrackListState extends State<TrackList> {
                               ),
                             if (!filtered && widget.footer != null)
                               SliverToBoxAdapter(child: widget.footer),
-                            const SliverToBoxAdapter(
-                              child: SizedBox(height: 20),
+                            SliverToBoxAdapter(
+                              child: SizedBox(
+                                height: gutter + PageInsets.bottom(context),
+                              ),
                             ),
                           ],
                         ),

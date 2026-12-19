@@ -203,7 +203,7 @@ class _RecordState extends State<RecordPage> {
             IconButton(
               tooltip: '复制链接',
               onPressed: () => copyLink(context, page.kind, id),
-              icon: const Icon(Icons.link_rounded),
+              icon: const Icon(Icons.content_copy_rounded),
             ),
           ],
         );
@@ -364,7 +364,15 @@ class _RecordState extends State<RecordPage> {
                       if (data.error != null)
                         SliverToBoxAdapter(child: failure),
                       if (blocked || visible == 0 && data.loading)
-                        SliverToBoxAdapter(child: _Loading(label: status))
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: gutter,
+                              vertical: 8,
+                            ),
+                            child: LoadingTracks(status),
+                          ),
+                        )
                       else if (visible == 0 && data.error == null)
                         SliverToBoxAdapter(
                           child: Notice(
@@ -377,7 +385,12 @@ class _RecordState extends State<RecordPage> {
                         )
                       else
                         SliverPadding(
-                          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 18),
+                          padding: EdgeInsets.fromLTRB(
+                            gutter,
+                            1,
+                            gutter,
+                            gutter + PageInsets.bottom(context),
+                          ),
                           sliver: SliverList.builder(
                             key: scroll.rowsKey,
                             itemCount: visible + (more || data.loading ? 1 : 0),

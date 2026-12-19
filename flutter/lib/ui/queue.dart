@@ -8,6 +8,9 @@ import 'manager.dart';
 import 'workspace.dart';
 import 'row_swipe.dart';
 import 'room_songs.dart';
+import 'moving_label.dart';
+import 'transport.dart';
+import 'song_cover.dart';
 
 class QueuePanel extends StatefulWidget {
   const QueuePanel({super.key, this.pinned = false});
@@ -102,8 +105,8 @@ class _QueuePanelState extends State<QueuePanel> {
       final tile = Material(
         color: colors.surfaceContainer,
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(i == 0 ? 20 : 6),
-          bottom: Radius.circular(i == length - 1 ? 20 : 6),
+          top: Radius.circular(i == 0 ? 18 : 4),
+          bottom: Radius.circular(i == length - 1 ? 18 : 4),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -119,26 +122,26 @@ class _QueuePanelState extends State<QueuePanel> {
               top();
             }
           },
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 62),
+            padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
             child: Row(
               children: [
-                Artwork(t.cover, size: 46),
-                const SizedBox(width: 12),
+                SongCover(t.cover, size: 42, preview: sorting ? false : null),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      MovingLabel(
                         t.title,
+                        hoverOnly: true,
                         maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.titleSmall,
+                        style: theme.titleMedium,
                       ),
-                      Text(
+                      MovingLabel(
                         t.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        hoverOnly: true,
                         style: theme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -146,24 +149,34 @@ class _QueuePanelState extends State<QueuePanel> {
                     ],
                   ),
                 ),
-                if (!widget.pinned && !sorting)
-                  Text(timeLabel(t.duration), style: theme.labelMedium),
-                if (sorting)
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: const MouseRegion(
-                      cursor: SystemMouseCursors.grab,
-                      child: SizedBox.square(
-                        dimension: 42,
-                        child: Icon(Icons.drag_handle_rounded),
-                      ),
-                    ),
-                  ),
+                const SizedBox(width: 10),
                 SongActions(
                   song: t,
                   index: slot,
                   menuKey: menu,
                   queueActions: options,
+                  child: sorting
+                      ? ReorderableDragStartListener(
+                          index: i,
+                          child: const MouseRegion(
+                            cursor: SystemMouseCursors.grab,
+                            child: SizedBox.square(
+                              dimension: 48,
+                              child: Icon(Icons.drag_handle_rounded),
+                            ),
+                          ),
+                        )
+                      : Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 10),
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Text(
+                            timeLabel(t.duration),
+                            style: theme.labelLarge?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -172,7 +185,7 @@ class _QueuePanelState extends State<QueuePanel> {
       );
       return Padding(
         key: key,
-        padding: const EdgeInsets.only(bottom: 3),
+        padding: const EdgeInsets.only(bottom: 2),
         child: editable && !sorting
             ? RowSwipe(
                 onStart: drop,
@@ -183,113 +196,96 @@ class _QueuePanelState extends State<QueuePanel> {
       );
     }
 
+    final canSave =
+        sorting && w.session.id != null && songs.every((t) => t.id != null);
+    Future<void> save() => perform(
+      context,
+      () => saveSongs(context, w.session, [
+        for (int at = 0; at < count; at++) songs[order.pendingSlot(at)],
+      ]),
+    );
+    Future<void> clear() async {
+      if (await confirm(context, '清空待播歌曲？', '当前歌曲会继续播放。') && valid()) {
+        p.clearPending();
+        setState(() => editing = false);
+      }
+    }
+
     final list = Column(
       children: [
-        Row(
-          children: [
-            if (searching)
-              Expanded(
-                child: TextField(
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    hintText: '查找待播歌曲',
-                    prefixIcon: Icon(Icons.search),
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Row(
+            children: [
+              if (searching)
+                Expanded(
+                  child: TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: '查找待播歌曲',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (v) {
+                      setState(() => query = v.toLowerCase().trim());
+                      top();
+                    },
                   ),
-                  onChanged: (v) {
-                    setState(() => query = v.toLowerCase().trim());
+                )
+              else
+                Expanded(
+                  child: Text(
+                    count > 0
+                        ? '$count 首'
+                        : radio
+                        ? '下一首由私人 FM 推荐'
+                        : '没有待播歌曲',
+                    style: theme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              if (!sorting && (count > 0 || searching))
+                IconButton(
+                  tooltip: searching ? '结束查找' : '列表内查找',
+                  icon: Icon(searching ? Icons.close : Icons.search_rounded),
+                  onPressed: () {
+                    setState(() {
+                      query = '';
+                      searching = !searching;
+                    });
                     top();
                   },
                 ),
-              )
-            else
-              Expanded(
-                child: Text(
-                  count > 0
-                      ? '$count 首'
-                      : radio
-                      ? '下一首由私人 FM 推荐'
-                      : '没有待播歌曲',
-                  style: theme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            if (!sorting && (count > 0 || searching))
-              IconButton(
-                tooltip: searching ? '结束查找' : '列表内查找',
-                icon: Icon(
-                  searching ? Icons.close : Icons.manage_search_rounded,
-                ),
-                onPressed: () {
-                  setState(() {
-                    query = '';
-                    searching = !searching;
-                  });
-                  top();
-                },
-              ),
-            if (!searching) ...[
-              if (!sorting && !radio && p.roomSelect == null)
-                IconButton(
-                  tooltip: const ['列表循环', '单曲循环', '随机播放', '顺序播放'][p.mode],
-                  onPressed: p.cycle,
-                  icon: Icon(
-                    const [
-                      Icons.repeat_rounded,
-                      Icons.repeat_one_rounded,
-                      Icons.shuffle_rounded,
-                      Icons.arrow_forward_rounded,
-                    ][p.mode],
+              if (!searching) ...[
+                if (sorting) ...[
+                  if (canSave)
+                    IconButton(
+                      tooltip: '保存到歌单',
+                      onPressed: save,
+                      icon: const Icon(Icons.bookmark_border_rounded),
+                    ),
+                  IconButton(
+                    tooltip: '清空待播',
+                    onPressed: clear,
+                    icon: const Icon(Icons.delete_outline_rounded),
                   ),
-                ),
-              if (editable)
-                IconButton(
-                  tooltip: sorting ? '完成' : '编辑待播队列',
-                  onPressed: () => setState(() => editing = !sorting),
-                  icon: Icon(
-                    sorting ? Icons.check_rounded : Icons.edit_outlined,
+                  FilledButton.tonal(
+                    onPressed: () => setState(() => editing = false),
+                    child: const Text('完成'),
                   ),
-                ),
-              if (editable || p.source != null || w.session.id != null)
-                PopupMenuButton<String>(
-                  tooltip: '队列操作',
-                  itemBuilder: (_) => [
-                    if (p.source != null)
-                      const PopupMenuItem(value: 'source', child: Text('回到来源')),
-                    if (w.session.id != null &&
-                        songs.every((t) => t.id != null))
-                      const PopupMenuItem(value: 'save', child: Text('保存到歌单')),
-                    if (editable)
-                      const PopupMenuItem(value: 'clear', child: Text('清空待播')),
-                  ],
-                  onSelected: (key) async {
-                    if (!valid()) return;
-                    if (key == 'source' && p.source != null) {
-                      final source = p.source!;
-                      w.visit(
-                        Destination.source(
-                          source,
-                          p.track!,
-                          p.order.position(p.index),
-                        ),
-                      );
-                    } else if (key == 'save') {
-                      await perform(
-                        context,
-                        () => saveSongs(context, w.session, songs),
-                      );
-                    } else if (key == 'clear' &&
-                        await confirm(context, '清空待播歌曲？', '当前歌曲会继续播放。') &&
-                        valid()) {
-                      p.clearPending();
-                      setState(() => editing = false);
-                    }
-                  },
-                ),
+                ] else ...[
+                  if (!radio && p.roomSelect == null) _QueueMode(p),
+                  if (editable)
+                    IconButton(
+                      tooltip: '编辑待播队列',
+                      onPressed: () => setState(() => editing = true),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                ],
+              ],
             ],
-          ],
+          ),
         ),
-        const SizedBox(height: 6),
         Expanded(
           child: searching && length == 0
               ? const Notice('没有匹配的曲目')
@@ -306,13 +302,14 @@ class _QueuePanelState extends State<QueuePanel> {
                       )
                     else
                       SliverList.builder(itemCount: length, itemBuilder: row),
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
                   ],
                 ),
         ),
       ],
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
       child: LayoutBuilder(
         builder: (_, box) {
           if (searching) return list;
@@ -360,7 +357,11 @@ class _Current extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.secondaryContainer,
+        color: Color.lerp(
+          theme.colorScheme.surfaceContainer,
+          theme.colorScheme.primary,
+          theme.brightness == Brightness.dark ? .15 : .10,
+        ),
         borderRadius: const BorderRadius.horizontal(
           left: Radius.circular(18),
           right: Radius.circular(32),
@@ -368,42 +369,99 @@ class _Current extends StatelessWidget {
       ),
       child: Row(
         children: [
-          InkWell(onTap: player.toggle, child: Artwork(song.cover, size: 60)),
+          SongCover(
+            song.cover,
+            size: 60,
+            current: true,
+            playing: player.playing,
+            onTap: player.toggle,
+            label: player.playing ? "暂停" : "播放",
+          ),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  status,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: theme.colorScheme.primary,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: player.source == null
+                  ? null
+                  : () => Workspace.of(context).visit(
+                      Destination.source(
+                        player.source!,
+                        song,
+                        player.order.position(player.index),
+                      ),
+                    ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    status,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
-                ),
-                Text(
-                  song.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
-                ),
-                Text(
-                  song.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
+                  MovingLabel(
+                    song.title,
+                    maxLines: 2,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  MovingLabel(
+                    song.artist,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          IconButton.filled(
-            tooltip: player.playing ? '暂停当前歌曲' : '继续播放当前歌曲',
-            onPressed: player.busy ? null : player.toggle,
-            icon: Icon(
-              player.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            ),
+          const SizedBox(width: 12),
+          PlaybackToggle(
+            playing: player.playing,
+            busy: player.busy,
+            toggle: player.toggle,
+            label: player.playing ? '暂停当前歌曲' : '继续播放当前歌曲',
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _QueueMode extends StatelessWidget {
+  const _QueueMode(this.player);
+  final Player player;
+  static const labels = ['列表循环', '单曲循环', '随机播放', '顺序播放'];
+  static const icons = [
+    Icons.repeat_rounded,
+    Icons.repeat_one_rounded,
+    Icons.shuffle_rounded,
+    Icons.arrow_forward_rounded,
+  ];
+  @override
+  Widget build(BuildContext context) {
+    final selected = player.mode;
+    return MenuAnchor(
+      menuChildren: [
+        for (final i in [0, 3, 1, 2])
+          MenuItemButton(
+            leadingIcon: Icon(icons[i]),
+            trailingIcon: selected == i ? const Icon(Icons.check) : null,
+            onPressed: () => player.changeMode(i),
+            child: Text(labels[i]),
+          ),
+      ],
+      builder: (_, controller, _) => TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        icon: Icon(icons[selected], size: 20),
+        label: Text(
+          labels[selected],
+          semanticsLabel: '播放模式，${labels[selected]}',
+        ),
       ),
     );
   }

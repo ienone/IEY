@@ -35,6 +35,7 @@ import 'ui/login.dart';
 import 'ui/now_playing.dart';
 import 'ui/listening_pane.dart';
 import 'ui/workspace.dart';
+import 'ui/page_deck.dart';
 import 'ui/collection.dart';
 import 'ui/profile.dart';
 import 'ui/cloud.dart';
@@ -668,27 +669,22 @@ class _HomeState extends State<Home> {
                 color: theme.colorScheme.surface,
                 borderRadius: BorderRadius.circular(contentRadius),
                 clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: reserve),
-                  child: PageStorage(
-                    bucket: navigation.entry.storage,
-                    key: ObjectKey(navigation.entry),
-                    child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      child: ArtworkSurface(
-                        url: switch (widget.prefs.get('ambient') ?? 1) {
-                          2 when page.kind == 'artist' =>
-                            (page.args['item'] as Json?)?['cover'],
-                          2 => song?.cover,
-                          _ => null,
-                        },
-                        child: Material(
-                          type: MaterialType.transparency,
-                          clipBehavior: Clip.hardEdge,
-                          child: body(),
-                        ),
-                      ),
+                child: PageDeck(
+                  key: ValueKey(session.id),
+                  visit: navigation.entry,
+                  motion: navigation.motion,
+                  inset: reserve,
+                  child: ArtworkSurface(
+                    url: switch (widget.prefs.get('ambient') ?? 1) {
+                      2 when page.kind == 'artist' =>
+                        (page.args['item'] as Json?)?['cover'],
+                      2 => song?.cover,
+                      _ => null,
+                    },
+                    child: Material(
+                      type: MaterialType.transparency,
+                      clipBehavior: Clip.hardEdge,
+                      child: body(),
                     ),
                   ),
                 ),
@@ -698,26 +694,15 @@ class _HomeState extends State<Home> {
         ),
       ),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(right: pinned ? paneWidth : 0),
-          child: ExcludeFocus(excluding: overlay, child: main),
-        ),
-        if (overlay)
-          ModalBarrier(
-            color: theme.colorScheme.scrim.withValues(alpha: .42),
-            onDismiss: closeDock,
-            semanticsLabel: '关闭侧栏',
-          ),
-        if (selected != null)
-          Positioned(
-            top: 0,
-            right: 0,
-            bottom: 0,
-            width: paneWidth,
-            child: MediaQuery(
+    return ListeningFrame(
+      owner: session.id,
+      pinned: pinned,
+      paneWidth: paneWidth,
+      close: closeDock,
+      main: main,
+      pane: selected == null
+          ? null
+          : MediaQuery(
               data: MediaQuery.of(context).copyWith(
                 size: Size(paneWidth, MediaQuery.sizeOf(context).height),
               ),
@@ -743,8 +728,6 @@ class _HomeState extends State<Home> {
                 ),
               ),
             ),
-          ),
-      ],
     );
   }
 

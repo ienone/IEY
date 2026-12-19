@@ -80,7 +80,7 @@ class PlayerBar extends StatelessWidget {
             ),
           ),
           if (roomy) ...[
-            if (song.id != null) Heart(song),
+            if (song.id != null) Heart(song, player: true),
             Expanded(flex: 23, child: progress),
             slot(
               IconButton(
@@ -139,20 +139,24 @@ class PlaybackToggle extends StatelessWidget {
     this.busy = false,
     this.retry = false,
     this.radio = false,
+    this.label,
   });
   final bool playing, busy, retry, radio;
+  final String? label;
   final VoidCallback? toggle;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return IconButton.filled(
-      tooltip: radio
-          ? (playing ? '暂停私人 FM' : '播放私人 FM')
-          : retry
-          ? '重新播放'
-          : playing
-          ? '暂停'
-          : '播放',
+      tooltip:
+          label ??
+          (radio
+              ? (playing ? '暂停私人 FM' : '播放私人 FM')
+              : retry
+              ? '重新播放'
+              : playing
+              ? '暂停'
+              : '播放'),
       style: IconButton.styleFrom(
         fixedSize: Size.square(radio ? 72 : 48),
         backgroundColor: radio && playing ? colors.tertiary : null,

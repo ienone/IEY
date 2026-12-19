@@ -183,9 +183,11 @@ class Player extends ChangeNotifier {
     if (_ready) await send({'op': 'eq', 'bands': bands, 'balance': balance});
   }
 
-  Future<void> cycle() async {
-    if (track == null || roomSelect != null) return;
-    order.changeMode((mode + 1) % 4);
+  Future<void> cycle() async => changeMode((mode + 1) % 4);
+
+  void changeMode(int next) {
+    if (track == null || roomSelect != null || mode == next) return;
+    order.changeMode(next);
     _edited();
   }
 

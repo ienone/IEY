@@ -4,6 +4,7 @@ import '../core/catalog.dart';
 import '../core/player.dart';
 import 'actions.dart';
 import 'design.dart';
+import 'song_cover.dart';
 import 'moving_label.dart';
 import 'workspace.dart';
 
@@ -65,13 +66,14 @@ class _RowState extends State<TrackRow> {
     final ranking = widget.plays != null;
     final preview = widget.style == RowStyle.preview || ranking;
     final last = widget.last ?? i == rows.length - 1;
+    final endRadius = album ? 20.0 : 16.0;
     final shape = artist
         ? BorderRadius.circular(14)
         : preview && !ranking
         ? BorderRadius.circular(4)
         : BorderRadius.vertical(
-            top: Radius.circular((widget.first ?? i == 0) ? 20 : 4),
-            bottom: Radius.circular(last ? 20 : 4),
+            top: Radius.circular((widget.first ?? i == 0) ? endRadius : 4),
+            bottom: Radius.circular(last ? endRadius : 4),
           );
     final minor = theme.textTheme.bodySmall?.copyWith(
       color: c.onSurfaceVariant,
@@ -133,74 +135,51 @@ class _RowState extends State<TrackRow> {
                       ? (scale >= 1.65 ? 4 : 2)
                       : 1,
                 );
+                final vertical = album || artist || scale > 1.05 ? 6.0 : 4.0;
                 return Container(
-                  constraints: BoxConstraints(
-                    minHeight: artist
-                        ? 72
-                        : album || preview
-                        ? 56
-                        : 64,
+                  constraints: BoxConstraints(minHeight: artist ? 72 : 56),
+                  padding: EdgeInsets.fromLTRB(
+                    10,
+                    vertical,
+                    compact ? 4 : 10,
+                    vertical,
                   ),
-                  padding: EdgeInsets.fromLTRB(10, 6, compact ? 4 : 10, 6),
                   child: Row(
                     spacing: compact ? 8 : 12,
                     children: [
-                      if (ranked)
-                        SizedBox(
-                          width: 28,
-                          child: (artist && current || album && playing)
-                              ? Icon(
-                                  Icons.equalizer_rounded,
-                                  size: 18,
-                                  color: c.primary,
-                                )
-                              : Text(
-                                  '${widget.ordinal ?? i + 1}',
-                                  style: minor,
-                                  textAlign: TextAlign.center,
-                                ),
-                        ),
-                      Stack(
-                        alignment: Alignment.center,
+                      Row(
+                        spacing: 8,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Artwork(
+                          if (ranked)
+                            SizedBox(
+                              width: album ? 24 : 23,
+                              child: artist && current
+                                  ? Center(child: TrackSignal(playing: playing))
+                                  : album && playing
+                                  ? Icon(
+                                      Icons.equalizer_rounded,
+                                      size: 18,
+                                      color: c.primary,
+                                    )
+                                  : Text(
+                                      '${widget.ordinal ?? i + 1}',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: current
+                                                ? c.primary
+                                                : c.onSurfaceVariant,
+                                          ),
+                                    ),
+                            ),
+                          SongCover(
                             song.cover ?? widget.fallbackCover,
                             size: compact && artist ? 44 : imageSize,
-                            radius: 10,
+                            current: current,
+                            playing: playing && p.owns(source),
+                            preview: preview || artist || album ? null : cue,
+                            signal: !preview && (!ranked || !album && !artist),
                           ),
-                          if (cue)
-                            Container(
-                              width: compact && artist ? 44 : imageSize,
-                              height: compact && artist ? 44 : imageSize,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: Colors.black45,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                playing && p.owns(source)
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 24,
-                              ),
-                            )
-                          else if (current && (!ranked || !album && !artist))
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: CircleAvatar(
-                                radius: 10,
-                                backgroundColor: c.primary,
-                                child: Icon(
-                                  playing
-                                      ? Icons.equalizer_rounded
-                                      : Icons.pause_rounded,
-                                  size: 14,
-                                  color: c.onPrimary,
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                       Expanded(
@@ -270,13 +249,29 @@ class _RowState extends State<TrackRow> {
                           width: (wide ? 56 : 42) * scale,
                           child: duration,
                         ),
-                      if (song.id != null)
-                        Heart(song, withCount: box.maxWidth >= 390),
-                      SongActions(
-                        song: song,
-                        index: i,
-                        refresh: widget.refresh,
-                        menuKey: menu,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (song.id != null)
+                            Heart(song, withCount: box.maxWidth >= 390)
+                          else if (p.roomSelect == null && !current)
+                            IconButton(
+                              tooltip: '下一首播放',
+                              onPressed: () => p.enqueue(song, next: true),
+                              icon: const Icon(Icons.playlist_play_rounded),
+                            )
+                          else
+                            const SizedBox(width: 48),
+                          SizedBox.square(
+                            dimension: 48,
+                            child: SongActions(
+                              song: song,
+                              index: i,
+                              refresh: widget.refresh,
+                              menuKey: menu,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

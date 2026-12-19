@@ -1,0 +1,161 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'design.dart';
+
+class SongCover extends StatefulWidget {
+  const SongCover(
+    this.cover, {
+    super.key,
+    required this.size,
+    this.current = false,
+    this.playing = false,
+    this.preview,
+    this.signal = false,
+    this.onTap,
+    this.label,
+  });
+  final String? cover;
+  final double size;
+  final bool current, playing, signal;
+  final bool? preview;
+  final VoidCallback? onTap;
+  final String? label;
+  @override
+  State<SongCover> createState() => _CoverState();
+}
+
+class _CoverState extends State<SongCover> {
+  bool hover = false;
+  @override
+  Widget build(BuildContext context) {
+    final preview = widget.preview ?? hover;
+    final shape = widget.current
+        ? MaterialShapeBorder(shape: MaterialShapes.cookie7Sided)
+        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
+    final child = SizedBox.square(
+      dimension: widget.size,
+      child: Stack(
+        alignment: Alignment.bottomRight,
+        children: [
+          ClipPath(
+            clipper: ShapeBorderClipper(shape: shape),
+            child: Stack(
+              children: [
+                Artwork(widget.cover, size: widget.size, radius: 0),
+                if (preview)
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: .55),
+                      child: Center(
+                        child: Icon(
+                          widget.playing
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 23,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!preview && widget.current && widget.signal)
+            TrackSignal(playing: widget.playing),
+        ],
+      ),
+    );
+    if (widget.preview != null && widget.onTap == null) return child;
+    return MouseRegion(
+      onEnter: (_) => setState(() => hover = true),
+      onExit: (_) => setState(() => hover = false),
+      child: widget.onTap == null
+          ? child
+          : Semantics(
+              button: true,
+              label: widget.label,
+              child: InkWell(
+                onTap: widget.onTap,
+                customBorder: shape,
+                child: child,
+              ),
+            ),
+    );
+  }
+}
+
+class TrackSignal extends StatefulWidget {
+  const TrackSignal({super.key, required this.playing});
+  final bool playing;
+  @override
+  State<TrackSignal> createState() => _SignalState();
+}
+
+class _SignalState extends State<TrackSignal>
+    with SingleTickerProviderStateMixin {
+  late final phase = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1571),
+  );
+  @override
+  void dispose() {
+    phase.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active =
+        widget.playing &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (active && !phase.isAnimating) {
+      phase.repeat();
+    }
+    if (!active && phase.isAnimating) {
+      phase.stop();
+    }
+    final c = Theme.of(context).colorScheme;
+    return Semantics(
+      label: widget.playing ? '正在播放' : '已暂停',
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: const Size.square(18),
+          painter: _SignalBars(phase, widget.playing, c.primary, c.onPrimary),
+        ),
+      ),
+    );
+  }
+}
+
+class _SignalBars extends CustomPainter {
+  _SignalBars(this.phase, this.playing, this.fill, this.ink)
+    : super(repaint: phase);
+  final Animation<double> phase;
+  final bool playing;
+  final Color fill, ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = fill;
+    canvas.drawCircle(const Offset(9, 9), 9, paint);
+    paint
+      ..color = ink
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2;
+    for (int i = 0; i < 4; i++) {
+      final half =
+          12 *
+          (playing
+              ? .25 + .15 * math.sin(phase.value * 2 * math.pi + i * 1.8)
+              : .07);
+      final x = 3 + 12 * (.14 + i * .24);
+      canvas.drawLine(Offset(x, 9 - half), Offset(x, 9 + half), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SignalBars old) =>
+      old.playing != playing || fill != old.fill || ink != old.ink;
+}

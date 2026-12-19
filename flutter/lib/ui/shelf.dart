@@ -243,26 +243,118 @@ class _StripState extends State<ShelfStrip> {
   }
 }
 
-// Temporary adapter for the CMP connected single-choice group.
-class ConnectedChoices<T extends Object> extends StatelessWidget {
+/// Controls.kt connected toggle group. Keep the adapter local until
+/// material_ui exposes the connected shapes and selection behavior.
+class ConnectedChoices<T extends Object> extends StatefulWidget {
   const ConnectedChoices({
     super.key,
     required this.choices,
     required this.selected,
     required this.onSelect,
+    this.unread,
   });
   final Map<T, String> choices;
   final T selected;
   final ValueChanged<T> onSelect;
+  final int Function(T)? unread;
+
   @override
-  Widget build(BuildContext context) => SegmentedButton<T>(
-    expandedInsets: EdgeInsets.zero,
-    segments: [
-      for (final e in choices.entries)
-        ButtonSegment(value: e.key, label: Text(e.value, maxLines: 1)),
-    ],
-    showSelectedIcon: false,
-    selected: {selected},
-    onSelectionChanged: (v) => onSelect(v.first),
-  );
+  State<ConnectedChoices<T>> createState() => _ChoiceState<T>();
+}
+
+class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
+  final scroll = ScrollController();
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final options = widget.choices.entries.toList();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final tight = box.maxWidth < 60 * options.length * scale;
+        final width = box.maxWidth.isFinite ? box.maxWidth : 0.0;
+        Widget choice(int i) {
+          final item = options[i];
+          final selected = widget.selected == item.key;
+          final badge = widget.unread?.call(item.key) ?? 0;
+          return Expanded(
+            child: Semantics(
+              selected: selected,
+              inMutuallyExclusiveGroup: true,
+              child: FilledButton(
+                style: ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(
+                      horizontal: tight ? 4 : 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  minimumSize: const WidgetStatePropertyAll(Size(40, 40)),
+                  animationDuration: reduced
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  visualDensity: VisualDensity.standard,
+                  backgroundColor: WidgetStatePropertyAll(
+                    selected ? c.primary : c.surfaceContainerHigh,
+                  ),
+                  foregroundColor: WidgetStatePropertyAll(
+                    selected ? c.onPrimary : c.onSurface,
+                  ),
+                  shape: WidgetStateProperty.resolveWith((states) {
+                    final pressed = states.contains(WidgetState.pressed);
+                    final outer = Radius.circular(pressed ? 12 : 24);
+                    final inner = Radius.circular(pressed ? 4 : 8);
+                    return RoundedRectangleBorder(
+                      borderRadius: BorderRadius.horizontal(
+                        left: selected || i == 0 ? outer : inner,
+                        right: selected || i == options.length - 1
+                            ? outer
+                            : inner,
+                      ),
+                    );
+                  }),
+                ),
+                onPressed: () {
+                  if (!selected) widget.onSelect(item.key);
+                },
+                child: Badge(
+                  isLabelVisible: badge > 0,
+                  offset: const Offset(5, -3),
+                  child: Text(
+                    item.value,
+                    semanticsLabel: badge > 0
+                        ? '${item.value}，$badge 条未读'
+                        : null,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        final row = Row(
+          spacing: 2,
+          children: [for (int i = 0; i < options.length; i++) choice(i)],
+        );
+        if (width == 0) return IntrinsicWidth(child: row);
+        return SingleChildScrollView(
+          controller: scroll,
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: width),
+            child: IntrinsicWidth(child: row),
+          ),
+        );
+      },
+    );
+  }
 }

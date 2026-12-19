@@ -7,6 +7,8 @@ import '../core/native.dart';
 import '../core/multi.dart';
 import '../core/player.dart';
 import 'login.dart';
+import 'song_metric.dart';
+export 'song_metric.dart';
 import 'navigation.dart';
 export 'navigation.dart';
 
@@ -39,6 +41,25 @@ class Workspace extends InheritedWidget {
   final PageVisit? entry;
   final DailySelections? daily;
   final MultiSession? room;
+  // Keep the outgoing route bound to its own visit until its exit finishes.
+  Workspace at(PageVisit visit, Widget child) => Workspace(
+    session: session,
+    player: player,
+    visit: this.visit,
+    back: back,
+    files: files,
+    queue: queue,
+    together: together,
+    forget: forget,
+    dismissSong: dismissSong,
+    local: local,
+    page: visit.page,
+    entry: visit,
+    daily: daily,
+    room: room,
+    child: child,
+  );
+
   void go(String kind, String title, [Json args = const {}]) =>
       visit(Destination(kind, title, args));
   static Workspace of(BuildContext context) =>
@@ -97,68 +118,35 @@ Future<bool> confirm(BuildContext context, String title, String detail) async =>
     false;
 
 class Heart extends StatelessWidget {
-  const Heart(this.song, {super.key, this.withCount = false});
-  final bool withCount;
+  const Heart(
+    this.song, {
+    super.key,
+    this.withCount = false,
+    this.player = false,
+  });
+  final bool withCount, player;
   final Track song;
   @override
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
     final liked = session.liked.contains(song.id);
-    final button = IconButton(
-      tooltip: liked ? '取消喜欢' : '喜欢',
-      onPressed: session.syncing && !session.likesReady
+    Widget button(int? count) => SongMetric(
+      key: ValueKey(song.id),
+      label: liked ? '取消喜欢' : '喜欢',
+      liked: liked,
+      count: count,
+      player: player,
+      onTap: session.syncing && !session.likesReady
           ? null
           : () => session.id == null
                 ? login(context, session)
                 : perform(context, () => session.toggle(song)),
-      icon: AnimatedSwitcher(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        transitionBuilder: (child, animation) => ScaleTransition(
-          scale: CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
-          child: child,
-        ),
-        child: Icon(
-          liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          key: ValueKey(liked),
-          color: liked ? Theme.of(context).colorScheme.primary : null,
-        ),
-      ),
     );
-    if (!withCount || song.id == null) return button;
-    return SizedBox(
-      width: 62,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          button,
-          Positioned(
-            top: 1,
-            right: 1,
-            child: IgnorePointer(
-              child: FutureBuilder(
-                future: session.hearts(song.id!),
-                builder: (_, snap) => Text(
-                  snap.data == null ? '' : compactCount(snap.data!),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+    if (!withCount || song.id == null) return button(null);
+    return FutureBuilder(
+      key: ValueKey(song.id),
+      future: session.hearts(song.id!),
+      builder: (_, snap) => button(snap.data),
     );
   }
-}
-
-String compactCount(int count) {
-  if (count < 10000) return count.toString();
-  final unit = count < 100000000 ? 10000 : 100000000;
-  final whole = count ~/ unit;
-  final tenth = (count % unit) * 10 ~/ unit;
-  return '$whole${whole < 100 && tenth != 0 ? '.$tenth' : ''}${unit == 10000 ? '万' : '亿'}';
 }

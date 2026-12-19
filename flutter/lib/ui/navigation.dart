@@ -50,7 +50,19 @@ class PageVisit {
 
 typedef _Location = ({String owner, List<PageVisit> visits});
 
+enum PageMotion {
+  open(1, -.33),
+  back(-.33, 1),
+  nextTab(.5, -.17),
+  previousTab(-.5, .17);
+
+  const PageMotion(this.enter, this.exit);
+  final double enter, exit;
+  bool get tab => this == nextTab || this == previousTab;
+}
+
 class MusicNavigation {
+  PageMotion motion = PageMotion.open;
   MusicNavigation(List<Destination> roots, Destination initial)
     : _stacks = {
         for (final root in roots) root.kind: [PageVisit(root)],
@@ -102,7 +114,14 @@ class MusicNavigation {
     }
     _record(_past);
     _future.clear();
+    motion = PageMotion.open;
     if (tab) {
+      final tabs = _stacks.keys.toList();
+      motion = owner == target.kind
+          ? PageMotion.back
+          : tabs.indexOf(target.kind) > tabs.indexOf(owner)
+          ? PageMotion.nextTab
+          : PageMotion.previousTab;
       if (owner == target.kind) _current.removeRange(1, _current.length);
       owner = target.kind;
     } else {
@@ -112,6 +131,7 @@ class MusicNavigation {
 
   void back() {
     if (!canBack) return;
+    motion = PageMotion.back;
     _record(_future);
     if (_past.isNotEmpty) {
       _restore(_past.removeLast());
@@ -123,6 +143,7 @@ class MusicNavigation {
   void forward() {
     if (!canForward) return;
     _record(_past);
+    motion = PageMotion.open;
     _restore(_future.removeLast());
   }
 }

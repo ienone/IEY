@@ -330,3 +330,78 @@ String listeningDuration(int seconds) {
   final hours = minutes ~/ 60;
   return minutes % 60 == 0 ? '$hours 小时' : '$hours 小时 ${minutes % 60} 分钟';
 }
+
+/// The desktop dock floats above the viewport. Reserve space only after the
+/// final scroll item, so the rest of the list continues behind the controls.
+class PageInsets extends InheritedWidget {
+  const PageInsets({super.key, required this.dock, required super.child});
+  final double dock;
+  static double bottom(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageInsets>()?.dock ?? 0;
+  static double gutter(BuildContext context, [double? width]) {
+    final window = MediaQuery.sizeOf(context).width;
+    final pad = window >= 840
+        ? 32.0
+        : window >= 600
+        ? 24.0
+        : 16.0;
+    return pad + (width != null && width > 1120 ? (width - 1120) / 2 : 0);
+  }
+
+  static EdgeInsets list(BuildContext context, {double top = 16}) {
+    final side = gutter(context);
+    return EdgeInsets.fromLTRB(side, top, side, side + bottom(context));
+  }
+
+  @override
+  bool updateShouldNotify(PageInsets oldWidget) => oldWidget.dock != dock;
+}
+
+class LoadingTracks extends StatelessWidget {
+  const LoadingTracks(this.label, {super.key, this.count = 3});
+  final String label;
+  final int count;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: label,
+    child: CustomPaint(
+      size: Size(double.infinity, 58.0 * count),
+      painter: _TrackBlocks(
+        Theme.of(context).colorScheme.surfaceContainerHighest,
+        count,
+      ),
+    ),
+  );
+}
+
+class _TrackBlocks extends CustomPainter {
+  const _TrackBlocks(this.color, this.count);
+  final Color color;
+  final int count;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    final width = size.width - 72;
+    void block(double left, double top, double w, double h, double radius) {
+      if (w <= 0) return;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(left, top, w, h),
+          Radius.circular(radius),
+        ),
+        paint,
+      );
+    }
+
+    for (int i = 0; i < count; i++) {
+      final top = 58.0 * i;
+      block(10, top + 9, 40, 40, 10);
+      block(62, top + 16, width * (.64 - (i % 3) * .09), 11, 6);
+      block(62, top + 33, width * .31, 8, 6);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrackBlocks old) =>
+      old.color != color || old.count != count;
+}

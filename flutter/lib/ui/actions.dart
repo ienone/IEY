@@ -59,9 +59,11 @@ class SongActions extends StatelessWidget {
     this.menuKey,
     this.playback = false,
     this.queueActions,
+    this.child,
   });
   final Track song;
   final bool playback;
+  final Widget? child;
   final Map<String, VoidCallback>? queueActions;
   final int index;
   final VoidCallback? refresh;
@@ -220,7 +222,8 @@ class SongActions extends StatelessWidget {
     return PopupMenuButton<String>(
       key: menuKey,
       tooltip: '歌曲操作',
-      icon: const Icon(Icons.more_horiz_rounded),
+      icon: child == null ? const Icon(Icons.more_horiz_rounded) : null,
+      child: child,
       onSelected: (key) => options[key]!(),
       itemBuilder: (_) => [
         for (final name in options.keys)

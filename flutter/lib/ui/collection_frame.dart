@@ -128,7 +128,7 @@ class _FrameState extends State<CollectionFrame> {
     final reduced = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, box) {
-        final gutter = box.maxWidth < 600 ? 14.0 : 24.0;
+        final gutter = PageInsets.gutter(context, box.maxWidth);
         final height = filter == null ? 56.0 : 68.0;
         return Stack(
           fit: StackFit.expand,

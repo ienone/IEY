@@ -291,7 +291,12 @@ class _DashboardState extends State<Dashboard> {
             : [38, 38, 14, 10];
         return ListView(
           key: PageStorageKey(('home', w.session.id)),
-          padding: EdgeInsets.fromLTRB(side, top, side, 36),
+          padding: EdgeInsets.fromLTRB(
+            side,
+            top,
+            side,
+            36 + PageInsets.bottom(context),
+          ),
           children: [
             if (w.session.error case final error?)
               Notice(error, action: '重试', onTap: w.session.restore),

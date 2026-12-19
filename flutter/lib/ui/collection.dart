@@ -179,7 +179,9 @@ class _CollectionState extends State<Collection> {
                     ),
                   ),
               ],
-              SliverToBoxAdapter(child: SizedBox(height: gutter)),
+              SliverToBoxAdapter(
+                child: SizedBox(height: gutter + PageInsets.bottom(context)),
+              ),
             ],
           );
         }
@@ -188,7 +190,7 @@ class _CollectionState extends State<Collection> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              content(null, box.maxWidth < 600 ? 14 : 24),
+              content(null, PageInsets.gutter(context, box.maxWidth)),
               Positioned(
                 top: 0,
                 left: 0,
@@ -420,12 +422,17 @@ class _PlaylistShelf extends StatelessWidget {
                 child: ShelfStrip(
                   key: const PageStorageKey('library-playlists'),
                   length: lists.length,
-                  itemExtent: side + 14,
+                  itemExtent: side + 12,
                   builder: (_, i, node) => Padding(
-                    padding: const EdgeInsets.only(right: 14),
+                    padding: const EdgeInsets.only(right: 12),
                     child: Align(
                       alignment: Alignment.topCenter,
-                      child: CatalogTile(lists[i], 'playlist', focusNode: node),
+                      child: CatalogTile(
+                        lists[i],
+                        'playlist',
+                        focusNode: node,
+                        library: true,
+                      ),
                     ),
                   ),
                 ),
