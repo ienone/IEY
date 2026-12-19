@@ -6,12 +6,10 @@ plugins {
     alias(libs.plugins.compiler)
     alias(libs.plugins.serialization)
     alias(libs.plugins.cmp)
-    alias(libs.plugins.android)
 }
 
 kotlin {
     jvmToolchain(21)
-    androidTarget()
     jvm("desktop")
     sourceSets {
         commonMain.dependencies {
@@ -26,28 +24,11 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.coil.network)
         }
-        val sharedJvm = file("src/jvmSharedMain/kotlin")
+        val sharedJvm = rootProject.file("../shared/kotlin")
         val bindings = rootProject.file("../rust/bindings/kotlin")
-        androidMain {
-            kotlin.srcDirs(sharedJvm, bindings)
-            dependencies {
-                implementation(libs.androidFoundation)
-                implementation(libs.androidAnimation)
-                implementation(libs.androidUi)
-                implementation(libs.androidRuntime)
-                implementation(libs.androidMaterial)
-                implementation(libs.activity)
-                implementation("net.java.dev.jna:jna:5.18.1@aar")
-                implementation(libs.zxing.core)
-                implementation(libs.coroutines.core)
-                implementation(libs.media3.exoplayer)
-                implementation(libs.media3.session)
-                implementation("com.netease.nimlib:basesdk:10.11.2")
-                implementation("com.netease.nimlib:chatroom:10.11.2")
-            }
-        }
         val desktopMain by getting {
             kotlin.srcDirs(sharedJvm, bindings)
+            resources.srcDir(rootProject.file("../shared/resources"))
             dependencies {
                 implementation(libs.jna)
                 implementation("net.java.dev.jna:jna-platform:5.15.0")
@@ -63,91 +44,11 @@ kotlin {
 }
 
 val rustRoot = rootProject.file("../rust").canonicalFile
-val nativeTargets = mapOf(
-    "arm64-v8a" to "aarch64-linux-android",
-    "armeabi-v7a" to "armv7-linux-androideabi",
-    "x86_64" to "x86_64-linux-android",
-    "x86" to "i686-linux-android",
-)
-val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(',')?.map(String::trim)
-    ?: nativeTargets.keys.toList()
-require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
-val androidNdkVersion = "28.2.13676358"
-val androidApiFloor = 29
-// Android upgrades compare versionCode across both preview and tagged builds.
-val buildNumber = providers.gradleProperty("ieyBuildNumber").orNull?.toInt()
-val revision = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()
-val developmentVersion = providers.gradleProperty("ieyDevelopmentVersion").get()
-val appVersion = providers.gradleProperty("ieyVersion").orNull
-    ?: buildNumber?.let { developmentVersion.substringBeforeLast('.') + ".$it" }
-    ?: developmentVersion
-val number = "(?:0|[1-9][0-9]*)"
-require(Regex("""$number\.$number\.$number(?:-(?:alpha|beta|rc)\.[1-9][0-9]*)?""").matches(appVersion)) {
-    "Expected a version such as 0.0.19, 0.0.19-alpha.1, 0.0.19-beta.1 or 0.0.19-rc.1"
-}
-// Continue after preview.7. Native installers need numeric versions above the old 1.0.x series.
-val installerBuild = buildNumber?.plus(1) ?: 8
-val nativeVersion = "1.1.$installerBuild"
-tasks.register("writeInstallerVersions") {
-    val metadata = layout.buildDirectory.file("installer-versions.txt")
-    inputs.property("appVersion", appVersion)
-    inputs.property("nativeVersion", nativeVersion)
-    outputs.file(metadata)
-    doLast { metadata.get().asFile.writeText("$appVersion\n$nativeVersion\n") }
-}
-val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
-android {
-    buildFeatures { buildConfig = true }
-    namespace = "studio.iey"
-    testBuildType = "profile"
-    compileSdk { version = release(37) { minorApiLevel = 2 } }
-    ndkVersion = androidNdkVersion
-    defaultConfig {
-        applicationId = "studio.iey"
-        testInstrumentationRunner = "studio.iey.HardwarePaletteTest"
-        minSdk = androidApiFloor
-        ndk.abiFilters.addAll(requestedAbis)
-        targetSdk = 36
-        buildConfigField("String", "REVISION", "\"$revision\"")
-        // Signed local and CI packages share a UTC clock so either can upgrade the other.
-        versionCode = providers.gradleProperty("ieyAndroidVersionCode").orNull?.toInt()
-            ?: (1_000_000 + installerBuild)
-        versionName = appVersion
-    }
-    buildTypes {
-        getByName("release") {
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        }
-        // Record ART rules using original method names, with the same release settings.
-        create("profile") {
-            initWith(getByName("release"))
-            isMinifyEnabled = false
-            matchingFallbacks += "release"
-            signingConfig = signingConfigs.getByName("debug")
-        }
-        create("preview") {
-            initWith(getByName("release"))
-            matchingFallbacks += "release"
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_21
-        targetCompatibility = JavaVersion.VERSION_21
-    }
-    sourceSets["main"].baselineProfiles.srcDir("src/androidMain/baselineProfiles")
-    sourceSets["main"].resources.srcDir("src/commonMain/resources")
-    sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
-}
+apply(from = rootProject.file("../shared/version.gradle.kts"))
+val appVersion = extra["ieyProductVersion"] as String
+val revision = extra["ieyRevision"] as String
+val nativeVersion = extra["ieyNativeVersion"] as String
 
-// Trace state reads/writes only in diagnostics, never in the shipped player.
-dependencies {
-    add("debugImplementation", libs.composeTracing)
-    add("profileImplementation", libs.composeTracing)
-}
-
-val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 // Cache the linked library as well as Cargo dependencies. A fresh checkout
 // changes source timestamps even when only the Compose UI changed.
 fun Exec.nativeInputs() {
@@ -156,38 +57,6 @@ fun Exec.nativeInputs() {
     val compiler = providers.environmentVariable("IEY_RUST_TOOLCHAIN")
     inputs.property("compiler", compiler.orElse("local"))
     outputs.cacheIf { compiler.isPresent }
-}
-
-val androidRust = requestedAbis.associateWith { abi ->
-    val triple = nativeTargets.getValue(abi)
-    val library = rustRoot.resolve("target/$triple/release/libiey_ffi.so")
-    tasks.register<Exec>("buildIeyRust" + abi.replace("-", "").replace("_", "")) {
-        nativeInputs()
-        inputs.property("androidToolchain", "$androidNdkVersion/$androidApiFloor/$triple")
-        outputs.file(library)
-        workingDir(rustRoot)
-        commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi", "--target", triple)
-        doFirst {
-            val tools = ndkDirectory.get().asFile.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
-                .single { it.isDirectory }.resolve("bin")
-            val windows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-            val clangTarget = if (abi == "armeabi-v7a") "armv7a-linux-androideabi" else triple
-            val clang = tools.resolve("$clangTarget$androidApiFloor-clang" + if (windows) ".cmd" else "").absolutePath
-            val ar = tools.resolve("llvm-ar" + if (windows) ".exe" else "").absolutePath
-            val suffix = triple.replace('-', '_')
-            environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
-            environment("CC_$suffix", clang)
-            environment("AR_$suffix", ar)
-            environment("CARGO_TARGET_${suffix.uppercase()}_LINKER", clang)
-        }
-    }
-}
-val packageAndroidRust = tasks.register<Sync>("packageAndroidRust") {
-    into(rustJniDir)
-    androidRust.forEach { (abi, task) -> from(task) { into(abi) } }
-}
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
-    dependsOn(packageAndroidRust)
 }
 
 val rustRelease = rootProject.file("../rust/target/release").canonicalFile

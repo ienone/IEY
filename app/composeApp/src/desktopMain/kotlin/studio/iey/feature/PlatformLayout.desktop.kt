@@ -20,30 +20,30 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.graphics.shapes.Morph
 
 @Composable
-internal actual fun ContentList(
-    modifier: Modifier,
+internal fun ContentList(
+    modifier: Modifier = Modifier,
     state: LazyListState,
     kind: ListContent,
-    contentPadding: PaddingValues,
-    horizontalAlignment: Alignment.Horizontal,
-    verticalArrangement: Arrangement.Vertical,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: LazyListScope.() -> Unit,
 ) {
     LazyColumn(modifier = modifier, state = state, contentPadding = contentPadding,
         horizontalAlignment = horizontalAlignment, verticalArrangement = verticalArrangement, content = content)
 }
 
-internal actual fun thresholdStateOf(test: () -> Boolean) = derivedStateOf(test)
+internal fun thresholdStateOf(test: () -> Boolean) = derivedStateOf(test)
 
 @Composable
-internal actual fun ChipRow(content: @Composable () -> Unit) {
+internal fun ChipRow(content: @Composable () -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 private val coverMorph by lazy { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
 
 @Composable
-internal actual fun playingCoverShape(progress: State<Float>): Shape = remember(progress) {
+internal fun playingCoverShape(progress: State<Float>): Shape = remember(progress) {
     GenericShape { size, _ ->
         val path = coverMorph.toPath(progress.value.coerceIn(0f, 1f))
         path.transform(Matrix().apply { scale(size.width, size.height) })
@@ -51,19 +51,19 @@ internal actual fun playingCoverShape(progress: State<Float>): Shape = remember(
     }
 }
 
-internal actual fun TextStyle.multilingual() = this
+internal fun TextStyle.multilingual() = this
 
-internal actual val overlayDialog = DialogProperties(usePlatformDefaultWidth = false)
+internal val overlayDialog = DialogProperties(usePlatformDefaultWidth = false)
 
 @Composable
-internal actual fun SnapshotVisibility(
+internal fun SnapshotVisibility(
     visible: Boolean, modifier: Modifier, enter: EnterTransition, exit: ExitTransition, content: @Composable () -> Unit,
 ) {
     AnimatedVisibility(visible, modifier, enter = enter, exit = exit) { content() }
 }
 
 @Composable
-internal actual fun EmoticonGrid(item: @Composable (String, String) -> Unit) {
+internal fun EmoticonGrid(item: @Composable (String, String) -> Unit) {
     for (row in emoticons.entries.chunked(6)) Row {
         for ((name, symbol) in row) item(name, symbol)
     }

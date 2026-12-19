@@ -11,7 +11,7 @@ import java.nio.file.StandardOpenOption
 import okio.Path
 import okio.Path.Companion.toOkioPath
 
-internal actual fun artworkCacheDirectory(context: PlatformContext): Path {
+internal fun artworkCacheDirectory(context: PlatformContext): Path {
     val userDirectory = File(System.getProperty("user.home"))
     val os = System.getProperty("os.name").lowercase()
     val root = when {
@@ -22,7 +22,7 @@ internal actual fun artworkCacheDirectory(context: PlatformContext): Path {
     return root.resolve("studio.iey/artwork").toOkioPath()
 }
 
-internal actual fun openArtworkDiskCache(directory: Path, capacity: Long): DiskCache? {
+internal fun openArtworkDiskCache(directory: Path, capacity: Long = CacheLimit.Disk.defaultBytes): DiskCache? {
     val folder = directory.toFile().toPath()
     // Coil journals require a single writer, including when two desktop windows run in separate processes.
     return try {
@@ -49,10 +49,10 @@ internal actual fun openArtworkDiskCache(directory: Path, capacity: Long): DiskC
 
 private val cachePreferences by lazy { java.util.prefs.Preferences.userRoot().node("studio/iey/artwork") }
 
-internal actual fun readCacheLimit(context: PlatformContext, limit: CacheLimit): Long =
+internal fun readCacheLimit(context: PlatformContext, limit: CacheLimit): Long =
     limit.restored(cachePreferences.getLong(limit.key, limit.defaultBytes))
 
-internal actual fun saveCacheLimit(context: PlatformContext, limit: CacheLimit, bytes: Long) {
+internal fun saveCacheLimit(context: PlatformContext, limit: CacheLimit, bytes: Long) {
     cachePreferences.putLong(limit.key, bytes)
     cachePreferences.flush()
 }

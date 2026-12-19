@@ -13,7 +13,7 @@ import org.jetbrains.skia.RuntimeShaderBuilder
 private val flowProgram by lazy { RuntimeEffect.makeForShader(mesh) }
 
 @Composable
-internal actual fun FlowCanvas(colors: (Int) -> Color, time: () -> Float, modifier: Modifier) {
+internal fun FlowCanvas(colors: (Int) -> Color, time: () -> Float, modifier: Modifier) {
     val builder = remember { RuntimeShaderBuilder(flowProgram) }
     val paint = remember { Paint() }
     DisposableEffect(builder) { onDispose { builder.close() } }

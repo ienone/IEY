@@ -12,6 +12,6 @@
 ## 版本与安装包命名
 
 - 产品版本遵循 SemVer。正式版用 `0.1.0`，Git 标签用 `v0.1.0`。测试版按 `0.1.1-alpha.1`、`0.1.1-alpha.2` 递增，也可使用 `beta.N`、`rc.N`。同一批跨端安装包共用产品版本。
-- 本地试包从仓库根目录运行 `./scripts/package-trial.sh`。仅构建 Mac 用 `--macos`，仅构建 Android 用 `--android`。先用 `--version-only` 核对下一版本。若 `dist/` 已清理，核对已安装和已交付的产品版本，必要时更新 `app/gradle.properties` 的 `ieyDevelopmentVersion`，避免重用序号。
+- 本地试包从仓库根目录运行 `./scripts/package-trial.sh`。仅构建 Mac 用 `--macos`，仅构建 Android 用 `--android`。先用 `--version-only` 核对下一版本。若 `dist/` 已清理，核对已安装和已交付的产品版本，必要时更新 `version.properties` 的 `ieyDevelopmentVersion`，避免重用序号。
 - 本地测试包放在 `dist/`，文件名如 `IEY-0.1.1-alpha.2-macOS-arm64.dmg`、`IEY-0.1.1-alpha.2-Android-arm64-release.apk`。正式发布包按 `.github/workflows/release.yml` 命名，如 `IEY-v0.1.0-macOS-arm64.dmg`。
 - `1.1.x` 仅用于原生安装器的升级编号。交付文件名、应用「关于」和对用户报告的版本均使用产品版本。交付前核对包内的 `iey.version` 或 Android `versionName` 与文件名一致，不能只改文件名。

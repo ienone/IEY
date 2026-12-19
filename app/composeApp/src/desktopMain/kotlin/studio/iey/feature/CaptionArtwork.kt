@@ -19,7 +19,7 @@ import org.jetbrains.skia.Surface
 import studio.iey.theme.ArtworkFade
 import studio.iey.theme.coverImageFilter
 
-internal actual fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation? =
+internal fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation? =
     object : Transformation() {
         override val cacheKey = "iey-caption-v2-$radius"
 

@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 @Composable
-internal actual fun rememberReaction(id: Any, selected: Boolean, color: Color, offset: Dp, click: () -> Unit) =
+internal fun rememberReaction(id: Any, selected: Boolean, color: Color, offset: Dp = 0.dp, click: () -> Unit) =
     Reaction(Modifier, click)

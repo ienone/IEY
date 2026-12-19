@@ -18,7 +18,7 @@ for arg in "$@"; do
         *) echo "Usage: $0 [--android|--macos] [--version-only] [alpha|beta|rc]" >&2; exit 2 ;;
     esac
 done
-default=$(sed -n 's/^ieyDevelopmentVersion=//p' gradle.properties)
+default=$(sed -n 's/^ieyDevelopmentVersion=//p' ../version.properties)
 prefix=${default%.*}
 if [ -n "$channel" ]; then prefix="${default%%-*}-$channel"; fi
 next=1
@@ -34,19 +34,21 @@ version="$prefix.$next"
 echo "$version"
 if "$show"; then exit 0; fi
 
-set -- :composeApp:writeInstallerVersions
+output="$root/app/composeApp/build"
+android_output="$root/android/app/build"
 if [ "$target" != macos ]; then
     store="$HOME/.android/keystores/iey-release.p12"
     test -f "$store" || { echo "Missing $store" >&2; exit 1; }
     code=$(( $(date +%s) / 60 ))
-    set -- "$@" -PieyAndroidAbis=arm64-v8a "-PieyAndroidVersionCode=$code" :composeApp:assembleRelease
+    (cd "$root/android" && ./gradlew "-PieyVersion=$version" -PieyAndroidAbis=arm64-v8a \
+        "-PieyAndroidVersionCode=$code" :app:writeInstallerVersions :app:assembleRelease)
+    test "$(head -n 1 "$android_output/installer-versions.txt")" = "$version"
 fi
 if [ "$target" != android ]; then
     test "$(uname -sm)" = "Darwin arm64" || { echo 'Use --android outside Apple Silicon.' >&2; exit 1; }
-    set -- "$@" :composeApp:packageDmg
+    ./gradlew "-PieyVersion=$version" :composeApp:writeInstallerVersions :composeApp:packageDmg
+    test "$(head -n 1 "$output/installer-versions.txt")" = "$version"
 fi
-./gradlew "-PieyVersion=$version" "$@"
-output="$root/app/composeApp/build"
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.trial.XXXXXX")
 mount="$stage/mounted"
@@ -56,7 +58,6 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM
-test "$(head -n 1 "$output/installer-versions.txt")" = "$version"
 if [ "$target" != android ]; then
     native=$(sed -n '2p' "$output/installer-versions.txt")
     dmg="$stage/IEY-$version-macOS-arm64.dmg"
@@ -93,7 +94,7 @@ tools="$sdk/build-tools/36.0.0"
 apk="$stage/IEY-$version-Android-arm64-release.apk"
 # apksigner prompts on the terminal. Never persist the signing passwords.
 "$tools/apksigner" sign --ks "$store" --ks-type PKCS12 --ks-key-alias iey \
-    --out "$apk" "$output/outputs/apk/release/composeApp-release-unsigned.apk"
+    --out "$apk" "$android_output/outputs/apk/release/app-release-unsigned.apk"
 cert=$("$tools/apksigner" verify --print-certs "$apk")
 digest=$(printf '%s\n' "$cert" | sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p')
 test "$digest" = f65c7b0a9d06c1e1e01caa2d0d8dbfa40aeea86a70426bfaf1fa7413ff3e6c73 || {

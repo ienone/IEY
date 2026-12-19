@@ -53,7 +53,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'app/**/*.gradle.kts', 'app/gradle/**') }}-${{ env.IEY_RUST_TOOLCHAIN }}
+          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'app/**/*.gradle.kts', 'app/gradle/**', 'android/**/*.gradle.kts', 'android/gradle/**', 'shared/version.gradle.kts') }}-${{ env.IEY_RUST_TOOLCHAIN }}
           restore-keys: |
             build-${{ matrix.task }}-
 
@@ -83,8 +83,10 @@ jobs:
           mkdir packages
           # Cargo treats a fresh checkout as newer than restored objects. Reuse
           # the linked library only on a full source, target and toolchain match.
+          project=app
+          module=composeApp
           case "${{ matrix.task }}" in
-            assembleRelease) native=buildIeyRustarm64v8a; lib=aarch64-linux-android/release/libiey_ffi.so ;;
+            assembleRelease) project=android; module=app; native=buildIeyRustarm64v8a; lib=aarch64-linux-android/release/libiey_ffi.so ;;
             packageDmg) native=buildDesktopRust; lib=release/libiey_ffi.dylib ;;
             packageDeb) native=buildDesktopRust; lib=release/libiey_ffi.so ;;
             packageMsi) native=buildDesktopRust; lib=release/iey_ffi.dll ;;
@@ -92,11 +94,11 @@ jobs:
           args=()
           if [[ "$EXACT_CACHE" == true && -s "rust/target/$lib" ]]; then
             echo "Reusing $lib"
-            args+=(-x ":composeApp:$native")
+            args+=(-x ":$module:$native")
           fi
-          cd app
-          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a "${args[@]}" :composeApp:writeInstallerVersions :composeApp:${{ matrix.task }}
-          version=$(head -n 1 composeApp/build/installer-versions.txt)
+          cd "$project"
+          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a "${args[@]}" ":$module:writeInstallerVersions" ":$module:${{ matrix.task }}"
+          version=$(head -n 1 "$module"/build/installer-versions.txt)
           BUILD_ID="v$version"
           echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
           if [[ "${{ matrix.task }}" == assembleRelease ]]; then exit 0; fi
@@ -136,7 +138,7 @@ jobs:
             --ks "$store" --ks-key-alias "$KEY_ALIAS" \
             --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
             --out "packages/IEY-$BUILD_ID-Android-arm64.apk" \
-            app/composeApp/build/outputs/apk/release/composeApp-release-unsigned.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Verify APK
         if: matrix.task == 'assembleRelease'
