@@ -955,6 +955,7 @@ dependencies = [
 name = "iey-core"
 version = "0.1.0"
 dependencies = [
+ "fastrand",
  "ncm-api-rs",
  "serde",
  "serde_json",

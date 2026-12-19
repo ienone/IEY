@@ -167,3 +167,4 @@ pub mod history;
 mod song_info;
 pub use lyrics::local_lyrics;
 pub use song_info::{SongFact, SongInfo};
+pub mod queue;

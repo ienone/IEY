@@ -651,6 +651,18 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
     ): Int
+    external fun uniffi_iey_ffi_checksum_func_insertion_slot(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_original_target(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_restore_queue(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_resume_point(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_shuffled_slots(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_skip_slot(
+    ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_url(
@@ -1093,6 +1105,18 @@ external fun uniffi_iey_ffi_fn_func_recent_order(`ids`: RustBuffer.ByValue,`time
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_insertion_slot(`size`: Int,`anchor`: Int,`next`: Byte,`inOrder`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun uniffi_iey_ffi_fn_func_original_target(`from`: Int,`target`: Int,`movingForward`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Int
+external fun uniffi_iey_ffi_fn_func_restore_queue(`ids`: RustBuffer.ByValue,`song`: Long,`hint`: Int,`radio`: Byte,`slots`: RustBuffer.ByValue,`legacy`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_resume_point(`position`: Long,`duration`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_shuffled_slots(`size`: Int,`current`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_skip_slot(`size`: Int,`current`: Int,`delta`: Int,`radio`: Byte,`inOrder`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Int
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1222,6 +1246,24 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_insertion_slot() != 11472) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_original_target() != 14524) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_restore_queue() != 43330) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_resume_point() != 10215) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_shuffled_slots() != 12106) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_skip_slot() != 1868) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file() != 22636) {
@@ -5965,6 +6007,44 @@ public object FfiConverterTypePlaylistSummary: FfiConverterRustBuffer<PlaylistSu
 
 
 
+data class QueueRestore (
+    val `slot`: kotlin.Int
+    , 
+    val `originals`: List<kotlin.Int>?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeQueueRestore: FfiConverterRustBuffer<QueueRestore> {
+    override fun read(buf: ByteBuffer): QueueRestore {
+        return QueueRestore(
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalSequenceInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: QueueRestore) = (
+            FfiConverterInt.allocationSize(value.`slot`) +
+            FfiConverterOptionalSequenceInt.allocationSize(value.`originals`)
+    )
+
+    override fun write(value: QueueRestore, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`slot`, buf)
+            FfiConverterOptionalSequenceInt.write(value.`originals`, buf)
+    }
+}
+
+
+
 data class RecentOrder (
     val `current`: List<kotlin.UInt>
     , 
@@ -6036,6 +6116,44 @@ public object FfiConverterTypeRecentPlay: FfiConverterRustBuffer<RecentPlay> {
     override fun write(value: RecentPlay, buf: ByteBuffer) {
             FfiConverterTypeTrackSummary.write(value.`track`, buf)
             FfiConverterOptionalLong.write(value.`playedAtMs`, buf)
+    }
+}
+
+
+
+data class ResumePoint (
+    val `position`: kotlin.Long
+    , 
+    val `ended`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeResumePoint: FfiConverterRustBuffer<ResumePoint> {
+    override fun read(buf: ByteBuffer): ResumePoint {
+        return ResumePoint(
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ResumePoint) = (
+            FfiConverterLong.allocationSize(value.`position`) +
+            FfiConverterBoolean.allocationSize(value.`ended`)
+    )
+
+    override fun write(value: ResumePoint, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`position`, buf)
+            FfiConverterBoolean.write(value.`ended`, buf)
     }
 }
 
@@ -7528,6 +7646,38 @@ public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteA
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeQueueRestore: FfiConverterRustBuffer<QueueRestore?> {
+    override fun read(buf: ByteBuffer): QueueRestore? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeQueueRestore.read(buf)
+    }
+
+    override fun allocationSize(value: QueueRestore?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeQueueRestore.allocationSize(value)
+        }
+    }
+
+    override fun write(value: QueueRestore?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeQueueRestore.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeTogetherPlay: FfiConverterRustBuffer<TogetherPlay?> {
     override fun read(buf: ByteBuffer): TogetherPlay? {
         if (buf.get().toInt() == 0) {
@@ -7688,6 +7838,38 @@ public object FfiConverterOptionalTypeQuality: FfiConverterRustBuffer<Quality?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceInt.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.Int>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalSequenceULong: FfiConverterRustBuffer<List<kotlin.ULong>?> {
     override fun read(buf: ByteBuffer): List<kotlin.ULong>? {
         if (buf.get().toInt() == 0) {
@@ -7766,6 +7948,34 @@ public object FfiConverterSequenceUInt: FfiConverterRustBuffer<List<kotlin.UInt>
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterUInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
         }
     }
 }
@@ -8356,6 +8566,66 @@ public object FfiConverterMapULongString: FfiConverterRustBuffer<Map<kotlin.ULon
     UniffiLib.uniffi_iey_ffi_fn_func_spectrum_from_pcm16(
     
         FfiConverterUInt.lower(`sampleRate`),FfiConverterByteArray.lower(`pcm`),_status)
+}
+    )
+    }
+    
+ fun `insertionSlot`(`size`: kotlin.Int, `anchor`: kotlin.Int, `next`: kotlin.Boolean, `inOrder`: kotlin.Boolean): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_insertion_slot(
+    
+        FfiConverterInt.lower(`size`),FfiConverterInt.lower(`anchor`),FfiConverterBoolean.lower(`next`),FfiConverterBoolean.lower(`inOrder`),_status)
+}
+    )
+    }
+    
+ fun `originalTarget`(`from`: kotlin.Int, `target`: kotlin.Int, `movingForward`: kotlin.Boolean): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_original_target(
+    
+        FfiConverterInt.lower(`from`),FfiConverterInt.lower(`target`),FfiConverterBoolean.lower(`movingForward`),_status)
+}
+    )
+    }
+    
+ fun `restoreQueue`(`ids`: List<kotlin.ULong>, `song`: kotlin.ULong, `hint`: kotlin.Int, `radio`: kotlin.Boolean, `slots`: List<kotlin.Int>?, `legacy`: List<kotlin.ULong>?): QueueRestore? {
+            return FfiConverterOptionalTypeQueueRestore.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_restore_queue(
+    
+        FfiConverterSequenceULong.lower(`ids`),FfiConverterULong.lower(`song`),FfiConverterInt.lower(`hint`),FfiConverterBoolean.lower(`radio`),FfiConverterOptionalSequenceInt.lower(`slots`),FfiConverterOptionalSequenceULong.lower(`legacy`),_status)
+}
+    )
+    }
+    
+ fun `resumePoint`(`position`: kotlin.Long, `duration`: kotlin.Long): ResumePoint {
+            return FfiConverterTypeResumePoint.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_resume_point(
+    
+        FfiConverterLong.lower(`position`),FfiConverterLong.lower(`duration`),_status)
+}
+    )
+    }
+    
+ fun `shuffledSlots`(`size`: kotlin.Int, `current`: kotlin.Int): List<kotlin.Int> {
+            return FfiConverterSequenceInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_shuffled_slots(
+    
+        FfiConverterInt.lower(`size`),FfiConverterInt.lower(`current`),_status)
+}
+    )
+    }
+    
+ fun `skipSlot`(`size`: kotlin.Int, `current`: kotlin.Int, `delta`: kotlin.Int, `radio`: kotlin.Boolean, `inOrder`: kotlin.Boolean): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_skip_slot(
+    
+        FfiConverterInt.lower(`size`),FfiConverterInt.lower(`current`),FfiConverterInt.lower(`delta`),FfiConverterBoolean.lower(`radio`),FfiConverterBoolean.lower(`inOrder`),_status)
 }
     )
     }

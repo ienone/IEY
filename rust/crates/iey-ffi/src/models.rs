@@ -334,3 +334,15 @@ struct RecentOrder {
     current: Vec<u32>,
     archived: Vec<u32>,
 }
+
+pub use iey_core::queue::{QueueRestore, ResumePoint};
+#[uniffi::remote(Record)]
+struct QueueRestore {
+    slot: i32,
+    originals: Option<Vec<i32>>,
+}
+#[uniffi::remote(Record)]
+struct ResumePoint {
+    position: i64,
+    ended: bool,
+}

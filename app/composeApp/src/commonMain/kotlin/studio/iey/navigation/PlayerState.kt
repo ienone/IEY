@@ -984,13 +984,13 @@ class PlayerState(
 
     private fun restorePlayback(saved: PlaybackSession) {
         val data = saved.queue
-        val slot = saved.head.queueIndex.takeIf { data.tracks.getOrNull(it)?.id == saved.head.songId }
-            ?: data.tracks.indexOfFirst { it.id == saved.head.songId }
-        val song = data.tracks.getOrNull(slot) ?: return
+        val plan = restoreQueue(saved) ?: return
+        val slot = plan.slot
+        val song = data.tracks[slot]
         val radio = data.source == "fm"
         val restored = data.tracks.map(::row)
         val current = restored[slot]
-        val originals = if (radio) null else data.restoreOrder(restored)
+        val originals = plan.originals?.map(restored::get)
         val positions = data.sourcePositions?.takeIf { it.size == restored.size }
         (originals ?: restored).forEachIndexed { index, row -> row.sourceIndex = positions?.get(index) ?: index }
         if (playbackMode == PlaybackMode.Shuffle && originals != null) {
@@ -1018,8 +1018,8 @@ class PlayerState(
         playbackError = null
         lyricsFailed = false
         playing = false
-        positionMs = saved.head.positionMs.coerceIn(0L, song.durationMs.coerceAtLeast(0L))
-        stoppedAtQueueEnd = positionMs > 0 && positionMs == song.durationMs
+        positionMs = plan.position
+        stoppedAtQueueEnd = plan.ended
         resumeSeek = positionMs.takeIf { audio != null && it > 0 && !stoppedAtQueueEnd }
     }
 
@@ -1621,11 +1621,7 @@ class PlayerState(
 
     private fun setPlaybackOrder(order: List<QueueRow>, current: QueueRow?, radio: Boolean) {
         originalOrder = order.takeIf { !radio && playbackMode == PlaybackMode.Shuffle }
-        rows = if (originalOrder == null || current == null) order else order.toMutableList().apply {
-            remove(current)
-            shuffle()
-            add(0, current)
-        }
+        rows = if (originalOrder == null || current == null) order else order.shuffleRows(order.indexOf(current))
         selectedSlot = rows.indexOf(current)
     }
 
@@ -1801,7 +1797,7 @@ class PlayerState(
             }
             val original = originalOrder
             if (original != null) originalOrder = original + added
-            rows += if (original != null) added.shuffled() else added
+            rows += if (original != null) added.shuffleRows() else added
             playlistTracksFetched += page.tracks.size
             if (page.order?.isEmpty() == true) return
         }
@@ -1822,11 +1818,7 @@ class PlayerState(
                     add(0, anchor)
                     index = 0
                 }
-                add(when {
-                    playNext -> index + 1
-                    playbackMode == PlaybackMode.InOrder -> size
-                    else -> index
-                }, added)
+                add(insertionSlot(size, index, playNext, playbackMode == PlaybackMode.InOrder), added)
             }
         }
         if (current == null) {
@@ -1990,14 +1982,8 @@ class PlayerState(
             }
     }
 
-    private fun skipTarget(delta: Int): Int? {
-        if (upcoming.isEmpty()) return null
-        val position = queueIndex.toLong() + delta
-        if (position in upcoming.indices) return position.toInt()
-        if (fmActive) return if (position < 0) 0 else null
-        if (playbackMode == PlaybackMode.InOrder) return null
-        return position.mod(upcoming.size)
-    }
+    private fun skipTarget(delta: Int): Int? =
+        skipSlot(upcoming.size, queueIndex, delta, fmActive, playbackMode == PlaybackMode.InOrder).takeIf { it >= 0 }
 
     internal fun adjacent(delta: Int): TrackSummary? =
         if (together?.multi != null) null else skipTarget(delta)?.takeIf { it != queueIndex }?.let { upcoming[it] }
@@ -2063,7 +2049,7 @@ class PlayerState(
             val from = order.indexOf(next[fromIndex])
             val target = order.indexOf(next[toIndex])
             // Insert on the same side of the target as in the shuffled order.
-            val to = target - (if (from < target) 1 else 0) + (if (fromIndex < toIndex) 1 else 0)
+            val to = originalTarget(from, target, fromIndex < toIndex)
             order.moveRow(from, to)
         }
     }
