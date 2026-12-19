@@ -137,7 +137,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
             val panel = if (roomSheet && !s.reduced) {
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val ime = WindowInsets.ime
-                val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+                val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
                 if (typing) side else side.animateContentSize(MaterialTheme.motionScheme.defaultEffectsSpec())
             } else side
             Column(panel) {

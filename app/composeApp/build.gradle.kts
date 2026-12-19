@@ -15,8 +15,8 @@ kotlin {
     jvm("desktop")
     sourceSets {
         commonMain.dependencies {
-            implementation(libs.foundationBaseline)
-            implementation(libs.materialBaseline)
+            implementation(libs.foundation)
+            implementation(libs.material)
             implementation(libs.adaptiveLayout)
             implementation(libs.materialColorUtilities)
             implementation(libs.datetime)
@@ -31,6 +31,11 @@ kotlin {
         androidMain {
             kotlin.srcDirs(sharedJvm, bindings)
             dependencies {
+                implementation(libs.androidFoundation)
+                implementation(libs.androidAnimation)
+                implementation(libs.androidUi)
+                implementation(libs.androidRuntime)
+                implementation(libs.androidMaterial)
                 implementation(libs.activity)
                 implementation("net.java.dev.jna:jna:5.18.1@aar")
                 implementation(libs.zxing.core)
@@ -49,8 +54,6 @@ kotlin {
                 implementation(libs.coroutines.core)
                 implementation(libs.zxing.core)
                 implementation(compose.desktop.currentOs)
-                implementation(libs.foundation)
-                implementation(libs.material)
             }
         }
         val desktopTest by getting {
@@ -70,7 +73,7 @@ val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(','
     ?: nativeTargets.keys.toList()
 require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
 val androidNdkVersion = "28.2.13676358"
-val androidApiFloor = 26
+val androidApiFloor = 29
 // Android upgrades compare versionCode across both preview and tagged builds.
 val buildNumber = providers.gradleProperty("ieyBuildNumber").orNull?.toInt()
 val revision = providers.environmentVariable("GITHUB_SHA").orNull?.takeIf { it.matches(Regex("[0-9a-f]{40}")) }.orEmpty()
@@ -97,7 +100,7 @@ android {
     buildFeatures { buildConfig = true }
     namespace = "studio.iey"
     testBuildType = "profile"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
@@ -136,6 +139,12 @@ android {
     sourceSets["main"].baselineProfiles.srcDir("src/androidMain/baselineProfiles")
     sourceSets["main"].resources.srcDir("src/commonMain/resources")
     sourceSets["main"].jniLibs.srcDir(rustJniDir.get().asFile)
+}
+
+// Trace state reads/writes only in diagnostics, never in the shipped player.
+dependencies {
+    add("debugImplementation", libs.composeTracing)
+    add("profileImplementation", libs.composeTracing)
 }
 
 val ndkDirectory = androidComponents.sdkComponents.ndkDirectory

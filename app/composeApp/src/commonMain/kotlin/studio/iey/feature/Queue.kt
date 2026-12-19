@@ -176,7 +176,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                         }
                     }
                 }
-                LazyColumn(state = list, modifier = Modifier.weight(1f, fill = !compact || searching).testTag("queue-list")
+                ContentList(state = list, kind = ListContent.Tracks, modifier = Modifier.weight(1f, fill = !compact || searching).testTag("queue-list")
                     .then(if (editing) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {

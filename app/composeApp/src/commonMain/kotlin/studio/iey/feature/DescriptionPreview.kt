@@ -16,7 +16,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 
 @Composable
 internal fun DescriptionPreview(
@@ -45,7 +44,7 @@ internal fun DescriptionPreview(
         DetailOptions(title, "关闭", close, content = body)
     } else {
         val height = minOf(720.dp, LocalWindowInfo.current.containerDpSize.height * .78f)
-        Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = close, properties = overlayDialog) {
             Surface(
                 Modifier.padding(horizontal = 24.dp).widthIn(max = 640.dp).fillMaxWidth().heightIn(max = height),
                 shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh,

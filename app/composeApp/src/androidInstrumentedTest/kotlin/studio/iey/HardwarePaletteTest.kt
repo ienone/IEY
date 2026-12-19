@@ -22,7 +22,10 @@ import studio.iey.feature.listSamplePainter
 
 /** Exercise the production sampler off the main thread on a real hardware bitmap. */
 class HardwarePaletteTest : Instrumentation() {
+    private var reactions = false
+
     override fun onCreate(arguments: Bundle?) {
+        reactions = arguments?.getString("reactions") == "true"
         super.onCreate(arguments)
         start()
     }
@@ -39,6 +42,7 @@ class HardwarePaletteTest : Instrumentation() {
             }
             checkMirrorSampling(hardware, input)
             checkResize()
+            if (reactions) checkReactions()
             finish(Activity.RESULT_OK, Bundle().apply { putString("result", "passed") })
         } catch (e: Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("failure", e.stackTraceToString()) })

@@ -187,7 +187,7 @@ private fun CommentList(s: PlayerState, feed: CommentFeed, scroll: LazyListState
     parent: SongComment? = null, reveal: RowReveal? = null, open: ((SongComment) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val actions = LocalCommentActions.current
-    LazyColumn(state = scroll, modifier = Modifier.fillMaxSize().background(colors.surfaceContainer).testTag(if (parent == null) "comments-list" else "replies-list")) {
+    ContentList(state = scroll, kind = ListContent.Comments, modifier = Modifier.fillMaxSize().background(colors.surfaceContainer).testTag(if (parent == null) "comments-list" else "replies-list")) {
         if (parent == null && actions?.editor?.let { it.target == null } == true) {
             item(key = "new-comment") { InlineCommentEditor(null) }
         }
@@ -312,8 +312,9 @@ private fun CommentButtons(actions: CommentActions?, comment: SongComment, allow
     }
     if (actions == null) Box(Modifier.semantics { contentDescription = "$count 人赞过" }) { LikeCount() }
     else ControlHint(name) {
-        TextButton({ actions.like(comment) }, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp),
-            modifier = Modifier.defaultMinSize(minWidth = 48.dp).semantics {
+        val reaction = rememberReaction(comment.id, comment.liked, colors.primary) { actions.like(comment) }
+        TextButton(reaction.click, enabled = enabled, contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp).then(reaction.effect).semantics {
                 contentDescription = name
                 selected = comment.liked
             }) { LikeCount() }

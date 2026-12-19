@@ -112,8 +112,8 @@ internal fun SharedTransitionScope.NewSongsPage(s: PlayerState, t: IeyDensityTok
         val width = maxWidth - t.gutter * 2
         val songColumns = songColumns(width)
         if (!previewOnly) LocateSong(scroll, s.newSongs, 1, songColumns)
-        LazyColumn(
-            state = scroll,
+        ContentList(
+            state = scroll, kind = ListContent.Tracks,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter,
                 top = if (compact) 12.dp else 16.dp, bottom = t.gutter + dockInset),
         ) {
@@ -142,8 +142,8 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
         val columns = songColumns(maxWidth - t.gutter * 2)
         val gap = if (compact) 12.dp else 16.dp
-        LazyColumn(
-            Modifier.fillMaxSize(), state = scroll,
+        ContentList(
+            Modifier.fillMaxSize(), state = scroll, kind = ListContent.Shelves,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = gap, bottom = t.gutter + dockInset),
         ) {
             if (showSearch) item("search") {

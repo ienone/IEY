@@ -100,16 +100,20 @@ internal fun MenuCount(count: Long) {
 
 @Composable
 internal fun SongMetric(icon: Glyph, count: Long?, label: String, click: () -> Unit,
-    checked: Boolean? = null, player: Boolean = false) {
+    checked: Boolean? = null, player: Boolean = false, trackId: ULong? = null) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         checked == true -> if (player) colors.tertiary else colors.error
         player -> colors.onSurface
         else -> colors.onSurfaceVariant
     }
+    val reaction = if (checked != null && trackId != null) rememberReaction(
+        trackId, checked, if (player) colors.tertiary else colors.error,
+        offset = if (count != null) (-6).dp else 0.dp, click = click
+    ) else null
     val action = if (checked == null) Modifier.clickable(role = Role.Button, onClick = click)
-        else Modifier.toggleable(checked, role = Role.Checkbox) { click() }
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))
+        else Modifier.toggleable(checked, role = Role.Checkbox) { (reaction?.click ?: click)() }
+    Box(Modifier.size(48.dp).then(reaction?.effect ?: Modifier).clip(RoundedCornerShape(12.dp))
         .semantics { contentDescription = label }.then(action), contentAlignment = Alignment.Center) {
         if (count == null) {
             Symbol(icon, Modifier.size(if (player) 25.dp else 23.dp), tint, filled = checked != false)
@@ -176,7 +180,7 @@ internal fun TrackActions(s: PlayerState, song: TrackSummary, open: SongMenuTrig
             val liked = s.isLiked(song.id)
             SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
                 if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
-                { scope.launch { s.favorite(song) } }, checked = liked)
+                { scope.launch { s.favorite(song) } }, checked = liked, trackId = song.id)
         } else if (s.together?.multi == null && s.track?.id != song.id) {
             QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
                 contentDescription = "下一首播放《${song.name}》"

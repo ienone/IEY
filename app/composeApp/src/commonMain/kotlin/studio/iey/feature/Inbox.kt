@@ -101,7 +101,7 @@ internal fun Composer(value: String, change: (String) -> Unit, busy: Boolean, li
     val field = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
     val event = rememberNavigationEventState(NavigationEventInfo.None)
     NavigationBackHandler(event, isBackEnabled = expanded, onBackCompleted = { expanded = false })
     // This panel lives below the field in the same window. A popup takes IME focus on Android.

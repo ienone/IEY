@@ -25,7 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlin.math.floor
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -46,7 +45,7 @@ internal fun LoginDialog(s: PlayerState) {
     val accountFields = remember { LoginAccounts() }
     Dialog(
         onDismissRequest = { if (!submitting) s.dismissLogin() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = overlayDialog,
     ) {
         BoxWithConstraints(Modifier.padding(16.dp).widthIn(max = 740.dp).fillMaxWidth()) {
             val split = maxWidth >= 628.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) && repo is AccountLoginRepository

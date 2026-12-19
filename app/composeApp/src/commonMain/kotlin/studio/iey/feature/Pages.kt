@@ -17,7 +17,6 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
-import androidx.graphics.shapes.Morph
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import kotlinx.coroutines.flow.filterNot
 import studio.iey.data.*
@@ -250,19 +248,11 @@ internal fun TrackRows(
     }
 }
 
-private val coverMorph by lazy { Morph(MaterialShapes.Square, MaterialShapes.Cookie7Sided) }
-
 @Composable
 private fun playbackShape(current: Boolean): Shape {
     val progress = rowProgress(current, MaterialTheme.motionScheme.fastSpatialSpec())
         ?: return MaterialShapes.Square.toShape()
-    return remember(progress) {
-        GenericShape { size, _ ->
-            val path = coverMorph.toPath(progress.value.coerceIn(0f, 1f))
-            path.transform(Matrix().apply { scale(size.width, size.height) })
-            addPath(path)
-        }
-    }
+    return playingCoverShape(progress)
 }
 
 // Components painting their own hover feedback still forward presses, drags and keyboard focus to Material.

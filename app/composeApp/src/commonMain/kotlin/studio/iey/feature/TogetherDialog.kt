@@ -14,7 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.KeyboardOptions
@@ -241,7 +244,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
     }
     val ime = WindowInsets.ime
     val density = LocalDensity.current
-    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
             if (!typing && this@BoxWithConstraints.maxHeight > 310.dp && (LocalMobileUi.current && !LocalSpaciousWindow.current || s.expansionTarget == 0f))
@@ -396,7 +399,8 @@ private fun LobbyRow(icon: Glyph, modifier: Modifier = Modifier, first: Boolean 
 @Composable
 private fun JoinRoom(session: TogetherSession) {
     val scope = rememberCoroutineScope()
-    var link by rememberSaveable(session.invitation) { mutableStateOf(session.invitation?.url().orEmpty()) }
+    val input = key(session.invitation) { rememberTextFieldState(session.invitation?.url().orEmpty()) }
+    val link = input.text.toString()
     val invitation = remember(link) { RoomInvitation.parse(link) }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val invalid = link.isNotBlank() && invitation == null
@@ -408,23 +412,25 @@ private fun JoinRoom(session: TogetherSession) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
     val invalidLink = "没有识别到网易云一起听邀请链接"
-    BasicTextField(link, { link = it.take(4096) }, Modifier.fillMaxWidth().editingPlaybackText()
+    BasicTextField(input, Modifier.fillMaxWidth().editingPlaybackText()
         .onFocusChanged { focused = it.isFocused }.testTag("room-invite")
         .semantics { if (invalid) error(invalidLink) },
-        singleLine = true, textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        inputTransformation = InputTransformation { if (length > 4096) replace(4096, length, "") },
+        textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.onSurface),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { join() }),
-        decorationBox = { input ->
+        onKeyboardAction = { join() },
+        decorator = { field ->
             LobbyRow(Glyph.Link, last = true, focused = focused, trailing = {
                 if (invitation != null) {
                     Button(::join, Modifier.padding(horizontal = 8.dp), enabled = !session.busy) { Text("加入") }
                 } else if (link.isNotEmpty()) {
-                    Action(Glyph.Close, "清空邀请链接", { link = "" }, ActionTone.Ghost, size = 48.dp)
+                    Action(Glyph.Close, "清空邀请链接", { input.clearText() }, ActionTone.Ghost, size = 48.dp)
                 }
             }) {
                 if (link.isEmpty()) Label("粘贴链接加入", MaterialTheme.typography.titleMedium, muted = focused)
-                input()
+                field()
             }
         })
     if (invalid) Label(invalidLink, MaterialTheme.typography.bodySmall, color = colors.error)

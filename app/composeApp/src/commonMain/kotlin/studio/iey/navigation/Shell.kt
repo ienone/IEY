@@ -80,6 +80,7 @@ internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
         val workspace = WorkspaceLayout(currentWindowAdaptiveInfoV2(), window, LocalMobileUi.current)
         CompositionLocalProvider(
             LocalSpaciousWindow provides workspace.spacious,
+            LocalReducedMotion provides s.reduced,
             LocalMotionClock provides rememberWindowMotionClock(LocalMobileUi.current),
             LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s, artworkContext) {

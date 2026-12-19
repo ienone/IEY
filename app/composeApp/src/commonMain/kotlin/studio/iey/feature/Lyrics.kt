@@ -331,7 +331,7 @@ internal fun MusicalPause(label: String, modifier: Modifier, alignment: TextAlig
 internal fun lyricHeadlineStyle(s: PlayerState, compact: Boolean, pinned: Boolean): androidx.compose.ui.text.TextStyle {
     val size = s.lyricSize.scale * if (pinned) 21 else if (compact) 26 else 34
     return MaterialTheme.typography.headlineMedium.copy(textAlign = s.lyricAlignment.alignment, fontSize = size.sp,
-        lineHeight = (size * if (pinned) 1.38f else 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading)
+        lineHeight = (size * if (pinned) 1.38f else 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading).multilingual()
 }
 
 @Composable
@@ -344,10 +344,10 @@ internal fun LyricDetails(s: PlayerState, compact: Boolean, reading: String?, tr
     val opacity = if (s.dark) .66f else .74f
     fun color(alpha: Float) = lerp(ink.copy(alpha = alpha * strength), accent, emphasis)
     if (s.lyricRomanization && reading != null && reading.hasLyricText())
-        Text(reading, detail, textAlign = alignment, color = color(opacity - .03f), style = MaterialTheme.typography.bodyMedium,
+        Text(reading, detail, textAlign = alignment, color = color(opacity - .03f), style = MaterialTheme.typography.bodyMedium.multilingual(),
             fontSize = (scale * if (pinned) 13 else if (compact) 14 else 16).sp, lineHeight = (scale * 20).sp)
     if (s.lyricTranslations && translation != null && translation.hasLyricText())
-        Text(translation, detail, textAlign = alignment, color = color(opacity),
+        Text(translation, detail, textAlign = alignment, color = color(opacity), style = MaterialTheme.typography.bodyLarge.multilingual(),
             fontSize = (scale * if (pinned) 14 else if (compact) 15 else 18).sp,
             lineHeight = (scale * if (compact) 20 else 24).sp)
 }

@@ -236,7 +236,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     }
                 }) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        LazyColumn(Modifier.fillMaxSize().testTag("playlist-scroll"), state = scroll,
+                        ContentList(Modifier.fillMaxSize().testTag("playlist-scroll"), kind = ListContent.Tracks, state = scroll,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             contentPadding = PaddingValues(bottom = gutter + inset)) {
                             item(key = "header") {

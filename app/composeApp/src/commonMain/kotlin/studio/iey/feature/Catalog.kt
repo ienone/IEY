@@ -48,7 +48,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (terms.isNotEmpty()) {
             Label("最近搜索", MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow {
                 terms.forEach { term ->
                     SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Label(term) },
                         icon = { Symbol(Glyph.History, Modifier.size(16.dp)) })
@@ -57,7 +57,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
         }
         if (artists.isNotEmpty()) {
             Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow {
                 artists.forEach { artist ->
                     FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) { Text(artist.name) }
                 }

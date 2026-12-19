@@ -235,7 +235,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                 captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
-                            androidx.compose.animation.AnimatedVisibility(
+                            SnapshotVisibility(
                                 visible = s.isCurrentRow(index, songs, "daily"),
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                                 enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),

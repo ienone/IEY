@@ -122,7 +122,7 @@ internal fun SharedTransitionScope.ArtistSections(
     val header = browser.header
     val bar = with(LocalDensity.current) { collapsed.roundToPx() }
     val covered by remember(header) {
-        derivedStateOf { header.heightOffsetLimit < 0f && header.heightOffset.roundToInt() <= header.heightOffsetLimit }
+        thresholdStateOf { header.heightOffsetLimit < 0f && header.heightOffset.roundToInt() <= header.heightOffsetLimit }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = constraints.maxWidth
@@ -181,9 +181,9 @@ private fun SharedTransitionScope.WideArtistPage(s: PlayerState, detail: Catalog
         ArtistSections(s, detail, browser, select, tokens, dockInset, 56.dp, stacked = false, panel = panel) {
             ArtistHeader(s, detail, photo, "artist/${detail.entry.id}", tokens, panel, photoColors, onPalette)
         }
-        val pinned by remember(browser) { derivedStateOf { browser.header.collapsedFraction >= .99f } }
+        val pinned by remember(browser) { thresholdStateOf { browser.header.collapsedFraction >= .99f } }
         val scope = rememberCoroutineScope()
-        AnimatedVisibility(pinned, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+        SnapshotVisibility(pinned, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
             Surface(color = photoColors?.toolbar ?: MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)

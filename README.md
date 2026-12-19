@@ -46,7 +46,7 @@
 
 | 平台 | 架构 | 安装包 |
 | --- | --- | --- |
-| Android | ARM64 | APK |
+| Android 10 及以上 | ARM64 | APK |
 | macOS | Apple Silicon | DMG |
 | Windows | x64 | MSI |
 | Ubuntu | AMD64 | DEB |

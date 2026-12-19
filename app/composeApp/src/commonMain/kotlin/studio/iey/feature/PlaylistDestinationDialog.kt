@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import studio.iey.data.artist
 import studio.iey.navigation.Feed
@@ -98,7 +97,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
         }
     }
     if (compact) ActionSheet(close, scrimColor = Color.Black.copy(alpha = .46f)) { HoverHost(s, content) }
-    else Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    else Dialog(onDismissRequest = close, properties = overlayDialog) {
         Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
             color = colors.surfaceContainerHigh) { HoverHost(s, content) }
     }

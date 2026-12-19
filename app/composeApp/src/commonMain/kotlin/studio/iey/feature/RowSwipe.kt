@@ -52,7 +52,7 @@ internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCorner
     var fraction by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
 
-    val armed by remember { derivedStateOf { abs(fraction) >= ActionThreshold } }
+    val armed by remember { thresholdStateOf { abs(fraction) >= ActionThreshold } }
     val progress by animateFloatAsState(if (armed) 1f else 0f,
         if (reduced) snap() else spring(dampingRatio = .88f, stiffness = 220f))
     val colors = MaterialTheme.colorScheme

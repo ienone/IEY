@@ -262,14 +262,6 @@ private object MenuFeedbackShape : Shape {
 }
 
 @Composable
-internal fun ChoiceMenuItem(selected: Boolean, text: @Composable () -> Unit, onClick: () -> Unit,
-    modifier: Modifier = Modifier, leadingIcon: (@Composable () -> Unit)? = null) {
-    DropdownMenuItem(selected = selected, text = text, onClick = onClick, shapes = MenuDefaults.itemShapes(),
-        modifier = modifier.heightIn(min = 48.dp), leadingIcon = leadingIcon,
-        selectedLeadingIcon = { SegmentedButtonDefaults.ActiveIcon() })
-}
-
-@Composable
 internal fun IeyMenuItem(
     text: @Composable () -> Unit,
     onClick: () -> Unit,

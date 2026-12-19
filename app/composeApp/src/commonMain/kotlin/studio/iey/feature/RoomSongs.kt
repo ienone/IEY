@@ -37,8 +37,9 @@ internal fun RoomVoteButton(s: PlayerState, session: TogetherSession, entry: Roo
     val scale by animateFloatAsState(if (pending) 1.18f else 1f,
         if (s.reduced) snap() else spring(dampingRatio = .58f, stiffness = 550f), label = "房间歌曲点赞")
     val enabled = !pending && !(queue && voted)
+    val reaction = rememberReaction(entry.businessId, voted, colors.primary) { session.vote(entry, queue) }
     ControlHint(label) {
-        Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape)
+        Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).then(reaction.effect).clip(CircleShape)
             .semantics {
                 contentDescription = label
                 selected = voted
@@ -48,7 +49,7 @@ internal fun RoomVoteButton(s: PlayerState, session: TogetherSession, entry: Roo
                     queue -> "顶歌 $count 次"
                     else -> "共 $count 赞"
                 }
-            }.clickable(enabled = enabled, role = Role.Button) { session.vote(entry, queue) }
+            }.clickable(enabled = enabled, role = Role.Button, onClick = reaction.click)
             .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
             Symbol(Glyph.Thumb, Modifier.size(21.dp).graphicsLayer { scaleX = scale; scaleY = scale },

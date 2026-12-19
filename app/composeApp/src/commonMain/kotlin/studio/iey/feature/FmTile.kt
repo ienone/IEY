@@ -151,7 +151,7 @@ private fun FmTrackActions(
             }
         }
     }
-    FmAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢", if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", colors, liked) {
+    FmAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢", if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", colors, liked, trackId = song.id) {
         scope.launch { s.favorite(song) }
     }
     FmAction(Glyph.Discard, "丢弃这首歌", "丢弃 FM 曲目", colors, enabled = !s.fmLoading) {
@@ -170,8 +170,10 @@ private fun FmAction(
     colors: ColorScheme,
     filled: Boolean = true,
     enabled: Boolean = true,
+    trackId: ULong? = null,
     click: () -> Unit,
 ) {
+    val reaction = trackId?.let { rememberReaction(it, filled, colors.primary, click = click) }
     val ink = if (enabled) colors.onSecondaryContainer else colors.onSecondaryContainer.copy(alpha = .38f)
     val selected = icon == Glyph.Heart && filled
     val interactions = remember { MutableInteractionSource() }
@@ -180,8 +182,9 @@ private fun FmAction(
     val corner by animateDpAsState(if (pressed || selected) 14.dp else 24.dp, MaterialTheme.motionScheme.fastSpatialSpec())
     ControlHint(title) {
         Box(
-            Modifier.size(48.dp)
-                .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button, onClick = click)
+            Modifier.size(48.dp).then(reaction?.effect ?: Modifier)
+                .clickable(interactionSource = interactions, indication = null, enabled = enabled, role = Role.Button,
+                    onClick = reaction?.click ?: click)
                 .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
                 .clip(RoundedCornerShape(corner))
                 .background(if (selected) colors.primary else colors.onSecondaryContainer.copy(alpha = .10f))

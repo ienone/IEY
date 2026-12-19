@@ -152,7 +152,7 @@ internal fun Wave(
     val dragging by interactions.collectIsDraggedAsState()
     val waveScale by animateFloatAsState(if (dragging) 0f else 1f, MaterialTheme.motionScheme.fastSpatialSpec())
     val colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = remaining)
-    Slider(
+    IeySlider(
         value = preview.value ?: fraction().coerceIn(0f, 1f),
         onValueChange = { preview.value = it },
         onValueChangeFinished = { preview.value?.let(seek); preview.value = null },
@@ -392,8 +392,8 @@ internal fun NowPlayingStage(
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = if (pager == null) focus.coerceIn(0f, 1f) else 0f
-        val showCover by remember(pager) { derivedStateOf { pager == null || abs(pager.page) < 1f } }
-        val showLyrics by remember(pager) { derivedStateOf { pager != null && pager.page > 0f && pager.page < 2f } }
+        val showCover by remember(pager) { thresholdStateOf { pager == null || abs(pager.page) < 1f } }
+        val showLyrics by remember(pager) { thresholdStateOf { pager != null && pager.page > 0f && pager.page < 2f } }
         val inRoom = s.together?.room != null
         val roomSpace = if (singlePhone && inRoom && !landscape) 64.dp else 0.dp
         val stageHeight = expandedHeight - roomSpace
@@ -643,8 +643,8 @@ internal fun NowPlayingStage(
         }
         if (pager != null) {
             PreparePhoneQueue(s, pager)
-            val queueVisible by remember(pager) { derivedStateOf { pager.page < 0f } }
-            val detailVisible by remember(pager) { derivedStateOf { pager.page > 1f } }
+            val queueVisible by remember(pager) { thresholdStateOf { pager.page < 0f } }
+            val detailVisible by remember(pager) { thresholdStateOf { pager.page > 1f } }
             val area = Modifier.fillMaxSize().padding(top = safeTop + 48.dp, bottom = bottomInset + roomSpace)
             if (queueVisible) phoneState?.SaveableStateProvider("queue") {
                 QueueContent(s, area.pageLayer(pager, -1, pagePixels), phone = true)
@@ -1021,7 +1021,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
                 visible.forEach { tool -> key(tool) {
                     val item = actions.getValue(tool)
                     if (tool == PlayerTool.Favorite) {
-                        SongMetric(item.icon, hearts, "喜欢这首歌", item.click, checked = liked, player = true)
+                        SongMetric(item.icon, hearts, "喜欢这首歌", item.click, checked = liked, player = true, trackId = current.id)
                     } else if (tool == PlayerTool.Comments) {
                         SongMetric(item.icon, comments, item.label, item.click, player = true)
                     } else Box {
@@ -1309,7 +1309,7 @@ private fun FloatingPlayerDock(s: PlayerState, morph: Float, phase: () -> Float,
                 }
             }
             val liked = s.isLiked(song.id)
-            if (roomy && !song.id.isDeviceSong) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked) {
+            if (roomy && !song.id.isDeviceSong) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked, trackId = song.id) {
                 scope.launch { s.favorite() }
             }
             if (roomy) ElapsedTime(s, preview, inDock = true)
@@ -1407,7 +1407,7 @@ private fun VolumePopup(s: PlayerState, close: () -> Unit) {
         ) {
             Action(icon, if (s.volume == 0f) "取消静音" else "静音", s::toggleMute,
                 tone = ActionTone.Ghost, size = 44.dp)
-            Slider(
+            IeySlider(
                 value = s.volume,
                 onValueChange = s::adjustVolume,
                 onValueChangeFinished = s::saveVolume,
@@ -1421,10 +1421,12 @@ private fun VolumePopup(s: PlayerState, close: () -> Unit) {
 }
 
 @Composable
-private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, modifier: Modifier = Modifier, click: () -> Unit) {
+private fun DockAction(icon: Glyph, label: String, filled: Boolean = true, modifier: Modifier = Modifier,
+    trackId: ULong? = null, click: () -> Unit) {
+    val reaction = trackId?.let { rememberReaction(it, filled, MaterialTheme.colorScheme.tertiary, click = click) }
     ControlHint(label) {
-        QuietIconButton(onClick = click,
-            modifier = modifier.size(48.dp).semantics { contentDescription = label }) {
+        QuietIconButton(onClick = reaction?.click ?: click,
+            modifier = modifier.size(48.dp).then(reaction?.effect ?: Modifier).semantics { contentDescription = label }) {
             val colors = MaterialTheme.colorScheme
             Symbol(icon, Modifier.size(24.dp), if (icon == Glyph.Heart && filled) colors.tertiary else colors.onSurface, filled)
         }

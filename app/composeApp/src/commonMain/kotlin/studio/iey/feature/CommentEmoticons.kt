@@ -41,7 +41,7 @@ internal fun CommentBody(text: String, modifier: Modifier = Modifier, style: Tex
     val display = remember(text) {
         if ('[' !in text) text else token.replace(text) { emoticons[it.groupValues[1]] ?: it.value }
     }
-    Text(display, modifier, color = color, style = style, maxLines = maxLines, overflow = overflow, onTextLayout = onTextLayout)
+    Text(display, modifier, color = color, style = style.multilingual(), maxLines = maxLines, overflow = overflow, onTextLayout = onTextLayout)
 }
 
 @Composable
@@ -52,8 +52,8 @@ internal fun CommentEmoticonButton(enabled: Boolean, insert: (String) -> Unit) {
             Icon(Glyph.Mood.vector(false), "表情", Modifier.size(22.dp))
         }
         IeyMenu(open, { open = false }, Modifier.width(264.dp).heightIn(max = 248.dp)) {
-            for (row in emoticons.entries.chunked(6)) Row {
-                for ((name, symbol) in row) ControlHint(name) {
+            EmoticonGrid { name, symbol ->
+                ControlHint(name) {
                     QuietIconButton({
                         open = false
                         insert("[$name]")

@@ -19,7 +19,7 @@ internal fun EqualizerControls(s: PlayerState) {
         "人声" to listOf(-2, 0, 3, 2, 0), "明亮" to listOf(0, 0, 1, 3, 4))
     SettingsGroup("均衡器") {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             presets.forEach { (label, bands) ->
                 FilterChip(settings.bands == bands, { s.equalize(settings.copy(bands = bands)) }, { Text(label) })
             }
@@ -29,7 +29,7 @@ internal fun EqualizerControls(s: PlayerState) {
             val value = if (balance) settings.balance else settings.bands[i]
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label(label, modifier = Modifier.width(64.dp))
-                Slider(value.toFloat(), { raw ->
+                IeySlider(value.toFloat(), { raw ->
                     val next = raw.roundToInt()
                     s.equalize(if (balance) settings.copy(balance = next) else
                         settings.copy(bands = settings.bands.toMutableList().apply { this[i] = next }), save = false)

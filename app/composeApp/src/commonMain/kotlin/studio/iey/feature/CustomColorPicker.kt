@@ -103,7 +103,7 @@ internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
             drawCircle(Color.Black, 9.dp.toPx(), point, style = Stroke(3.dp.toPx()))
             drawCircle(Color.White, 9.dp.toPx(), point, style = Stroke(2.dp.toPx()))
         }
-        Slider(
+        IeySlider(
             value = hsv.hue, onValueChange = { pick(hsv.copy(hue = it)) }, valueRange = 0f..360f,
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = "色相" },
             track = {
