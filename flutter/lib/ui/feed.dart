@@ -3,12 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
-import 'collection.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
-import 'manager.dart';
+import 'bookmark.dart';
 import 'search.dart';
-import '../core/preferences.dart';
 import 'library.dart';
 import 'workspace.dart';
 
@@ -25,10 +23,8 @@ class _FeedState extends State<Feed> {
   late final args = Json.of(widget.page.args);
   List<Track> rows = const [];
   List<Json> items = const [];
-  Json? summary, detail;
-  bool managing = false;
+  Json? detail;
   List<String>? labels;
-  List<int> playlistIds = const [];
   String? description, error;
   int generation = 0, offset = 0;
   bool more = false, loading = true;
@@ -57,7 +53,6 @@ class _FeedState extends State<Feed> {
       loading = true;
       if (!append) {
         rows = const [];
-        playlistIds = const [];
         items = const [];
         offset = 0;
         more = false;
@@ -71,25 +66,13 @@ class _FeedState extends State<Feed> {
       final List<Track> songs;
       List<Json> cards = const [];
       bool next = false;
-      if (kind == 'playlist' && append && playlistIds.isNotEmpty) {
-        songs = tracks(
-          await library('playlist_songs', {
-            'ids': playlistIds.skip(offset).take(100).toList(),
-          }),
-        );
-        next = offset + 100 < playlistIds.length;
-      } else if (kind == 'search' &&
+      if (kind == 'search' &&
           ['song', 'all'].contains(args['kind']) &&
           offset == 0) {
         songs = await widget.catalog.songs(query: args['query']);
         next = songs.length == 50;
       } else {
-        final data = kind == 'playlist' && offset == 0
-            ? await context
-                  .getInheritedWidgetOfExactType<Workspace>()!
-                  .session
-                  .firstPage(args['id'])
-            : await library(kind == 'releases' ? 'new' : kind, fields);
+        final data = await library(kind == 'releases' ? 'new' : kind, fields);
         if (!mounted || attempt != generation) return;
         if (kind == 'listener') {
           detail = data as Json;
@@ -138,13 +121,8 @@ class _FeedState extends State<Feed> {
             }
           }
           songs = tracks(data['tracks']);
-          if (kind == 'album' || kind == 'artist') {
+          if (kind == 'artist') {
             detail = data;
-            description = data['description'];
-          } else if (kind == 'playlist') {
-            playlistIds = (data['ids'] as List?)?.cast<int>() ?? const [];
-            next = offset + 100 < data['total'];
-            summary = data['summary'];
             description = data['description'];
           } else if (kind == 'record') {
             labels = [for (final count in data['counts']) '$count 次'];
@@ -167,11 +145,7 @@ class _FeedState extends State<Feed> {
         rows = append ? [...rows, ...songs] : songs;
         items = append ? [...items, ...cards] : cards;
         more = next;
-        offset += kind == 'inbox'
-            ? cards.length
-            : kind == 'playlist'
-            ? 100
-            : 50;
+        offset += kind == 'inbox' ? cards.length : 50;
       });
     } catch (e) {
       if (mounted && attempt == generation) {
@@ -235,12 +209,6 @@ class _FeedState extends State<Feed> {
 
   Widget toolbar(Workspace w) {
     final s = w.session;
-    final item = summary ?? args['item'] as Json?;
-    final mine =
-        item != null &&
-        item['owner'] == s.id &&
-        s.id != null &&
-        kind == 'playlist';
     Widget choices(String key, Map<dynamic, String> values) => Wrap(
       spacing: 6,
       runSpacing: 4,
@@ -257,8 +225,6 @@ class _FeedState extends State<Feed> {
           ),
       ],
     );
-    final prefs = Prefs.of(context);
-    final pinned = prefs.pins.contains(args['id']);
     final controls = <Widget>[
       if (kind == 'listener' && detail != null) ...[
         if (detail!['signature'] != null) Text(detail!['signature']),
@@ -276,53 +242,7 @@ class _FeedState extends State<Feed> {
             }),
           ),
       ],
-      if (kind == 'playlist' && item != null) ...[
-        if (item['owner'] != null && item['by'] != null)
-          TextButton(
-            onPressed: () =>
-                w.go('listener', item['by'], {'id': item['owner']}),
-            child: Text(item['by']),
-          ),
-        if (s.id != null && s.lists.any((p) => p['id'] == args['id']))
-          TextButton.icon(
-            onPressed: () => prefs.pin(args['id']),
-            icon: Icon(pinned ? Icons.push_pin : Icons.push_pin_outlined),
-            label: Text(pinned ? '取消固定' : '固定歌单'),
-          ),
-        if (s.id != null && rows.isNotEmpty)
-          TextButton(
-            onPressed: managing || loading
-                ? null
-                : () async {
-                    setState(() => managing = true);
-                    final before = rows;
-                    try {
-                      final all = await loadTail(
-                        before,
-                        playlistIds.skip(offset).toList(),
-                      );
-                      if (!mounted || before != rows) return;
-                      final changed = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => PlaylistManager(
-                          s,
-                          args['id'],
-                          all,
-                          mine && item['favorites'] != true,
-                        ),
-                      );
-                      if (mounted && changed == true) await load();
-                    } catch (e) {
-                      if (mounted) message(context, e.toString());
-                    } finally {
-                      if (mounted) setState(() => managing = false);
-                    }
-                  },
-            child: Text(managing ? '正在加载全部歌曲…' : '批量管理'),
-          ),
-      ],
-      if (['artist', 'album', 'playlist', 'single'].contains(kind))
+      if (kind == 'artist' || kind == 'single')
         IconButton(
           tooltip: '复制链接',
           onPressed: () =>
@@ -375,49 +295,8 @@ class _FeedState extends State<Feed> {
           }),
           child: const Text('查看专辑'),
         ),
-      if (mine && item['favorites'] != true) ...[
-        TextButton(
-          onPressed: () async {
-            if (await editList(
-                  context,
-                  s,
-                  item: item,
-                  description: description,
-                ) &&
-                mounted) {
-              await load();
-            }
-          },
-          child: const Text('编辑歌单'),
-        ),
-        TextButton(
-          onPressed: () async {
-            if (await confirm(
-                  context,
-                  '删除歌单？',
-                  '将从账号中删除「${item['title']}」，此操作不可撤销。',
-                ) &&
-                mounted) {
-              final ok = await perform(context, () async {
-                await s.change('delete', {'id': args['id']});
-                await s.refresh();
-              });
-              if (ok && mounted) w.back();
-            }
-          },
-          child: const Text('删除歌单'),
-        ),
-      ],
-      if (s.id != null &&
-          !mine &&
-          ['playlist', 'artist', 'album'].contains(kind))
-        _Save(
-          kind: kind,
-          id: args['id'],
-          saved: kind == 'playlist'
-              ? s.lists.any((p) => p['id'] == args['id'])
-              : null,
-        ),
+      if (s.id != null && kind == 'artist')
+        BookmarkAction(kind: kind, id: args['id'], saved: null),
       if (kind == 'fm')
         choices('mode', {
           'default': '默认',
@@ -593,11 +472,7 @@ class _FeedState extends State<Feed> {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final title =
-        summary?['title'] ??
-        detail?['title'] ??
-        detail?['name'] ??
-        widget.page.title;
+    final title = detail?['title'] ?? detail?['name'] ?? widget.page.title;
     final empty = loading
         ? const Busy()
         : error != null
@@ -650,74 +525,6 @@ class _FeedState extends State<Feed> {
       empty: empty,
       refresh: () => load(),
       sourceArgs: args,
-      remaining: playlistIds.isEmpty
-          ? const []
-          : playlistIds.skip(offset).toList(),
-    );
-  }
-}
-
-class _Save extends StatefulWidget {
-  const _Save({required this.kind, required this.id, required this.saved});
-  final String kind;
-  final int id;
-  final bool? saved;
-  @override
-  State<_Save> createState() => _SaveState();
-}
-
-class _SaveState extends State<_Save> {
-  late bool? saved = widget.saved;
-  bool busy = false;
-  @override
-  void initState() {
-    super.initState();
-    if (saved == null) check();
-  }
-
-  Future<void> check() async {
-    try {
-      final result = await library('saved', {
-        'id': widget.id,
-        'kind': widget.kind,
-      });
-      if (mounted) setState(() => saved = result as bool);
-    } catch (_) {
-      if (mounted) setState(() => failed = true);
-    }
-  }
-
-  bool failed = false;
-  @override
-  Widget build(BuildContext context) {
-    final session = Workspace.of(context).session;
-    if (saved == null) {
-      return failed
-          ? TextButton(onPressed: check, child: const Text('重查收藏状态'))
-          : const SizedBox();
-    }
-    return FilledButton.tonal(
-      onPressed: busy
-          ? null
-          : () async {
-              if (saved! &&
-                  !await confirm(context, '取消收藏？', '将从个人音乐库中移除这项收藏。')) {
-                return;
-              }
-              if (!context.mounted) return;
-              setState(() => busy = true);
-              await perform(context, () async {
-                await session.change('save', {
-                  'kind': widget.kind,
-                  'id': widget.id,
-                  'saved': !saved!,
-                });
-                if (mounted) setState(() => saved = !saved!);
-                if (widget.kind == 'playlist') await session.refresh();
-              });
-              if (mounted) setState(() => busy = false);
-            },
-      child: Text(saved! ? '取消收藏' : '收藏'),
     );
   }
 }

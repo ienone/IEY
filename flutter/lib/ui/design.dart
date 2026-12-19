@@ -259,3 +259,20 @@ class CoverTheme extends StatelessWidget {
     },
   );
 }
+
+String releaseDate(int published) {
+  final date = DateTime.fromMillisecondsSinceEpoch(
+    published,
+    isUtc: true,
+  ).add(const Duration(hours: 8));
+  return '${date.year}年${date.month}月${date.day}日';
+}
+
+String listeningDuration(int seconds) {
+  if (seconds == 0) return '0 分钟';
+  if (seconds < 60) return '$seconds 秒';
+  final minutes = seconds ~/ 60;
+  if (minutes < 60) return '$minutes 分钟';
+  final hours = minutes ~/ 60;
+  return minutes % 60 == 0 ? '$hours 小时' : '$hours 小时 ${minutes % 60} 分钟';
+}

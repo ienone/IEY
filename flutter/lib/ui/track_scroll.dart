@@ -1,0 +1,60 @@
+import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+
+import '../core/catalog.dart';
+import 'navigation.dart';
+
+int songIndex(SongLocation target, List<Track> songs) {
+  final at = target.at, song = target.song;
+  bool matches(Track t) =>
+      song.id == null ? t.path == song.path : t.id == song.id;
+  if (at >= 0 && at < songs.length && matches(songs[at])) return at;
+  return songs.indexWhere(matches);
+}
+
+/// Locate the exact occurrence, even when the title wraps or a header changes
+/// height. Use the already-laid-out rows to approach a distant index, then let
+/// the viewport position the actual render box.
+class TrackScroll extends ScrollController {
+  final rowsKey = GlobalKey();
+  void locate(PageVisit? visit, List<Track> songs, {bool more = false}) {
+    final target = visit?.locate;
+    if (target == null) return;
+    final index = songIndex(target, songs);
+    if (index < 0 && more) return;
+    visit!.locate = null;
+    if (index >= 0) _reveal(index, 0);
+  }
+
+  void _reveal(int index, int attempt) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!hasClients || positions.length != 1) return;
+      final sliver = rowsKey.currentContext?.findRenderObject();
+      if (sliver is! RenderSliverMultiBoxAdaptor) return;
+      final first = sliver.firstChild;
+      if (first == null) return;
+      for (RenderBox? row = first; row != null; row = sliver.childAfter(row)) {
+        if (sliver.indexOf(row) == index) {
+          position.ensureVisible(row, alignment: .12);
+          return;
+        }
+      }
+      final last = sliver.lastChild!;
+      final viewport = RenderAbstractViewport.of(first);
+      final start = viewport.getOffsetToReveal(first, .12).offset;
+      final height =
+          (sliver.childScrollOffset(last)! +
+              last.size.height -
+              sliver.childScrollOffset(first)!) /
+          (sliver.indexOf(last) - sliver.indexOf(first) + 1);
+      final estimate = start + height * (index - sliver.indexOf(first));
+      final next = estimate.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (next == offset || attempt >= 5) return;
+      jumpTo(next);
+      _reveal(index, attempt + 1);
+    });
+  }
+}

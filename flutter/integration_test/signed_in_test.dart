@@ -90,11 +90,11 @@ void main() {
       shell.go('playlist', owned['title'], {'id': owned['id'], 'item': owned});
       await tester.pump();
       await visible(find.text('播放全部'));
-      await tester.tap(find.byTooltip('列表内查找'));
-      await visible(find.byTooltip('结束查找'));
-      await tester.tap(find.byTooltip('结束查找'));
+      await tester.tap(find.byTooltip('歌单内查找和排序'));
+      await visible(find.byTooltip('退出歌单查找'));
+      await tester.tap(find.byTooltip('退出歌单查找'));
       await tester.pump();
-      await tester.tap(find.text('批量管理'));
+      await tester.tap(find.text('管理'));
       await visible(find.text('全选'));
       await tester.tap(find.text('全选'));
       await visible(find.text('取消全选'));

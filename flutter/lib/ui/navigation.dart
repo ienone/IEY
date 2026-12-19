@@ -1,10 +1,27 @@
 import 'package:flutter/foundation.dart' show mapEquals;
-import 'package:flutter/widgets.dart' show PageStorageBucket;
+import 'package:flutter/widgets.dart' show PageStorageBucket, VoidCallback;
 
 import '../core/native.dart';
+import '../core/catalog.dart';
+import '../core/timeline.dart';
+
+typedef ListeningReturn = ({
+  bool expanded,
+  String? pane,
+  Track? song,
+  PageStorageBucket storage,
+});
+typedef SongLocation = ({Track song, int at, String filter});
 
 class Destination {
-  const Destination(this.kind, this.title, [this.args = const {}]);
+  const Destination(this.kind, this.title, [this.args = const {}])
+    : locate = null;
+  Destination.source(PlaySource source, Track song, int index)
+    : kind = source.kind,
+      title = source.title,
+      args = source.args,
+      locate = (song: song, at: index, filter: source.filter);
+  final SongLocation? locate;
   final String kind, title;
   final Json args;
 
@@ -20,9 +37,12 @@ class Destination {
 /// Like PageVisit.kt, a visit survives while present in a tab or desktop history.
 /// Store scroll offsets and data here, never the detached widget or render tree.
 class PageVisit {
-  PageVisit(this.page);
+  PageVisit(this.page, {this.listening}) : locate = page.locate;
+  final ListeningReturn? listening;
+  SongLocation? locate;
   final Destination page;
   final storage = PageStorageBucket();
+  VoidCallback? onBack;
   final _data = <Type, Object>{};
   T remember<T extends Object>(T Function() create) =>
       _data.putIfAbsent(T, create) as T;
@@ -56,11 +76,13 @@ class MusicNavigation {
     _stacks[owner] = location.visits;
   }
 
-  void open(Destination target) {
+  void open(Destination target, {ListeningReturn? listening}) {
     final tab = _stacks.containsKey(target.kind);
-    if (tab
-        ? owner == target.kind && _current.length == 1
-        : entry.page.sameRoute(target)) {
+    if (listening == null &&
+        target.locate == null &&
+        (tab
+            ? owner == target.kind && _current.length == 1
+            : entry.page.sameRoute(target))) {
       return;
     }
     _record(_past);
@@ -69,7 +91,7 @@ class MusicNavigation {
       if (owner == target.kind) _current.removeRange(1, _current.length);
       owner = target.kind;
     } else {
-      _current.add(PageVisit(target));
+      _current.add(PageVisit(target, listening: listening));
     }
   }
 

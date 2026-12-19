@@ -49,15 +49,6 @@ Future<void> saveSongs(
   if (context.mounted) message(context, '已保存到歌单');
 }
 
-Future<List<Track>> loadTail(List<Track> rows, List<int> remaining) async {
-  final all = [...rows];
-  for (int i = 0; i < remaining.length; i += 500) {
-    final ids = remaining.skip(i).take(500).toList();
-    all.addAll(tracks(await library('playlist_songs', {'ids': ids})));
-  }
-  return all;
-}
-
 class PlaylistManager extends StatefulWidget {
   const PlaylistManager(
     this.session,

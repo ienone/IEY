@@ -5,8 +5,7 @@ import '../core/native.dart';
 import '../core/player.dart';
 import 'design.dart';
 import 'workspace.dart';
-import 'actions.dart';
-import 'manager.dart';
+import 'track_row.dart';
 
 class Library extends StatelessWidget {
   const Library({
@@ -54,7 +53,6 @@ class TrackList extends StatefulWidget {
     this.footer,
     this.labels,
     this.refresh,
-    this.remaining = const [],
     this.sourceArgs,
   });
   final String title;
@@ -64,53 +62,24 @@ class TrackList extends StatefulWidget {
   final Widget? header, footer;
   final List<String>? labels;
   final VoidCallback? refresh;
-  final List<int> remaining;
   final Json? sourceArgs;
   @override
   State<TrackList> createState() => _TrackListState();
 }
 
 class _TrackListState extends State<TrackList> {
-  bool filtering = false, loading = false;
+  bool filtering = false;
   String query = '', sort = '默认';
-  List<Track>? all;
-  @override
-  void didUpdateWidget(TrackList old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.rows, widget.rows)) all = null;
-  }
-
-  Future<void> filter() async {
-    if (filtering) {
-      setState(() {
-        filtering = false;
-        query = '';
-        sort = '默认';
-      });
-      return;
-    }
-    if (all == null && widget.remaining.isNotEmpty) {
-      final before = widget.rows;
-      setState(() => loading = true);
-      try {
-        final loaded = await loadTail(before, widget.remaining);
-        if (!mounted || widget.rows != before) return;
-        all = loaded;
-      } catch (e) {
-        if (mounted) message(context, '无法加载完整歌单，请重试');
-        return;
-      } finally {
-        if (mounted) setState(() => loading = false);
-      }
-    }
-    setState(() => filtering = true);
-  }
+  void filter() => setState(() {
+    filtering = !filtering;
+    query = '';
+    sort = '默认';
+  });
 
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final large = MediaQuery.textScalerOf(context).scale(14) > 18;
     final full = MediaQuery.sizeOf(context).width > 970 && !large;
 
@@ -121,7 +90,7 @@ class _TrackListState extends State<TrackList> {
     final labels = widget.labels;
     final refresh = widget.refresh;
     final empty = filtering ? const Notice('没有匹配的歌曲') : widget.empty;
-    final base = filtering ? all ?? widget.rows : widget.rows;
+    final base = widget.rows;
     final slots = filtering
         ? [
             for (final (i, t) in base.indexed)
@@ -144,7 +113,6 @@ class _TrackListState extends State<TrackList> {
       });
     }
     final rows = slots == null ? base : [for (final i in slots) base[i]];
-    final remaining = filtering ? const <int>[] : widget.remaining;
     final padding = full ? 24.0 : 14.0;
     final origin = PlaySource(
       w.page.kind,
@@ -154,111 +122,15 @@ class _TrackListState extends State<TrackList> {
     );
     final resume = player.owns(origin);
     final playing = resume && player.playing;
-    void choose({int? index, bool shuffle = false}) => player.fromSource(
-      origin,
+    void choose({int? index, bool shuffle = false}) =>
+        player.fromSource(origin, rows, at: index, shuffle: shuffle);
+    Widget row(BuildContext context, int i) => TrackRow(
       rows,
-      at: index,
-      shuffle: shuffle,
-      remaining: remaining,
+      i,
+      origin,
+      label: labels?[slots?[i] ?? i],
+      refresh: refresh,
     );
-    Widget row(BuildContext context, int i) {
-      final song = rows[i];
-      final menuKey = GlobalKey<PopupMenuButtonState<String>>();
-      final slot = slots?[i] ?? i;
-      final active = player.currentRow(origin, rows, i);
-      return Padding(
-        key: ValueKey((song, i)),
-        padding: const EdgeInsets.only(bottom: 3),
-        child: Material(
-          color: active
-              ? colors.secondaryContainer
-              : colors.surfaceContainerLow,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(i == 0 ? 22 : 5),
-            bottom: Radius.circular(i == rows.length - 1 ? 22 : 5),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => choose(index: i),
-            onSecondaryTap: () => menuKey.currentState?.showButtonMenu(),
-            onLongPress: () => menuKey.currentState?.showButtonMenu(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
-                children: [
-                  Artwork(song.cover, size: 46),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: active ? colors.onSecondaryContainer : null,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        Text(
-                          song.artist,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (full || labels != null)
-                    Expanded(
-                      flex: 3,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          labels?[slot] ?? song.album,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (active)
-                    Icon(
-                      player.playing
-                          ? Icons.equalizer_rounded
-                          : Icons.music_note_rounded,
-                      color: colors.primary,
-                    ),
-                  if (song.id != null && !large) Heart(song, withCount: full),
-                  if (song.duration > 0 && !large)
-                    SizedBox(
-                      width: 54,
-                      child: Text(
-                        timeLabel(song.duration),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelLarge,
-                      ),
-                    ),
-                  SongActions(
-                    song: song,
-                    index: slot,
-                    refresh: refresh,
-                    menuKey: menuKey,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     return CustomScrollView(
       key: PageStorageKey(title),
       slivers: [
@@ -293,7 +165,6 @@ class _TrackListState extends State<TrackList> {
                       Text('${rows.length} 首'),
                     ],
                   ),
-                if (loading) const LinearProgressIndicator(),
                 Row(
                   children: [
                     Expanded(
@@ -309,7 +180,7 @@ class _TrackListState extends State<TrackList> {
                     if (base.isNotEmpty || filtering)
                       IconButton(
                         tooltip: filtering ? '结束查找' : '列表内查找',
-                        onPressed: loading ? null : filter,
+                        onPressed: filter,
                         icon: Icon(
                           filtering ? Icons.close : Icons.manage_search_rounded,
                         ),

@@ -69,7 +69,12 @@ class SongActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
     final s = w.session;
-    final current = w.page.args['item'] as Json?;
+    final current = w.page.kind == 'playlist'
+        ? s.lists
+                  .where((item) => item['id'] == w.page.args['id'])
+                  .firstOrNull ??
+              w.page.args['item'] as Json?
+        : null;
     final mine =
         !playback &&
         current != null &&

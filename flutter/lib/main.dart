@@ -20,6 +20,7 @@ import 'ui/discovery.dart';
 import 'ui/playlist_browser.dart';
 import 'ui/home.dart';
 import 'ui/library.dart';
+import 'ui/record_page.dart';
 import 'ui/queue.dart';
 import 'ui/login.dart';
 import 'ui/now_playing.dart';
@@ -221,6 +222,7 @@ class _HomeState extends State<Home> {
             player.track == null &&
             navigation.starting;
         dock = null;
+        paneStorage = PageStorageBucket();
         inspected = null;
         expanded = false;
         displayedUser = session.id;
@@ -265,10 +267,18 @@ class _HomeState extends State<Home> {
       });
       return;
     }
+    final listening = (expanded || overlay) && target.locate == null
+        ? (
+            expanded: expanded,
+            pane: dock,
+            song: inspected ?? player.track,
+            storage: paneStorage,
+          )
+        : null;
     if (expanded) expand(false);
     if (overlay) closeDock();
     setState(() {
-      navigation.open(target);
+      navigation.open(target, listening: listening);
       syncSearch();
     });
   }
@@ -282,10 +292,23 @@ class _HomeState extends State<Home> {
       expand(false);
       return;
     }
+    final close = navigation.entry.onBack;
+    if (close != null) return close();
     if (!navigation.canBack) return;
     focus.unfocus();
     setState(() {
+      final origin = navigation.entry.listening;
       navigation.back();
+      if (origin != null) {
+        expanded = origin.expanded && player.track != null;
+        dock = origin.pane;
+        paneStorage = origin.storage;
+        inspected =
+            const {'details', 'comments'}.contains(dock) &&
+                origin.song?.id != player.track?.id
+            ? origin.song
+            : null;
+      }
       syncSearch();
     });
   }
@@ -404,6 +427,7 @@ class _HomeState extends State<Home> {
     super.dispose();
   }
 
+  var paneStorage = PageStorageBucket();
   String? dock;
   Track? inspected;
   bool expanded = false;
@@ -419,6 +443,7 @@ class _HomeState extends State<Home> {
 
   void closeDock() => setState(() {
     dock = null;
+    paneStorage = PageStorageBucket();
     inspected = null;
   });
   void toggleDock() {
@@ -558,14 +583,17 @@ class _HomeState extends State<Home> {
               data: MediaQuery.of(context).copyWith(
                 size: Size(paneWidth, MediaQuery.sizeOf(context).height),
               ),
-              child: ListeningPane(
-                selected: selected,
-                song: target,
-                catalog: widget.catalog,
-                pinned: pinned,
-                canPin: canPin,
-                close: closeDock,
-                choose: (value) => setState(() => dock = value),
+              child: PageStorage(
+                bucket: paneStorage,
+                child: ListeningPane(
+                  selected: selected,
+                  song: target,
+                  catalog: widget.catalog,
+                  pinned: pinned,
+                  canPin: canPin,
+                  close: closeDock,
+                  choose: (value) => setState(() => dock = value),
+                ),
               ),
             ),
           ),
@@ -593,6 +621,9 @@ class _HomeState extends State<Home> {
             ),
           ),
         );
+      case 'playlist':
+      case 'album':
+        return const RecordPage();
       case 'daily':
         return Library(
           title: session.id == null ? '推荐新歌' : '每日推荐',
@@ -808,7 +839,8 @@ class _HomeState extends State<Home> {
             closeDock();
           } else if (expanded) {
             expand(false);
-          } else if (['queue', 'comments', 'settings'].contains(page.kind)) {
+          } else if (navigation.entry.onBack != null ||
+              ['queue', 'comments', 'settings'].contains(page.kind)) {
             back();
           }
         },

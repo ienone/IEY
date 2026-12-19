@@ -155,27 +155,31 @@ class _MarqueeState extends State<_Marquee>
                   child: ExcludeSemantics(
                     child: Opacity(
                       opacity: alpha,
-                      child: ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) {
-                          final edge = math.min(.15, 10 / bounds.width);
-                          return LinearGradient(
-                            colors: const [
-                              Colors.transparent,
-                              Colors.black,
-                              Colors.black,
-                              Colors.transparent,
-                            ],
-                            stops: [0, edge, 1 - edge, 1],
-                          ).createShader(bounds);
-                        },
-                        child: OverflowBox(
-                          minWidth: 0,
-                          maxWidth: double.infinity,
-                          alignment: Alignment.centerLeft,
-                          child: Transform.translate(
-                            offset: Offset(-x, 0),
-                            child: child,
+                      // OverflowBox is deeper than the Stack's positioned child.
+                      // Clip the painted line itself, including the second copy.
+                      child: ClipRect(
+                        child: ShaderMask(
+                          blendMode: BlendMode.dstIn,
+                          shaderCallback: (bounds) {
+                            final edge = math.min(.15, 10 / bounds.width);
+                            return LinearGradient(
+                              colors: const [
+                                Colors.transparent,
+                                Colors.black,
+                                Colors.black,
+                                Colors.transparent,
+                              ],
+                              stops: [0, edge, 1 - edge, 1],
+                            ).createShader(bounds);
+                          },
+                          child: OverflowBox(
+                            minWidth: 0,
+                            maxWidth: double.infinity,
+                            alignment: Alignment.centerLeft,
+                            child: Transform.translate(
+                              offset: Offset(-x, 0),
+                              child: child,
+                            ),
                           ),
                         ),
                       ),

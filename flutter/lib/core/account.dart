@@ -57,17 +57,28 @@ class Session extends ChangeNotifier {
     return _previews[id] = load;
   }
 
+  final _revisions = <int, int>{};
+  int playlistRevision(int id) => _revisions[id] ?? 0;
+  static const playlistPageSize = 50;
+
   Future<Json> firstPage(int id) async {
     final cached = _previews[id];
     if (cached == null) {
-      return await library('playlist', {'id': id, 'offset': 0}) as Json;
+      return await library('playlist', {
+        'id': id,
+        'offset': 0,
+        'limit': playlistPageSize,
+      }) as Json;
     }
     final page = await cached;
     final rows = page['tracks'] as List;
     final ids = (page['ids'] as List?)?.cast<int>();
     if (ids == null || ids.length <= rows.length) return page;
     final more = await library('playlist_songs', {
-      'ids': ids.skip(rows.length).take(100 - rows.length).toList(),
+      'ids': ids
+          .skip(rows.length)
+          .take(playlistPageSize - rows.length)
+          .toList(),
     }) as List;
     return {
       ...page,
@@ -138,6 +149,7 @@ class Session extends ChangeNotifier {
     unread = {};
     _hearts.clear();
     _previews.clear();
+    _revisions.clear();
     error = syncError = null;
     restoring = syncing = false;
     lists = const [];
@@ -204,9 +216,10 @@ class Session extends ChangeNotifier {
       'add',
       'remove',
       'edit_tracks',
-      'save',
     }.contains(section)) {
-      _previews.clear();
+      final key = args['id'] as int;
+      _previews.remove(key);
+      _revisions[key] = playlistRevision(key) + 1;
     }
     return result;
   }

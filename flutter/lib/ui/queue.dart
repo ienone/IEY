@@ -263,7 +263,13 @@ class _QueuePanelState extends State<QueuePanel> {
                     if (!valid()) return;
                     if (key == 'source' && p.source != null) {
                       final source = p.source!;
-                      w.go(source.kind, source.title, source.args);
+                      w.visit(
+                        Destination.source(
+                          source,
+                          p.track!,
+                          p.order.position(p.index),
+                        ),
+                      );
                     } else if (key == 'save') {
                       await perform(
                         context,

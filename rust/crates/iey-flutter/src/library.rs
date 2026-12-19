@@ -256,6 +256,7 @@ fn entries(rows: Vec<CatalogEntry>) -> Value {
                     "title": e.name,
                     "cover": e.cover_url,
                     "by": e.artists.join(" / "),
+                    "artists": e.artists, "published": e.published_ms,
                     "size": e.track_count
                 })
             })
@@ -460,7 +461,11 @@ pub async fn execute(request: Library) -> JsonResult {
         ),
         Album { id } => {
             let d = api.album_detail(id).await.map_err(failure)?;
-            json!({"title":d.name,"cover":d.cover_url,"description":d.artists.join(" / "),"published":d.published_ms,"tracks":tracks(d.tracks)})
+            json!({
+                "title":d.name, "cover":d.cover_url, "artists":d.artists,
+                "artistRefs":d.artist_refs.iter().map(|a| json!({"id":a.id,"name":a.name})).collect::<Vec<_>>(),
+                "published":d.published_ms, "tracks":tracks(d.tracks)
+            })
         }
         Portrait { id } => {
             let d = api.artist_top_songs(id).await.map_err(failure)?;
@@ -515,6 +520,7 @@ pub async fn execute(request: Library) -> JsonResult {
                 "total": p.total_tracks,
                 "ids": p.track_ids,
                 "description": p.description,
+                "cover": p.cover_url, "by": p.creator_name,
                 "summary": list(p.summary)
             })
         }

@@ -1,0 +1,90 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../core/account.dart';
+import 'workspace.dart';
+
+class BookmarkAction extends StatefulWidget {
+  const BookmarkAction({
+    super.key,
+    required this.kind,
+    required this.id,
+    required this.saved,
+  });
+  final String kind;
+  final int id;
+  final bool? saved;
+  @override
+  State<BookmarkAction> createState() => _BookmarkState();
+}
+
+class _BookmarkState extends State<BookmarkAction> {
+  late bool? saved = widget.saved;
+  bool busy = false;
+  @override
+  void initState() {
+    super.initState();
+    if (saved == null) check();
+  }
+
+  Future<void> check() async {
+    try {
+      final result = await library('saved', {
+        'id': widget.id,
+        'kind': widget.kind,
+      });
+      if (mounted) setState(() => saved = result as bool);
+    } catch (_) {
+      if (mounted) setState(() => failed = true);
+    }
+  }
+
+  bool failed = false;
+  @override
+  void didUpdateWidget(BookmarkAction old) {
+    super.didUpdateWidget(old);
+    if (widget.saved != old.saved) saved = widget.saved;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = Workspace.of(context).session;
+    if (saved == null) {
+      return failed
+          ? IconButton(
+              onPressed: check,
+              tooltip: '重查收藏状态',
+              icon: const Icon(Icons.refresh_rounded),
+            )
+          : const SizedBox.square(dimension: 48);
+    }
+    final name = switch (widget.kind) {
+      'artist' => '歌手',
+      'album' => '专辑',
+      _ => '歌单',
+    };
+    return IconButton.filledTonal(
+      tooltip: saved! ? '取消收藏$name' : '收藏$name',
+      onPressed: busy
+          ? null
+          : () async {
+              if (saved! &&
+                  !await confirm(context, '取消收藏？', '将从个人音乐库中移除这项收藏。')) {
+                return;
+              }
+              if (!context.mounted) return;
+              setState(() => busy = true);
+              await perform(context, () async {
+                await session.change('save', {
+                  'kind': widget.kind,
+                  'id': widget.id,
+                  'saved': !saved!,
+                });
+                if (mounted) setState(() => saved = !saved!);
+                if (widget.kind == 'playlist') await session.refresh();
+              });
+              if (mounted) setState(() => busy = false);
+            },
+      icon: Icon(saved! ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
+    );
+  }
+}

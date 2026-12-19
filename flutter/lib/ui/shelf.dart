@@ -5,9 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/player.dart';
-import 'actions.dart';
-import 'design.dart';
-import 'moving_label.dart';
+import 'track_row.dart';
 import 'workspace.dart';
 
 class ShelfTitle extends StatelessWidget {
@@ -104,68 +102,16 @@ class SongPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final c = Theme.of(context).colorScheme;
     final origin = PlaySource(kind, title, args);
     final count = rows.length.clamp(0, limit);
-    Widget tile(int i) {
-      final song = rows[i];
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Material(
-          color: w.player.currentRow(origin, rows, i)
-              ? c.secondaryContainer
-              : c.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(4),
-          child: SongMenuRegion(
-            song: song,
-            index: i,
-            onTap: () =>
-                w.player.fromSource(origin, rows, at: i, remaining: remaining),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 56),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                children: [
-                  Artwork(song.cover, size: 38, radius: 10),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MovingLabel(
-                          song.title,
-                          hoverOnly: true,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        MovingLabel(
-                          song.artist,
-                          hoverOnly: true,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: c.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Text(
-                    timeLabel(song.duration),
-                    style: TextStyle(color: c.onSurfaceVariant, fontSize: 13),
-                  ),
-                  const SizedBox(width: 8),
-                  Heart(song, withCount: true),
-                  SongActions(song: song, index: i),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
+    Widget tile(int i) => TrackRow(
+      rows,
+      i,
+      origin,
+      style: RowStyle.preview,
+      onChoose: () =>
+          w.player.fromSource(origin, rows, at: i, remaining: remaining),
+    );
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Column(
