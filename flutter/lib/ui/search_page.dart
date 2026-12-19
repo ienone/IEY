@@ -684,14 +684,12 @@ class _LeadArtist extends StatelessWidget {
                         future: Workspace.of(context).session
                             .artist(item['id']),
                         builder: (context, snap) {
-                          final songs = (snap.data?['tracks'] as List?)
-                              ?.cast<Json>()
-                              .take(2);
+                          final songs = snap.data?.songs.take(2);
                           if (songs == null || songs.isEmpty) {
                             return const SizedBox.shrink();
                           }
                           return Text(
-                            songs.map((e) => '《${e['title']}》').join('、'),
+                            songs.map((e) => '《${e.title}》').join('、'),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: t.textTheme.bodyMedium?.copyWith(

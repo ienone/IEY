@@ -23,6 +23,7 @@ import 'ui/playlist_browser.dart';
 import 'ui/home.dart';
 import 'ui/library.dart';
 import 'ui/record_page.dart';
+import 'ui/artist_page.dart';
 import 'ui/queue.dart';
 import 'ui/login.dart';
 import 'ui/now_playing.dart';
@@ -644,6 +645,10 @@ class _HomeState extends State<Home> {
         );
       case 'search':
         return SearchPage(currentSearch, submit);
+      case 'artist':
+      case 'artist_albums':
+      case 'artist_songs':
+        return const ArtistPage();
       case 'playlist':
       case 'album':
         return const RecordPage();

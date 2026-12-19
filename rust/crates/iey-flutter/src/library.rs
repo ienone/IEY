@@ -473,10 +473,13 @@ pub async fn execute(request: Library) -> JsonResult {
         }
         Artist { id } => {
             let d = api.artist_top_songs(id).await.map_err(failure)?;
-            json!({"title":d.name,"cover":d.portrait_url.or(d.cover_url),"description":d.biography,"tracks":tracks(d.tracks)})
+            json!({
+                "title": d.name, "cover": d.cover_url, "portrait": d.portrait_url,
+                "description": d.biography, "tracks": tracks(d.tracks)
+            })
         }
         ArtistAlbums { id, offset } => {
-            entries(api.artist_albums(id, offset, 50).await.map_err(failure)?)
+            entries(api.artist_albums(id, offset, 24).await.map_err(failure)?)
         }
         Search {
             kind,
@@ -529,7 +532,7 @@ pub async fn execute(request: Library) -> JsonResult {
         Terms { query } => json!(api.search_terms(query).await.map_err(failure)?),
         Single { id } => tracks(vec![api.track_detail(id).await.map_err(failure)?]),
         ArtistSongs { id, offset } => {
-            tracks(api.artist_songs(id, offset, 50).await.map_err(failure)?)
+            tracks(api.artist_songs(id, offset, 24).await.map_err(failure)?)
         }
         Hearts { id } => json!(api.song_hearts(id).await.map_err(failure)?),
         CommentCount { id } => json!(api.song_comment_count(id).await.map_err(failure)?),

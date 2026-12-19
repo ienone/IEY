@@ -18,11 +18,12 @@ class CatalogTile extends StatelessWidget {
     this.focusNode,
     this.onOpen,
     this.library = false,
+    this.showArtists = true,
   });
   final Json item;
   final VoidCallback? onOpen;
   final String kind;
-  final bool short, library;
+  final bool short, library, showArtists;
   final FocusNode? focusNode;
   @override
   Widget build(BuildContext context) {
@@ -32,10 +33,15 @@ class CatalogTile extends StatelessWidget {
     final artist = kind == 'artist';
     final by = item['by'] as String?;
     final count = item['size'] as int?;
+    final album = kind == 'album';
+    final published = item['published'] as int?;
     final detail = [
+      if (album && published != null && published > 0)
+        '${DateTime.fromMillisecondsSinceEpoch(published, isUtc: true).year}',
       if (library) created ? '自建' : '收藏',
-      if (!artist && count != null && count >= 0) '$count 首',
-      if (by != null && by.trim().isNotEmpty && !created) by,
+      if (!artist && count != null && (album ? count > 0 : count >= 0))
+        '$count 首',
+      if (!album && by != null && by.trim().isNotEmpty && !created) by,
     ].join('　');
     final caption = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,6 +54,14 @@ class CatalogTile extends StatelessWidget {
           maxLines: 2,
           hoverOnly: true,
         ),
+        if (album && showArtists && by != null && by.trim().isNotEmpty)
+          MovingLabel(
+            by,
+            hoverOnly: true,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
         if (detail.isNotEmpty)
           MovingLabel(
             detail,

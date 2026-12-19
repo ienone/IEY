@@ -5,7 +5,6 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
-import 'bookmark.dart';
 import 'search.dart';
 import 'library.dart';
 import 'workspace.dart';
@@ -31,7 +30,7 @@ class _FeedState extends State<Feed> {
   String get category => switch (kind) {
     'context' || 'listener' => 'playlist',
     'artists' => 'artist',
-    'albums' || 'artist_albums' => 'album',
+    'albums' => 'album',
     _ => 'song',
   };
   @override
@@ -114,10 +113,7 @@ class _FeedState extends State<Feed> {
             }
           }
           songs = tracks(data['tracks']);
-          if (kind == 'artist') {
-            detail = data;
-            description = data['description'];
-          } else if (kind == 'record') {
+          if (kind == 'record') {
             labels = [for (final count in data['counts']) '$count 次'];
           } else if (kind == 'cloud' && data['used'] != null) {
             description = [
@@ -128,7 +124,6 @@ class _FeedState extends State<Feed> {
           }
         } else {
           songs = tracks(data);
-          next = kind == 'artist_songs' && songs.length == 50;
         }
       }
       if (!mounted || attempt != generation) return;
@@ -233,19 +228,13 @@ class _FeedState extends State<Feed> {
             }),
           ),
       ],
-      if (kind == 'artist' || kind == 'single')
+      if (kind == 'single')
         IconButton(
           tooltip: '复制链接',
           onPressed: () =>
               copyLink(context, kind == 'single' ? 'song' : kind, args['id']),
           icon: const Icon(Icons.link_rounded),
         ),
-      if (kind == 'artist')
-        TextButton(
-          onPressed: () => w.go('artist_songs', '全部歌曲', {'id': args['id']}),
-          child: const Text('全部歌曲'),
-        ),
-
       if (kind == 'record') choices('week', {true: '最近一周', false: '所有时间'}),
       if (kind == 'inbox' && args['kind'] == 'history')
         FilledButton.tonalIcon(
@@ -270,15 +259,6 @@ class _FeedState extends State<Feed> {
       ],
       if (kind == 'releases')
         choices('region', {0: '全部', 7: '华语', 96: '欧美', 8: '日本', 16: '韩国'}),
-      if (kind == 'artist')
-        TextButton(
-          onPressed: () => w.go('artist_albums', '${widget.page.title}的专辑', {
-            'id': args['id'],
-          }),
-          child: const Text('查看专辑'),
-        ),
-      if (s.id != null && kind == 'artist')
-        BookmarkAction(kind: kind, id: args['id'], saved: null),
       if (kind == 'fm')
         choices('mode', {
           'default': '默认',

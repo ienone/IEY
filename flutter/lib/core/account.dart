@@ -15,6 +15,18 @@ Future<Object?> library(String section, [Json fields = const {}]) => send({
 List<Track> tracks(Object? data) =>
     (data as List).cast<Json>().map(Track.online).toList(growable: false);
 
+class ArtistInfo {
+  ArtistInfo(Json data)
+    : title = data['title'],
+      portrait = data['portrait'],
+      cover = data['cover'],
+      biography = data['description'],
+      songs = tracks(data['tracks']);
+  final String title;
+  final String? portrait, cover, biography;
+  final List<Track> songs;
+}
+
 class Session extends ChangeNotifier {
   Json? profile;
   int? get id => profile?['id'] as int?;
@@ -87,14 +99,14 @@ class Session extends ChangeNotifier {
   }
 
   // Search's exact match and the artist page use the same top songs.
-  final _artists = <int, Future<Json>>{};
-  Future<Json> artist(int id, {bool refresh = false}) {
+  final _artists = <int, Future<ArtistInfo>>{};
+  Future<ArtistInfo> artist(int id, {bool refresh = false}) {
     final cached = _artists.remove(id);
     if (!refresh && cached != null) return _artists[id] = cached;
     if (_artists.length >= 6) _artists.remove(_artists.keys.first);
-    late final Future<Json> request;
+    late final Future<ArtistInfo> request;
     request = library('artist', {'id': id})
-        .then((data) => data as Json)
+        .then((data) => ArtistInfo(data as Json))
         .catchError((Object error) {
           if (_artists[id] == request) _artists.remove(id);
           throw error;

@@ -139,7 +139,9 @@ class CollectionPlayback extends StatelessWidget {
         ? '播放结果'
         : startLabel;
     final icon = Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded);
-    final textWidth = MediaQuery.textScalerOf(context).scale(14) * 4.6;
+    final textWidth =
+        MediaQuery.textScalerOf(context).scale(14) *
+        (startLabel.length + 0.6).clamp(4.6, 8.6);
     return Wrap(
       spacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,

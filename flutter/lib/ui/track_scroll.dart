@@ -17,18 +17,25 @@ int songIndex(SongLocation target, List<Track> songs) {
 /// the viewport position the actual render box.
 class TrackScroll extends ScrollController {
   final rowsKey = GlobalKey();
-  void locate(PageVisit? visit, List<Track> songs, {bool more = false}) {
+  void locate(
+    PageVisit? visit,
+    List<Track> songs, {
+    bool more = false,
+    int columns = 1,
+  }) {
     final target = visit?.locate;
     if (target == null) return;
     final index = songIndex(target, songs);
     if (index < 0 && more) return;
     visit!.locate = null;
-    if (index >= 0) _reveal(index, 0);
+    if (index >= 0) _reveal(index ~/ columns, 0);
   }
 
   void _reveal(int index, int attempt) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!hasClients || positions.length != 1) return;
+      final context = rowsKey.currentContext;
+      if (context == null) return;
+      final position = Scrollable.of(context).position;
       final sliver = rowsKey.currentContext?.findRenderObject();
       if (sliver is! RenderSliverMultiBoxAdaptor) return;
       final first = sliver.firstChild;
@@ -52,8 +59,8 @@ class TrackScroll extends ScrollController {
         position.minScrollExtent,
         position.maxScrollExtent,
       );
-      if (next == offset || attempt >= 5) return;
-      jumpTo(next);
+      if (next == position.pixels || attempt >= 5) return;
+      position.jumpTo(next);
       _reveal(index, attempt + 1);
     });
   }

@@ -103,7 +103,7 @@ class _RowState extends State<TrackRow> {
             onSecondaryTap: actions,
             child: LayoutBuilder(
               builder: (context, box) {
-                final compact = box.maxWidth < 550;
+                final compact = box.maxWidth < (artist ? 438 * scale : 550);
                 final wide =
                     widget.style == RowStyle.track &&
                     box.maxWidth >= widget.wideAt * scale.clamp(1, 2);
@@ -158,13 +158,13 @@ class _RowState extends State<TrackRow> {
                         children: [
                           Artwork(
                             song.cover ?? widget.fallbackCover,
-                            size: imageSize,
+                            size: compact && artist ? 44 : imageSize,
                             radius: 10,
                           ),
                           if (cue)
                             Container(
-                              width: imageSize,
-                              height: imageSize,
+                              width: compact && artist ? 44 : imageSize,
+                              height: compact && artist ? 44 : imageSize,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: Colors.black45,
