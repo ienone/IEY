@@ -176,3 +176,4 @@ pub mod library;
 pub mod playback;
 pub mod queue;
 pub use catalog::PageIndex;
+pub mod room;

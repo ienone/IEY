@@ -435,3 +435,81 @@ struct InboxPage {
     more: bool,
     counts: std::collections::HashMap<String, i32>,
 }
+
+pub use iey_core::library::{ImportSlot, LocalArtist, LocalEntry, LocalSong};
+#[uniffi::remote(Record)]
+struct ImportSlot {
+    location: String,
+    id: u64,
+}
+#[uniffi::remote(Record)]
+struct LocalArtist {
+    id: u64,
+    name: String,
+}
+#[uniffi::remote(Record)]
+struct LocalSong {
+    id: u64,
+    name: String,
+    artists: Vec<String>,
+    album: String,
+    duration_ms: i64,
+    cover_url: Option<String>,
+    artist_refs: Vec<LocalArtist>,
+    album_id: Option<u64>,
+}
+#[uniffi::remote(Record)]
+struct LocalEntry {
+    location: String,
+    song: LocalSong,
+}
+pub use iey_core::room::{Alignment, Heartbeat, Invitation, PairEnvelope, PairLine, RoomSample};
+#[uniffi::remote(Record)]
+struct Invitation {
+    room: String,
+    inviter: u64,
+    multi: bool,
+}
+#[uniffi::remote(Record)]
+struct Heartbeat {
+    delay_ms: i64,
+    retries: u32,
+    checking: bool,
+}
+#[uniffi::remote(Record)]
+struct RoomSample {
+    time: i64,
+    elapsed: i64,
+    duration: Option<i64>,
+    position: i64,
+    ended: bool,
+    preview_with_others: bool,
+    paused: bool,
+    playing: bool,
+    changed: bool,
+    force: bool,
+}
+#[uniffi::remote(Record)]
+struct Alignment {
+    end_after_ms: Option<i64>,
+    align: bool,
+}
+#[uniffi::remote(Record)]
+struct PairEnvelope {
+    room: String,
+    chat: String,
+    created_ms: Option<i64>,
+    sender: u64,
+    channel: Option<String>,
+    id: Option<String>,
+    text: String,
+    time: i64,
+    extension: Option<String>,
+    history: bool,
+}
+#[uniffi::remote(Record)]
+struct PairLine {
+    id: Option<String>,
+    text: String,
+    time: i64,
+}

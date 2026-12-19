@@ -959,6 +959,7 @@ dependencies = [
  "ncm-api-rs",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "tokio",
  "url",

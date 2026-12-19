@@ -2,50 +2,43 @@ package studio.iey.data
 
 import androidx.compose.runtime.*
 import java.io.File
-import java.security.MessageDigest
-import java.nio.file.*
+import studio.iey.bindings.LocalEntry
+import studio.iey.bindings.LocalSong
+import studio.iey.bindings.editLibrary
+import studio.iey.bindings.importSlots
+import studio.iey.bindings.readLibrary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.Serializable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.serialization.json.decodeFromStream
-import kotlinx.serialization.json.encodeToStream
-import kotlinx.serialization.json.Json
 
 internal fun deviceMusicSource(directory: File) = DeviceMusicSource {
     withContext(Dispatchers.IO) { FileMusicLibrary(directory) }
 }
 
-@Serializable
 private data class Entry(val location: String, val song: TrackSummary)
 
-@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+private fun List<LocalEntry>.toIndex() = associate { entry ->
+    val song = entry.song
+    song.id to Entry(entry.location, TrackSummary(
+        song.id, song.name, song.artists, song.album, song.durationMs, song.coverUrl,
+        song.artistRefs.map { ArtistRef(it.id, it.name) }, song.albumId,
+    ))
+}
+
 internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
-    private val index = dir.resolve("library.json")
     private val lock = Mutex()
-    private fun readIndex(): List<Entry> {
-        if (Files.notExists(index.toPath())) return emptyList()
-        return try {
-            index.inputStream().buffered().use { Json.decodeFromStream<List<Entry>>(it) }
-        } catch (_: kotlinx.serialization.SerializationException) {
-            Files.move(index.toPath(), dir.resolve("library-${System.currentTimeMillis()}.broken").toPath())
-            emptyList()
-        }
-    }
-    private var entries by mutableStateOf(readIndex().associateBy { it.song.id })
+    private var entries by mutableStateOf(readLibrary(dir.absolutePath).toIndex())
     override val songs by derivedStateOf { entries.values.map { it.song } }
     override fun location(id: ULong) = entries[id]?.location
 
     override suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int = lock.withLock {
         withContext(Dispatchers.IO) {
             check(dir.isDirectory || dir.mkdirs())
-            val next = entries.toMutableMap()
-            val hash = MessageDigest.getInstance("SHA-256")
-            var count = 0
-            for (location in locations.distinct()) {
+            val updates = mutableListOf<LocalEntry>()
+            for ((location, id) in importSlots(locations)) {
                 ensureActive()
                 val tags = try {
                     read(location)
@@ -54,45 +47,22 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
                 } catch (_: Exception) {
                     continue
                 }
-                val digest = hash.digest(location.toByteArray())
-                val id = DeviceIdBase or (java.nio.ByteBuffer.wrap(digest).long.toULong() and (DeviceIdBase - 1uL))
-                check(next[id]?.location.let { it == null || it == location })
+                check(entries[id]?.location.let { it == null || it == location })
                 val art = tags.artwork?.takeIf { it.size in 1..8_388_608 }?.let { bytes ->
                     dir.resolve("$id.cover").apply { writeBytes(bytes) }.toURI().toString()
                 }
-                val song = TrackSummary(id, tags.title, listOf(tags.artist).filter(String::isNotBlank),
-                    tags.album, tags.duration, art)
-                next[id] = Entry(location, song)
-                count++
+                updates += LocalEntry(location, LocalSong(id, tags.title, listOf(tags.artist).filter(String::isNotBlank),
+                    tags.album, tags.duration, art, emptyList(), null))
             }
-            if (count > 0) persist(next)
-            count
-        }
-    }
-
-    // Publish before returning to the caller's dispatcher. Cancellation after the
-    // atomic move must not leave the next edit working from an obsolete index.
-    private fun persist(updated: Map<ULong, Entry>) {
-        if (entries.isEmpty() && index.isFile) check(readIndex().isEmpty())
-        val temp = dir.resolve("library.tmp")
-        try {
-            temp.outputStream().buffered().use { Json.encodeToStream(updated.values.toList(), it) }
-            try {
-                Files.move(temp.toPath(), index.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp.toPath(), index.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            entries = updated
-        } finally {
-            temp.delete()
+            // Publish on the IO dispatcher before cancellation can interrupt the return.
+            if (updates.isNotEmpty()) entries = editLibrary(dir.absolutePath, updates, null).toIndex()
+            updates.size
         }
     }
 
     override suspend fun remove(id: ULong) = lock.withLock {
         if (id in entries) withContext(Dispatchers.IO) {
-            persist(entries - id)
-            dir.resolve("$id.cover").delete()
-            Unit
+            entries = editLibrary(dir.absolutePath, emptyList(), id).toIndex()
         }
     }
 

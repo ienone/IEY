@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+sha2 = "0.11"
 fastrand = "2.5"
 ncm-api-rs = { git = "https://github.com/linyisu/ncm-api-rs.git", rev = "582f7b76b83ac8ce50e3ad760a074c16bf7a0af3" }
 serde = { version = "1", features = ["derive"] }

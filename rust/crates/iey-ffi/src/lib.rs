@@ -527,3 +527,5 @@ impl PageIndex {
 pub fn parse_message(row: String, owner: u64, contacts: bool) -> Result<Message, BridgeError> {
     Ok(iey_core::inbox::parse_message(&row, owner, contacts)?)
 }
+mod library;
+mod room;

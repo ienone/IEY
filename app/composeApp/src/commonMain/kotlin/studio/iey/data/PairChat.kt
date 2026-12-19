@@ -24,23 +24,7 @@ internal interface PairChat {
 
 // Do not import another session's history if the provider has reused a chatroom.
 // Older official clients encode extension objects as JSON strings.
-internal fun PairTarget.line(
+internal expect fun PairTarget.line(
     channel: String?, id: String?, fromSelf: Boolean, text: String?, time: Long,
     extension: String?, history: Boolean,
-): Letter? {
-    if (channel != chat || time <= 0 || text.isNullOrBlank()) return null
-    if (createdMs != null && time < createdMs) return null
-    val ext = extension?.takeIf { it.isNotBlank() }?.let {
-        runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() ?: return null
-    } ?: JsonObject(emptyMap())
-    val client = ext.obj("clientExt")
-    if (client.text("bizType")?.let { it != "listenTogether" } == true) return null
-    if (client.text("ltType")?.let { it != "FRIEND" } == true) return null
-    val origin = client.text("roomId") ?: ext.text("roomId")
-    if (origin != null && origin != room) return null
-    val sender = if (fromSelf) self else peer ?: return null
-    val remoteId = ext.obj("serverExt").id("userId") ?: ext.id("userId")
-    if (remoteId != null && remoteId != sender.id) return null
-    if (history && origin == null && (createdMs == null || remoteId == null)) return null
-    return Letter(sender, text, time, messageId = id?.takeIf { it.isNotBlank() } ?: client.text("clientMsgId"))
-}
+): Letter?

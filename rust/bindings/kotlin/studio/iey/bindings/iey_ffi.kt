@@ -653,6 +653,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_iey_ffi_checksum_func_spectrum_from_pcm16(
     ): Int
+    external fun uniffi_iey_ffi_checksum_func_edit_library(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_import_slots(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_read_library(
+    ): Int
     external fun uniffi_iey_ffi_checksum_func_change_quality(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_finish_track(
@@ -674,6 +680,22 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_iey_ffi_checksum_func_shuffled_slots(
     ): Int
     external fun uniffi_iey_ffi_checksum_func_skip_slot(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_accept_command(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_alignment(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_checked_pair_line(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_heartbeat(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_invitation_link(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_parse_invitation(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_participants(
+    ): Int
+    external fun uniffi_iey_ffi_checksum_func_solo_skip(
     ): Int
     external fun uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file(
     ): Int
@@ -1139,6 +1161,12 @@ external fun uniffi_iey_ffi_fn_func_recent_order(`ids`: RustBuffer.ByValue,`time
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_spectrum_from_pcm16(`sampleRate`: Int,`pcm`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_edit_library(`dir`: RustBuffer.ByValue,`additions`: RustBuffer.ByValue,`remove`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_import_slots(`locations`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_read_library(`dir`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_change_quality(`old`: RustBuffer.ByValue,`previous`: RustBuffer.ByValue,`next`: RustBuffer.ByValue,`actual`: RustBuffer.ByValue,`requested`: RustBuffer.ByValue,`usable`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_finish_track(`event`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1161,6 +1189,22 @@ external fun uniffi_iey_ffi_fn_func_shuffled_slots(`size`: Int,`current`: Int,un
 ): RustBuffer.ByValue
 external fun uniffi_iey_ffi_fn_func_skip_slot(`size`: Int,`current`: Int,`delta`: Int,`radio`: Byte,`inOrder`: Byte,uniffi_out_err: UniffiRustCallStatus, 
 ): Int
+external fun uniffi_iey_ffi_fn_func_accept_command(`seq`: Long,`last`: Long,`sender`: Long,`me`: Long,`hasInput`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
+external fun uniffi_iey_ffi_fn_func_alignment(`sample`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_checked_pair_line(`envelope`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_heartbeat(`interval`: Long,`remaining`: RustBuffer.ByValue,`awaiting`: Byte,`retries`: Int,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_invitation_link(`invite`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_parse_invitation(`raw`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_participants(`preview`: RustBuffer.ByValue,`roster`: RustBuffer.ByValue,`me`: Long,`count`: Int,`reported`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_iey_ffi_fn_func_solo_skip(`reported`: Byte,`count`: Int,`users`: RustBuffer.ByValue,`me`: Long,`sameSong`: Byte,`paused`: Byte,`busy`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun ffi_iey_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun ffi_iey_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1295,6 +1339,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_func_spectrum_from_pcm16() != 39395) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_iey_ffi_checksum_func_edit_library() != 46177) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_import_slots() != 7254) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_read_library() != 60314) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_iey_ffi_checksum_func_change_quality() != 10576) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1326,6 +1379,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_func_skip_slot() != 1868) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_accept_command() != 19187) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_alignment() != 41899) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_checked_pair_line() != 62757) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_heartbeat() != 30453) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_invitation_link() != 54359) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_parse_invitation() != 64221) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_participants() != 63097) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_iey_ffi_checksum_func_solo_skip() != 65230) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_desktopaudioengine_load_file() != 22636) {
@@ -5512,6 +5589,44 @@ public object FfiConverterTypeAlbumDetail: FfiConverterRustBuffer<AlbumDetail> {
 
 
 
+data class Alignment (
+    val `endAfterMs`: kotlin.Long?
+    , 
+    val `align`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAlignment: FfiConverterRustBuffer<Alignment> {
+    override fun read(buf: ByteBuffer): Alignment {
+        return Alignment(
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Alignment) = (
+            FfiConverterOptionalLong.allocationSize(value.`endAfterMs`) +
+            FfiConverterBoolean.allocationSize(value.`align`)
+    )
+
+    override fun write(value: Alignment, buf: ByteBuffer) {
+            FfiConverterOptionalLong.write(value.`endAfterMs`, buf)
+            FfiConverterBoolean.write(value.`align`, buf)
+    }
+}
+
+
+
 data class ArtistDetail (
     val `biography`: kotlin.String?
     , 
@@ -5919,6 +6034,87 @@ public object FfiConverterTypeDialingRegion: FfiConverterRustBuffer<DialingRegio
 
 
 
+data class Heartbeat (
+    val `delayMs`: kotlin.Long
+    , 
+    val `retries`: kotlin.UInt
+    , 
+    val `checking`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHeartbeat: FfiConverterRustBuffer<Heartbeat> {
+    override fun read(buf: ByteBuffer): Heartbeat {
+        return Heartbeat(
+            FfiConverterLong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Heartbeat) = (
+            FfiConverterLong.allocationSize(value.`delayMs`) +
+            FfiConverterUInt.allocationSize(value.`retries`) +
+            FfiConverterBoolean.allocationSize(value.`checking`)
+    )
+
+    override fun write(value: Heartbeat, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`delayMs`, buf)
+            FfiConverterUInt.write(value.`retries`, buf)
+            FfiConverterBoolean.write(value.`checking`, buf)
+    }
+}
+
+
+
+data class ImportSlot (
+    val `location`: kotlin.String
+    , 
+    val `id`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeImportSlot: FfiConverterRustBuffer<ImportSlot> {
+    override fun read(buf: ByteBuffer): ImportSlot {
+        return ImportSlot(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ImportSlot) = (
+            FfiConverterString.allocationSize(value.`location`) +
+            FfiConverterULong.allocationSize(value.`id`)
+    )
+
+    override fun write(value: ImportSlot, buf: ByteBuffer) {
+            FfiConverterString.write(value.`location`, buf)
+            FfiConverterULong.write(value.`id`, buf)
+    }
+}
+
+
+
 data class InboxPage (
     val `messages`: List<Message>
     , 
@@ -5957,6 +6153,49 @@ public object FfiConverterTypeInboxPage: FfiConverterRustBuffer<InboxPage> {
             FfiConverterSequenceTypeMessage.write(value.`messages`, buf)
             FfiConverterBoolean.write(value.`more`, buf)
             FfiConverterMapStringInt.write(value.`counts`, buf)
+    }
+}
+
+
+
+data class Invitation (
+    val `room`: kotlin.String
+    , 
+    val `inviter`: kotlin.ULong
+    , 
+    val `multi`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeInvitation: FfiConverterRustBuffer<Invitation> {
+    override fun read(buf: ByteBuffer): Invitation {
+        return Invitation(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Invitation) = (
+            FfiConverterString.allocationSize(value.`room`) +
+            FfiConverterULong.allocationSize(value.`inviter`) +
+            FfiConverterBoolean.allocationSize(value.`multi`)
+    )
+
+    override fun write(value: Invitation, buf: ByteBuffer) {
+            FfiConverterString.write(value.`room`, buf)
+            FfiConverterULong.write(value.`inviter`, buf)
+            FfiConverterBoolean.write(value.`multi`, buf)
     }
 }
 
@@ -6020,6 +6259,44 @@ public object FfiConverterTypeListenerDetails: FfiConverterRustBuffer<ListenerDe
 
 
 
+data class LocalArtist (
+    val `id`: kotlin.ULong
+    , 
+    val `name`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalArtist: FfiConverterRustBuffer<LocalArtist> {
+    override fun read(buf: ByteBuffer): LocalArtist {
+        return LocalArtist(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalArtist) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`)
+    )
+
+    override fun write(value: LocalArtist, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+    }
+}
+
+
+
 data class LocalAudioTags (
     val `title`: kotlin.String
     , 
@@ -6068,6 +6345,112 @@ public object FfiConverterTypeLocalAudioTags: FfiConverterRustBuffer<LocalAudioT
             FfiConverterString.write(value.`album`, buf)
             FfiConverterULong.write(value.`durationMs`, buf)
             FfiConverterOptionalByteArray.write(value.`artwork`, buf)
+    }
+}
+
+
+
+data class LocalEntry (
+    val `location`: kotlin.String
+    , 
+    val `song`: LocalSong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalEntry: FfiConverterRustBuffer<LocalEntry> {
+    override fun read(buf: ByteBuffer): LocalEntry {
+        return LocalEntry(
+            FfiConverterString.read(buf),
+            FfiConverterTypeLocalSong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalEntry) = (
+            FfiConverterString.allocationSize(value.`location`) +
+            FfiConverterTypeLocalSong.allocationSize(value.`song`)
+    )
+
+    override fun write(value: LocalEntry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`location`, buf)
+            FfiConverterTypeLocalSong.write(value.`song`, buf)
+    }
+}
+
+
+
+data class LocalSong (
+    val `id`: kotlin.ULong
+    , 
+    val `name`: kotlin.String
+    , 
+    val `artists`: List<kotlin.String>
+    , 
+    val `album`: kotlin.String
+    , 
+    val `durationMs`: kotlin.Long
+    , 
+    val `coverUrl`: kotlin.String?
+    , 
+    val `artistRefs`: List<LocalArtist>
+    , 
+    val `albumId`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeLocalSong: FfiConverterRustBuffer<LocalSong> {
+    override fun read(buf: ByteBuffer): LocalSong {
+        return LocalSong(
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeLocalArtist.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: LocalSong) = (
+            FfiConverterULong.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceString.allocationSize(value.`artists`) +
+            FfiConverterString.allocationSize(value.`album`) +
+            FfiConverterLong.allocationSize(value.`durationMs`) +
+            FfiConverterOptionalString.allocationSize(value.`coverUrl`) +
+            FfiConverterSequenceTypeLocalArtist.allocationSize(value.`artistRefs`) +
+            FfiConverterOptionalULong.allocationSize(value.`albumId`)
+    )
+
+    override fun write(value: LocalSong, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceString.write(value.`artists`, buf)
+            FfiConverterString.write(value.`album`, buf)
+            FfiConverterLong.write(value.`durationMs`, buf)
+            FfiConverterOptionalString.write(value.`coverUrl`, buf)
+            FfiConverterSequenceTypeLocalArtist.write(value.`artistRefs`, buf)
+            FfiConverterOptionalULong.write(value.`albumId`, buf)
     }
 }
 
@@ -6260,6 +6643,127 @@ public object FfiConverterTypeNewRelease: FfiConverterRustBuffer<NewRelease> {
     override fun write(value: NewRelease, buf: ByteBuffer) {
             FfiConverterTypeTrackSummary.write(value.`song`, buf)
             FfiConverterOptionalLong.write(value.`albumPublishedMs`, buf)
+    }
+}
+
+
+
+data class PairEnvelope (
+    val `room`: kotlin.String
+    , 
+    val `chat`: kotlin.String
+    , 
+    val `createdMs`: kotlin.Long?
+    , 
+    val `sender`: kotlin.ULong
+    , 
+    val `channel`: kotlin.String?
+    , 
+    val `id`: kotlin.String?
+    , 
+    val `text`: kotlin.String
+    , 
+    val `time`: kotlin.Long
+    , 
+    val `extension`: kotlin.String?
+    , 
+    val `history`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairEnvelope: FfiConverterRustBuffer<PairEnvelope> {
+    override fun read(buf: ByteBuffer): PairEnvelope {
+        return PairEnvelope(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PairEnvelope) = (
+            FfiConverterString.allocationSize(value.`room`) +
+            FfiConverterString.allocationSize(value.`chat`) +
+            FfiConverterOptionalLong.allocationSize(value.`createdMs`) +
+            FfiConverterULong.allocationSize(value.`sender`) +
+            FfiConverterOptionalString.allocationSize(value.`channel`) +
+            FfiConverterOptionalString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterLong.allocationSize(value.`time`) +
+            FfiConverterOptionalString.allocationSize(value.`extension`) +
+            FfiConverterBoolean.allocationSize(value.`history`)
+    )
+
+    override fun write(value: PairEnvelope, buf: ByteBuffer) {
+            FfiConverterString.write(value.`room`, buf)
+            FfiConverterString.write(value.`chat`, buf)
+            FfiConverterOptionalLong.write(value.`createdMs`, buf)
+            FfiConverterULong.write(value.`sender`, buf)
+            FfiConverterOptionalString.write(value.`channel`, buf)
+            FfiConverterOptionalString.write(value.`id`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterLong.write(value.`time`, buf)
+            FfiConverterOptionalString.write(value.`extension`, buf)
+            FfiConverterBoolean.write(value.`history`, buf)
+    }
+}
+
+
+
+data class PairLine (
+    val `id`: kotlin.String?
+    , 
+    val `text`: kotlin.String
+    , 
+    val `time`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePairLine: FfiConverterRustBuffer<PairLine> {
+    override fun read(buf: ByteBuffer): PairLine {
+        return PairLine(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PairLine) = (
+            FfiConverterOptionalString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterLong.allocationSize(value.`time`)
+    )
+
+    override fun write(value: PairLine, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`id`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterLong.write(value.`time`, buf)
     }
 }
 
@@ -6849,6 +7353,84 @@ public object FfiConverterTypeResumePoint: FfiConverterRustBuffer<ResumePoint> {
     override fun write(value: ResumePoint, buf: ByteBuffer) {
             FfiConverterLong.write(value.`position`, buf)
             FfiConverterBoolean.write(value.`ended`, buf)
+    }
+}
+
+
+
+data class RoomSample (
+    val `time`: kotlin.Long
+    , 
+    val `elapsed`: kotlin.Long
+    , 
+    val `duration`: kotlin.Long?
+    , 
+    val `position`: kotlin.Long
+    , 
+    val `ended`: kotlin.Boolean
+    , 
+    val `previewWithOthers`: kotlin.Boolean
+    , 
+    val `paused`: kotlin.Boolean
+    , 
+    val `playing`: kotlin.Boolean
+    , 
+    val `changed`: kotlin.Boolean
+    , 
+    val `force`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRoomSample: FfiConverterRustBuffer<RoomSample> {
+    override fun read(buf: ByteBuffer): RoomSample {
+        return RoomSample(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RoomSample) = (
+            FfiConverterLong.allocationSize(value.`time`) +
+            FfiConverterLong.allocationSize(value.`elapsed`) +
+            FfiConverterOptionalLong.allocationSize(value.`duration`) +
+            FfiConverterLong.allocationSize(value.`position`) +
+            FfiConverterBoolean.allocationSize(value.`ended`) +
+            FfiConverterBoolean.allocationSize(value.`previewWithOthers`) +
+            FfiConverterBoolean.allocationSize(value.`paused`) +
+            FfiConverterBoolean.allocationSize(value.`playing`) +
+            FfiConverterBoolean.allocationSize(value.`changed`) +
+            FfiConverterBoolean.allocationSize(value.`force`)
+    )
+
+    override fun write(value: RoomSample, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`time`, buf)
+            FfiConverterLong.write(value.`elapsed`, buf)
+            FfiConverterOptionalLong.write(value.`duration`, buf)
+            FfiConverterLong.write(value.`position`, buf)
+            FfiConverterBoolean.write(value.`ended`, buf)
+            FfiConverterBoolean.write(value.`previewWithOthers`, buf)
+            FfiConverterBoolean.write(value.`paused`, buf)
+            FfiConverterBoolean.write(value.`playing`, buf)
+            FfiConverterBoolean.write(value.`changed`, buf)
+            FfiConverterBoolean.write(value.`force`, buf)
     }
 }
 
@@ -8603,6 +9185,70 @@ public object FfiConverterOptionalTypeContact: FfiConverterRustBuffer<Contact?> 
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeInvitation: FfiConverterRustBuffer<Invitation?> {
+    override fun read(buf: ByteBuffer): Invitation? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeInvitation.read(buf)
+    }
+
+    override fun allocationSize(value: Invitation?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeInvitation.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Invitation?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeInvitation.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePairLine: FfiConverterRustBuffer<PairLine?> {
+    override fun read(buf: ByteBuffer): PairLine? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePairLine.read(buf)
+    }
+
+    override fun allocationSize(value: PairLine?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePairLine.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PairLine?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePairLine.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeQueueRestore: FfiConverterRustBuffer<QueueRestore?> {
     override fun read(buf: ByteBuffer): QueueRestore? {
         if (buf.get().toInt() == 0) {
@@ -9175,6 +9821,90 @@ public object FfiConverterSequenceTypeDialingRegion: FfiConverterRustBuffer<List
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeImportSlot: FfiConverterRustBuffer<List<ImportSlot>> {
+    override fun read(buf: ByteBuffer): List<ImportSlot> {
+        val len = buf.getInt()
+        return List<ImportSlot>(len) {
+            FfiConverterTypeImportSlot.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ImportSlot>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeImportSlot.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ImportSlot>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeImportSlot.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLocalArtist: FfiConverterRustBuffer<List<LocalArtist>> {
+    override fun read(buf: ByteBuffer): List<LocalArtist> {
+        val len = buf.getInt()
+        return List<LocalArtist>(len) {
+            FfiConverterTypeLocalArtist.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LocalArtist>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLocalArtist.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LocalArtist>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLocalArtist.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeLocalEntry: FfiConverterRustBuffer<List<LocalEntry>> {
+    override fun read(buf: ByteBuffer): List<LocalEntry> {
+        val len = buf.getInt()
+        return List<LocalEntry>(len) {
+            FfiConverterTypeLocalEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<LocalEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeLocalEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<LocalEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeLocalEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeLyricLine: FfiConverterRustBuffer<List<LyricLine>> {
     override fun read(buf: ByteBuffer): List<LyricLine> {
         val len = buf.getInt()
@@ -9669,6 +10399,38 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     )
     }
     
+
+    @Throws(BridgeException::class) fun `editLibrary`(`dir`: kotlin.String, `additions`: List<LocalEntry>, `remove`: kotlin.ULong?): List<LocalEntry> {
+            return FfiConverterSequenceTypeLocalEntry.lift(
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_edit_library(
+    
+        FfiConverterString.lower(`dir`),FfiConverterSequenceTypeLocalEntry.lower(`additions`),FfiConverterOptionalULong.lower(`remove`),_status)
+}
+    )
+    }
+    
+ fun `importSlots`(`locations`: List<kotlin.String>): List<ImportSlot> {
+            return FfiConverterSequenceTypeImportSlot.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_import_slots(
+    
+        FfiConverterSequenceString.lower(`locations`),_status)
+}
+    )
+    }
+    
+
+    @Throws(BridgeException::class) fun `readLibrary`(`dir`: kotlin.String): List<LocalEntry> {
+            return FfiConverterSequenceTypeLocalEntry.lift(
+    uniffiRustCallWithError(BridgeException) { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_read_library(
+    
+        FfiConverterString.lower(`dir`),_status)
+}
+    )
+    }
+    
  fun `changeQuality`(`old`: Availability?, `previous`: Quality?, `next`: Availability, `actual`: Quality?, `requested`: Quality, `usable`: kotlin.Boolean): QualityDecision {
             return FfiConverterTypeQualityDecision.lift(
     uniffiRustCall() { _status ->
@@ -9775,6 +10537,86 @@ public object FfiConverterMapStringInt: FfiConverterRustBuffer<Map<kotlin.String
     UniffiLib.uniffi_iey_ffi_fn_func_skip_slot(
     
         FfiConverterInt.lower(`size`),FfiConverterInt.lower(`current`),FfiConverterInt.lower(`delta`),FfiConverterBoolean.lower(`radio`),FfiConverterBoolean.lower(`inOrder`),_status)
+}
+    )
+    }
+    
+ fun `acceptCommand`(`seq`: kotlin.ULong, `last`: kotlin.ULong, `sender`: kotlin.ULong, `me`: kotlin.ULong, `hasInput`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_accept_command(
+    
+        FfiConverterULong.lower(`seq`),FfiConverterULong.lower(`last`),FfiConverterULong.lower(`sender`),FfiConverterULong.lower(`me`),FfiConverterBoolean.lower(`hasInput`),_status)
+}
+    )
+    }
+    
+ fun `alignment`(`sample`: RoomSample): Alignment {
+            return FfiConverterTypeAlignment.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_alignment(
+    
+        FfiConverterTypeRoomSample.lower(`sample`),_status)
+}
+    )
+    }
+    
+ fun `checkedPairLine`(`envelope`: PairEnvelope): PairLine? {
+            return FfiConverterOptionalTypePairLine.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_checked_pair_line(
+    
+        FfiConverterTypePairEnvelope.lower(`envelope`),_status)
+}
+    )
+    }
+    
+ fun `heartbeat`(`interval`: kotlin.Long, `remaining`: kotlin.Long?, `awaiting`: kotlin.Boolean, `retries`: kotlin.UInt): Heartbeat {
+            return FfiConverterTypeHeartbeat.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_heartbeat(
+    
+        FfiConverterLong.lower(`interval`),FfiConverterOptionalLong.lower(`remaining`),FfiConverterBoolean.lower(`awaiting`),FfiConverterUInt.lower(`retries`),_status)
+}
+    )
+    }
+    
+ fun `invitationLink`(`invite`: Invitation): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_invitation_link(
+    
+        FfiConverterTypeInvitation.lower(`invite`),_status)
+}
+    )
+    }
+    
+ fun `parseInvitation`(`raw`: kotlin.String): Invitation? {
+            return FfiConverterOptionalTypeInvitation.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_parse_invitation(
+    
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+ fun `participants`(`preview`: List<kotlin.ULong>, `roster`: List<kotlin.ULong>, `me`: kotlin.ULong, `count`: kotlin.Int, `reported`: kotlin.Boolean): List<kotlin.ULong> {
+            return FfiConverterSequenceULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_participants(
+    
+        FfiConverterSequenceULong.lower(`preview`),FfiConverterSequenceULong.lower(`roster`),FfiConverterULong.lower(`me`),FfiConverterInt.lower(`count`),FfiConverterBoolean.lower(`reported`),_status)
+}
+    )
+    }
+    
+ fun `soloSkip`(`reported`: kotlin.Boolean, `count`: kotlin.Int, `users`: List<kotlin.ULong>, `me`: kotlin.ULong, `sameSong`: kotlin.Boolean, `paused`: kotlin.Boolean, `busy`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_iey_ffi_fn_func_solo_skip(
+    
+        FfiConverterBoolean.lower(`reported`),FfiConverterInt.lower(`count`),FfiConverterSequenceULong.lower(`users`),FfiConverterULong.lower(`me`),FfiConverterBoolean.lower(`sameSong`),FfiConverterBoolean.lower(`paused`),FfiConverterBoolean.lower(`busy`),_status)
 }
     )
     }

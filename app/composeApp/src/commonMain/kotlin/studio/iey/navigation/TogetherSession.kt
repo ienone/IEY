@@ -18,50 +18,30 @@ internal expect fun roomEpochMillis(): Long
 // track boundary and retry briefly if the next entry isn't published yet.
 internal class RoomHeartbeat {
     private var deadline: TimeMark? = null
-    private var retry = 0
-    private val delays = longArrayOf(250, 400, 500, 600, 750, 900, 1200, 2000, 4000, 8000)
+    private var retries = 0u
+    var checkingBoundary = false
+        private set
 
     fun update(end: TimeMark?, newEntry: Boolean) {
         deadline = end
-        if (newEntry) retry = 0
+        if (newEntry) {
+            retries = 0u
+            checkingBoundary = false
+        }
     }
 
     fun nextDelay(interval: Long, awaitingEntry: Boolean): Long {
-        val remaining = deadline?.let { -it.elapsedNow().inWholeMilliseconds }
-        if (remaining != null && remaining > 0) return minOf(interval, remaining.coerceAtLeast(80L))
-        if (!awaitingEntry && remaining == null) return interval
-        return minOf(interval, delays.getOrNull(retry++) ?: interval)
+        val result = heartbeatPlan(interval, deadline?.let { -it.elapsedNow().inWholeMilliseconds }, awaitingEntry, retries)
+        retries = result.retries
+        checkingBoundary = result.checking
+        return result.delayMs
     }
-
-    val checkingBoundary get() = retry in 1..7
-}
-
-// The aggregate can be a preview, and the paged member endpoint can lag
-// behind it. Only use identities confirmed by these endpoints or the signed-in
-// participant. In particular, chat history is not proof of membership.
-internal fun MultiRoom.participants(me: Listener, roster: List<Correspondent>): List<Correspondent> {
-    val self = Correspondent(me.id, me.nickname, me.avatarUrl)
-    val preview = (users + self).distinctBy { it.id }
-    if (reportedCount && preview.size >= count) return preview
-    if (roster.isNotEmpty() && !reportedCount) return (roster + self).distinctBy { it.id }
-    val combined = (roster + preview).distinctBy { it.id }
-    return if (combined.size <= count) combined else preview
 }
 
 internal data class RoomInvitation(val room: String, val inviter: ULong, val multi: Boolean = false) {
-    fun url() = if (multi) "https://st.music.163.com/listen-together/multishare/index.html?roomId=$room&inviterUid=$inviter&isFLT=false"
-        else "https://st.music.163.com/listen-together/share/index.html?roomId=$room&inviterId=$inviter"
+    fun url() = invitationLink(this)
     companion object {
-        fun parse(raw: String): RoomInvitation? {
-            val match = Regex("""https?://st\.music\.163\.com/listen-together/(share|multishare)/index\.html\?([A-Za-z0-9_%=&.-]+)""")
-                .find(raw.take(4096).replace("\\&", "&")) ?: return null
-            val multi = match.groupValues[1] == "multishare"
-            val query = match.groupValues[2]
-            val params = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
-            val room = params["roomId"]?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,160}")) } ?: return null
-            val inviter = params[if (multi) "inviterUid" else "inviterId"]?.toULongOrNull()?.takeIf { it != 0uL } ?: return null
-            return RoomInvitation(room, inviter, multi)
-        }
+        fun parse(raw: String): RoomInvitation? = parseInvitation(raw)
     }
 }
 
@@ -341,8 +321,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     val command = snapshot.playback
                     val incoming = snapshot.order
                     val changed = incoming.isNotEmpty() && incoming != sharedOrder
-                    val applyPlay = command != null && command.sequence > lastRemote &&
-                        (command.sender != me || lastRemote == 0uL && latestInput == 0L)
+                    val applyPlay = command != null && acceptCommand(command, lastRemote, me, latestInput != 0L)
                     if (changed || applyPlay) {
                         val known = s.upcoming.associateBy { it.id }.toMutableMap()
                         s.track?.let { known[it.id] = it }
@@ -662,10 +641,12 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 // Use the midpoint of the round trip as the sample time.
                 // If others can still hear the full song, wait for its real end.
                 val duration = info.text("songDuration")?.toLongOrNull()?.takeIf { it > 0 }
-                val end = if (duration != null && sampled != null && currentTrack != null &&
-                    (currentTrack.businessId != endedEntry || s.stream?.trialRange != null && live.count > 1))
-                    start + (duration - time + elapsed / 2 + 80L).milliseconds else null
-                heartbeat.update(end, newEntry)
+                val alignment = currentTrack?.let {
+                    roomAlignment(time, elapsed, duration.takeIf { sampled != null }, s.roomPosition(),
+                        it.businessId == endedEntry, s.stream?.trialRange != null && live.count > 1,
+                        locallyPaused, s.playing, changed || s.track?.id != it.song, realign || info.text("forceSync") == "true")
+                }
+                heartbeat.update(alignment?.endAfterMs?.let { start + it.milliseconds }, newEntry)
                 multi = live.copy(current = currentTrack, playedMs = time, version = version)
                 // During short retries only poll playback. Defer member and
                 // history requests until a new entry or normal cadence.
@@ -684,10 +665,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         multi = active.copy(current = entry.withVoteInfo(detail))
                     }
                 }
-                val drift = kotlin.math.abs(s.roomPosition() - (time + elapsed / 2))
-                if (currentTrack != null && currentTrack.businessId != endedEntry && !locallyPaused &&
-                    (realign || changed || s.track?.id != currentTrack.song ||
-                        info.text("forceSync") == "true" || s.playing && elapsed < 1000 && drift > 1000)) {
+                if (currentTrack != null && alignment?.align == true) {
                     val track = s.track?.takeIf { it.id == currentTrack.song }
                         ?: api.roomTracks(me, listOf(currentTrack.song)).firstOrNull()
                     if (track != null && multi?.id == current && !locallyPaused) {
@@ -718,8 +696,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         // may request a skip. Never retry an ambiguous write.
                         if (preview != null && snapshot.current?.businessId == preview.businessId) {
                             checkSoloPreview = false
-                            if (snapshot.reportedCount && snapshot.count == 1 && snapshot.users.all { it.id == me } &&
-                                snapshot.current.song == preview.song && !locallyPaused && !busy) {
+                            if (snapshot.soloSkip(me, snapshot.current.song == preview.song, locallyPaused, busy)) {
                                 operate(4, preview.song, preview.businessId)
                                 continue
                             }
