@@ -39,7 +39,7 @@ internal fun SemanticsNode.subtree(): List<SemanticsNode> =
 
 class AppFlowTest {
     private val emptyCompanion = object : CompanionRepository {
-        override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) = buildJsonObject {}
+        override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) = InboxPage()
         override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = buildJsonObject {}
         override suspend fun songContext(id: ULong, section: String) = SongInfo()
     }
@@ -472,7 +472,9 @@ class AppFlowTest {
 
     @Test
     fun sharedSongsKeepArtworkAndLinks() {
-        fun json(raw: String) = Json.parseToJsonElement(raw).jsonObject
+        fun json(raw: String) = raw
+        fun String.letter(owner: ULong, contacts: Boolean) =
+            studio.iey.bindings.parseMessage(this, owner, contacts).toLetter()
         val card = json("""{"time":120,"msg":{"msg":"晚安","song":{"id":13,"name":"月光",
             "ar":[{"name":"甲"},{"name":"乙"}],"al":{"picUrl":"http://p2.music.126.net/b.jpg"}}}}""").letter(1u, false)
         assertEquals("晚安", card.text)
@@ -1509,7 +1511,7 @@ class AppFlowTest {
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
             override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) =
-                Json.parseToJsonElement("""{"msgs":[{"fromUser":{"userId":17,"nickname":"听友"},"lastMsg":{"msg":"一起听歌吗？"},"newMsgCount":2}]}""").jsonObject
+                InboxPage(messages = listOf(Letter(Correspondent(17u, "听友"), "一起听歌吗？", 0, unread = 2)))
         }
         val state = PlayerState(repository = repo).apply {
             reduced = true

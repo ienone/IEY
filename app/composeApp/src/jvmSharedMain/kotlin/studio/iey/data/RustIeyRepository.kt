@@ -25,7 +25,10 @@ class RustIeyRepository(
     private val removeSession: (() -> Unit)? = null,
 ) : IeyRepository, PlaylistSongReader, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, CompanionRepository, PublicProfiles, AutoCloseable {
     override suspend fun publicProfile(id: ULong) = withContext(Dispatchers.IO) {
-        Json.parseToJsonElement(core.publicProfile(id)).jsonObject
+        val profile = core.publicProfile(id)
+        val details = profile.details
+        PublicProfile(profile.contact.toContact(), ListenerDetails(details.backgroundUrl, details.signature,
+            details.follows, details.followeds, details.level, details.listenSongs))
     }
 
     override suspend fun profilePlaylists(id: ULong) = withContext(Dispatchers.IO) {
@@ -43,7 +46,9 @@ class RustIeyRepository(
 
     override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) =
         withContext(Dispatchers.IO) {
-            Json.parseToJsonElement(core.inbox(owner, section, peer, cursor, message)).jsonObject
+            val page = core.inbox(owner, section, peer, cursor, message)
+            val counts = InboxSection.entries.mapNotNull { tab -> page.counts[tab.method]?.let { tab to it } }.toMap()
+            InboxPage(page.messages.map { it.toLetter() }, page.more, counts)
         }
 
     override suspend fun songContext(id: ULong, section: String) = withContext(Dispatchers.IO) {
@@ -197,8 +202,8 @@ class RustIeyRepository(
         PlaylistAddition(result.alreadyPresent, result.trackCount.toLong())
     }
 
-    override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean) = withContext(Dispatchers.IO) {
-        core.createPlaylist(owner, name, privateList).toPlaylist(owner, inLibrary = true)
+    override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean, draftId: String) = withContext(Dispatchers.IO) {
+        core.createPlaylist(owner, name, privateList, draftId).toPlaylist(owner, inLibrary = true)
     }
 
     override suspend fun playStats() =
@@ -541,3 +546,10 @@ internal fun studio.iey.bindings.LyricDocument.toDocument() =
             )
         }
     )
+
+private fun studio.iey.bindings.Contact.toContact() = Correspondent(id, name, avatar)
+
+internal fun studio.iey.bindings.Message.toLetter() = Letter(
+    sender?.toContact(), text, time, unread, link, messageId,
+    shared = shared?.let { SharedResource(it.title, it.caption, it.image) },
+)

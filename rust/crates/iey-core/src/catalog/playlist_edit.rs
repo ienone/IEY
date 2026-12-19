@@ -6,14 +6,95 @@ pub struct PlaylistAddition {
     pub track_count: u64,
 }
 
+// A timed-out write may already have committed. Compare by draft and
+// account epoch so a new same-name draft is still an intentional creation.
+#[derive(Clone)]
+pub(crate) struct Creation {
+    draft: String,
+    title: String,
+    private: bool,
+    before: std::collections::HashSet<u64>,
+}
+impl Creation {
+    fn matches(&self, owner: u64, list: &PlaylistSummary) -> bool {
+        list.special_type != 5
+            && list.name == self.title
+            && (list.creator_id == Some(owner)
+                || (list.creator_id.is_none() && list.subscribed == Some(false)))
+    }
+    fn recovered(&self, owner: u64, lists: &[PlaylistSummary]) -> Result<Option<PlaylistSummary>> {
+        let mut new = lists
+            .iter()
+            .filter(|p| self.matches(owner, p) && !self.before.contains(&p.id));
+        let found = new.next().cloned();
+        if new.next().is_some() {
+            return Err(invalid("ambiguous playlist creation"));
+        }
+        Ok(found)
+    }
+}
+
 impl IeyCore {
     pub async fn create_playlist(
         &self,
         owner: u64,
         name: &str,
         private: bool,
+        draft: String,
+    ) -> Result<PlaylistSummary> {
+        let (epoch, _) = self.owned_snapshot(owner)?;
+        let title = name.trim().to_owned();
+        if title.is_empty() {
+            return Err(invalid("empty playlist name"));
+        }
+        let lists = self.user_playlists(owner).await?;
+        let mut attempt = Creation {
+            draft,
+            title,
+            private,
+            before: Default::default(),
+        };
+        {
+            let mut state = self.current(epoch)?;
+            if let Some(prev) = &state.creation {
+                if prev.draft == attempt.draft
+                    && prev.title == attempt.title
+                    && prev.private == private
+                {
+                    if let Some(found) = prev.recovered(owner, &lists)? {
+                        return Ok(found);
+                    }
+                }
+            }
+            attempt.before = lists
+                .iter()
+                .filter(|p| attempt.matches(owner, p))
+                .map(|p| p.id)
+                .collect();
+            state.creation = Some(attempt.clone());
+        }
+        match self.create_once(owner, name, private, epoch).await {
+            Ok(result) => Ok(result),
+            Err(error) => {
+                drop(self.current(epoch)?);
+                let lists = self.user_playlists(owner).await?;
+                drop(self.current(epoch)?);
+                attempt.recovered(owner, &lists)?.ok_or(error)
+            }
+        }
+    }
+
+    async fn create_once(
+        &self,
+        owner: u64,
+        name: &str,
+        private: bool,
+        expected: u64,
     ) -> Result<PlaylistSummary> {
         let (epoch, query) = self.owned_snapshot(owner)?;
+        if epoch != expected {
+            return Err(IeyError::StaleSession);
+        }
         let name = name.trim();
         if name.is_empty() {
             return Err(invalid("empty playlist name"));
@@ -217,4 +298,30 @@ fn checked_edit(original: &[u64], operation: &str, ids: Vec<u64>) -> Result<Vec<
         "del" => Ok(ids.into_iter().filter(|i| existing.contains(i)).collect()),
         _ => Err(invalid("invalid operation or playlist membership changed")),
     }
+}
+
+#[test]
+fn recovery_excludes_old_and_ambiguous_playlists() {
+    let draft = Creation {
+        draft: "d".into(),
+        title: "same".into(),
+        private: true,
+        before: [4].into(),
+    };
+    let list = |id| PlaylistSummary {
+        id,
+        name: "same".into(),
+        creator_id: Some(2),
+        creator_name: None,
+        special_type: 0,
+        track_count: 0,
+        cover_url: None,
+        subscribed: None,
+    };
+    assert_eq!(
+        draft.recovered(2, &[list(4), list(9)]).unwrap().unwrap().id,
+        9
+    );
+    assert!(draft.recovered(2, &[list(4), list(9), list(10)]).is_err());
+    assert!(draft.recovered(3, &[list(9)]).unwrap().is_none());
 }

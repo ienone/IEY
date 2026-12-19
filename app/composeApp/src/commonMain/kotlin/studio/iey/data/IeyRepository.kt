@@ -44,7 +44,7 @@ interface PlaylistManagement {
 
 interface PlaylistEditor {
     suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
-    suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean): PlaylistSummary
+    suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean, draftId: String): PlaylistSummary
 }
 
 data class PlaylistDetail(

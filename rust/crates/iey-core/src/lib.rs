@@ -92,6 +92,7 @@ struct Session {
     epoch: u64,
     account: Option<(Credentials, UserProfile)>,
     qr: Option<(String, QrLoginState)>,
+    creation: Option<catalog::Creation>,
     prepared: Option<(Quality, StreamResolution)>,
 }
 
@@ -100,6 +101,7 @@ impl Session {
         self.epoch = self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?;
         self.qr = None;
         self.prepared = None;
+        self.creation = None;
         Ok(())
     }
 }
@@ -169,6 +171,8 @@ pub mod history;
 mod song_info;
 pub use lyrics::local_lyrics;
 pub use song_info::{SongFact, SongInfo};
+pub mod inbox;
 pub mod library;
 pub mod playback;
 pub mod queue;
+pub use catalog::PageIndex;

@@ -41,7 +41,7 @@ internal sealed class PageVisit(val route: String, val id: Long) : NavKey {
 
     class Person(id: Long, val user: ULong) : PageVisit("user/$user", id) {
         var seed by mutableStateOf<Correspondent?>(null)
-        var profile by mutableStateOf<kotlinx.serialization.json.JsonObject?>(null)
+        var profile by mutableStateOf<PublicProfile?>(null)
         var lists by mutableStateOf<List<PlaylistSummary>?>(null)
     }
     var restoreSource by mutableStateOf<String?>(null)

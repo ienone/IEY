@@ -391,3 +391,23 @@ impl IeyCore {
         decode(body["data"].take())
     }
 }
+
+// Each search, collection or comment feed owns an independent cursor.
+#[derive(Default)]
+pub struct PageIndex(std::collections::HashSet<u64>);
+impl PageIndex {
+    pub fn accept(&mut self, ids: Vec<u64>) -> Vec<u32> {
+        ids.into_iter()
+            .enumerate()
+            .filter_map(|(i, id)| self.0.insert(id).then_some(i as u32))
+            .collect()
+    }
+}
+#[test]
+fn paging_deduplicates_within_and_between_pages() {
+    let mut index = PageIndex::default();
+    assert_eq!(index.accept(vec![2, 2, 7]), [0, 2]);
+    assert_eq!(index.accept(vec![7, 9]), [1]);
+    assert!(index.accept(vec![7, 9]).is_empty());
+}
+pub(crate) use playlist_edit::Creation;

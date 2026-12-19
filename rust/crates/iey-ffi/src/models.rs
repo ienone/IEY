@@ -400,3 +400,38 @@ struct Report {
     source: Option<u64>,
     seconds: u32,
 }
+
+pub use iey_core::inbox::{Attachment, Contact, InboxPage, Message, PublicProfile};
+#[uniffi::remote(Record)]
+struct Contact {
+    id: u64,
+    name: String,
+    avatar: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct PublicProfile {
+    contact: Contact,
+    details: ListenerDetails,
+}
+#[uniffi::remote(Record)]
+struct Attachment {
+    title: String,
+    caption: Option<String>,
+    image: Option<String>,
+}
+#[uniffi::remote(Record)]
+struct Message {
+    sender: Option<Contact>,
+    text: String,
+    time: i64,
+    unread: i32,
+    link: Option<String>,
+    message_id: Option<String>,
+    shared: Option<Attachment>,
+}
+#[uniffi::remote(Record)]
+struct InboxPage {
+    messages: Vec<Message>,
+    more: bool,
+    counts: std::collections::HashMap<String, i32>,
+}

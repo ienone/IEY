@@ -53,14 +53,12 @@ internal fun ObserveInbox(s: PlayerState) {
     if (open && inbox.counts.isNotEmpty()) return
     LaunchedEffect(owner, inbox, open) {
         while (isActive) {
-            val counts = optional { source.messages(owner, "counts").unreadCounts() }.orEmpty()
+            val counts = optional { source.messages(owner, "counts").counts }.orEmpty()
             val verifyContacts = InboxSection.Private !in counts ||
                 (inbox.hasReceipts && (counts[InboxSection.Private] ?: 0) > 0)
             inbox.updateCounts(if (verifyContacts) counts - InboxSection.Private else counts)
             if (verifyContacts && !open) optional { source.messages(owner, "private") }?.let { data ->
-                val contacts = data.rows("msgs").map { it.letter(owner, true) }
-                inbox.fetched(InboxSection.Private, contacts, false,
-                    data.text("more", "hasMore")?.toBoolean() ?: (contacts.size >= 30))
+                inbox.fetched(InboxSection.Private, data.messages, false, data.more)
             }
             if (open) break
             delay(90000)
@@ -329,8 +327,8 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
             val data = optional { api.messages(owner, if (direct) "history" else tab.method, peer?.id ?: 0uL, cursor) }
             if (data == null) error = "加载失败，点此重试"
             else {
-                val incoming = data.rows(if (direct) "msgs" else tab.field).map { it.letter(owner, contacts) }
-                val more = incoming.isNotEmpty() && (data.text("more", "hasMore")?.toBoolean() ?: (incoming.size >= 30))
+                val incoming = data.messages
+                val more = data.more
                 if (peer != null) {
                     page.letters = (old + incoming).distinctBy { Triple(it.sender?.id, it.time, it.messageId ?: it.text + it.link.orEmpty()) }.sortedBy { it.time }
                     if (older || old.isEmpty()) page.more = more

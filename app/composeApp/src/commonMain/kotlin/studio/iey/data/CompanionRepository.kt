@@ -5,8 +5,15 @@ import kotlinx.serialization.json.*
 
 internal class RoomRejected(hint: String) : Exception(hint)
 
+data class PublicProfile(val contact: Correspondent, val details: ListenerDetails)
+data class InboxPage(
+    val messages: List<Letter> = emptyList(),
+    val more: Boolean = false,
+    val counts: Map<InboxSection, Int> = emptyMap(),
+)
+
 interface PublicProfiles {
-    suspend fun publicProfile(id: ULong): JsonObject
+    suspend fun publicProfile(id: ULong): PublicProfile
     suspend fun profilePlaylists(id: ULong): List<PlaylistSummary>
 }
 
@@ -22,7 +29,7 @@ data class SongInfo(
 
 interface CompanionRepository {
     suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject
-    suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): JsonObject
+    suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): InboxPage
     suspend fun songContext(id: ULong, section: String): SongInfo
 }
 
@@ -47,15 +54,15 @@ internal fun JsonObject.text(vararg keys: String): String? =
 internal fun JsonObject.id(vararg keys: String) = text(*keys)?.toULongOrNull()?.takeIf { it > 0uL }
 internal fun JsonObject.rows(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 
-internal data class Correspondent(val id: ULong, val name: String, val avatar: String? = null)
+data class Correspondent(val id: ULong, val name: String, val avatar: String? = null)
 internal fun JsonObject.contact(): Correspondent? {
     val id = id("userId", "uid", "sendUid", "id") ?: return null
     return Correspondent(id, text("nickname", "nickName", "name") ?: id.toString(), text("avatarUrl", "avatar")?.secureArtwork())
 }
 
-internal data class SharedResource(val title: String, val caption: String?, val image: String?)
+data class SharedResource(val title: String, val caption: String?, val image: String?)
 
-internal data class Letter(
+data class Letter(
     val sender: Correspondent?,
     val text: String,
     val time: Long,
@@ -72,48 +79,11 @@ internal data class Letter(
     val roomKey get() = "${sender?.id}:$time:${messageId ?: text}"
 }
 
-internal enum class InboxSection(val label: String, val method: String, val field: String) {
-    Private("私信", "private", "msgs"),
-    Comments("评论", "comments", "comments"),
-    Mentions("@我", "mentions", "forwards"),
-    Notices("通知", "notices", "notices"),
-}
-
-internal fun JsonObject.unreadCounts(): Map<InboxSection, Int> {
-    val source = obj("data").ifEmpty { this }
-    return buildMap {
-        fun count(section: InboxSection, vararg fields: String) {
-            source.text(*fields)?.toIntOrNull()?.let { put(section, it.coerceAtLeast(0)) }
-        }
-        count(InboxSection.Private, "privatemsg", "privateMsg", "msg", "newMsgCount")
-        count(InboxSection.Comments, "comment", "comments")
-        count(InboxSection.Mentions, "forward", "forwards", "at")
-        count(InboxSection.Notices, "notice", "notices")
-    }
-}
-
-internal fun JsonObject.letter(owner: ULong, contacts: Boolean): Letter {
-    val payload = sequenceOf("lastMsg", "msg", "notice", "json").map { obj(it) }
-        .firstOrNull { it.isNotEmpty() } ?: this
-    val sender = obj("fromUser").contact() ?: obj("user").contact() ?: payload.obj("user").contact()
-    val who = if (contacts && sender?.id == owner) obj("toUser").contact() ?: sender else sender
-    val music = listOf("song", "playlist", "album", "artist").firstNotNullOfOrNull { type ->
-        val resource = payload.obj(type)
-        val id = resource.id("id") ?: return@firstNotNullOfOrNull null
-        val artists = resource.rows("artists").ifEmpty { resource.rows("ar") }.mapNotNull { it.text("name") }
-        val by = artists.joinToString(" / ").ifEmpty { resource.obj("artist").text("name")
-            ?: resource.obj("creator").text("nickname") ?: resource.text("artistName").orEmpty() }
-        val image = resource.artwork() ?: resource.obj("album").artwork() ?: resource.obj("al").artwork()
-        "https://music.163.com/$type?id=$id" to SharedResource(resource.text("name", "title").orEmpty(),
-            by.takeIf { it.isNotBlank() }, image)
-    }
-    val content = payload.text("msg", "content", "text", "message", "title", "description")
-        ?: payload.obj("comment").text("content") ?: text("content", "title", "msg")?.takeUnless { it.startsWith("{") }
-    val body = content ?: music?.second?.title?.takeIf(String::isNotBlank) ?: "收到一条消息"
-    return Letter(who, body, text("time", "lastMsgTime", "sendTime", "createTime")?.toLongOrNull() ?: 0,
-        text("newMsgCount", "unreadCount")?.toIntOrNull() ?: 0,
-        music?.first ?: payload.text("url", "nativeUrl", "shareUrl") ?: body.takeIf { "music.163.com" in it },
-        messageId = text("id", "msgId"), shared = music?.second)
+enum class InboxSection(val label: String, val method: String) {
+    Private("私信", "private"),
+    Comments("评论", "comments"),
+    Mentions("@我", "mentions"),
+    Notices("通知", "notices"),
 }
 
 internal data class RoomTrack(val song: ULong, val businessId: String, val name: String, val artist: String,

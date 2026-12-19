@@ -2216,7 +2216,7 @@ class PlayerState(
                 val created = playlistLock.withLock {
                     if (accountGeneration != generation) return@withLock null
                     var result: PlaylistSummary? = null
-                    sessionRequest({ draft.submit(owner, repository, editor) }, { list ->
+                    sessionRequest({ draft.submit(owner, editor) }, { list ->
                         playlistEdits[list.id] = list
                         userLists = listOf(list) + userLists.filterNot { it.id == list.id }
                         result = list

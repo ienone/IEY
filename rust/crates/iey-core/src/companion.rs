@@ -43,13 +43,13 @@ fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
 }
 
 impl IeyCore {
-    pub async fn public_profile(&self, user: u64) -> Result<String> {
+    pub async fn public_profile(&self, user: u64) -> Result<crate::inbox::PublicProfile> {
         let (epoch, query) = self.snapshot()?;
         let response = self
             .client
             .user_detail(&query.param("uid", &user.to_string()))
             .await;
-        Ok(self.response(epoch, response)?.to_string())
+        crate::inbox::profile(&self.response(epoch, response)?, user)
     }
 
     pub async fn song_context(&self, song: u64, section: String) -> Result<crate::SongInfo> {
@@ -72,7 +72,7 @@ impl IeyCore {
         peer: u64,
         cursor: i64,
         message: String,
-    ) -> Result<String> {
+    ) -> Result<crate::inbox::InboxPage> {
         let (epoch, base) = self.owned_snapshot(owner)?;
         let offset = cursor.max(0).to_string();
         let query = base
@@ -113,7 +113,11 @@ impl IeyCore {
             }
             _ => return Err(invalid("invalid inbox request")),
         };
-        Ok(self.response(epoch, response)?.to_string())
+        Ok(crate::inbox::page(
+            &self.response(epoch, response)?,
+            owner,
+            &section,
+        ))
     }
 
     pub async fn room_action(&self, owner: u64, action: String, payload: String) -> Result<String> {

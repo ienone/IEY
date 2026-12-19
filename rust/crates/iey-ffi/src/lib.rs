@@ -187,8 +187,8 @@ forward_core! {
     fn together_create(owner: u64) -> TogetherRoom;
     fn together_status(owner: u64) -> Option<TogetherRoom>;
     fn room_action(owner: u64, action: String, payload: String) -> String;
-    fn inbox(owner: u64, section: String, peer: u64, cursor: i64, message: String) -> String;
-    fn public_profile(user: u64) -> String;
+    fn inbox(owner: u64, section: String, peer: u64, cursor: i64, message: String) -> InboxPage;
+    fn public_profile(user: u64) -> PublicProfile;
     fn song_context(song: u64, section: String) -> SongInfo;
     fn together_tracks(owner: u64, ids: Vec<u64>) -> Vec<TrackSummary>;
     fn toplists() -> Vec<PlaylistSummary>;
@@ -385,8 +385,12 @@ impl IeyCore {
         owner: u64,
         name: String,
         private: bool,
+        draft: String,
     ) -> Result<PlaylistSummary, BridgeError> {
-        Ok(self.inner.create_playlist(owner, &name, private).await?)
+        Ok(self
+            .inner
+            .create_playlist(owner, &name, private, draft)
+            .await?)
     }
     pub async fn past_selection(&self, date: String) -> Result<DailySelection, BridgeError> {
         Ok(self.inner.past_selection(&date).await?)
@@ -505,3 +509,21 @@ impl ListenClock {
 
 mod playback;
 mod queue;
+
+#[derive(Default, uniffi::Object)]
+pub struct PageIndex(std::sync::Mutex<iey_core::PageIndex>);
+#[uniffi::export]
+impl PageIndex {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+    pub fn accept(&self, ids: Vec<u64>) -> Vec<u32> {
+        self.0.lock().unwrap().accept(ids)
+    }
+}
+
+#[uniffi::export]
+pub fn parse_message(row: String, owner: u64, contacts: bool) -> Result<Message, BridgeError> {
+    Ok(iey_core::inbox::parse_message(&row, owner, contacts)?)
+}

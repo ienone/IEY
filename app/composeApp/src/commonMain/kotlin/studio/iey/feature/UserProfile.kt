@@ -43,20 +43,15 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
     val api = s.repository as? PublicProfiles
     val me = visit.user == s.account?.id
     val cs = MaterialTheme.colorScheme
-    val profile = visit.profile?.obj("profile")
-    val contact = profile?.contact() ?: visit.seed ?: Correspondent(visit.user, "听友")
-    val facts = if (me && s.listenerDetails != null) s.listenerDetails else profile?.let {
-        ListenerDetails(it.text("backgroundUrl")?.secureArtwork(), it.text("signature"),
-            it.text("follows")?.toUIntOrNull(), it.text("followeds")?.toUIntOrNull(),
-            visit.profile?.text("level")?.toUIntOrNull(), visit.profile?.text("listenSongs")?.toUIntOrNull())
-    }
+    val contact = visit.profile?.contact ?: visit.seed ?: Correspondent(visit.user, "听友")
+    val facts = if (me && s.listenerDetails != null) s.listenerDetails else visit.profile?.details
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(visit, retry) {
         loading = true
         if (api != null) kotlinx.coroutines.coroutineScope {
             if (visit.profile == null && (!me || s.listenerDetails == null)) launch {
-                visit.profile = optional { api.publicProfile(visit.user) }?.takeIf { it.obj("profile").id("userId") == visit.user }
+                visit.profile = optional { api.publicProfile(visit.user) }
             }
             if (!me && visit.lists == null) launch { visit.lists = optional { api.profilePlaylists(visit.user) } }
         }
