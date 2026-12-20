@@ -52,18 +52,27 @@ PlaylistSample sample(Json page) {
   );
 }
 
-/// Re-entering Discover needs the shelf geometry in the first layout so
-/// PageStorage and the returning shared rows can use their scrolled positions.
-class _Shelf<T> {
+/// Deliver cached content in the first layout. A one-frame loading placeholder
+/// would clamp PageStorage's restored offset to the height of an empty list.
+class CachedRequest<T> {
   Future<T>? _request;
-  void clear() => _request = null;
+  T? value;
+  void replace(T result) {
+    value = result;
+    _request = SynchronousFuture(result);
+  }
+
+  void clear() {
+    value = null;
+    _request = null;
+  }
 
   Future<T> read(Future<T> Function() fetch, {bool refresh = false}) {
     if (refresh) clear();
     if (_request != null) return _request!;
     final pending = _request = fetch();
     return pending.then((result) {
-      if (identical(_request, pending)) _request = SynchronousFuture(result);
+      if (identical(_request, pending)) replace(result);
       return result;
     });
   }
@@ -74,11 +83,11 @@ class DiscoverFeed {
   DiscoverFeed(this.catalog);
   final Catalog catalog;
   final day = DateTime.now();
-  final _charts = _Shelf<List<Chart>>();
-  final _songs = _Shelf<List<Track>>();
-  final _tags = _Shelf<List<Json>>();
-  Future<List<Json>>? _lists;
-  final _previews = <int, _Shelf<PlaylistSample>>{};
+  final _charts = CachedRequest<List<Chart>>();
+  final _songs = CachedRequest<List<Track>>();
+  final _tags = CachedRequest<List<Json>>();
+  final _lists = CachedRequest<List<Json>>();
+  final _previews = <int, CachedRequest<PlaylistSample>>{};
 
   Future<List<Chart>> charts({bool refresh = false}) =>
       _charts.read(catalog.charts, refresh: refresh);
@@ -88,7 +97,7 @@ class DiscoverFeed {
       _songs.read(catalog.songs, refresh: refresh);
 
   Future<PlaylistSample> preview(int id, {bool refresh = false}) => _previews
-      .putIfAbsent(id, _Shelf<PlaylistSample>.new)
+      .putIfAbsent(id, CachedRequest<PlaylistSample>.new)
       .read(
         () async => sample(
           await library('playlist', {'id': id, 'offset': 0, 'limit': 3})
@@ -97,11 +106,10 @@ class DiscoverFeed {
         refresh: refresh,
       );
 
-  Future<List<Json>> recommended({bool refresh = false}) {
-    if (refresh) _lists = null;
-    return _lists ??= library('recommended')
-        .then((r) => (r as List).cast<Json>());
-  }
+  Future<List<Json>> recommended({bool refresh = false}) => _lists.read(
+    () => library('recommended').then((r) => (r as List).cast<Json>()),
+    refresh: refresh,
+  );
 
   Future<List<Json>> categories({bool refresh = false}) {
     return _tags.read(

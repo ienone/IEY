@@ -27,17 +27,18 @@ class DailySelections {
   final DiscoverFeed feed;
   final bool guest;
   final DateTime today;
-  DailyEdition? current;
+  DailyEdition? get current => _editions[null]?.value;
   Future<List<DateTime>>? _dates;
-  final _editions = <DateTime?, Future<DailyEdition>>{};
+  final _editions = <DateTime?, CachedRequest<DailyEdition>>{};
 
-  Future<DailyEdition> read([DateTime? day]) =>
-      _editions.putIfAbsent(day, () async {
+  Future<DailyEdition> read([DateTime? day]) => _editions
+      .putIfAbsent(day, CachedRequest<DailyEdition>.new)
+      .read(() async {
         if (day != null) {
           final data = await library('past', {'date': dateKey(day)});
           return DailyEdition.decode(data as Json);
         }
-        return current = guest
+        return guest
             ? DailyEdition(await feed.songs())
             : DailyEdition.decode(await library('daily') as Json);
       });
@@ -65,7 +66,6 @@ class DailySelections {
       for (final row in edition.songs)
         if (row.id != song.id) row,
     ], Map.of(edition.reasons)..remove(song.id));
-    current = next;
-    _editions[null] = Future.value(next);
+    _editions[null]!.replace(next);
   }
 }

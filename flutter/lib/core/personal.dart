@@ -98,35 +98,34 @@ class PersonalLibrary {
     }
   }
 
-  Future<ListenerFacts>? _profile;
-  Future<ListenerFacts> profile({bool refresh = false}) {
-    if (refresh) _profile = null;
-    return _profile ??= library('profile')
-        .then((data) => ListenerFacts(data as Json));
-  }
+  final _profile = CachedRequest<ListenerFacts>();
+  Future<ListenerFacts> profile({bool refresh = false}) => _profile.read(
+    () => library('profile').then((data) => ListenerFacts(data as Json)),
+    refresh: refresh,
+  );
 
-  Future<CloudContents>? _cloud;
-  void invalidateCloud() => _cloud = null;
-  Future<CloudContents> cloud({bool refresh = false}) {
-    if (refresh) invalidateCloud();
-    return _cloud ??= library('cloud')
-        .then((data) => CloudContents(data as Json));
-  }
+  final _cloud = CachedRequest<CloudContents>();
+  void invalidateCloud() => _cloud.clear();
+  Future<CloudContents> cloud({bool refresh = false}) => _cloud.read(
+    () => library('cloud').then((data) => CloudContents(data as Json)),
+    refresh: refresh,
+  );
 
   DateTime? _date;
-  final _ranking = <bool, Future<PlayRanking>>{};
+  final _ranking = <bool, CachedRequest<PlayRanking>>{};
   Future<PlayRanking> ranking(DateTime day, bool week, {bool refresh = false}) {
     if (day != _date) {
       _date = day;
       _ranking.clear();
     }
-    if (refresh) _ranking.remove(week);
-    return _ranking.putIfAbsent(
-      week,
-      () => library('record', {
-        'week': week,
-      }).then((data) => PlayRanking(data as Json)),
-    );
+    return _ranking
+        .putIfAbsent(week, CachedRequest<PlayRanking>.new)
+        .read(
+          () => library('record', {
+            'week': week,
+          }).then((data) => PlayRanking(data as Json)),
+          refresh: refresh,
+        );
   }
 
   // Return to an inspected song with all sections already laid out, so
