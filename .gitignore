@@ -23,5 +23,6 @@ target/
 !/scripts/package-flutter-macos.sh
 !/scripts/package-flutter-windows.sh
 !/scripts/package-flutter-linux.sh
+!/scripts/check-linux-package.sh
 /.amp/
 /hover-demo.html

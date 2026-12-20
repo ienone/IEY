@@ -111,6 +111,11 @@ jobs:
             installer="dist/IEY-v$version-${{ matrix.package }}"
           fi
           echo "installer=$installer" >> "$GITHUB_OUTPUT"
+      - name: Start the installed package on a clean Ubuntu desktop
+        if: runner.os == 'Linux'
+        env:
+          INSTALLER: ${{ steps.package.outputs.installer }}
+        run: ./scripts/check-linux-package.sh "$INSTALLER"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: ${{ steps.package.outputs.installer }}

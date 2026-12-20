@@ -28,7 +28,18 @@ ThemeData ieyTheme(
     platform: defaultTargetPlatform,
     colorScheme: colors,
   );
-  final base = ThemeData(colorScheme: colors, typography: typography);
+  final base = ThemeData(
+    colorScheme: colors,
+    typography: typography,
+    // Material's Linux fallbacks contain only Latin typefaces. Fontconfig
+    // does not always add a CJK family for non-Chinese desktop locales.
+    fontFamilyFallback: defaultTargetPlatform == TargetPlatform.linux
+        ? [
+            ...?typography.black.bodyMedium?.fontFamilyFallback,
+            'Noto Sans CJK SC',
+          ]
+        : null,
+  );
   final type = base.textTheme;
   final buttonFeedback = ieyButtonFeedback(reduced: reduced);
   return base.copyWith(

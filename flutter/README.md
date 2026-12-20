@@ -43,10 +43,13 @@ flutter test
 flutter test integration_test/catalog_test.dart -d macos
 flutter test integration_test/media_test.dart -d macos
 flutter test integration_test/storage_test.dart -d macos
+flutter test integration_test/artwork_test.dart -d macos
 flutter build macos --release
 ```
 
 Linux 的系统密钥环测试使用临时用户目录与独立 D-Bus 会话，见 [test-linux-keyring.sh](../rust/test-linux-keyring.sh)。Linux 的系统媒体测试需要 `playerctl`、会话 D-Bus 和可用的音频输出。可在隔离会话中运行 `dbus-run-session -- flutter test -d linux integration_test/media_test.dart`。
+
+Linux 的图片测试还会用桌面主题绘制汉字，需安装 `fonts-noto-cjk`。生成 DEB 后，在仓库根目录运行 `./scripts/check-linux-package.sh <DEB 路径>`，用 Docker 在干净的 Ubuntu 24.04 中安装同架构的包，检查证书、字体、首帧和窗口缩放。
 
 公开曲库测试使用播放器内部静音验证在线播放，以临时 WAV 测试本地解码、定位与切歌，并验证二维码生成和取消。以下测试需要本机已有登录态、非空的收藏和播放记录。它检查首页、调频、歌单广场、个人音乐库与歌单批量选择，静音播放收藏歌曲并验证侧栏、校时、主题及搜索，不提交收藏、歌单、评论或私信修改。
 
