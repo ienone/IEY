@@ -230,49 +230,45 @@ class _HomeState extends State<Home> {
   }
 
   void sessionChanged() {
-    if (!mounted) return;
+    if (!mounted || displayedUser == session.id) return;
     setState(() {
-      if (displayedUser != session.id) {
-        final starting =
-            displayedUser == null &&
-            player.track == null &&
-            navigation.starting;
-        mail?.dispose();
-        mail = null;
-        dock = null;
-        paneStorage = PageStorageBucket();
-        inspected = null;
-        expanded = false;
-        discussion?.dispose();
-        discussion = null;
-        displayedUser = session.id;
-        widget.prefs.owner = session.id;
-        if (session.id != null) {
-          mail = Mailbox(session, widget.prefs, visible);
-        }
-        navigation.dispose();
-        navigation = MusicNavigation(
-          roots,
-          starting ? roots[widget.prefs.startup] : roots.first,
-        );
-        search.clear();
-        player.radio.reset();
-        player.clear();
-        final owner = session.id;
-        resume?.switchAccount(owner, prefs: widget.prefs).then((restored) {
-          if (restored &&
-              mounted &&
-              owner == session.id &&
-              widget.prefs.get('auto') == true &&
-              player.track != null &&
-              player.selection == 0 &&
-              !player.playing) {
-            player.toggle();
-          }
-        });
-        feed = DiscoverFeed(widget.catalog);
-        daily = DailySelections(feed, guest: session.id == null);
+      final starting =
+          displayedUser == null && player.track == null && navigation.starting;
+      mail?.dispose();
+      mail = null;
+      dock = null;
+      paneStorage = PageStorageBucket();
+      inspected = null;
+      expanded = false;
+      discussion?.dispose();
+      discussion = null;
+      displayedUser = session.id;
+      widget.prefs.owner = session.id;
+      if (session.id != null) {
+        mail = Mailbox(session, widget.prefs, visible);
       }
+      navigation.dispose();
+      navigation = MusicNavigation(
+        roots,
+        starting ? roots[widget.prefs.startup] : roots.first,
+      );
+      search.clear();
+      player.radio.reset();
+      player.clear();
+      final owner = session.id;
+      resume?.switchAccount(owner, prefs: widget.prefs).then((restored) {
+        if (restored &&
+            mounted &&
+            owner == session.id &&
+            widget.prefs.get('auto') == true &&
+            player.track != null &&
+            player.selection == 0 &&
+            !player.playing) {
+          player.toggle();
+        }
+      });
+      feed = DiscoverFeed(widget.catalog);
+      daily = DailySelections(feed, guest: session.id == null);
     });
   }
 

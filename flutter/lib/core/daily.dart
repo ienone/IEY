@@ -1,5 +1,6 @@
 import 'account.dart';
 import 'browse.dart';
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 
@@ -28,7 +29,7 @@ class DailySelections {
   final bool guest;
   final DateTime today;
   DailyEdition? get current => _editions[null]?.value;
-  Future<List<DateTime>>? _dates;
+  final _dates = CachedRequest<List<DateTime>>();
   final _editions = <DateTime?, CachedRequest<DailyEdition>>{};
 
   Future<DailyEdition> read([DateTime? day]) => _editions
@@ -44,13 +45,16 @@ class DailySelections {
       });
 
   Future<List<DateTime>> dates({bool refresh = false}) {
-    if (refresh) _dates = null;
-    return _dates ??= library('dates').then(
-      (data) => [
-        for (final text in (data as List).cast<String>())
-          if (DateTime.tryParse(text) case final day? when day.isBefore(today))
-            day,
-      ],
+    return _dates.read(
+      () => library('dates').then(
+        (data) => [
+          for (final text in (data as List).cast<String>())
+            if (DateTime.tryParse(text) case final day?
+                when day.isBefore(today))
+              day,
+        ],
+      ),
+      refresh: refresh,
     );
   }
 

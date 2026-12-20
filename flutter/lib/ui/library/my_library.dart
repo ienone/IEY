@@ -80,8 +80,7 @@ class _CollectionState extends State<Collection> {
             await perform(context, s.logout);
           }
         case 'refresh':
-          s.music = PersonalLibrary();
-          s.refresh();
+          s.refresh(reloadLibrary: true);
         case 'recent':
           w.go('recent', '最近播放');
         case 'local_history':

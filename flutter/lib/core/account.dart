@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 import 'personal.dart';
@@ -28,12 +29,23 @@ class ArtistInfo {
   final List<Track> songs;
 }
 
+typedef SessionRequest = Future<Object?> Function(String, Json);
+
 class Session extends ChangeNotifier {
-  Session({this.request = library});
-  final Future<Object?> Function(String, Json) request;
+  Session({this.request = library, this.authenticate = account})
+    : _music = PersonalLibrary(request);
+  final SessionRequest request, authenticate;
 
   final smsSent = Stopwatch();
-  var music = PersonalLibrary();
+  PersonalLibrary _music;
+  PersonalLibrary get music => _music;
+
+  void _resetLibrary() {
+    _music.dispose();
+    _music = PersonalLibrary(request);
+    _recent.clear();
+  }
+
   Json? profile;
   int? get id => profile?['id'] as int?;
   bool restoring = false;
@@ -66,7 +78,7 @@ class Session extends ChangeNotifier {
       _previews.remove(_previews.keys.first);
     }
     late final Future<Json> load;
-    load = library('playlist', {'id': id, 'offset': 0, 'limit': 5})
+    load = request('playlist', {'id': id, 'offset': 0, 'limit': 5})
         .then((value) => value as Json)
         .catchError((Object e) {
           if (_previews[id] == load) _previews.remove(id);
@@ -82,7 +94,7 @@ class Session extends ChangeNotifier {
   Future<Json> firstPage(int id) async {
     final cached = _previews[id];
     if (cached == null) {
-      return await library('playlist', {
+      return await request('playlist', {
         'id': id,
         'offset': 0,
         'limit': playlistPageSize,
@@ -92,7 +104,7 @@ class Session extends ChangeNotifier {
     final rows = page['tracks'] as List;
     final ids = (page['ids'] as List?)?.cast<int>();
     if (ids == null || ids.length <= rows.length) return page;
-    final more = await library('playlist_songs', {
+    final more = await request('playlist_songs', {
       'ids': ids
           .skip(rows.length)
           .take(playlistPageSize - rows.length)
@@ -104,14 +116,13 @@ class Session extends ChangeNotifier {
     };
   }
 
-  // Search's exact match and the artist page use the same top songs.
-  Future<List<Json>>? _recent;
-  Future<List<Json>> recent({bool refresh = false}) {
-    if (refresh) _recent = null;
-    return _recent ??= id == null
-        ? Future.value(const <Json>[])
-        : library('recent').then((value) => (value as List).cast<Json>());
-  }
+  final _recent = CachedRequest<List<Json>>();
+  Future<List<Json>> recent({bool refresh = false}) => _recent.read(
+    () async => id == null
+        ? const <Json>[]
+        : (await request('recent', const {}) as List).cast<Json>(),
+    refresh: refresh,
+  );
 
   Json? get likedPlaylist => lists
       .where((p) => p['favorites'] == true && p['owner'] == id)
@@ -130,14 +141,14 @@ class Session extends ChangeNotifier {
     final cached = _artists.remove(id);
     if (!refresh && cached != null) return _artists[id] = cached;
     if (_artists.length >= 6) _artists.remove(_artists.keys.first);
-    late final Future<ArtistInfo> request;
-    request = library('artist', {'id': id})
+    late final Future<ArtistInfo> pending;
+    pending = request('artist', {'id': id})
         .then((data) => ArtistInfo(data as Json))
         .catchError((Object error) {
-          if (_artists[id] == request) _artists.remove(id);
+          if (_artists[id] == pending) _artists.remove(id);
           throw error;
         });
-    return _artists[id] = request;
+    return _artists[id] = pending;
   }
 
   List<Track> favorites = const [];
@@ -190,7 +201,7 @@ class Session extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final data = await account('restore') as Json?;
+      final data = await authenticate('restore', const {}) as Json?;
       if (ticket == _epoch) adopt(data);
     } catch (e) {
       if (ticket == _epoch) {
@@ -208,8 +219,7 @@ class Session extends ChangeNotifier {
     _levels.clear();
     _previews.clear();
     _artists.clear();
-    music = PersonalLibrary();
-    _recent = null;
+    _resetLibrary();
     _revisions.clear();
     error = syncError = null;
     restoring = syncing = false;
@@ -224,8 +234,9 @@ class Session extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool reloadLibrary = false}) async {
     if (syncing || id == null) return;
+    if (reloadLibrary) _resetLibrary();
     final epoch = _epoch;
     final version = _likesVersion;
     syncing = true;
@@ -233,13 +244,13 @@ class Session extends ChangeNotifier {
     notifyListeners();
     try {
       await Future.wait([
-        library('lists').then((result) {
+        request('lists', const {}).then((result) {
           if (epoch == _epoch) {
             lists = (result as List).cast<Json>();
             notifyListeners();
           }
         }),
-        library('likes').then((result) {
+        request('likes', const {}).then((result) {
           if (epoch == _epoch && version == _likesVersion) {
             final data = result as Json;
             favorites = tracks(data['tracks']);
@@ -261,14 +272,14 @@ class Session extends ChangeNotifier {
 
   Future<void> logout() async {
     final epoch = _epoch;
-    await account('logout');
+    await authenticate('logout', const {});
     if (epoch == _epoch) adopt(null);
   }
 
   Future<Object?> change(String section, Json args) async {
     if (id == null) throw const MusicError('请先登录');
     final epoch = _epoch;
-    final result = await library(section, {'owner': id, ...args});
+    final result = await request(section, {...args, 'owner': id});
     if (_epoch != epoch) throw const MusicError('账号已切换');
     if (section == 'create') {
       final created = result as Json;
@@ -297,8 +308,10 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> toggle(Track song) async {
+    final epoch = _epoch;
     if (!likesReady) {
       if (!syncing) await refresh();
+      if (epoch != _epoch) throw const MusicError('账号已切换');
       if (!likesReady) throw const MusicError('喜欢的音乐尚未同步，请稍后重试');
     }
     final key = song.id!;
@@ -306,6 +319,7 @@ class Session extends ChangeNotifier {
     final add = !liked.contains(key);
     try {
       await change('heart', {'id': key, 'liked': add});
+      if (epoch != _epoch) throw const MusicError('账号已切换');
       ++_likesVersion;
       _hearts.remove(key);
       if (add) {
@@ -316,13 +330,14 @@ class Session extends ChangeNotifier {
       favorites = [if (add) song, ...favorites.where((s) => s.id != key)];
       notifyListeners();
     } finally {
-      _editing.remove(key);
+      if (epoch == _epoch) _editing.remove(key);
     }
   }
 
   @override
   void dispose() {
     ++_epoch;
+    _music.dispose();
     super.dispose();
   }
 }

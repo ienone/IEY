@@ -1,5 +1,6 @@
 import 'account.dart';
 import 'browse.dart';
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 
@@ -80,11 +81,21 @@ class PlayRanking {
 /// Owned by one signed-in session. Overview panels and full pages read the same
 /// pages, and a successful library mutation invalidates just its collection.
 class PersonalLibrary {
+  PersonalLibrary(this._request);
+  final SessionRequest _request;
+
+  void dispose() {
+    for (final page in _saved.values) {
+      page.dispose();
+    }
+    _saved.clear();
+  }
+
   final _saved = <SavedMedia, CatalogPage<Json>>{};
   CatalogPage<Json> saved(SavedMedia media) => _saved.putIfAbsent(
     media,
     () => CatalogPage<Json>((v) => v['id'], (offset) async {
-      final data = await library(media.name, {'offset': offset}) as Json;
+      final data = await _request(media.name, {'offset': offset}) as Json;
       return (
         items: (data['items'] as List).cast<Json>(),
         more: data['more'] == true,
@@ -94,20 +105,24 @@ class PersonalLibrary {
   );
   void changed(String kind) {
     for (final item in SavedMedia.values) {
-      if (kind == item.kind) _saved.remove(item);
+      if (kind == item.kind) _saved.remove(item)?.dispose();
     }
   }
 
   final _profile = CachedRequest<ListenerFacts>();
   Future<ListenerFacts> profile({bool refresh = false}) => _profile.read(
-    () => library('profile').then((data) => ListenerFacts(data as Json)),
+    () => _request(
+      'profile',
+      const {},
+    ).then((data) => ListenerFacts(data as Json)),
     refresh: refresh,
   );
 
   final _cloud = CachedRequest<CloudContents>();
   void invalidateCloud() => _cloud.clear();
   Future<CloudContents> cloud({bool refresh = false}) => _cloud.read(
-    () => library('cloud').then((data) => CloudContents(data as Json)),
+    () =>
+        _request('cloud', const {}).then((data) => CloudContents(data as Json)),
     refresh: refresh,
   );
 
@@ -121,7 +136,7 @@ class PersonalLibrary {
     return _ranking
         .putIfAbsent(week, CachedRequest<PlayRanking>.new)
         .read(
-          () => library('record', {
+          () => _request('record', {
             'week': week,
           }).then((data) => PlayRanking(data as Json)),
           refresh: refresh,
@@ -138,14 +153,13 @@ class PersonalLibrary {
     return sections;
   }
 
-  final _portraits = <int, Future<String?>>{};
+  final _portraits = <int, CachedRequest<String?>>{};
   Future<String?> portrait(int id) {
     if (_portraits.length >= 12 && !_portraits.containsKey(id)) {
       _portraits.remove(_portraits.keys.first);
     }
-    return _portraits.putIfAbsent(
-      id,
-      () => library('portrait', {'id': id}).then((value) => value as String?),
-    );
+    return _portraits
+        .putIfAbsent(id, CachedRequest<String?>.new)
+        .read(() async => await _request('portrait', {'id': id}) as String?);
   }
 }

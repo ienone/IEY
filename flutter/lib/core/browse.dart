@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'account.dart';
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 
@@ -59,32 +60,6 @@ PlaylistSample sample(Json page) {
     remaining: ids.skip(rows.length).toList(growable: false),
     total: page['total'] as int,
   );
-}
-
-/// Deliver cached content in the first layout. A one-frame loading placeholder
-/// would clamp PageStorage's restored offset to the height of an empty list.
-class CachedRequest<T> {
-  Future<T>? _request;
-  T? value;
-  void replace(T result) {
-    value = result;
-    _request = SynchronousFuture(result);
-  }
-
-  void clear() {
-    value = null;
-    _request = null;
-  }
-
-  Future<T> read(Future<T> Function() fetch, {bool refresh = false}) {
-    if (refresh) clear();
-    if (_request != null) return _request!;
-    final pending = _request = fetch();
-    return pending.then((result) {
-      if (identical(_request, pending)) replace(result);
-      return result;
-    });
-  }
 }
 
 /// Shared by Home, Discover and their full lists for one account and day.
