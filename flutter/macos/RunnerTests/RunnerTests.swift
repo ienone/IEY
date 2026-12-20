@@ -1,4 +1,5 @@
 import Cocoa
+import FlutterMacOS
 import MediaPlayer
 import XCTest
 @testable import IEY
@@ -21,6 +22,37 @@ final class RunnerTests: XCTestCase {
                     "file:///tmp/IEY", "http://github.com/ienone/IEY"] {
       XCTAssertNil(MainFlutterWindow.projectURL(invalid))
     }
+  }
+
+  @MainActor
+  func testBlankHeaderDoubleClickReachesNativeZoom() async throws {
+    let window = try XCTUnwrap(NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first)
+    let view = try XCTUnwrap(window.contentViewController as? FlutterViewController)
+    let original = window.frame
+    defer { window.setFrame(original, display: false) }
+    window.setContentSize(NSSize(width: 760, height: 540))
+    let initial = window.frame
+    let host = FlutterMethodChannel(name: "studio.iey.music/window_test",
+                                    binaryMessenger: view.engine.binaryMessenger)
+    let ready = expectation(description: "Flutter rendered the title bar")
+    host.invokeMethod("ready", arguments: nil) { result in
+      XCTAssertEqual(result as? Bool, true)
+      ready.fulfill()
+    }
+    await fulfillment(of: [ready], timeout: 20)
+    let zoom = expectation(forNotification: NSWindow.didResizeNotification, object: window) { _ in
+      window.frame.size != initial.size
+    }
+    let point = NSPoint(x: 180, y: view.view.bounds.height - 42)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let event = try XCTUnwrap(NSEvent.mouseEvent(
+        with: type, location: point, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 2, clickCount: 2, pressure: 1))
+      window.sendEvent(event)
+    }
+    await fulfillment(of: [zoom], timeout: 5)
+    XCTAssertNotEqual(window.frame.size, initial.size)
   }
 
   @MainActor
