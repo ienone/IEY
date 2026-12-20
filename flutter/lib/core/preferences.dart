@@ -16,6 +16,7 @@ class Preferences extends ChangeNotifier {
     : _platform = platform ?? desktopPlatform;
   final DesktopPlatform _platform;
   static const defaultImageCache = 24 * 1024 * 1024;
+  static const defaultDiskCache = 256000000;
   final bool persistent;
   Json data = {};
   int? _owner;
@@ -83,6 +84,10 @@ class Preferences extends ChangeNotifier {
   int get imageBytes => switch (get('imageBytes')) {
     final int bytes when bytes >= 4000000 && bytes <= 256000000 => bytes,
     _ => defaultImageCache,
+  };
+  int get diskBytes => switch (get('diskBytes')) {
+    final int bytes when bytes >= 16000000 && bytes <= 8192000000 => bytes,
+    _ => defaultDiskCache,
   };
   int get startup => index('startup', 4);
   int get alignment => index('align', 3, 1);

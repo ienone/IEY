@@ -224,6 +224,7 @@ class MessageBody extends StatelessWidget {
                   if (music != null && image != null)
                     Artwork(
                       image,
+                      memoryOnly: true,
                       size: 56,
                       radius: music.kind == 'artist' ? 28 : 13,
                     )

@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/catalog.dart';
+import 'core/cover_cache.dart';
+import 'core/desktop_platform.dart';
 import 'core/preferences.dart';
+import 'ui/design/cover_image.dart';
 import 'ui/design/palette.dart';
 import 'ui/design/theme.dart';
 import 'ui/shell/home_shell.dart';
@@ -49,6 +52,7 @@ class _AppState extends State<IeyApp> {
     scrollbars: false,
   );
   late final prefs = Preferences(widget.resume);
+  CoverCache? covers;
   bool ready = false;
   @override
   void initState() {
@@ -60,6 +64,7 @@ class _AppState extends State<IeyApp> {
       prefs.load().whenComplete(() {
         if (!mounted) return;
         PaintingBinding.instance.imageCache.maximumSizeBytes = prefs.imageBytes;
+        covers = CoverCache(desktopPlatform.artworkDirectory, prefs.diskBytes);
         setState(() => ready = true);
       });
     }
@@ -67,6 +72,7 @@ class _AppState extends State<IeyApp> {
 
   @override
   void dispose() {
+    covers?.dispose();
     prefs.dispose();
     super.dispose();
   }
@@ -82,35 +88,38 @@ class _AppState extends State<IeyApp> {
         MediaQuery.maybeDisableAnimationsOf(context) == true,
   );
   @override
-  Widget build(BuildContext context) => Prefs(
-    settings: prefs,
-    child: ListenableBuilder(
-      listenable: prefs,
-      builder: (context, _) => MaterialApp(
-        scrollBehavior: _scrollBehavior,
-        themeMode: prefs.themeMode,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            disableAnimations:
-                MediaQuery.disableAnimationsOf(context) ||
-                prefs.get('reduced') == true,
+  Widget build(BuildContext context) => CoverScope(
+    disk: covers,
+    child: Prefs(
+      settings: prefs,
+      child: ListenableBuilder(
+        listenable: prefs,
+        builder: (context, _) => MaterialApp(
+          scrollBehavior: _scrollBehavior,
+          themeMode: prefs.themeMode,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations:
+                  MediaQuery.disableAnimationsOf(context) ||
+                  prefs.get('reduced') == true,
+            ),
+            child: child!,
           ),
-          child: child!,
+          title: 'IEY Flutter',
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('zh', 'CN')],
+          theme: theme(Brightness.light),
+          darkTheme: theme(Brightness.dark),
+          home: ready
+              ? Home(
+                  catalog: widget.catalog,
+                  restore: widget.restore,
+                  resume: widget.resume,
+                  prefs: prefs,
+                )
+              : const SizedBox.shrink(),
         ),
-        title: 'IEY Flutter',
-        debugShowCheckedModeBanner: false,
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        supportedLocales: const [Locale('zh', 'CN')],
-        theme: theme(Brightness.light),
-        darkTheme: theme(Brightness.dark),
-        home: ready
-            ? Home(
-                catalog: widget.catalog,
-                restore: widget.restore,
-                resume: widget.resume,
-                prefs: prefs,
-              )
-            : const SizedBox.shrink(),
       ),
     ),
   );

@@ -189,6 +189,7 @@ class _SongDetailsState extends State<SongDetails> {
             item['cover'],
             size: 40,
             radius: 8,
+            memoryOnly: kind == 'artist',
             playlistId: kind == 'playlist' ? item['id'] : null,
           ),
           onTap: item['id'] == null

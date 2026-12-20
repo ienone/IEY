@@ -1,0 +1,58 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+
+import '../../core/artwork.dart';
+import '../../core/cover_cache.dart';
+
+class CoverScope extends InheritedWidget {
+  const CoverScope({super.key, required this.disk, required super.child});
+  final CoverCache? disk;
+  static CoverCache? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CoverScope>()?.disk;
+  @override
+  bool updateShouldNotify(CoverScope oldWidget) => disk != oldWidget.disk;
+}
+
+ImageProvider coverImage(Uri source, CoverCache? disk) =>
+    disk != null && CoverCache.accepts(source)
+    ? _CoverImage(source, disk)
+    : NetworkImage(source.toString());
+
+class _CoverImage extends ImageProvider<_CoverImage> {
+  const _CoverImage(this.source, this.disk);
+  final Uri source;
+  final CoverCache disk;
+
+  @override
+  Future<_CoverImage> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _CoverImage key,
+    ImageDecoderCallback decode,
+  ) => MultiFrameImageStreamCompleter(codec: _load(decode), scale: 1);
+
+  Future<ui.Codec> _load(ImageDecoderCallback decode) async {
+    try {
+      return await disk.load(
+        source,
+        downloadCover,
+        (bytes) async => decode(await ui.ImmutableBuffer.fromUint8List(bytes)),
+      );
+    } catch (_) {
+      scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(this));
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CoverImage && other.source == source && other.disk == disk;
+
+  @override
+  int get hashCode => Object.hash(source, disk);
+}

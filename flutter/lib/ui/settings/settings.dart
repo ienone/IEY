@@ -17,6 +17,7 @@ import '../shell/workspace.dart';
 import 'listening_settings.dart';
 import 'settings_group.dart';
 import 'settings_sections.dart';
+import 'storage_settings.dart';
 
 export 'listening_settings.dart' show PlayerOptions;
 

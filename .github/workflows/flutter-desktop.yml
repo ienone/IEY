@@ -55,16 +55,19 @@ jobs:
           xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
             flutter test --no-pub -d linux integration_test/catalog_test.dart \
             --name 'Folder import|Local playback|Save and restore|player bar'
-      - name: Verify system media integration
+      - name: Verify native media controls and storage settings
         working-directory: flutter
         run: |
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
-            xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
-              flutter test --no-pub -d linux integration_test/media_test.dart
-          else
-            flutter test --no-pub -d ${{ matrix.target }} integration_test/media_test.dart
-          fi
+          # Linux runners need a fresh GTK application and D-Bus session per suite.
+          for suite in media storage; do
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
+              xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
+                flutter test --no-pub -d linux "integration_test/${suite}_test.dart"
+            else
+              flutter test --no-pub -d ${{ matrix.target }} "integration_test/${suite}_test.dart"
+            fi
+          done
       - name: Locate Windows installer tools
         if: runner.os == 'Windows'
         shell: pwsh

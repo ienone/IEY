@@ -37,6 +37,7 @@ class AccountAvatar extends StatelessWidget {
       child: image
           ? Artwork(
               url,
+              memoryOnly: true,
               size: size,
               radius: size / 2,
               decodePixels: name != null ? 304 : null,

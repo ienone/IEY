@@ -699,7 +699,7 @@ class _LeadArtist extends StatelessWidget {
             child: Row(
               spacing: 16,
               children: [
-                Artwork(item['cover'], size: 82, radius: 41),
+                Artwork(item['cover'], size: 82, radius: 41, memoryOnly: true),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -794,6 +794,7 @@ class _CatalogMatch extends StatelessWidget {
                 Artwork(
                   item['cover'],
                   size: 40,
+                  memoryOnly: kind == 'artist',
                   radius: kind == 'artist' ? 20 : 8,
                 ),
                 Expanded(

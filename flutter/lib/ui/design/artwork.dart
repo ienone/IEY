@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/artwork.dart';
 import 'cover_blur.dart';
+import 'cover_image.dart';
 
 class Artwork extends StatelessWidget {
   const Artwork(
@@ -12,10 +13,11 @@ class Artwork extends StatelessWidget {
     this.playlistId,
     this.decodePixels,
     this.caption = false,
+    this.memoryOnly = false,
     this.placeholder,
   });
   final int? playlistId, decodePixels;
-  final bool caption;
+  final bool caption, memoryOnly;
   final Widget? placeholder;
   Widget recover(Widget fallback) {
     final id = playlistId;
@@ -26,7 +28,12 @@ class Artwork extends StatelessWidget {
       builder: (_, snap) {
         final cover = snap.data;
         if (cover == null || cover == url) return fallback;
-        return Artwork(cover, size: size, radius: radius);
+        return Artwork(
+          cover,
+          size: size,
+          radius: radius,
+          memoryOnly: memoryOnly,
+        );
       },
     );
   }
@@ -62,6 +69,7 @@ class Artwork extends StatelessWidget {
           512,
           640,
         ].firstWhere((n) => n >= requested, orElse: () => 640);
+    final disk = memoryOnly ? null : CoverScope.of(context);
     final safe = Uri.tryParse(url ?? '');
     final src =
         safe != null &&
@@ -94,20 +102,21 @@ class Artwork extends StatelessWidget {
         dimension: size,
         child: src == null || thumb == null
             ? recover(fallback)
-            : Image.network(
-                thumb.toString(),
+            : Image(
+                image: ResizeImage(coverImage(thumb, disk), width: pixels),
                 key: ValueKey(url),
                 fit: BoxFit.cover,
-                cacheWidth: pixels,
                 frameBuilder: frame,
                 excludeFromSemantics: caption,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => thumb == src
                     ? recover(fallback)
-                    : Image.network(
-                        src.toString(),
+                    : Image(
+                        image: ResizeImage(
+                          coverImage(src, disk),
+                          width: pixels,
+                        ),
                         fit: BoxFit.cover,
-                        cacheWidth: pixels,
                         frameBuilder: frame,
                         excludeFromSemantics: caption,
                         gaplessPlayback: true,

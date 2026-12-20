@@ -37,6 +37,7 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 
 [平台适配](lib/core/desktop_platform.dart) 在 macOS 复用原有书签、偏好和播放检查点。Windows 和 Linux 使用应用数据目录中的文件，登录信息由 Rust 单独管理。Windows 使用当前用户的 DPAPI，Linux 沿用 Unix 文件权限约束。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。在 Windows 和 Linux 上使用 Ctrl 代替上述快捷键中的 ⌘。
 
+「设置 → 存储空间」可分别调整内存和封面磁盘缓存的上限。磁盘缓存默认 256 MB，只保存公开 CDN 的封面，头像和私信配图仅使用内存缓存。清理图片缓存会保留登录、偏好和播放队列。
 
 从 `flutter/` 运行开发和测试命令。下面以 macOS 为例，其他平台将设备名替换成 `linux` 或 `windows`。
 
@@ -47,6 +48,7 @@ flutter analyze
 flutter test
 flutter test integration_test/catalog_test.dart -d macos
 flutter test integration_test/media_test.dart -d macos
+flutter test integration_test/storage_test.dart -d macos
 flutter build macos --release
 ```
 

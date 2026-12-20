@@ -142,7 +142,11 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
             let version = include_str!("../../../../version.properties")
                 .lines()
                 .find_map(|line| line.strip_prefix("ieyDevelopmentVersion="));
-            Ok(json!({"directory":dir,"version":version}))
+            Ok(json!({
+                "directory": dir,
+                "artwork": storage::artwork_directory(),
+                "version": version,
+            }))
         }
         Multi { owner, action } => return RUNTIME.block_on(multi::execute(owner, action)),
         Account { action } => return account::execute(action),

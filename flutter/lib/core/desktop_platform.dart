@@ -33,6 +33,11 @@ abstract class DesktopPlatform {
   }
 
   Future<String> get directory async => (await _info)['directory'];
+  Future<Directory?> get artworkDirectory async {
+    final path = (await _info)['artwork'] as String?;
+    return path == null ? null : Directory(path);
+  }
+
   Future<String?> version() async {
     const product = String.fromEnvironment('IEY_PRODUCT_VERSION');
     return product.isEmpty ? (await _info)['version'] : product;

@@ -91,6 +91,7 @@ class CatalogTile extends StatelessWidget {
           item['id'],
           child: Artwork(
             item['cover'],
+            memoryOnly: artist,
             playlistId: kind == 'playlist' ? item['id'] : null,
             size: width,
             radius: artist && Prefs.of(context).get('squareArtist') == false

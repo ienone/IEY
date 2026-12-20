@@ -7,9 +7,11 @@ import 'package:flutter/foundation.dart'
 import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/cover_cache.dart';
 import '../../core/preferences.dart';
 import '../shell/page_deck.dart' show ArtworkPageSurface;
 import 'color_mix.dart';
+import 'cover_image.dart';
 import 'iey_menu.dart' show ieyMenuTheme;
 import 'palette.dart';
 
@@ -52,9 +54,9 @@ typedef _Colors = ({
   List<Color> stops,
   PhotoColors photo,
 });
-Future<ByteData?> _read(Uri uri) async {
+Future<ByteData?> _read(Uri uri, CoverCache? disk) async {
   final resolved = ResizeImage(
-    NetworkImage(uri.toString()),
+    coverImage(uri, disk),
     width: 128,
     height: 128,
   ).resolve(ImageConfiguration.empty);
@@ -109,15 +111,12 @@ _Colors _resolve((List<int>, _Settings) input) {
 class _Palettes {
   static final samples = <Uri, Future<List<int>>>{};
   static final colors = <(Uri, _Settings, String?), Future<_Colors?>>{};
-  static Future<List<int>> sample(Uri source) async {
-    final public =
-        source.host.endsWith('.music.126.net') &&
-        source.path.toLowerCase().endsWith('.jpg') &&
-        (!source.hasQuery || RegExp(r'^param=\d+y\d+$').hasMatch(source.query));
+  static Future<List<int>> sample(Uri source, CoverCache? disk) async {
+    final public = CoverCache.accepts(source);
     final thumb = public ? source.replace(query: 'param=128y128') : source;
     for (final uri in {thumb, source}) {
       try {
-        final data = await _read(uri);
+        final data = await _read(uri, disk);
         if (data != null) return await compute(_sample, data);
       } catch (_) {
         continue;
@@ -136,18 +135,20 @@ class _Palettes {
     return parsed.replace(scheme: 'https');
   }
 
-  static Future<List<int>> seedsFor(Uri source) {
+  static Future<List<int>> seedsFor(Uri source, [CoverCache? disk]) {
     if (samples.length >= 48 && !samples.containsKey(source)) {
       samples.remove(samples.keys.first);
     }
-    return samples.putIfAbsent(source, () => sample(source));
+    return samples.putIfAbsent(source, () => sample(source, disk));
   }
 
   static Future<_Colors?>? from(
     BuildContext context,
     String? cover, {
     String? fallback,
+    bool photo = false,
   }) {
+    final disk = photo ? null : CoverScope.of(context);
     final source = sourceUri(cover);
     if (source == null) return null;
     final prefs = context.dependOnInheritedWidgetOfExactType<Prefs>()?.notifier;
@@ -161,10 +162,10 @@ class _Palettes {
       colors.remove(colors.keys.first);
     }
     return colors.putIfAbsent(key, () async {
-      var seeds = await seedsFor(source);
+      var seeds = await seedsFor(source, disk);
       if (seeds.isEmpty && fallback != null && fallback != cover) {
         final alt = sourceUri(fallback);
-        if (alt != null) seeds = await seedsFor(alt);
+        if (alt != null) seeds = await seedsFor(alt, disk);
       }
       return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
     });
@@ -241,7 +242,12 @@ class CoverTheme extends StatelessWidget {
   final Widget Function(BuildContext, PhotoColors?)? photoBuilder;
   @override
   Widget build(BuildContext context) {
-    final future = _Palettes.from(context, url ?? fallback, fallback: fallback);
+    final future = _Palettes.from(
+      context,
+      url ?? fallback,
+      fallback: fallback,
+      photo: photoBuilder != null,
+    );
     final base = Theme.of(context);
     final reduced = MediaQuery.disableAnimationsOf(context);
     return FutureBuilder(
