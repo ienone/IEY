@@ -10,13 +10,14 @@ import '../core/preferences.dart';
 import 'glyph.dart';
 import 'settings_group.dart';
 import 'iey_ink.dart';
+import 'motion.dart';
 
 const _tiles = {
   'together': (Glyph.together, '一起听'),
   'timer': (Glyph.timer, '定时'),
   'quality': (Glyph.quality, '音质'),
   'comments': (Glyph.comment, '评论'),
-  'favorite': (Glyph.heart, '喜欢'),
+  'favorite': (Glyph.heartOutline, '喜欢'),
   'queue': (Glyph.queue, '队列'),
   'volume': (Glyph.volume, '音量'),
   'settings': (Glyph.settings, '显示设置'),
@@ -66,9 +67,7 @@ class _EditorState extends State<PlayerToolEditor> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context), c = theme.colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final duration = reduced
-        ? Duration.zero
-        : const Duration(milliseconds: 205);
+    final duration = reduced ? Duration.zero : MotionCurve.fast.duration;
     final available = _tiles.keys.where(
       (key) => key != 'together' || prefs.owner != null,
     );
@@ -173,7 +172,7 @@ class _EditorState extends State<PlayerToolEditor> {
                 return AnimatedPositioned(
                   key: ValueKey(key),
                   duration: duration,
-                  curve: Curves.easeOutCubic,
+                  curve: MotionCurve.fast,
                   left: cell * (index % columns),
                   top:
                       (pinned ? 0 : lower) +
@@ -242,8 +241,7 @@ class _EditorState extends State<PlayerToolEditor> {
                         left: 0,
                         right: 0,
                         height: region(pinned ? shown : hidden),
-                        child: AnimatedContainer(
-                          duration: duration,
+                        child: Container(
                           padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                           decoration: BoxDecoration(
                             color: over && onBar == pinned
@@ -288,7 +286,12 @@ class _EditorState extends State<PlayerToolEditor> {
                             10,
                         width: 3,
                         height: height - 20,
-                        child: ColoredBox(color: c.primary),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.primary,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
                       ),
                     if (active != null)
                       Positioned(
@@ -301,7 +304,6 @@ class _EditorState extends State<PlayerToolEditor> {
                             child: Material(
                               borderRadius: BorderRadius.circular(18),
                               color: c.surfaceContainerHighest,
-                              elevation: 3,
                               child: tile(active, true),
                             ),
                           ),

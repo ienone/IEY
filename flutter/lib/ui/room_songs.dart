@@ -5,6 +5,7 @@ import '../core/multi.dart';
 import '../core/native.dart';
 import 'design.dart';
 import 'glyph.dart';
+import 'motion.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
 import 'workspace.dart';
@@ -29,7 +30,7 @@ class RoomVote extends StatelessWidget {
     final label = queue ? (voted ? '已顶歌' : '顶歌') : '点赞当前歌曲';
     final color = voted || pending ? c.primary : c.onSurface;
     final enabled = !pending && !(queue && voted);
-    final reduced = MediaQuery.disableAnimationsOf(context);
+
     return Tooltip(
       message: label,
       child: Semantics(
@@ -46,25 +47,24 @@ class RoomVote extends StatelessWidget {
         child: TextButton(
           style: TextButton.styleFrom(
             minimumSize: const Size.square(48),
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
           onPressed: enabled ? () => m.operate(queue ? 2 : 3, item) : null,
           child: Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: 3,
+            spacing: 4,
             children: [
-              AnimatedScale(
-                scale: pending ? 1.18 : 1,
-                curve: Curves.easeOutBack,
-                duration: reduced
-                    ? Duration.zero
-                    : const Duration(milliseconds: 200),
+              SpringValue(
+                target: pending ? 1.18 : 1,
+                spring: SpringDescription.withDampingRatio(
+                  mass: 1,
+                  stiffness: 550,
+                  ratio: .58,
+                ),
+                builder: (_, t, child) =>
+                    Transform.scale(scale: t, child: child),
                 child: Icon(
-                  queue
-                      ? Icons.arrow_upward_rounded
-                      : voted
-                      ? Glyph.thumb
-                      : Glyph.thumbOutline,
+                  voted || pending ? Glyph.thumb : Glyph.thumbOutline,
                   color: color,
                   size: 21,
                 ),

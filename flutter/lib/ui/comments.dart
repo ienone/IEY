@@ -7,6 +7,8 @@ import '../core/daily.dart';
 import '../core/discussion.dart';
 import 'color_mix.dart';
 import 'avatar.dart';
+import 'action_button.dart';
+import 'motion.dart';
 import 'design.dart';
 import 'emoticons.dart';
 import 'glyph.dart';
@@ -65,7 +67,7 @@ class _CommentsState extends State<CommentsPanel> {
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
+                      spacing: 8,
                       children: [
                         Text('评论', style: t.textTheme.titleLarge),
                         if (main.total != null)
@@ -125,12 +127,24 @@ class _CommentsState extends State<CommentsPanel> {
                             alignment: Alignment.center,
                             children: [
                               Artwork(song.cover, size: 52, radius: 10),
-                              if (root != null)
-                                IconButton.filledTonal(
+                              SpringProgress(
+                                active: root != null,
+                                spring: Springs.expressiveDefaultEffects,
+                                builder: (_, t, child) => t == 0
+                                    ? const SizedBox.shrink()
+                                    : IgnorePointer(
+                                        ignoring: root == null,
+                                        child: Opacity(
+                                          opacity: t,
+                                          child: child,
+                                        ),
+                                      ),
+                                child: ActionButton(
                                   tooltip: '返回评论列表',
                                   onPressed: () => d.open(null),
                                   icon: const Icon(Glyph.back),
                                 ),
+                              ),
                             ],
                           ),
                           Expanded(
@@ -395,12 +409,13 @@ class _CommentCard extends StatelessWidget {
             message: likeLabel,
             child: Semantics(
               label: likeLabel,
+              selected: item.liked,
               button: true,
               child: TextButton(
                 onPressed: data.busy ? null : () => like(context),
                 style: TextButton.styleFrom(
-                  minimumSize: const Size(40, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  minimumSize: const Size(48, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                 ),
                 child: icon,
               ),

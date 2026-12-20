@@ -122,7 +122,12 @@ class ListeningPane extends StatelessWidget {
                                     onPressed: () => tab.key == 'room'
                                         ? w.together()
                                         : choose(tab.key),
-                                    icon: Icon(tab.value.$2, size: 22),
+                                    icon: Badge(
+                                      isLabelVisible:
+                                          tab.key == 'room' &&
+                                          (w.room?.unread ?? 0) > 0,
+                                      child: Icon(tab.value.$2, size: 22),
+                                    ),
                                   ),
                             ],
                           ),

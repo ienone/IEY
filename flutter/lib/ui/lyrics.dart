@@ -420,8 +420,7 @@ class _Line extends StatelessWidget {
         ? (1 - math.max(0, distance - 1) * .09).clamp(.78, 1.0)
         : 1.0;
     final muted = colors.onSurface.withValues(alpha: .69 * strength);
-    final opacity =
-        (theme.brightness == Brightness.dark ? .66 : .74) * strength;
+    final opacity = theme.brightness == Brightness.dark ? .66 : .74;
     final sigma = !blur
         ? 0.0
         : switch (distance) {
@@ -447,13 +446,15 @@ class _Line extends StatelessWidget {
       child: AnimatedDefaultTextStyle(
         curve: MotionCurve.effects,
         duration: duration,
-        style: theme.textTheme.bodyLarge!.copyWith(
-          color: active
-              ? colors.primary
-              : colors.onSurface.withValues(alpha: alpha),
-          fontSize: scale * font,
-          height: (reading || compact ? 20 : 24) / font,
-        ),
+        style:
+            (reading ? theme.textTheme.bodyMedium : theme.textTheme.bodyLarge)!
+                .copyWith(
+                  color: active
+                      ? colors.primary
+                      : colors.onSurface.withValues(alpha: alpha * strength),
+                  fontSize: scale * font,
+                  height: (reading || compact ? 20 : 24) / font,
+                ),
         child: Text(text, textAlign: align),
       ),
     );

@@ -163,6 +163,7 @@ class MessageBody extends StatelessWidget {
     final link = item.link ?? item.text;
     final invite = parseInvitation(link);
     final music = invite == null ? musicLink(link) : null;
+    final ink = mine ? c.onPrimaryContainer : c.onSurface;
     final shade = mine ? c.primaryContainer : c.surfaceContainerHigh;
     if (invite == null && music == null) {
       return Material(
@@ -173,7 +174,7 @@ class MessageBody extends StatelessWidget {
           child: SelectionArea(
             child: Text(
               displayMessage(item.text),
-              style: t.textTheme.bodyMedium,
+              style: t.textTheme.bodyMedium?.copyWith(color: ink),
             ),
           ),
         ),
@@ -195,7 +196,7 @@ class MessageBody extends StatelessWidget {
         !(text.startsWith('分享$kind') && text.contains(label));
     final icon = switch (music?.kind) {
       'album' => Glyph.cover,
-      'playlist' => Glyph.queue,
+      'playlist' => Glyph.playlist,
       'artist' => Glyph.profile,
       'single' => Glyph.play,
       _ => Glyph.together,
@@ -249,7 +250,7 @@ class MessageBody extends StatelessWidget {
                           label,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: t.textTheme.titleSmall,
+                          style: t.textTheme.titleSmall?.copyWith(color: ink),
                         ),
                         if (card?['caption'] case final String caption
                             when caption.isNotEmpty)
@@ -264,7 +265,7 @@ class MessageBody extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Glyph.forward, size: 16),
+                  Icon(Glyph.forward, size: 16, color: ink),
                 ],
               ),
             ],
