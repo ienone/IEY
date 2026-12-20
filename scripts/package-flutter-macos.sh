@@ -20,6 +20,8 @@ check_bundle() {
     test "$(lipo -archs "$1/Contents/MacOS/IEY")" = arm64
     lib=$(find "$1/Contents/Frameworks" -type f -name '*iey_flutter*' -print -quit)
     test -n "$lib" && test "$(lipo -archs "$lib")" = arm64 || exit 1
+    minimum=$(plutil -extract LSMinimumSystemVersion raw "$info")
+    test "$(otool -l "$lib" | awk '$1 == "minos" { print $2; exit }')" = "$minimum"
     codesign --verify --deep --strict "$1"
 }
 check_bundle "$source"

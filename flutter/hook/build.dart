@@ -34,6 +34,25 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     _ => 'x86_64',
   };
   final triple = '$arch-$platform';
+  final environment = {
+    'CARGO_TARGET_DIR': rust.resolve('target/').toFilePath(),
+  };
+  if (target.targetOS == OS.macOS) {
+    // Xcode can put its toolchain clang ahead of the SDK-aware /usr/bin shim.
+    // The hook runs with a filtered environment, so restore the SDK explicitly.
+    final sdk = await Process.run('xcrun', [
+      '--sdk',
+      'macosx',
+      '--show-sdk-path',
+    ]);
+    final path = (sdk.stdout as String).trim();
+    if (sdk.exitCode != 0 || path.isEmpty) {
+      throw StateError('Cannot locate the macOS SDK: ${sdk.stderr}');
+    }
+    environment['SDKROOT'] = path;
+    // Match Runner's deployment target, independently of the installed SDK.
+    environment['MACOSX_DEPLOYMENT_TARGET'] = '12.0';
+  }
   final result = await Process.run(
     'cargo',
     [
@@ -45,7 +64,7 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
       if (host != arch) ...['--target', triple],
     ],
     workingDirectory: rust.toFilePath(),
-    environment: {'CARGO_TARGET_DIR': rust.resolve('target/').toFilePath()},
+    environment: environment,
   );
   if (result.exitCode != 0) throw StateError(result.stderr.toString());
   final path = host == arch ? 'target/' : 'target/$triple/';
