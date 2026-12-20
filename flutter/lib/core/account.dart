@@ -186,6 +186,7 @@ class Session extends ChangeNotifier {
   }
 
   bool likesReady = false;
+  bool _disposed = false;
   int _epoch = 0;
   int _likesVersion = 0;
 
@@ -216,6 +217,7 @@ class Session extends ChangeNotifier {
   }
 
   void adopt(Json? user) {
+    if (_disposed) return;
     ++_epoch;
     profile = user;
     _hearts.clear();
@@ -339,6 +341,7 @@ class Session extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     ++_epoch;
     _music.dispose();
     super.dispose();

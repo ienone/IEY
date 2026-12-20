@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/catalog.dart';
@@ -81,7 +83,11 @@ class _Library extends Catalog {
       };
 }
 
-Future<Workspace> _start(WidgetTester tester, {int page = 2}) async {
+Future<Workspace> _start(
+  WidgetTester tester, {
+  int page = 2,
+  SessionRequest? authenticate,
+}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1280, 900);
   addTearDown(tester.view.reset);
@@ -102,17 +108,19 @@ Future<Workspace> _start(WidgetTester tester, {int page = 2}) async {
           prefs: prefs,
           restore: true,
           resume: false,
-          authenticate: (action, _) async {
-            expect(action, 'restore');
-            return _account;
-          },
+          authenticate:
+              authenticate ??
+              (action, _) async {
+                expect(action, 'restore');
+                return _account;
+              },
         ),
       ),
     ),
   );
   await _settle(tester);
   final w = tester.widget<Workspace>(find.byType(Workspace).first);
-  expect(w.session.id, 3);
+  if (authenticate == null) expect(w.session.id, 3);
   return w;
 }
 
@@ -139,6 +147,36 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Settings retains QR login when resizing replaces the login button',
+    (tester) async {
+      final confirmation = Completer<Json>();
+      final w = await _start(
+        tester,
+        authenticate: (method, _) async => switch (method) {
+          'restore' => null,
+          'qr' => 'https://example.com/login',
+          'poll' => await confirmation.future,
+          _ => fail(method),
+        },
+      );
+      expect(w.session.id, isNull);
+      w.go('settings', '设置');
+      await _settle(tester);
+      final login = find.text('登录网易云音乐');
+      final button = tester.element(login);
+      await _tap(tester, login);
+      tester.view.physicalSize = const Size(700, 720);
+      await _settle(tester);
+      expect(button.mounted, isFalse);
+      await tester.pump(const Duration(seconds: 2));
+      confirmation.complete({'phase': 'authorized', 'profile': _account});
+      await _settle(tester);
+      expect(w.session.id, 3);
+      await _close(tester);
+    },
+  );
+
   testWidgets(
     'My music opens local files, cloud, likes and playlist management without changing the account',
     (tester) async {

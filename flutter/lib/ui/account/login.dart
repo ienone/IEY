@@ -19,7 +19,8 @@ Future<void> login(BuildContext context, Session session) async {
     context: context,
     builder: (_) => _Login(session.auth),
   );
-  if (context.mounted && result != null) session.adopt(result);
+  // A layout change can remove the launcher while the dialog is still open.
+  if (result != null) session.adopt(result);
 }
 
 class _Login extends StatefulWidget {

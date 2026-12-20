@@ -11,6 +11,12 @@ const _song = Track(id: 82, title: 'first', artist: 'artist');
 const _emptyLikes = {'ids': <int>[], 'tracks': <Json>[]};
 
 void main() {
+  test('A login result arriving after disposal cannot revive a session', () {
+    final session = Session(request: (method, _) => fail(method))..dispose();
+    session.adopt({'id': 7});
+    expect(session.id, isNull);
+  });
+
   test('A late error cannot evict a refreshed result', () async {
     final cache = CachedRequest<int>();
     final first = Completer<int>();

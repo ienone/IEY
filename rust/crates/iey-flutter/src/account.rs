@@ -230,7 +230,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
         .map_err(|e| BridgeError::core(&e, LOGIN))?
         != epoch
     {
-        return Err("账号已切换".into());
+        return Err(BridgeError::core(&IeyError::StaleSession, "账号已切换"));
     }
     if let Some(file) = &mut pending {
         file.publish(&dir).map_err(storage_error)?;
