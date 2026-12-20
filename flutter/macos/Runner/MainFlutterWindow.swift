@@ -202,6 +202,8 @@ class MainFlutterWindow: NSWindow {
       return
     }
     controls()
+    MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled =
+      data["canSeek"] as? Bool ?? false
     let artist = data["artist"] as? String ?? ""
     let playing = data["playing"] as? Bool ?? false
     loadArtwork(data["cover"] as? String)

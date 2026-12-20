@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show pid;
 
 import 'package:dbus/dbus.dart';
 
@@ -39,11 +40,12 @@ class MprisControls implements MediaControls {
         await _handler?.call(action, value);
       });
       await bus.registerObject(player);
-      final result = await bus.requestName(
-        name,
-        flags: {DBusRequestNameFlag.doNotQueue},
-      );
-      if (result != DBusRequestNameReply.primaryOwner) {
+      // Another running copy can own the base name. Keep a stable MPRIS
+      // instance instead of reconnecting on every player notification.
+      Future<bool> claim(String id) async =>
+          await bus.requestName(id, flags: {DBusRequestNameFlag.doNotQueue}) ==
+          DBusRequestNameReply.primaryOwner;
+      if (!await claim(name) && !await claim('$name.instance$pid')) {
         await bus.close();
         return;
       }

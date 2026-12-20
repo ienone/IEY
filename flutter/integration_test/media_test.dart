@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/desktop.dart';
@@ -60,7 +61,80 @@ void main() {
     },
   );
 
+  if (Platform.isWindows) {
+    test('SMTC rejects incomplete, invalid and out-of-range state without crashing', () async {
+      const channel = MethodChannel('studio.iey.music/player');
+      final state = <String, Object>{
+        'key': 1 << 34,
+        'title': '测试',
+        'playing': true,
+        'duration': 5000,
+        'position': 150,
+        'canSeek': false,
+      };
+      for (final bad in [
+        <String, Object>{},
+        {...state, 'playing': 1},
+        {...state, 'position': 'later'},
+        {...state, 'duration': -1},
+        {...state, 'duration': 1 << 62},
+      ]) {
+        await expectLater(
+          channel.invokeMethod<void>('state', bad),
+          throwsA(
+            isA<PlatformException>().having(
+              (e) => e.code,
+              'code',
+              'invalid_media_state',
+            ),
+          ),
+        );
+      }
+      await channel.invokeMethod<void>('state', state);
+      await channel.invokeMethod<void>('state');
+    });
+  }
+
   if (!Platform.isLinux) return;
+  test(
+    'A second Linux player keeps an independent MPRIS name and state',
+    () async {
+      final primary = systemMediaControls();
+      final secondary = systemMediaControls();
+      addTearDown(() => primary.update(null));
+      addTearDown(() => secondary.update(null));
+      MediaState media(String title) => (
+        key: 1,
+        title: title,
+        artist: 'IEY',
+        album: '',
+        cover: null,
+        playing: false,
+        duration: 1000,
+        position: 0,
+        canSeek: true,
+        volume: .5,
+      );
+      await primary.update(media('first'));
+      await secondary.update(media('second'));
+      final instance = 'iey.instance$pid';
+      Future<String> title() async {
+        final result = await Process.run('playerctl', [
+          '--player=$instance',
+          'metadata',
+          'xesam:title',
+        ]);
+        expect(result.exitCode, 0, reason: result.stderr as String);
+        return (result.stdout as String).trim();
+      }
+
+      expect(await title(), 'second');
+      await secondary.update(media('third'));
+      expect(await title(), 'third');
+      await primary.update(null);
+      expect(await title(), 'third');
+    },
+  );
   test(
     'Linux media commands control the live decoder and respect opt-out',
     () async {

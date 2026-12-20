@@ -39,7 +39,7 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Test shared logic and the native bridge
         working-directory: rust
-        run: cargo test --locked -p iey-core -p iey-flutter
+        run: cargo test --locked -p iey-core -p iey-audio -p iey-flutter
       - name: Verify Flutter
         working-directory: flutter
         run: |
@@ -55,6 +55,13 @@ jobs:
           xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
             flutter test --no-pub -d linux integration_test/catalog_test.dart \
             --name 'Folder import|Local playback|Save and restore|player bar'
+      - name: Verify native library import and queue restoration
+        if: runner.os != 'Linux'
+        working-directory: flutter
+        run: |
+          # Hosted runners may not have an audio output device.
+          flutter test --no-pub -d ${{ matrix.target }} integration_test/catalog_test.dart \
+            --name 'Folder import restores|Save and restore'
       - name: Verify native media controls and storage settings
         working-directory: flutter
         run: |
