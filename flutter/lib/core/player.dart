@@ -507,7 +507,9 @@ class Player extends ChangeNotifier {
     final song = track!;
     format = {};
     _ready = _playing = false;
-    clock.value = (position: 0, duration: song.duration);
+    // Keep the requested position visible until the decoder takes over.
+    // A cold resume passes the saved position. New selections start at zero.
+    clock.value = (position: start, duration: song.duration);
     return _run((revision) async {
       if (readClock()?['playing'] == true) await send({'op': 'pause'});
       if (revision != _revision) return;
