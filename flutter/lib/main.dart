@@ -211,7 +211,7 @@ class _HomeState extends State<Home> {
     });
   }
 
-  late final desktop = Desktop(player);
+  late final desktop = Desktop(player, openSearch: openSearch);
   final search = TextEditingController();
   final focus = FocusNode();
   late MusicNavigation navigation = MusicNavigation(
@@ -646,6 +646,7 @@ class _HomeState extends State<Home> {
   }
 
   void openSearch() {
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     if (expanded) expand(false);
     if (overlay) closeDock();
     if (page.kind != 'search') queryChanged('');

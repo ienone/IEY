@@ -289,6 +289,11 @@
                     <modifierMask key="keyEquivalentModifierMask"/>
                     <menu key="submenu" title="View" id="HyV-fh-RgO">
                         <items>
+                            <menuItem title="搜索音乐" keyEquivalent="k" id="Ppa-gZ-2ni">
+                                <connections>
+                                    <action selector="searchMusic:" target="-1" id="0Vs-TH-4rH"/>
+                                </connections>
+                            </menuItem>
                             <menuItem title="Enter Full Screen" keyEquivalent="f" id="4J7-dP-txa">
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>

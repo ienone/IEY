@@ -94,6 +94,10 @@ class MainFlutterWindow: NSWindow {
     orderOut(sender)
   }
 
+  @IBAction func searchMusic(_ sender: Any?) {
+    channel.invokeMethod("searchMusic", arguments: nil)
+  }
+
   @objc func restoreMain() {
     if isMiniaturized { deminiaturize(nil) }
     makeKeyAndOrderFront(nil)

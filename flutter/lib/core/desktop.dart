@@ -8,8 +8,9 @@ import 'native.dart';
 import 'player.dart';
 
 class Desktop {
-  Desktop(this.player);
+  Desktop(this.player, {required this.openSearch});
   final Player player;
+  final void Function() openSearch;
   static const channel = MethodChannel('studio.iey.music.flutter/player');
   Track? _track;
   bool _closed = false;
@@ -28,6 +29,10 @@ class Desktop {
   String? _prefs;
   Future<void> attach() async {
     channel.setMethodCallHandler((call) async {
+      if (call.method == 'searchMusic') {
+        openSearch();
+        return;
+      }
       if (!_enabled) return;
       switch (call.method) {
         case 'previous':
