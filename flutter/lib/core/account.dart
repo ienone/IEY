@@ -205,11 +205,19 @@ class Session extends ChangeNotifier {
       if (ticket == _epoch) adopt(data);
     } catch (e) {
       if (ticket == _epoch) {
-        error = e.toString();
+        error = e is MusicError ? e.message : '恢复登录失败';
         restoring = false;
         notifyListeners();
       }
     }
+  }
+
+  // Dismissing a transient restore failure keeps the saved credential for
+  // the next launch. An explicit logout is the only request to forget it.
+  void continueAsGuest() {
+    if (id != null || error == null) return;
+    error = null;
+    notifyListeners();
   }
 
   void adopt(Json? user) {

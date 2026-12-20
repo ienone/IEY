@@ -12,8 +12,8 @@ typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 
 class Preferences extends ChangeNotifier {
   Preferences(this.persistent, {DesktopPlatform? platform})
-    : _platform = platform ?? desktopPlatform;
-  final DesktopPlatform _platform;
+    : platform = platform ?? desktopPlatform;
+  final DesktopPlatform platform;
   static const defaultImageCache = 24 * 1024 * 1024;
   static const defaultDiskCache = 256000000;
   final bool persistent;
@@ -91,7 +91,7 @@ class Preferences extends ChangeNotifier {
 
   Future<void> _write(String json) async {
     try {
-      await _platform.preferences(json);
+      await platform.preferences(json);
     } on PlatformException catch (e) {
       debugPrint('未能保存偏好设置 (${e.code})');
     }
@@ -111,7 +111,7 @@ class Preferences extends ChangeNotifier {
   Future<void> load() async {
     if (!persistent) return;
     try {
-      final raw = await _platform.preferences();
+      final raw = await platform.preferences();
       if (raw == null || _closed) return;
       final stored = jsonDecode(raw);
       if (stored is! Json) return;

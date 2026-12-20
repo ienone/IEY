@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import 'checkpoint.dart';
+import 'media/controls.dart';
+import 'media/system.dart';
 import 'native.dart';
 
 final DesktopPlatform desktopPlatform = Platform.isMacOS
@@ -17,6 +19,8 @@ const projectPages = {
 };
 
 class DesktopPlatform {
+  MediaControls mediaControls() => systemMediaControls();
+
   Future<Json>? _pendingInfo;
   Future<Json> get _info => _pendingInfo ??= _loadInfo();
 

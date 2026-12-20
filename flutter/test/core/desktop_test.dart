@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/core/audio_output.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/checkpoint.dart';
 import 'package:iey_flutter/core/desktop.dart';
@@ -31,6 +32,30 @@ class _TestFiles extends DesktopPlatform {
   Future<String> save(int owner) => replaceQueue(owner.toString(), [
     Track(id: owner, title: '测试', artist: '艺人', duration: 8000).toJson(),
   ], const QueueCursor(index: 0, mode: 0, position: 4500));
+}
+
+class _LoadingOutput extends AudioOutput {
+  final loading = Completer<AudioFormat>();
+  @override
+  void beginSelection() {}
+  @override
+  void cancel() {}
+  @override
+  Future<AudioFormat> load(Track song, String quality) => loading.future;
+}
+
+class _DelayedFiles extends DesktopPlatform {
+  final write = Completer<String>();
+  final login = Completer<QueueCheckpoint?>();
+  @override
+  Future<QueueCheckpoint?> resume(String owner) =>
+      owner == 'guest' ? Future.value() : login.future;
+  @override
+  Future<String> replaceQueue(
+    String owner,
+    List<Map<String, dynamic>> rows,
+    QueueCursor cursor,
+  ) => write.future;
 }
 
 class _Controls implements MediaControls {
@@ -166,6 +191,63 @@ void main() {
       expect(await files.resume('3'), isNull);
     },
   );
+
+  test(
+    'Exiting while a song loads saves the chosen slot and requested position',
+    () async {
+      final audio = _LoadingOutput();
+      final player = Player(output: audio);
+      final store = Resume(player, platform: files);
+      addTearDown(player.dispose);
+      addTearDown(store.dispose);
+      await store.switchAccount(null);
+      final request = player.select(
+        const [
+          Track(id: 3, title: 'first', artist: 'artist'),
+          Track(id: 7, title: 'second', artist: 'artist'),
+        ],
+        1,
+        start: 5800,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(player.busy, isTrue);
+      await store.flush();
+      player.clear();
+      audio.loading.complete(const AudioFormat());
+      await request;
+      final saved = await files.resume('guest');
+      expect(saved?.cursor.index, 1);
+      expect(saved?.cursor.position, 5800);
+    },
+  );
+
+  test('Flush waits for the guest snapshot even during login', () async {
+    final delayed = _DelayedFiles();
+    final player = Player();
+    final store = Resume(player, platform: delayed);
+    addTearDown(player.dispose);
+    addTearDown(store.dispose);
+    await store.switchAccount(null);
+    player.restoreQueue(
+      [const Track(id: 3, title: 'A', artist: 'a')],
+      0,
+      4100,
+      0,
+    );
+    final saving = store.flush();
+    player.clear();
+    final login = store.switchAccount(2);
+    var finished = false;
+    final closing = store.flush().then((_) => finished = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(finished, isFalse);
+    delayed.write.complete('saved');
+    await saving;
+    await closing;
+    expect(finished, isTrue);
+    delayed.login.complete(null);
+    await login;
+  });
 
   test('Damaged queue metadata cannot leave a half restored player', () async {
     final player = Player();

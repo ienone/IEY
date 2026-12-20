@@ -86,6 +86,7 @@ class MainFlutterWindow: NSWindow {
   }
 
   @IBAction func searchMusic(_ sender: Any?) {
+    restoreMain()
     channel.invokeMethod("searchMusic", arguments: nil)
   }
 

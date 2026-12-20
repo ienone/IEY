@@ -330,8 +330,6 @@ class _DashboardState extends State<Dashboard> {
             36 + PageInsets.bottom(context),
           ),
           children: [
-            if (w.session.error case final error?)
-              Notice(error, action: '重试', onTap: w.session.restore),
             FutureBuilder(
               future: widget.daily,
               builder: (context, snap) {

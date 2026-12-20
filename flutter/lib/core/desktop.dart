@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import 'desktop_platform.dart';
 import 'media/controls.dart';
-import 'media/system.dart';
 import 'native.dart';
 import 'player.dart';
 
@@ -17,7 +16,7 @@ class Desktop {
     required this.openSettings,
     MediaControls? controls,
     DesktopPlatform? platform,
-  }) : _controls = controls ?? systemMediaControls(),
+  }) : _controls = controls ?? (platform ?? desktopPlatform).mediaControls(),
        _platform = platform ?? desktopPlatform;
 
   final MediaControls _controls;

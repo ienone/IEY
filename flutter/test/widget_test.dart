@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -13,25 +12,7 @@ import 'package:iey_flutter/ui/player/stage.dart';
 import 'package:iey_flutter/ui/shell/workspace.dart';
 import 'package:material_ui/material_ui.dart';
 
-class TestCatalog extends Catalog {
-  final result = Completer<List<Track>>();
-  @override
-  Future<List<Chart>> charts() async => [];
-  @override
-  Future<List<Map<String, dynamic>>> search(
-    String query,
-    String kind,
-    int offset,
-  ) async => kind == 'song'
-      ? [for (final song in await result.future) song.toJson()]
-      : [];
-
-  @override
-  Future<List<Track>> songs({String? query, int? chart}) async {
-    if (query != null) return result.future;
-    return [const Track(id: 1, title: '测试歌曲', artist: '测试歌手')];
-  }
-}
+import 'support/test_catalog.dart';
 
 void main() {
   test('Shared links, user preferences and search history stay scoped', () {

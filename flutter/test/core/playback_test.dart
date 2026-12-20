@@ -20,6 +20,7 @@ class _Decoder extends AudioOutput {
   bool failed = false;
   AudioFormat format = const AudioFormat();
   bool reject = false;
+  bool rejectPause = false;
   Completer<void>? loading;
 
   @override
@@ -81,7 +82,10 @@ class _Decoder extends AudioOutput {
   }
 
   @override
-  Future<void> pause() async => playing = false;
+  Future<void> pause() async {
+    if (rejectPause) throw const MusicError('片段已结束');
+    playing = false;
+  }
 }
 
 void main() {
@@ -155,6 +159,45 @@ void main() {
       expect(player.playing, isTrue);
       player.clear();
       expect(audio.playing, isFalse);
+    },
+  );
+
+  testWidgets('Finishing a preview never sends pause to the next song', (
+    tester,
+  ) async {
+    final audio = _Decoder()
+      ..format = const AudioFormat(start: 0, end: 30000)
+      ..rejectPause = true;
+    final player = Player(output: audio);
+    await player.select(songs, 0);
+    audio.format = const AudioFormat();
+    audio.position = 30000;
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(player.index, 1);
+    expect(player.playing, isTrue);
+    expect(player.error, isNull);
+    player.dispose();
+  });
+
+  testWidgets(
+    'A timer expiring during a load catches the replacement selection',
+    (tester) async {
+      final audio = _Decoder()..loading = Completer<void>();
+      final player = Player(output: audio);
+      player.sleep(1);
+      final first = player.select(songs, 0);
+      await tester.pump();
+      expect(audio.loads, 1);
+      await tester.pump(const Duration(minutes: 1));
+      final next = player.select(songs, 1);
+      audio.loading!.complete();
+      await Future.wait([first, next]);
+      await tester.pump();
+      expect(player.index, 1);
+      expect(player.busy, isFalse);
+      expect(audio.playing, isFalse);
+      expect(player.playing, isFalse);
+      player.dispose();
     },
   );
 

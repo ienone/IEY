@@ -11,7 +11,6 @@ import '../../core/catalog.dart';
 import '../../core/catalog_search.dart';
 import '../../core/daily.dart';
 import '../../core/desktop.dart';
-import '../../core/desktop_platform.dart';
 import '../../core/discussion.dart';
 import '../../core/inbox.dart';
 import '../../core/local_library.dart';
@@ -22,6 +21,7 @@ import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../../core/resume.dart';
 import '../account/login.dart';
+import '../account/restore_notice.dart';
 import '../design/theme.dart';
 import '../discovery/search.dart';
 import '../player/now_playing.dart';
@@ -48,7 +48,9 @@ class Home extends StatefulWidget {
     required this.prefs,
     required this.restore,
     required this.resume,
+    this.authenticate = account,
   });
+  final SessionRequest authenticate;
   final Preferences prefs;
   final Catalog catalog;
   final bool restore, resume;
@@ -57,7 +59,7 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  final session = Session();
+  late final session = Session(authenticate: widget.authenticate);
   final player = Player();
   Resume? resume;
   late final pair = PairSession(player, session);
@@ -90,6 +92,7 @@ class _HomeState extends State<Home> {
     player,
     openSearch: openSearch,
     openSettings: settings,
+    platform: widget.prefs.platform,
   );
   final search = TextEditingController();
   final focus = FocusNode();
@@ -129,7 +132,7 @@ class _HomeState extends State<Home> {
   Destination get page => navigation.entry.page;
   late final local = LocalLibrary(
     widget.catalog,
-    desktopPlatform,
+    widget.prefs.platform,
     persistent: widget.prefs.persistent,
   );
   int? displayedUser;
@@ -179,12 +182,7 @@ class _HomeState extends State<Home> {
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
         onExitRequested: () async {
-          // Capture the live position between periodic checkpoints.
-          await Future.wait([
-            if (resume != null) resume!.flush(),
-            widget.prefs.flush(),
-            desktop.flush(),
-          ]);
+          await flush();
           return AppExitResponse.exit;
         },
         onResume: followCalendar,
@@ -198,6 +196,7 @@ class _HomeState extends State<Home> {
           midnight?.cancel();
           mail?.visible = false;
           roomKey.currentState?.windowVisible(false);
+          unawaited(flush());
         },
       );
       followCalendar();
@@ -205,10 +204,22 @@ class _HomeState extends State<Home> {
       widget.prefs.addListener(mediaSettings);
       if (widget.resume) {
         final audio = desktop.attach();
-        resume = Resume(player, settingsReady: localReady.then((_) => audio));
+        resume = Resume(
+          player,
+          platform: widget.prefs.platform,
+          settingsReady: localReady.then((_) => audio),
+        );
       }
       session.restore();
     }
+  }
+
+  Future<void> flush() async {
+    await Future.wait([
+      if (resume != null) resume!.flush(),
+      widget.prefs.flush(),
+      desktop.flush(),
+    ]);
   }
 
   void mediaSettings() {
@@ -228,12 +239,13 @@ class _HomeState extends State<Home> {
   }
 
   void sessionChanged() {
-    if (!mounted || session.restoring || session.error != null) return;
+    if (!mounted || session.restoring) return;
     final initial = !_sessionReady;
     if (!initial && displayedUser == session.id) return;
     _sessionReady = true;
     if (initial && session.id == null) {
-      // Do not clear a song or a search started while authentication was pending.
+      // Offline restoration still owns the guest queue. Keep music and
+      // searches started while authentication was pending.
       restorePlayback(null, autoPlay: true);
       return;
     }
@@ -625,6 +637,7 @@ class _HomeState extends State<Home> {
                 child: toolbar,
               ),
             ),
+            const RestoreNotice(),
             Expanded(
               child: Material(
                 color: flow

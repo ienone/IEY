@@ -24,7 +24,14 @@ class Resume {
   Timer? _pending;
   bool _hasQueue = false;
 
-  Future<void> forget(int id) => _platform.forget(id.toString());
+  // DesktopPlatform serializes disk operations, so waiting for the latest
+  // write also covers an earlier queue replacement or logout.
+  Future<void> _writing = Future.value();
+  Future<void> forget(int id) {
+    final removal = _platform.forget(id.toString());
+    _writing = removal.catchError((Object _) {});
+    return removal;
+  }
 
   Future<bool> switchAccount(int? id) async {
     final ticket = ++_generation;
@@ -101,20 +108,26 @@ class Resume {
     _pending = Timer(const Duration(milliseconds: 180), flush);
   }
 
-  Future<void> flush() async {
+  Future<void> flush() {
     _pending?.cancel();
     final owner = _owner;
-    if (owner == null || player.busy) return;
+    if (owner == null ||
+        (player.remember && player.track == null && !_hasQueue)) {
+      return _writing;
+    }
+    // An explicit flush captures the requested selection even before its
+    // decoder is ready. A login can clear the live queue immediately after.
+    return _writing = _write(owner);
+  }
+
+  Future<void> _write(String owner) async {
     final queue = player.queue;
     final position = player.clock.value.position;
-    final retain = player.remember && player.track != null;
     final saved = _saved;
     final ticket = _generation;
     try {
-      if (!retain) {
-        if (_hasQueue || !player.remember) {
-          await _platform.forget(owner);
-        }
+      if (!player.remember || player.track == null) {
+        await _platform.forget(owner);
         if (ticket == _generation) {
           _saved = null;
           _hasQueue = false;

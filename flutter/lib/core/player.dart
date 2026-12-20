@@ -166,7 +166,10 @@ class Player extends ChangeNotifier {
         final timer = _sleep;
         stopAt = null;
         notifyListeners();
-        await _pending;
+        // Another selection can replace the load that was active at expiry.
+        while (timer == _sleep && _busy) {
+          await _pending;
+        }
         if (timer != _sleep) return;
         _sleep = null;
         if (_playing) await toggle();
@@ -457,22 +460,12 @@ class Player extends ChangeNotifier {
           : (state.duration ?? track!.duration),
     );
     if (trial && current >= format.end!) {
-      if (_playing) _pendingPause();
+      // Stop the excerpt with its own ticket, before _advance selects a
+      // different song. A queued pause would use the new song's ticket.
+      _output.cancel();
       return true;
     }
     return state.ended;
-  }
-
-  void _pendingPause() {
-    _playing = false;
-    _ticker?.cancel();
-    _pending = _pending.then((_) async {
-      try {
-        await _output.pause();
-      } on MusicError catch (e) {
-        error = e.message;
-      }
-    });
   }
 
   void _tick() {
