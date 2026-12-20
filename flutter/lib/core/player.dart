@@ -315,6 +315,7 @@ class Player extends ChangeNotifier {
   void clear() {
     if (track == null) return;
     ++_revision;
+    _output.cancel();
     _ticker?.cancel();
     _sleep?.cancel();
     _sleep = null;
@@ -328,11 +329,6 @@ class Player extends ChangeNotifier {
     _stopped = null;
 
     _playing = _ready = _busy = false;
-    _pending = _pending
-        .then((_) async {
-          if (_output.sample?.playing == true) await _output.pause();
-        })
-        .catchError((Object _) {});
     notifyListeners();
   }
 
@@ -525,14 +521,13 @@ class Player extends ChangeNotifier {
     if (_stopAfter case final previous? when !_same(previous, song)) {
       _stopAfter = null;
     }
+    _output.beginSelection();
     format = const AudioFormat();
     _ready = _playing = false;
     // Keep the requested position visible until the decoder takes over.
     // A cold resume passes the saved position. New selections start at zero.
     clock.value = (position: start, duration: song.duration);
     return _run((revision) async {
-      if (_output.sample?.playing == true) await _output.pause();
-      if (revision != _revision) return;
       final response = await _output.load(song, quality);
       if (revision != _revision) return;
       await _start(response, revision, start, play);
@@ -681,6 +676,7 @@ class Player extends ChangeNotifier {
   @override
   void dispose() {
     ++_revision;
+    _output.cancel();
     _ready = false;
     _ticker?.cancel();
     _sleep?.cancel();

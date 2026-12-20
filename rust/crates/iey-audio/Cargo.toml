@@ -6,7 +6,10 @@ publish = false
 
 [features]
 default = ["playback"]
-playback = ["dep:rtrb", "dep:symphonia", "dep:ureq", "dep:tempfile", "dep:thiserror", "dep:url", "dep:cc"]
+playback = [
+    "dep:cc", "dep:reqwest", "dep:rtrb", "dep:rustls", "dep:symphonia",
+    "dep:tempfile", "dep:thiserror", "dep:tokio", "dep:webpki-roots",
+]
 
 [[example]]
 name = "playback_host"
@@ -16,10 +19,12 @@ required-features = ["playback"]
 rtrb = { version = "0.3", optional = true }
 rustfft = "6.4"
 symphonia = { optional = true, version = "0.5.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "opt-simd"] }
-ureq = { optional = true, version = "3.5.2", default-features = false, features = ["rustls"] }
+reqwest = { optional = true, version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { optional = true, version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tempfile = { version = "3", optional = true }
 thiserror = { version = "2", optional = true }
-url = { version = "2", optional = true }
+tokio = { optional = true, version = "1", features = ["rt", "sync", "time", "macros"] }
+webpki-roots = { optional = true, version = "1" }
 
 [build-dependencies]
 cc = { version = "1", optional = true }

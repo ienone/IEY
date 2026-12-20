@@ -1,21 +1,61 @@
 use super::{AudioError, Result};
 use std::{
     fs::File,
+    future::Future,
     io::{self, Read, Seek, SeekFrom, Write},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc,
-    },
+    sync::Arc,
     time::Duration,
 };
 use symphonia::core::io::MediaSource;
+use tokio::{runtime::Runtime, sync::watch};
 
 const CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
 
+/// One selection spans URL resolution, opening the stream and all range reads.
+/// A cancellation sent before the next read is retained by the watch channel.
+#[derive(Clone)]
+pub struct AudioRequest(watch::Sender<bool>);
+
+impl Default for AudioRequest {
+    fn default() -> Self {
+        Self(watch::channel(false).0)
+    }
+}
+impl AudioRequest {
+    pub fn cancel(&self) {
+        self.0.send_replace(true);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        *self.0.borrow()
+    }
+    pub(super) fn same_selection(&self, other: &Self) -> bool {
+        self.0.same_channel(&other.0)
+    }
+    pub async fn cancelled(&self) {
+        let mut signal = self.0.subscribe();
+        let _ = signal.wait_for(|&cancelled| cancelled).await;
+    }
+    fn wait<T>(
+        &self,
+        runtime: &Runtime,
+        future: impl Future<Output = reqwest::Result<T>>,
+    ) -> io::Result<T> {
+        runtime.block_on(async {
+            tokio::select! {
+                biased;
+                () = self.cancelled() => Err(io::Error::other(AudioError::Cancelled)),
+                value = future => value.map_err(|e| io::Error::other(e.without_url())),
+            }
+        })
+    }
+}
+
 pub(crate) struct HttpSource {
-    body: ureq::BodyReader<'static>,
-    agent: ureq::Agent,
-    url: url::Url,
+    body: reqwest::Response,
+    agent: reqwest::Client,
+    url: reqwest::Url,
+    request: AudioRequest,
+    runtime: Runtime,
     validator: Option<String>,
     reconnects: u8,
     cache: File,
@@ -23,35 +63,44 @@ pub(crate) struct HttpSource {
     position: u64,
     size: Option<u64>,
     eof: bool,
-    stop: Arc<AtomicBool>,
 }
 
 impl HttpSource {
-    pub fn open(url: &str, stop: Arc<AtomicBool>) -> Result<Self> {
-        let url = url::Url::parse(url).map_err(|_| AudioError::InvalidUrl)?;
+    pub fn open(url: &str, request: AudioRequest) -> Result<Self> {
+        let url = reqwest::Url::parse(url).map_err(|_| AudioError::InvalidUrl)?;
         if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
             return Err(AudioError::InvalidUrl);
         }
-        let timeout = Some(Duration::from_secs(10));
-        let agent = ureq::Agent::new_with_config(
-            ureq::Agent::config_builder()
-                .timeout_connect(timeout)
-                .timeout_resolve(timeout)
-                .timeout_recv_response(timeout)
-                .timeout_per_read(timeout)
-                .timeout_per_write(timeout)
-                .build(),
-        );
-        let response = agent
-            .get(url.as_str())
-            .header("Accept-Encoding", "identity")
-            .call()
-            .map_err(|e| AudioError::Media(e.to_string()))?;
+        // The synchronous decoder drives its own I/O on its worker thread.
+        // Dropping the losing future interrupts a blocked connect or body read.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .with_root_certificates(rustls::RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        })
+        .with_no_client_auth();
+        let timeout = Duration::from_secs(10);
+        let agent = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
+            .connect_timeout(timeout)
+            .read_timeout(timeout)
+            .build()
+            .map_err(io::Error::other)?;
+        let response = request.wait(&runtime, async {
+            agent
+                .get(url.clone())
+                .header("Accept-Encoding", "identity")
+                .send()
+                .await
+        })?;
         if response.status().as_u16() != 200 {
-            return Err(AudioError::Media(format!(
-                "audio HTTP {}",
-                response.status()
-            )));
+            return Err(AudioError::Http(response.status().as_u16()));
         }
         let size = response
             .headers()
@@ -83,13 +132,14 @@ impl HttpSource {
             url,
             validator,
             reconnects: 0,
-            body: response.into_body().into_reader(),
+            body: response,
+            runtime,
             cache: tempfile::tempfile()?,
             cached: 0,
             position: 0,
             size,
             eof: false,
-            stop,
+            request,
         })
     }
 
@@ -102,7 +152,9 @@ impl HttpSource {
         if let Some(tag) = &self.validator {
             request = request.header("If-Range", tag);
         }
-        let response = request.call().map_err(io::Error::other)?;
+        let response = self
+            .request
+            .wait(&self.runtime, async { request.send().await })?;
         let range = response
             .headers()
             .get("content-range")
@@ -123,48 +175,43 @@ impl HttpSource {
         if response.status().as_u16() != 206 || !valid {
             return Err(io::Error::other("cannot resume HTTP audio range"));
         }
-        self.body = response.into_body().into_reader();
+        self.body = response;
         Ok(())
     }
 
     fn fill(&mut self, until: u64) -> io::Result<()> {
         self.cache.seek(SeekFrom::Start(self.cached))?;
-        let mut block = [0; 32768];
         while self.cached < until && !self.eof {
             if self.size == Some(self.cached) {
                 self.eof = true;
                 break;
             }
-            if self.stop.load(Ordering::Relaxed) {
-                return Err(io::Error::other("playback closed"));
-            }
-            let requested = (until - self.cached).min(block.len() as u64) as usize;
-            let read = self.body.read(&mut block[..requested]);
-            let count = match read {
-                Ok(0) if self.size.is_some_and(|n| self.cached < n) => Err(io::Error::new(
+            let read = self.request.wait(&self.runtime, self.body.chunk());
+            let chunk = match read {
+                Ok(None) if self.size.is_some_and(|n| self.cached < n) => Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
                     "truncated HTTP audio",
                 )),
                 other => other,
             };
-            let count = match count {
-                Err(_) if self.reconnects < 3 && !self.stop.load(Ordering::Relaxed) => {
+            let chunk = match chunk {
+                Err(_) if self.reconnects < 3 && !self.request.is_cancelled() => {
                     self.reconnects += 1;
                     self.reconnect()?;
                     continue;
                 }
                 result => result?,
             };
-            if count == 0 {
+            let Some(bytes) = chunk else {
                 self.eof = true;
                 self.size = Some(self.cached);
                 break;
-            }
-            if self.cached + count as u64 > CACHE_LIMIT {
+            };
+            if self.cached + bytes.len() as u64 > CACHE_LIMIT {
                 return Err(io::Error::other("audio exceeds 1 GiB cache limit"));
             }
-            self.cache.write_all(&block[..count])?;
-            self.cached += count as u64;
+            self.cache.write_all(&bytes)?;
+            self.cached += bytes.len() as u64;
         }
         Ok(())
     }

@@ -170,7 +170,7 @@ fn interrupted_response_resumes_from_cached_byte() {
             }
         }
     });
-    let mut source = source::HttpSource::open(&url, Arc::new(AtomicBool::new(false))).unwrap();
+    let mut source = source::HttpSource::open(&url, AudioRequest::default()).unwrap();
     let mut bytes = Vec::new();
     source.read_to_end(&mut bytes).unwrap();
     assert_eq!(bytes, b"hello world!");
@@ -189,4 +189,51 @@ fn local_file_metadata_decode_and_seek_are_independent_of_http() {
     assert_eq!(engine.snapshot().duration_ms, Some(2000));
     engine.seek_ms(500).unwrap();
     engine.play().unwrap();
+}
+
+#[test]
+fn selecting_a_file_interrupts_a_pending_http_response_or_body() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("selected.wav");
+    std::fs::write(&file, wav(RATE * 2)).unwrap();
+    for send_headers in [false, true] {
+        let (started, ready) = mpsc::channel();
+        let (finish, release) = mpsc::channel();
+        let (url, server) = server(move |mut socket| {
+            if send_headers {
+                socket
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8192\r\n\r\nRIFF")
+                    .unwrap();
+            }
+            started.send(()).unwrap();
+            // Keep the request open until the replacement is already ready.
+            release
+                .recv_timeout(Duration::from_secs(4))
+                .expect("old request blocked next selection");
+        });
+        let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+        let engine = Arc::new(engine);
+        let pending = engine.clone();
+        let first = thread::spawn(move || pending.load_url(&url));
+        ready.recv_timeout(Duration::from_secs(4)).unwrap();
+        engine.load_file(file.to_str().unwrap()).unwrap();
+        assert_eq!(engine.snapshot().state, PlaybackState::Ready);
+        assert_eq!(engine.snapshot().duration_ms, Some(2000));
+        assert!(first.join().unwrap().is_err());
+        finish.send(()).unwrap();
+        server.join().unwrap();
+    }
+}
+
+#[test]
+fn an_already_cancelled_stream_cannot_reset_the_current_track() {
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    let token = AudioRequest::default();
+    token.cancel();
+    let before = engine.snapshot();
+    assert!(matches!(
+        engine.load_stream("invalid", token),
+        Err(AudioError::Cancelled)
+    ));
+    assert_eq!(engine.snapshot(), before);
 }

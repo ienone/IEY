@@ -6,5 +6,6 @@ pub use waveform::{spectrum_from_pcm16, BINS};
 mod playback;
 #[cfg(feature = "playback")]
 pub use playback::{
-    local_tags, AudioError, DesktopAudioEngine, LocalTags, PlaybackSnapshot, PlaybackState,
+    local_tags, AudioError, AudioRequest, DesktopAudioEngine, LocalTags, PlaybackSnapshot,
+    PlaybackState,
 };

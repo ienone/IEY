@@ -46,17 +46,32 @@ class AudioFormat {
 typedef QualityChange = ({AudioFormat format, String? kept});
 
 class AudioOutput {
+  int _ticket = 0;
+
+  // Signal the old request synchronously, before entering the serial command
+  // queue. Resolving a replacement quality reuses the current selection.
+  void beginSelection() => _ticket = selectTrack();
+
+  void cancel() {
+    if (_ticket == 0) return;
+    cancelTrack(_ticket);
+    _ticket = 0;
+  }
+
+  Future<Object?> _send(Json action) =>
+      send({'op': 'playback', 'selection': _ticket, 'action': action});
+
   PlaybackSample? get sample => readClock();
   void volume(double level) => setOutputVolume(level);
   void equalizer(List<int> bands, int balance) => setEqualizer(bands, balance);
 
   Future<AudioFormat> load(Track song, String quality) async {
     if (song.path != null) {
-      await send({'op': 'file', 'path': song.path});
+      await _send({'kind': 'file', 'path': song.path});
       return const AudioFormat();
     }
     return AudioFormat.fromJson(
-      await send({'op': 'load', 'id': song.id, 'quality': quality}) as Json,
+      await _send({'kind': 'load', 'id': song.id, 'quality': quality}) as Json,
     );
   }
 
@@ -65,8 +80,8 @@ class AudioOutput {
     String quality,
     AudioFormat current,
   ) async {
-    final data = await send({
-      'op': 'load',
+    final data = await _send({
+      'kind': 'load',
       'id': id,
       'quality': quality,
       'previous': current.quality,
@@ -79,14 +94,14 @@ class AudioOutput {
   }
 
   Future<void> seek(int ms) async {
-    await send({'op': 'seek', 'ms': ms});
+    await _send({'kind': 'seek', 'ms': ms});
   }
 
   Future<void> play() async {
-    await send({'op': 'play'});
+    await _send({'kind': 'play'});
   }
 
   Future<void> pause() async {
-    await send({'op': 'pause'});
+    await _send({'kind': 'pause'});
   }
 }

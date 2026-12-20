@@ -32,6 +32,16 @@ class _Decoder extends AudioOutput {
   );
 
   @override
+  void beginSelection() {
+    playing = false;
+  }
+
+  @override
+  void cancel() {
+    playing = false;
+  }
+
+  @override
   void volume(double level) {}
   @override
   void equalizer(List<int> bands, int balance) {}
@@ -126,6 +136,25 @@ void main() {
       expect(player.format.quality, 'higher');
       expect(player.playing, isTrue);
       expect(audio.position, 1199);
+    },
+  );
+
+  test(
+    'Only the last selection can play when an earlier load completes late',
+    () async {
+      final audio = _Decoder()..loading = Completer<void>();
+      final player = Player(output: audio);
+      addTearDown(player.dispose);
+      final first = player.select(songs, 0);
+      await Future<void>.delayed(Duration.zero);
+      expect(audio.loads, 1);
+      final next = player.select(songs, 1);
+      audio.loading!.complete();
+      await Future.wait([first, next]);
+      expect(player.track, same(songs[1]));
+      expect(player.playing, isTrue);
+      player.clear();
+      expect(audio.playing, isFalse);
     },
   );
 

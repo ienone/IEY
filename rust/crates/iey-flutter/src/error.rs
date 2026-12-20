@@ -28,6 +28,23 @@ impl BridgeError {
             message: message.into(),
         }
     }
+    pub fn audio(error: &iey_audio::AudioError, message: &str) -> Self {
+        use iey_audio::AudioError::*;
+        let (kind, code) = match error {
+            Cancelled => ("cancelled", None),
+            InvalidSeek => ("seek", None),
+            InvalidState | Closed => ("audio_state", None),
+            Native(code) => ("device", Some(i64::from(*code))),
+            Http(status) => ("http", Some(i64::from(*status))),
+            Io(error) => ("audio_io", error.raw_os_error().map(i64::from)),
+            _ => ("audio", None),
+        };
+        Self {
+            kind,
+            code,
+            message: message.into(),
+        }
+    }
     pub fn io(error: &std::io::Error, message: &str) -> Self {
         Self {
             kind: "storage",

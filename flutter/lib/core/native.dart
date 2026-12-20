@@ -11,6 +11,12 @@ external Pointer<Utf8> _call(Pointer<Utf8> request);
 @Native<Void Function(Pointer<Utf8>)>(symbol: 'iey_free')
 external void _free(Pointer<Utf8> reply);
 
+@Native<Uint64 Function()>(symbol: 'iey_select_track')
+external int selectTrack();
+
+@Native<Void Function(Uint64)>(symbol: 'iey_cancel_track')
+external void cancelTrack(int ticket);
+
 @Native<Bool Function(Float)>(symbol: 'iey_set_volume', isLeaf: true)
 external bool _setVolume(double level);
 

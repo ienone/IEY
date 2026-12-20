@@ -11,6 +11,7 @@ mod worker;
 
 use crate::BINS;
 pub use local::{local_tags, LocalTags};
+pub use source::AudioRequest;
 
 use render::{Renderer, Signals};
 use rtrb::{Producer, RingBuffer};
@@ -36,6 +37,10 @@ pub enum AudioError {
     InvalidSeek,
     #[error("operation invalid in current playback state")]
     InvalidState,
+    #[error("audio HTTP {0}")]
+    Http(u16),
+    #[error("track selection cancelled")]
+    Cancelled,
     #[error("audio worker stopped")]
     Closed,
     #[error("miniaudio error {0}")]
@@ -77,7 +82,7 @@ struct Transport {
 struct Shared {
     transport: Mutex<Transport>,
     signals: Arc<Signals>,
-    stop: Arc<AtomicBool>,
+    stop: AtomicBool,
 }
 impl Shared {
     fn lock(&self) -> std::sync::MutexGuard<'_, Transport> {
@@ -97,7 +102,7 @@ impl Shared {
 
 type Reply = SyncSender<Result<()>>;
 enum Command {
-    Load(String, Reply),
+    Load(String, AudioRequest, Reply),
     File(String, Reply),
     Seek(u64, Reply),
 }
@@ -106,6 +111,7 @@ pub struct DesktopAudioEngine {
     shared: Arc<Shared>,
     commands: Option<SyncSender<Command>>,
     worker: Option<JoinHandle<()>>,
+    active: Mutex<Option<AudioRequest>>,
     _device: Option<native::Device>,
 }
 impl DesktopAudioEngine {
@@ -124,7 +130,7 @@ impl DesktopAudioEngine {
                 duration: None,
             }),
             signals: signals.clone(),
-            stop: Arc::default(),
+            stop: AtomicBool::new(false),
         });
         let (producer, consumer): (Producer<render::Packet>, _) = RingBuffer::new(32);
         let (commands, receiver) = mpsc::sync_channel(8);
@@ -137,6 +143,7 @@ impl DesktopAudioEngine {
                 shared,
                 commands: Some(commands),
                 worker: Some(worker),
+                active: Mutex::default(),
                 _device: None,
             },
             Renderer::new(signals, consumer),
@@ -151,11 +158,32 @@ impl DesktopAudioEngine {
             .map_err(|_| AudioError::Closed)?;
         receiver.recv().map_err(|_| AudioError::Closed)?
     }
+    fn replace_request(&self, next: Option<AudioRequest>) -> Result<()> {
+        let mut active = self.active.lock().map_err(|_| AudioError::Closed)?;
+        if let Some(previous) = active.as_ref() {
+            if next
+                .as_ref()
+                .is_none_or(|new| !new.same_selection(previous))
+            {
+                previous.cancel();
+            }
+        }
+        *active = next;
+        Ok(())
+    }
     pub fn load_file(&self, path: &str) -> Result<()> {
+        self.replace_request(None)?;
         self.request(|reply| Command::File(path.into(), reply))
     }
     pub fn load_url(&self, url: &str) -> Result<()> {
-        self.request(|reply| Command::Load(url.into(), reply))
+        self.load_stream(url, AudioRequest::default())
+    }
+    pub fn load_stream(&self, url: &str, request: AudioRequest) -> Result<()> {
+        if request.is_cancelled() {
+            return Err(AudioError::Cancelled);
+        }
+        self.replace_request(Some(request.clone()))?;
+        self.request(|reply| Command::Load(url.into(), request, reply))
     }
     pub fn seek_ms(&self, ms: u64) -> Result<()> {
         self.request(|reply| Command::Seek(ms, reply))
@@ -239,6 +267,7 @@ impl DesktopAudioEngine {
 impl Drop for DesktopAudioEngine {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
+        let _ = self.replace_request(None);
         self.commands.take();
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();

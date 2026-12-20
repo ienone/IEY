@@ -46,16 +46,12 @@ impl DecodeState {
             },
         );
     }
-    fn load(&mut self, shared: &Shared, url: &str, local: bool) -> Result<()> {
+    fn load(&mut self, shared: &Shared, url: &str, request: Option<AudioRequest>) -> Result<()> {
         self.reset(shared, 0, true);
         self.track = None;
-        let mut track = if local {
-            Track::open(Box::new(std::fs::File::open(url)?))?
-        } else {
-            Track::open(Box::new(source::HttpSource::open(
-                url,
-                shared.stop.clone(),
-            )?))?
+        let mut track = match request {
+            Some(request) => Track::open(Box::new(source::HttpSource::open(url, request)?))?,
+            None => Track::open(Box::new(std::fs::File::open(url)?))?,
         };
         self.pcm = track
             .next_pcm()?
@@ -95,17 +91,18 @@ impl DecodeState {
         Ok(())
     }
     fn command(&mut self, shared: &Shared, command: Command) {
-        let local = matches!(command, Command::File(..));
-        let (reply, result) = match command {
-            Command::Load(url, reply) | Command::File(url, reply) => {
-                let result = self.load(shared, &url, local);
-                if let Err(error) = &result {
-                    self.fail(shared, error);
-                }
-                (reply, result)
+        let (url, request, reply) = match command {
+            Command::Load(url, request, reply) => (url, Some(request), reply),
+            Command::File(path, reply) => (path, None, reply),
+            Command::Seek(ms, reply) => {
+                let _ = reply.send(self.seek(shared, ms));
+                return;
             }
-            Command::Seek(ms, reply) => (reply, self.seek(shared, ms)),
         };
+        let result = self.load(shared, &url, request);
+        if let Err(error) = &result {
+            self.fail(shared, error);
+        }
         let _ = reply.send(result);
     }
     fn pump(&mut self, producer: &mut Producer<Packet>) -> Result<()> {

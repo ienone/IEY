@@ -17,7 +17,7 @@ type JsonResult = Result<Value, &'static str>;
 
 use error::BridgeError;
 use iey_audio::DesktopAudioEngine;
-use iey_core::{IeyCore, Quality, TrackSummary};
+use iey_core::{IeyCore, TrackSummary};
 use once_cell::sync::OnceCell;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -88,19 +88,9 @@ enum Request {
     Playlist {
         id: u64,
     },
-    Load {
-        id: u64,
-        quality: Option<Quality>,
-        previous: Option<Quality>,
-        trial: Option<bool>,
-    },
-    File {
-        path: String,
-    },
-    Play,
-    Pause,
-    Seek {
-        ms: u64,
+    Playback {
+        selection: u64,
+        action: playback::Action,
     },
 }
 
@@ -117,8 +107,10 @@ fn tracks(rows: Vec<TrackSummary>) -> Value {
     Value::Array(rows.into_iter().map(track).collect())
 }
 
-fn player() -> Result<&'static DesktopAudioEngine, &'static str> {
-    PLAYER.get_or_try_init(|| DesktopAudioEngine::new().map_err(|_| "无法打开音频设备"))
+fn player() -> Result<&'static DesktopAudioEngine, BridgeError> {
+    PLAYER.get_or_try_init(|| {
+        DesktopAudioEngine::new().map_err(|e| BridgeError::audio(&e, "无法打开音频设备"))
+    })
 }
 
 // CatalogPage requests send only the new IDs, never the preceding result set.
@@ -145,7 +137,6 @@ fn page_accept(key: Option<u64>, ids: Option<Vec<u64>>) -> JsonResult {
 fn dispatch(request: Request) -> Result<Value, BridgeError> {
     use Request::*;
     const NETWORK: &str = "无法获取音乐，请检查网络后重试";
-    const AUDIO: &str = "音频操作失败，请重新播放";
     let result: JsonResult = match request {
         Checkpoint {
             directory,
@@ -209,29 +200,7 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
                 .map_err(|e| BridgeError::core(&e, NETWORK))?
                 .tracks,
         )),
-        Load {
-            id,
-            quality,
-            previous,
-            trial,
-        } => {
-            return RUNTIME.block_on(playback::load(
-                id,
-                quality.unwrap_or(Quality::Standard),
-                previous,
-                trial,
-            ));
-        }
-        File { path } => player()?
-            .load_file(&path)
-            .map(|_| Value::Null)
-            .map_err(|_| "无法读取这个音频文件"),
-        Play => player()?.play().map(|_| Value::Null).map_err(|_| AUDIO),
-        Pause => player()?.pause().map(|_| Value::Null).map_err(|_| AUDIO),
-        Seek { ms } => player()?
-            .seek_ms(ms)
-            .map(|_| Value::Null)
-            .map_err(|_| "无法跳转到这个位置"),
+        Playback { selection, action } => return playback::execute(selection, action),
     };
     result.map_err(BridgeError::from)
 }
