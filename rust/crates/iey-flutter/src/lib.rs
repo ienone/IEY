@@ -1,6 +1,7 @@
 //! Desktop Flutter client. One session and one lazily opened audio device
 //! per process. Isolates never own native handles or exchange stream URLs.
 mod account;
+mod checkpoint;
 mod device;
 mod error;
 mod library;
@@ -38,6 +39,11 @@ static PLAYER: OnceCell<DesktopAudioEngine> = OnceCell::new();
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     DesktopInfo,
+    Checkpoint {
+        directory: std::path::PathBuf,
+        owner: String,
+        action: checkpoint::Action,
+    },
     DeviceLibrary {
         directory: std::path::PathBuf,
         action: device::Action,
@@ -141,6 +147,11 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
     const NETWORK: &str = "无法获取音乐，请检查网络后重试";
     const AUDIO: &str = "音频操作失败，请重新播放";
     let result: JsonResult = match request {
+        Checkpoint {
+            directory,
+            owner,
+            action,
+        } => return checkpoint::execute(directory, &owner, action),
         DeviceLibrary { directory, action } => return device::execute(&directory, action),
         DesktopInfo => {
             let dir = storage::directory()?;

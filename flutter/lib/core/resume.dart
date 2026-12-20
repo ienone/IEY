@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
 import 'catalog.dart';
+import 'checkpoint.dart';
 import 'desktop_platform.dart';
-import 'native.dart';
 import 'player.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
@@ -18,25 +17,29 @@ class Resume {
   final Player player;
   final DesktopPlatform _platform;
   final Future<bool>? settingsReady;
-  int? _owner;
+  String? _owner;
   int _generation = 0;
-  List<Track>? _saved;
+  ({List<Track> queue, String revision})? _saved;
   int? _position;
   Timer? _pending;
+  bool _hasQueue = false;
+
+  Future<void> forget(int id) => _platform.forget(id.toString());
 
   Future<bool> switchAccount(int? id) async {
     final ticket = ++_generation;
     _pending?.cancel();
     _owner = null;
     _saved = null;
+    _hasQueue = false;
     _position = null;
-    if (id == null) return false;
+    final owner = id?.toString() ?? 'guest';
     final before = player.selection;
     final loaded = settingsReady == null || await settingsReady!;
     if (ticket != _generation || !loaded) return false;
     try {
       if (!player.remember) return false;
-      final data = await _platform.resume(id);
+      final data = await _platform.resume(owner);
       if (ticket != _generation ||
           !player.remember ||
           before != player.selection ||
@@ -44,19 +47,27 @@ class Resume {
         return false;
       }
       if (data != null) {
-        final saved = (jsonDecode(data['queue']) as List).cast<Json>();
+        final saved = data.queue;
+        final cursor = data.cursor;
+        final tracks = saved.map(Track.online).toList();
+        if (tracks.any((t) => (t.id == null) == (t.path == null))) {
+          throw const FormatException('Invalid track identity');
+        }
         player.restoreQueue(
-          saved.map(Track.online).toList(),
-          data['index'],
-          data['position'],
-          data['mode'],
+          tracks,
+          cursor.index,
+          cursor.position,
+          cursor.mode,
           saved: saved,
-          fetched: data['fetched'],
-          origin: data['source'] == null
+          fetched: cursor.fetched,
+          origin: cursor.source == null
               ? null
-              : PlaySource.fromJson(jsonDecode(data['source'])),
+              : PlaySource.fromJson(cursor.source!),
         );
-        if (player.track != null) _saved = player.queue;
+        if (player.track != null) {
+          _saved = (queue: player.queue, revision: data.revision);
+          _hasQueue = true;
+        }
       }
       return player.track != null;
     } on PlatformException {
@@ -67,7 +78,7 @@ class Resume {
       // Skip incompatible versions of the checkpoint.
     } finally {
       if (ticket == _generation) {
-        _owner = id;
+        _owner = owner;
         save();
       }
     }
@@ -97,31 +108,39 @@ class Resume {
     final queue = player.queue;
     final position = player.clock.value.position;
     final retain = player.remember && player.track != null;
-    final updated = queue != _saved;
+    final saved = _saved;
     final ticket = _generation;
     try {
       if (!retain) {
-        if (_saved != null || !player.remember) {
+        if (_hasQueue || !player.remember) {
           await _platform.forget(owner);
         }
-        if (ticket == _generation) _saved = null;
+        if (ticket == _generation) {
+          _saved = null;
+          _hasQueue = false;
+        }
         return;
       }
-      final index = player.index;
-      await _platform.checkpoint({
-        'owner': owner,
-        'index': index,
-        'position': position,
-        'mode': player.mode,
-        'fetched': player.order.fetched,
-        if (player.source != null)
-          'source': jsonEncode(player.source!.toJson()),
-        if (updated) 'queue': jsonEncode(player.order.snapshot()),
-      });
-      if (ticket == _generation) {
-        _saved = queue;
-        _position = position ~/ 15000;
+      final cursor = QueueCursor(
+        index: player.index,
+        position: position,
+        mode: player.mode,
+        fetched: player.order.fetched,
+        source: player.source?.toJson(),
+      );
+      if (saved == null || !identical(queue, saved.queue)) {
+        // A clear may be queued before this first write completes.
+        _hasQueue = true;
+        final revision = await _platform.replaceQueue(
+          owner,
+          player.order.snapshot(),
+          cursor,
+        );
+        if (ticket == _generation) _saved = (queue: queue, revision: revision);
+      } else {
+        await _platform.moveCursor(owner, saved.revision, cursor);
       }
+      if (ticket == _generation) _position = position ~/ 15000;
     } on PlatformException {
       if (ticket == _generation) _saved = null;
     }

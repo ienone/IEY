@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/core/browse.dart';
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/checkpoint.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/local_library.dart';
 import 'package:iey_flutter/core/player.dart';
@@ -22,7 +23,7 @@ class _Controller extends ChangeNotifier {
   }
 }
 
-class _Disk extends FileDesktop {
+class _Disk extends DesktopPlatform {
   _Disk(this.path);
   final String path;
   @override
@@ -69,28 +70,33 @@ void main() {
       final root = await Directory.systemTemp.createTemp('iey-test-');
       addTearDown(() => root.delete(recursive: true));
       final storage = _Disk(root.path);
+      QueueCursor at(int ms) => QueueCursor(index: 0, position: ms, mode: 0);
+      const tracks = [
+        {'id': 1},
+        {'id': 1},
+      ];
+      final revision = await storage.replaceQueue('7', tracks, at(1));
       await Future.wait([
-        storage.checkpoint({'owner': 7, 'position': 1, 'queue': '[1,1]'}),
-        storage.checkpoint({'owner': 7, 'position': 2}),
-        storage.checkpoint({'owner': 8, 'position': 3, 'queue': '[2]'}),
+        storage.moveCursor('7', revision, at(2)),
+        storage.replaceQueue('8', [
+          {'id': 2},
+        ], at(3)),
       ]);
       await storage.preferences('{"mode":1}');
-      expect(
-        await File('${root.path}/queue-7.json').readAsString(),
-        '{"owner":7,"position":1,"queue":"[1,1]"}',
-      );
       final reopened = _Disk(root.path);
       expect(await reopened.preferences(), '{"mode":1}');
-      expect(await reopened.resume(7), {
-        'owner': 7,
-        'position': 2,
-        'queue': '[1,1]',
-      });
-      await reopened.checkpoint({'owner': 7, 'position': 0, 'queue': '[9]'});
-      expect((await reopened.resume(7))?['position'], 0);
-      await reopened.forget(7);
-      expect(await storage.resume(7), isNull);
-      expect((await storage.resume(8))?['queue'], '[2]');
+      final snapshot = (await reopened.resume('7'))!;
+      expect(snapshot.queue, tracks);
+      expect(snapshot.revision, revision);
+      expect(snapshot.cursor.position, 2);
+      await reopened.replaceQueue('7', [
+        {'id': 9},
+      ], at(0));
+      await storage.moveCursor('7', revision, at(4000));
+      expect((await reopened.resume('7'))?.cursor.position, 0);
+      await reopened.forget('7');
+      expect(await storage.resume('7'), isNull);
+      expect((await storage.resume('8'))?.queue.single['id'], 2);
     },
   );
   test(

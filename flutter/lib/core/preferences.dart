@@ -103,7 +103,7 @@ class Preferences extends ChangeNotifier {
       _flush = null;
       _persist();
     }
-    // The Windows and Linux stores can still have an ordered write in flight.
+    // A write can still be in flight after the debounce timer fired.
     await _writing;
   }
 

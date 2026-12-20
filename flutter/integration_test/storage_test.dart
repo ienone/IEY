@@ -11,7 +11,7 @@ import 'package:iey_flutter/ui/settings/storage_settings.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _Files extends FileDesktop {
+class _Files extends DesktopPlatform {
   _Files(this.root);
   final Directory root;
 

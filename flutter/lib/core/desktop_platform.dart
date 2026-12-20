@@ -1,13 +1,13 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import 'checkpoint.dart';
 import 'native.dart';
 
 final DesktopPlatform desktopPlatform = Platform.isMacOS
     ? MacDesktop()
-    : FileDesktop();
+    : DesktopPlatform();
 
 const projectPages = {
   'home': '',
@@ -16,7 +16,7 @@ const projectPages = {
   'latest': '/releases/latest',
 };
 
-abstract class DesktopPlatform {
+class DesktopPlatform {
   Future<Json>? _pendingInfo;
   Future<Json> get _info => _pendingInfo ??= _loadInfo();
 
@@ -45,49 +45,19 @@ abstract class DesktopPlatform {
     return product.isEmpty ? (await _info)['version'] : product;
   }
 
-  Future<String?> preferences([String? value]);
-  Future<String?> audio([String? value]);
-  Future<Json?> resume(int owner);
-  Future<void> checkpoint(Json value);
-  Future<void> forget(int owner);
   Future<List<String>> musicAccess([List<String>? paths]) async => paths ?? [];
-  Future<bool> open(String page);
-}
 
-class MacDesktop extends DesktopPlatform {
-  static const _channel = MethodChannel('studio.iey.music/player');
-  @override
-  Future<String?> version() => _channel.invokeMethod<String>('version');
-  @override
-  Future<String?> preferences([String? value]) =>
-      _channel.invokeMethod<String>('preferences', value);
-  @override
-  Future<String?> audio([String? value]) =>
-      _channel.invokeMethod<String>(value == null ? 'restore' : 'save', value);
-  @override
-  Future<Json?> resume(int owner) =>
-      _channel.invokeMapMethod<String, dynamic>('resume', owner);
-  @override
-  Future<void> checkpoint(Json value) =>
-      _channel.invokeMethod<void>('checkpoint', value);
-  @override
-  Future<void> forget(int owner) =>
-      _channel.invokeMethod<void>('forget', owner);
-  @override
-  Future<List<String>> musicAccess([List<String>? paths]) async =>
-      await _channel.invokeListMethod<String>('musicAccess', paths) ?? [];
-  @override
-  Future<bool> open(String page) async =>
-      await _channel.invokeMethod<bool>('project', page) ?? false;
-}
-
-// Serialize cursor and queue writes so a late save cannot undo a logout.
-class FileDesktop extends DesktopPlatform {
+  // Serialize writes so a late save cannot undo a logout.
   Future<void> _pending = Future.value();
   Future<T> _serial<T>(Future<T> Function() operation) {
     final result = _pending.then((_) async {
       try {
         return await operation();
+      } on MusicError catch (error) {
+        throw PlatformException(
+          code: error.kind ?? 'storage',
+          message: error.message,
+        );
       } on FileSystemException catch (e) {
         throw PlatformException(code: 'storage', message: e.message);
       }
@@ -121,65 +91,50 @@ class FileDesktop extends DesktopPlatform {
     await _write(key, value);
     return null;
   });
-  @override
   Future<String?> preferences([String? value]) =>
       _setting('preferences', value);
-  @override
   Future<String?> audio([String? value]) => _setting('audio', value);
-  Future<void> _remove(String key) async {
-    final file = await _file(key);
-    if (await file.exists()) await file.delete();
+
+  Future<Object?> _store(String owner, Json action) => _serial(
+    () async => send({
+      'op': 'checkpoint',
+      'directory': await directory,
+      'owner': owner,
+      'action': action,
+    }),
+  );
+
+  Future<QueueCheckpoint?> resume(String owner) async {
+    final snapshot = await _store(owner, {'kind': 'read'}) as Json?;
+    return snapshot == null ? null : QueueCheckpoint.fromJson(snapshot);
   }
 
-  @override
-  Future<Json?> resume(int owner) => _serial(() async {
-    final raw = await _read('queue-$owner');
-    if (raw == null) return null;
-    final base = jsonDecode(raw);
-    if (base is! Json || base['owner'] != owner || base['queue'] is! String) {
-      throw const FormatException('Invalid queue');
-    }
-    final cursor = await _read('cursor-$owner');
-    if (cursor == null) return base;
-    // A bad position update must not discard the last complete snapshot.
-    try {
-      final state = jsonDecode(cursor);
-      if (state is! Json ||
-          state['owner'] != owner ||
-          state['position'] is! int) {
-        return base;
-      }
-      return {...state, 'queue': base['queue']};
-    } on FormatException {
-      return base;
-    }
-  });
+  Future<String> replaceQueue(
+    String owner,
+    List<Json> rows,
+    QueueCursor cursor,
+  ) async => await _store(owner, {
+    'kind': 'replace',
+    'queue': rows,
+    'head': cursor.toJson(),
+  }) as String;
 
-  // Position updates never read, decode or rewrite the full track list.
-  @override
-  Future<void> checkpoint(Json value) => _serial(() async {
-    final owner = value['owner'] as int;
-    final key = 'queue-$owner';
-    if (value['queue'] != null) {
-      // Invalidate the old cursor before replacing its queue. If interrupted,
-      // the previous complete snapshot is still internally consistent.
-      await _remove('cursor-$owner');
-      await _write(key, jsonEncode(value));
-    } else {
-      if (!await (await _file(key)).exists()) {
-        throw PlatformException(code: 'missing_queue');
-      }
-      await _write('cursor-$owner', jsonEncode(value));
-    }
-  });
+  Future<void> moveCursor(
+    String owner,
+    String revision,
+    QueueCursor cursor,
+  ) async {
+    await _store(owner, {
+      'kind': 'move',
+      'revision': revision,
+      'head': cursor.toJson(),
+    });
+  }
 
-  @override
-  Future<void> forget(int owner) => _serial(() async {
-    await _remove('queue-$owner');
-    await _remove('cursor-$owner');
-  });
+  Future<void> forget(String owner) async {
+    await _store(owner, {'kind': 'forget'});
+  }
 
-  @override
   Future<bool> open(String page) async {
     final path = projectPages[page];
     if (path == null) return false;
@@ -196,4 +151,16 @@ class FileDesktop extends DesktopPlatform {
       return false;
     }
   }
+}
+
+class MacDesktop extends DesktopPlatform {
+  static const _channel = MethodChannel('studio.iey.music/player');
+  @override
+  Future<String?> version() => _channel.invokeMethod<String>('version');
+  @override
+  Future<List<String>> musicAccess([List<String>? paths]) async =>
+      await _channel.invokeListMethod<String>('musicAccess', paths) ?? [];
+  @override
+  Future<bool> open(String page) async =>
+      await _channel.invokeMethod<bool>('project', page) ?? false;
 }

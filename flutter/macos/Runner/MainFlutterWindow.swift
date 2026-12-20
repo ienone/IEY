@@ -67,20 +67,6 @@ class MainFlutterWindow: NSWindow {
         result(Bundle.main.object(forInfoDictionaryKey: "IEYProductVersion") as? String)
       case "musicAccess":
         result(self.libraryAccess(call.arguments as? [String]))
-      case "preferences":
-        if let value = call.arguments as? String {
-          UserDefaults.standard.set(value, forKey: "preferences")
-          result(nil)
-        } else {
-          result(UserDefaults.standard.string(forKey: "preferences"))
-        }
-      case "restore":
-        result(UserDefaults.standard.string(forKey: "audioSettings"))
-      case "save":
-        UserDefaults.standard.set(call.arguments as? String, forKey: "audioSettings")
-        result(nil)
-      case "resume", "forget", "checkpoint":
-        self.playbackSession(call, result)
       case "state":
         self.update(call.arguments as? [String: Any])
         result(nil)
@@ -106,45 +92,6 @@ class MainFlutterWindow: NSWindow {
   @objc func restoreMain() {
     if isMiniaturized { deminiaturize(nil) }
     makeKeyAndOrderFront(nil)
-  }
-
-  private let storage = DispatchQueue(label: "studio.iey.music.queue", qos: .utility)
-
-  private func playbackSession(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
-    let data = call.arguments as? [String: Any]
-    guard let owner = (data?["owner"] ?? call.arguments) as? Int else {
-      result(FlutterError(code: "owner", message: nil, details: nil))
-      return
-    }
-    storage.async {
-      do {
-        let files = FileManager.default
-        let dir = try files.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                appropriateFor: nil, create: true)
-        let key = "queue-\(owner)"
-        let url = dir.appendingPathComponent(key)
-        let prefs = UserDefaults.standard
-        var reply: [String: Any]?
-        if call.method == "forget" {
-          prefs.removeObject(forKey: key)
-          if files.fileExists(atPath: url.path) { try files.removeItem(at: url) }
-        } else if call.method == "resume" {
-          if var cursor = prefs.dictionary(forKey: key) {
-            cursor["queue"] = try String(contentsOf: url, encoding: .utf8)
-            reply = cursor
-          }
-        } else if var cursor = data {
-          if let queue = cursor.removeValue(forKey: "queue") as? String {
-            try queue.write(to: url, atomically: true, encoding: .utf8)
-          }
-          prefs.set(cursor, forKey: key)
-        }
-        let value = reply
-        DispatchQueue.main.async { result(value) }
-      } catch {
-        DispatchQueue.main.async { result(FlutterError(code: "storage", message: nil, details: nil)) }
-      }
-    }
   }
 
   private var artworkURL: URL?

@@ -133,6 +133,7 @@ class _HomeState extends State<Home> {
     persistent: widget.prefs.persistent,
   );
   int? displayedUser;
+  bool _sessionReady = false;
   late DiscoverFeed feed = DiscoverFeed(widget.catalog);
   late DailySelections daily = DailySelections(feed, guest: session.id == null);
   Timer? midnight;
@@ -184,8 +185,7 @@ class _HomeState extends State<Home> {
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
         onExitRequested: () async {
-          // As in PlayerState.savePlaybackOnExit, capture the live position
-          // between periodic checkpoints before the engine shuts down.
+          // Capture the live position between periodic checkpoints.
           await Future.wait([
             if (resume != null) resume!.flush(),
             widget.prefs.flush(),
@@ -234,7 +234,17 @@ class _HomeState extends State<Home> {
   }
 
   void sessionChanged() {
-    if (!mounted || displayedUser == session.id) return;
+    if (!mounted || session.restoring || session.error != null) return;
+    final initial = !_sessionReady;
+    if (!initial && displayedUser == session.id) return;
+    _sessionReady = true;
+    if (initial && session.id == null) {
+      // Do not clear a song or a search started while authentication was pending.
+      restorePlayback(null, autoPlay: true);
+      return;
+    }
+    final previous = displayedUser;
+    if (!initial && previous == null) unawaited(resume?.flush());
     setState(() {
       final starting =
           displayedUser == null && player.track == null && navigation.starting;
@@ -259,21 +269,41 @@ class _HomeState extends State<Home> {
       search.clear();
       player.radio.reset();
       player.clear();
-      final owner = session.id;
-      resume?.switchAccount(owner).then((restored) {
-        if (restored &&
-            mounted &&
-            owner == session.id &&
-            widget.prefs.get('auto') == true &&
-            player.track != null &&
-            player.selection == 0 &&
-            !player.playing) {
-          player.toggle();
-        }
-      });
+      restorePlayback(
+        session.id,
+        autoPlay: initial,
+        signedOut: session.id == null ? previous : null,
+      );
       feed = DiscoverFeed(widget.catalog);
       daily = DailySelections(feed, guest: session.id == null);
     });
+  }
+
+  Future<void> restorePlayback(
+    int? owner, {
+    required bool autoPlay,
+    int? signedOut,
+  }) async {
+    final store = resume;
+    if (store == null) return;
+    if (signedOut != null) {
+      unawaited(
+        store.forget(signedOut).catchError((Object error) {
+          if (mounted) message(context, '已退出登录，上次播放记录未能清除');
+        }),
+      );
+    }
+    final restored = await store.switchAccount(owner);
+    if (restored &&
+        autoPlay &&
+        mounted &&
+        owner == session.id &&
+        widget.prefs.get('auto') == true &&
+        player.track != null &&
+        player.selection == 0 &&
+        !player.playing) {
+      await player.toggle();
+    }
   }
 
   void visit(Destination target) {

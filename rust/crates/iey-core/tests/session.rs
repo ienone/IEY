@@ -186,3 +186,25 @@ fn new_playlist_rejects_old_pages_and_stale_decoder_callbacks() {
     assert!(p.step(1).is_none());
     assert!(p.stop().intent.is_none());
 }
+
+#[test]
+fn a_late_cursor_cannot_move_a_different_queue_or_resurrect_a_clear() {
+    let dir = Temp::new();
+    let mut disk = Store::new(dir.0.clone());
+    let first = disk.replace_queue("guest", vec![1, 1], 450).unwrap();
+    disk.save_cursor("guest", &first, 123).unwrap();
+    let load = |owner| disk.load_snapshot::<Vec<u64>, u64>(owner).unwrap().unwrap();
+    assert_eq!(load("guest").head, 123);
+    let second = disk.replace_queue("guest", vec![7], 200).unwrap();
+    assert_ne!(first, second);
+    disk.save_cursor("guest", &first, 987).unwrap();
+    let restored = load("guest");
+    assert_eq!(restored.head, 200);
+    assert_eq!(restored.queue, [7]);
+    disk.clear("guest").unwrap();
+    assert!(disk.save_cursor("guest", &second, 444).is_err());
+    assert!(disk
+        .load_snapshot::<Vec<u64>, u64>("guest")
+        .unwrap()
+        .is_none());
+}

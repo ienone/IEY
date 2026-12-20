@@ -117,10 +117,17 @@ class PlaybackQueue {
     ];
     List<int>? original;
     if (mode == 2 && saved != null) {
-      original = List.generate(rows.length, (i) => i);
+      // Only a complete permutation can restore the order before shuffle.
+      final ranks = List.filled(rows.length, -1);
       for (final (i, item) in saved.indexed) {
-        if (item['originalIndex'] case final int rank) original[rank] = i;
+        if (item['originalIndex'] case final int rank
+            when rank >= 0 && rank < ranks.length) {
+          ranks[rank] = i;
+        }
       }
+      original = ranks.contains(-1)
+          ? List.generate(rows.length, (i) => i)
+          : ranks;
     }
     final order = _call('replace', {
       'rows': rows.map(_entry).toList(),

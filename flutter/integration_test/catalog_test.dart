@@ -53,7 +53,7 @@ class _PickedDirectory extends Catalog {
   Future<String?> folder() async => path;
 }
 
-class _LibraryFiles extends FileDesktop {
+class _LibraryFiles extends DesktopPlatform {
   _LibraryFiles(this.path);
   final String path;
   List<String> grants = [];
@@ -164,7 +164,7 @@ void main() {
       expect(lines.last['ms'], 1800);
       final owner = -DateTime.now().microsecondsSinceEpoch;
       addTearDown(() async {
-        await desktopPlatform.forget(owner);
+        await desktopPlatform.forget(owner.toString());
       });
       final player = Player();
       final store = Resume(player);
@@ -178,7 +178,6 @@ void main() {
         3,
       );
       await store.flush();
-      await store.switchAccount(null);
       player.clear();
       await store.switchAccount(owner);
       expect(player.track?.path, song.path);
@@ -200,7 +199,7 @@ void main() {
   test('Save and restore a duplicate queue without autoplay or cross-account leakage', () async {
     final owner = -DateTime.now().microsecondsSinceEpoch;
     addTearDown(() async {
-      await desktopPlatform.forget(owner);
+      await desktopPlatform.forget(owner.toString());
     });
     const a = Track(id: 1, title: 'A', artist: 'artist', duration: 60000);
     const b = Track(id: 2, title: 'B', artist: 'artist', duration: 40000);
@@ -211,7 +210,6 @@ void main() {
     await store.switchAccount(owner);
     player.restoreQueue([a, b, a], 2, 12000, 1);
     await store.flush();
-    await store.switchAccount(null);
     player.clear();
     await store.switchAccount(owner - 1);
     expect(player.track, isNull);
@@ -227,7 +225,7 @@ void main() {
     expect(player.index, 2);
     player.setRemember(false);
     await store.flush();
-    expect(await desktopPlatform.resume(owner), isNull);
+    expect(await desktopPlatform.resume(owner.toString()), isNull);
   });
   test('Folder import restores tags and private artwork without touching the source', () async {
     final song = await fixture();

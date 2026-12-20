@@ -12,7 +12,7 @@ import 'package:integration_test/integration_test.dart';
 
 import 'catalog_test.dart' show fixture;
 
-class _SessionOnly extends FileDesktop {
+class _SessionOnly extends DesktopPlatform {
   @override
   Future<String?> audio([String? value]) async => null;
 }

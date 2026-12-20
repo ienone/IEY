@@ -1,4 +1,4 @@
-//! Versioned checkpoints compatible with the original Android and desktop files.
+//! Versioned queue checkpoints shared by Android and the Flutter desktop clients.
 //! A power loss between replacing the queue and replacing the cursor must never
 //! apply the previous position to an unrelated track.
 use crate::library::LocalSong;
@@ -39,15 +39,16 @@ pub struct QueueData {
     pub source_positions: Option<Vec<i32>>,
 }
 #[derive(Serialize, Deserialize)]
-struct QueueFile {
-    revision: String,
-    queue: QueueData,
-    initial: Cursor,
+pub struct QueueSnapshot<Q, C> {
+    pub revision: String,
+    pub queue: Q,
+    #[serde(rename = "initial")]
+    pub head: C,
 }
 #[derive(Serialize, Deserialize)]
-struct PositionFile {
+struct PositionFile<C> {
     revision: String,
-    head: Cursor,
+    head: C,
 }
 pub struct Checkpoint {
     pub queue: QueueData,
@@ -240,33 +241,69 @@ impl Store {
         }
         Ok(self.dir.join(format!("{owner}.{kind}")))
     }
-    pub fn load(&mut self, owner: &str) -> io::Result<Option<Checkpoint>> {
-        self.current = None;
-        let Some(file) = read::<QueueFile>(&self.path(owner, "queue")?)? else {
+    /// Flutter keeps file paths and occurrence metadata on queue entries.
+    /// Both adapters use this same protocol for ordering writes and recovery.
+    pub fn load_snapshot<Q: DeserializeOwned, C: DeserializeOwned>(
+        &self,
+        owner: &str,
+    ) -> io::Result<Option<QueueSnapshot<Q, C>>> {
+        let Some(mut file) = read::<QueueSnapshot<Q, C>>(&self.path(owner, "queue")?)? else {
             return Ok(None);
         };
-        let head = read::<PositionFile>(&self.path(owner, "position")?)
+        if let Some(cursor) = read::<PositionFile<C>>(&self.path(owner, "position")?)
             .ok()
             .flatten()
             .filter(|v| v.revision == file.revision)
-            .map_or(file.initial, |v| v.head);
-        self.current = Some((owner.into(), file.revision));
-        Ok(Some(Checkpoint {
-            queue: file.queue,
+        {
+            file.head = cursor.head;
+        }
+        Ok(Some(file))
+    }
+    pub fn replace_queue<Q: Serialize, C: Serialize>(
+        &self,
+        owner: &str,
+        queue: Q,
+        head: C,
+    ) -> io::Result<String> {
+        let snapshot = QueueSnapshot {
+            revision: format!("{:032x}", fastrand::u128(..)),
+            queue,
             head,
+        };
+        atomic(&self.path(owner, "queue")?, &snapshot)?;
+        Ok(snapshot.revision)
+    }
+    pub fn save_cursor<C: Serialize>(
+        &self,
+        owner: &str,
+        revision: &str,
+        head: C,
+    ) -> io::Result<()> {
+        if !self.path(owner, "queue")?.try_exists()? {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        atomic(
+            &self.path(owner, "position")?,
+            &PositionFile {
+                revision: revision.to_owned(),
+                head,
+            },
+        )
+    }
+    pub fn load(&mut self, owner: &str) -> io::Result<Option<Checkpoint>> {
+        self.current = None;
+        let Some(snapshot) = self.load_snapshot(owner)? else {
+            return Ok(None);
+        };
+        self.current = Some((owner.into(), snapshot.revision));
+        Ok(Some(Checkpoint {
+            queue: snapshot.queue,
+            head: snapshot.head,
         }))
     }
     pub fn save(&mut self, owner: &str, queue: Option<QueueData>, head: Cursor) -> io::Result<()> {
         if let Some(queue) = queue {
-            let revision = format!("{:032x}", fastrand::u128(..));
-            atomic(
-                &self.path(owner, "queue")?,
-                &QueueFile {
-                    revision: revision.clone(),
-                    queue,
-                    initial: head,
-                },
-            )?;
+            let revision = self.replace_queue(owner, queue, head)?;
             self.current = Some((owner.into(), revision));
             Ok(())
         } else {
@@ -275,13 +312,7 @@ impl Store {
                 .as_ref()
                 .filter(|(id, _)| id == owner)
                 .ok_or(io::ErrorKind::InvalidInput)?;
-            atomic(
-                &self.path(owner, "position")?,
-                &PositionFile {
-                    revision: revision.clone(),
-                    head,
-                },
-            )
+            self.save_cursor(owner, revision, head)
         }
     }
     pub fn clear(&mut self, owner: &str) -> io::Result<()> {

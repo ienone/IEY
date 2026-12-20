@@ -1,22 +1,21 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/checkpoint.dart';
 import 'package:iey_flutter/core/desktop.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/media/controls.dart';
-import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/resume.dart';
 
-class _TestFiles extends FileDesktop {
+class _TestFiles extends DesktopPlatform {
   _TestFiles(this.root);
   final Directory root;
   final audioRead = Completer<String?>();
-  final restored = <int>[];
+  final restored = <String>[];
 
   @override
   Future<String> get directory async => root.path;
@@ -24,20 +23,14 @@ class _TestFiles extends FileDesktop {
   Future<String?> audio([String? value]) =>
       value == null ? audioRead.future : super.audio(value);
   @override
-  Future<Json?> resume(int owner) {
+  Future<QueueCheckpoint?> resume(String owner) {
     restored.add(owner);
     return super.resume(owner);
   }
 
-  Future<void> save(int owner) => checkpoint({
-    'owner': owner,
-    'index': 0,
-    'mode': 0,
-    'position': 4500,
-    'queue': jsonEncode([
-      Track(id: owner, title: '测试', artist: '艺人', duration: 8000).toJson(),
-    ]),
-  });
+  Future<String> save(int owner) => replaceQueue(owner.toString(), [
+    Track(id: owner, title: '测试', artist: '艺人', duration: 8000).toJson(),
+  ], const QueueCursor(index: 0, mode: 0, position: 4500));
 }
 
 class _Controls implements MediaControls {
@@ -89,7 +82,7 @@ void main() {
       expect(player.track, isNull);
       expect(controls.state, isNull);
       expect(files.restored, isEmpty);
-      expect(await files.resume(3), isNull);
+      expect(await files.resume('3'), isNull);
     });
 
     test('A failed settings read leaves the checkpoint alone', () async {
@@ -98,7 +91,7 @@ void main() {
       await resume.flush();
       expect(player.track, isNull);
       expect(files.restored, isEmpty);
-      expect((await files.resume(3))?['position'], 4500);
+      expect((await files.resume('3'))?.cursor.position, 4500);
     });
 
     test('The most recent login owns the queue and system commands', () async {
@@ -108,7 +101,7 @@ void main() {
       files.audioRead.complete('{"remember":true,"volume":0.2}');
       expect(await first, isFalse);
       expect(await second, isTrue);
-      expect(files.restored, [4]);
+      expect(files.restored, ['4']);
       expect(player.track?.id, 4);
       expect(controls.state?.volume, .2);
       await controls.handler!(MediaAction.seek, 1000);
@@ -121,13 +114,91 @@ void main() {
   });
 
   test(
+    'Guest queue survives a restart without leaking to an account',
+    () async {
+      final player = Player();
+      addTearDown(player.dispose);
+      final store = Resume(player, platform: files);
+      addTearDown(store.dispose);
+      expect(await store.switchAccount(null), isFalse);
+      const song = Track(
+        title: '本地',
+        artist: '未知',
+        path: '/track.wav',
+        duration: 5000,
+      );
+      player.restoreQueue([song], 0, 1450, 0);
+      await store.flush();
+      player.clear();
+      expect(await store.switchAccount(3), isFalse);
+      expect(player.track, isNull);
+      await files.save(3);
+      await store.forget(3);
+      expect(await files.resume('3'), isNull);
+      expect(await store.switchAccount(null), isTrue);
+      expect(player.track?.path, song.path);
+      expect(player.clock.value.position, 1450);
+      expect(player.playing, isFalse);
+      player.setRemember(false);
+      await store.flush();
+      expect(await files.resume('guest'), isNull);
+    },
+  );
+
+  test(
+    'Clearing while the first write is in flight still clears the file',
+    () async {
+      final player = Player();
+      addTearDown(player.dispose);
+      final store = Resume(player, platform: files);
+      addTearDown(store.dispose);
+      await store.switchAccount(3);
+      player.restoreQueue(
+        [const Track(id: 8, title: '测试', artist: 'a')],
+        0,
+        0,
+        0,
+      );
+      final save = store.flush();
+      player.clear();
+      await store.flush();
+      await save;
+      expect(await files.resume('3'), isNull);
+    },
+  );
+
+  test('Damaged queue metadata cannot leave a half restored player', () async {
+    final player = Player();
+    addTearDown(player.dispose);
+    final store = Resume(player, platform: files);
+    addTearDown(store.dispose);
+    const cursor = QueueCursor(index: 0, mode: 2, position: 200);
+    const song = Track(title: '测试', artist: 'a', duration: 1000);
+    await files.replaceQueue('guest', [song.toJson()], cursor);
+    expect(await store.switchAccount(null), isFalse);
+    expect(player.queue, isEmpty);
+    await files.replaceQueue('guest', [
+      {...song.toJson(), 'id': 123, 'originalIndex': 999},
+    ], cursor);
+    expect(await store.switchAccount(null), isTrue);
+    expect(player.track?.id, 123);
+    expect(player.clock.value.position, 200);
+  });
+
+  test(
     'A partial or wrong-account cursor retains the complete queue',
     () async {
       await files.save(3);
-      final cursor = File.fromUri(files.root.uri.resolve('cursor-3.json'));
-      for (final text in ['{', 'null', '{"owner":4,"position":600}']) {
+      final cursor = File.fromUri(
+        files.root.uri.resolve('playback/3.position'),
+      );
+      for (final text in [
+        '{',
+        'null',
+        '{"revision":"wrong","head":{"index":0,"mode":1,"position":600}}',
+      ]) {
         await cursor.writeAsString(text);
-        expect((await files.resume(3))?['position'], 4500);
+        expect((await files.resume('3'))?.cursor.position, 4500);
       }
     },
   );
