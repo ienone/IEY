@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/artwork.dart';
 import 'package:iey_flutter/core/cover_cache.dart';
+import 'package:iey_flutter/core/media/controls.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/ui/design/cover_image.dart';
 import 'package:iey_flutter/ui/settings/storage_settings.dart';
@@ -55,14 +56,32 @@ void main() {
       'iey-cover://host/4611686018427387904',
       'iey-cover:4611686018427387904%2F..',
       'iey-cover:42',
+      'iey-cover:4611686018427387904?v=../file',
+      'iey-cover:4611686018427387904?v=1234567890abcdez',
     ]) {
       expect(artworkSource(value), isNull);
     }
     expect(
-      artworkSource('iey-cover:4611686018427387904?v=1')?.scheme,
+      artworkSource('iey-cover:4611686018427387904?v=1234567890abcdef')?.scheme,
       'iey-cover',
     );
     expect(artworkSource('http://p1.music.126.net/art.jpg')?.scheme, 'https');
+  });
+  test('Media controls and disk cache drop private and non-CDN URLs', () {
+    expect(mediaArtwork('http://p2.music.126.net/b/2.jpg'), _b.toString());
+    expect(mediaArtwork(_a.toString()), _a.toString());
+    for (final value in [
+      'iey-cover:4611686018427387904?v=1234567890abcdef',
+      'https://p2.music.126.net/b/2.jpg?token=private',
+      'https://p2.music.126.net/b/2.jpg?param=64y64&token=private',
+      'https://p2.music.126.net/b/2.jpg#private',
+      'https://p2.music.126.net.invalid/b/2.jpg',
+      'https://user@p2.music.126.net/b/2.jpg',
+      'https://p2.music.126.net:8443/b/2.jpg',
+    ]) {
+      expect(mediaArtwork(value), isNull, reason: value);
+      expect(CoverCache.accepts(Uri.parse(value)), isFalse, reason: value);
+    }
   });
   group('Cover files', () {
     late Directory root;

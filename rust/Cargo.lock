@@ -981,6 +981,7 @@ dependencies = [
 name = "iey-flutter"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "iey-audio",
  "iey-core",
  "libc",

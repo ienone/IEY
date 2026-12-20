@@ -5,6 +5,7 @@ mod checkpoint;
 mod device;
 mod error;
 mod library;
+mod local_lyrics;
 mod multi;
 mod pair;
 mod playback;
@@ -39,6 +40,9 @@ static PLAYER: OnceCell<DesktopAudioEngine> = OnceCell::new();
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     DesktopInfo,
+    LocalLyrics {
+        path: std::path::PathBuf,
+    },
     Checkpoint {
         directory: std::path::PathBuf,
         owner: String,
@@ -143,6 +147,7 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
             owner,
             action,
         } => return checkpoint::execute(directory, &owner, action),
+        LocalLyrics { path } => return local_lyrics::read(&path),
         DeviceLibrary { directory, action } => return device::execute(&directory, action),
         DesktopInfo => {
             let dir = storage::directory()?;

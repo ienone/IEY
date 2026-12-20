@@ -34,9 +34,6 @@ pub enum Request {
     Metadata {
         id: u64,
     },
-    Lrc {
-        source: String,
-    },
     Recommended,
     Categories,
     Discover {
@@ -200,7 +197,6 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             })
         }
         Lyrics { id } => lyrics(api.lyrics(id).await.map_err(failure)?),
-        Lrc { source } => lyrics(iey_core::local_lyrics(&source)),
         Terms { query } => json!(api.search_terms(query).await.map_err(failure)?),
         Single { id } => tracks(vec![api.track_detail(id).await.map_err(failure)?]),
         ArtistSongs { id, offset } => {

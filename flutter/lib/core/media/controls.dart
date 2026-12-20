@@ -1,3 +1,5 @@
+import '../artwork_uri.dart';
+
 /// A queue occurrence is the handle for system seek requests. Never expose
 /// local paths, account identifiers or stream URLs to desktop media clients.
 typedef MediaState = ({
@@ -14,15 +16,8 @@ typedef MediaState = ({
 });
 
 String? mediaArtwork(String? cover) {
-  final url = Uri.tryParse(cover ?? '');
-  if (url == null ||
-      !{'https', 'http'}.contains(url.scheme) ||
-      !url.host.endsWith('.music.126.net') ||
-      url.userInfo.isNotEmpty ||
-      url.hasPort) {
-    return null;
-  }
-  return url.replace(scheme: 'https').toString();
+  final url = networkArtwork(cover);
+  return url != null && isPublicCover(url) ? url.toString() : null;
 }
 
 enum MediaAction {

@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 
+import 'artwork_uri.dart';
+
 typedef DownloadedCover = ({Uint8List bytes, bool cacheable});
 
 /// One index for the process that holds the directory lock. File timestamps
@@ -15,16 +17,8 @@ class CoverCache extends ChangeNotifier {
   }
 
   static final _filename = RegExp(r'^[a-f0-9]{64}\.cover$');
-  static final _thumbnail = RegExp(r'^param=\d+y\d+$');
-
   static bool accepts(Uri source) =>
-      source.scheme == 'https' &&
-      source.host.endsWith('.music.126.net') &&
-      source.userInfo.isEmpty &&
-      !source.hasPort &&
-      source.path.toLowerCase().endsWith('.jpg') &&
-      !source.hasFragment &&
-      (!source.hasQuery || _thumbnail.hasMatch(source.query));
+      isPublicCover(source) && source.path.toLowerCase().endsWith('.jpg');
 
   late final Directory _directory;
   RandomAccessFile? _lock;

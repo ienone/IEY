@@ -4,33 +4,39 @@ import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
 
 import 'account.dart';
+import 'artwork_uri.dart';
 import 'cover_cache.dart';
 import 'desktop_platform.dart';
 
 // Only numeric IDs in the private index may address a local cover. Never
 // accept file paths from the network, history or a restored queue.
 Uri? artworkSource(String? value) {
-  if (value == null || value.isEmpty) return null;
-  final uri = Uri.tryParse(value);
-  if (uri == null) return null;
-  if (uri.scheme == 'iey-cover') {
-    return _indexedId(uri) != null ? uri : null;
+  if (value == null || !value.startsWith('iey-cover:')) {
+    return networkArtwork(value);
   }
-  if (!uri.hasAuthority || !{'https', 'http'}.contains(uri.scheme)) return null;
-  return uri.replace(scheme: 'https');
+  final uri = Uri.tryParse(value);
+  return uri != null && _indexedFile(uri) != null ? uri : null;
 }
 
-int? _indexedId(Uri uri) {
-  if (uri.scheme != 'iey-cover' || uri.hasAuthority) return null;
+final _revision = RegExp(r'^v=([0-9a-f]{16})$');
+
+String? _indexedFile(Uri uri) {
+  if (uri.scheme != 'iey-cover' || uri.hasAuthority || uri.hasFragment) {
+    return null;
+  }
   final id = int.tryParse(uri.path, radix: 10);
-  return id != null && id >= 1 << 62 ? id : null;
+  final version = _revision.firstMatch(uri.query)?.group(1);
+  if (id == null || id < 1 << 62 || uri.path != '$id' || version == null) {
+    return null;
+  }
+  return '$id-$version.cover';
 }
 
 Future<File> indexedCover(Uri source, DesktopPlatform platform) async {
-  final id = _indexedId(source);
-  if (id == null) throw const FormatException('Invalid local cover');
+  final name = _indexedFile(source);
+  if (name == null) throw const FormatException('Invalid local cover');
   final root = Directory(await platform.libraryDirectory);
-  return File.fromUri(root.uri.resolve('$id.cover'));
+  return File.fromUri(root.uri.resolve(name));
 }
 
 final _covers = HttpClient()..connectionTimeout = const Duration(seconds: 10);

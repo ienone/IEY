@@ -215,7 +215,11 @@ class _Controls extends StatelessWidget {
     final theme = Theme.of(context);
     Widget credit(String text, int? id, bool artist) => Flexible(
       child: Tooltip(
-        message: artist ? '查看歌手' : '查看专辑',
+        message: id == null
+            ? text
+            : artist
+            ? '查看歌手'
+            : '查看专辑',
         child: IeyInk(
           region: InkRegion.inline,
           onTap: id == null
@@ -303,7 +307,7 @@ class _Controls extends StatelessWidget {
               children: [
                 if (song.artist.isNotEmpty)
                   credit(song.artist, song.artistId, true),
-                if (song.albumId != null && song.album.isNotEmpty)
+                if (song.album.isNotEmpty)
                   credit(song.album, song.albumId, false),
               ],
             ),

@@ -14,7 +14,11 @@ pub enum Action {
     Forget { path: String },
 }
 
-fn probe(dir: &Path, slot: ImportSlot, tags: iey_audio::LocalTags) -> io::Result<LocalEntry> {
+fn entry(
+    batch: &mut library::CoverImport<'_>,
+    slot: ImportSlot,
+    tags: iey_audio::LocalTags,
+) -> LocalEntry {
     let ImportSlot { location, id } = slot;
     let title = tags.title.trim();
     let name = if title.is_empty() {
@@ -26,14 +30,12 @@ fn probe(dir: &Path, slot: ImportSlot, tags: iey_audio::LocalTags) -> io::Result
         title
     }
     .to_owned();
+    // Artwork is optional. A failed thumbnail write must not discard
+    // the track or the other valid files from the same folder.
     let cover_url = tags
         .artwork
         .filter(|bytes| !bytes.is_empty())
-        .map(|bytes| {
-            library::save_cover(dir, id, &bytes)
-                .map(|revision| format!("iey-cover:{id}?v={revision}"))
-        })
-        .transpose()?;
+        .and_then(|bytes| batch.add(id, &bytes).ok());
     let artist = tags.artist.trim();
     let song = LocalSong {
         id,
@@ -49,7 +51,7 @@ fn probe(dir: &Path, slot: ImportSlot, tags: iey_audio::LocalTags) -> io::Result
         artist_refs: Vec::new(),
         album_id: None,
     };
-    Ok(LocalEntry { location, song })
+    LocalEntry { location, song }
 }
 
 fn index(dir: &Path, action: Action, skipped: &mut Vec<String>) -> io::Result<Vec<LocalEntry>> {
@@ -57,10 +59,11 @@ fn index(dir: &Path, action: Action, skipped: &mut Vec<String>) -> io::Result<Ve
         Action::Read => library::read(dir),
         Action::Forget { path } => library::edit(dir, vec![], Some(library::device_id(&path))),
         Action::Import { paths } => {
+            let mut batch = library::CoverImport::new(dir);
             let mut songs = Vec::new();
             for slot in library::import_slots(paths) {
                 match iey_audio::local_tags(&slot.location) {
-                    Ok(tags) => songs.push(probe(dir, slot, tags)?),
+                    Ok(tags) => songs.push(entry(&mut batch, slot, tags)),
                     // A damaged or inaccessible file must not hide its playable
                     // siblings or overwrite a good entry from a previous scan.
                     Err(_) => skipped.push(slot.location),
@@ -69,7 +72,7 @@ fn index(dir: &Path, action: Action, skipped: &mut Vec<String>) -> io::Result<Ve
             if songs.is_empty() {
                 library::read(dir)
             } else {
-                library::edit(dir, songs, None)
+                batch.commit(songs)
             }
         }
     }

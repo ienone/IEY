@@ -18,7 +18,7 @@ pub enum Library {
     Edit(edit::Request),
 }
 
-fn lyrics(doc: iey_core::LyricDocument) -> Value {
+pub(crate) fn lyrics(doc: iey_core::LyricDocument) -> Value {
     Value::Array(doc.lines
                 .into_iter()
                 .map(|l| {

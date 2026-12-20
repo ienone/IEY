@@ -33,7 +33,7 @@ class LyricSource {
       path ?? song.path!.replaceFirst(RegExp(r'\.[^.]+$'), '.lrc'),
     );
     if (path == null && !await file.exists()) return [];
-    final result = await library('lrc', {'source': await file.readAsString()});
+    final result = await send({'op': 'local_lyrics', 'path': file.path});
     return (result as List).cast<Json>();
   }
 }

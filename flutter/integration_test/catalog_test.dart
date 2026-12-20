@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/core/artwork.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/local_library.dart';
+import 'package:iey_flutter/core/lyrics.dart';
 import 'package:iey_flutter/core/media/controls.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
@@ -116,8 +116,22 @@ void main() {
         if (player.playing) break;
       }
       expect(player.playing, isTrue, reason: player.error);
-      await Future<void>.delayed(const Duration(milliseconds: 950));
-      expect(player.clock.value.position, greaterThan(0));
+      final start = player.clock.value.position;
+      final selection = player.selection;
+      for (
+        var i = 0;
+        i < 80 && player.playing && player.clock.value.position <= start;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(player.selection, selection);
+      expect(
+        player.clock.value.position,
+        greaterThan(start),
+        reason: 'Decoder: ${readClock()}, player: ${player.error}',
+      );
+      expect(player.playing, isTrue);
       await player.toggle();
       expect(player.playing, isFalse);
     },
@@ -159,9 +173,19 @@ void main() {
       final file = await File.fromUri(dir.uri.resolve('silence.lrc'))
           .writeAsString('[00:00.20]first\n[00:01.80]second');
       expect((await Catalog().scan(dir.path)).single, song.path);
-      final lines =
-          await library('lrc', {'source': await file.readAsString()}) as List;
+      final lyrics = LyricSource();
+      final lines = await lyrics.load(song);
       expect(lines.last['ms'], 1800);
+      final gbk = await File.fromUri(
+        dir.uri.resolve('另选.lrc'),
+      ).writeAsBytes([...ascii.encode('[00:01.00]'), 0xd6, 0xd0, 0xce, 0xc4]);
+      expect((await lyrics.load(song, path: gbk.path)).single['text'], '中文');
+      await file.writeAsBytes([
+        0xff,
+        0xfe,
+        for (final code in '[00:02.00]歌词'.codeUnits) ...[code & 255, code >> 8],
+      ]);
+      expect((await lyrics.load(song, retry: true)).single['text'], '歌词');
       final owner = -DateTime.now().microsecondsSinceEpoch;
       addTearDown(() async {
         await desktopPlatform.forget(owner.toString());
@@ -269,14 +293,20 @@ void main() {
     expect(retry.skipped, 2);
     expect(retry.tracks, isEmpty);
     expect(restored.tracks.single.toJson(), track.toJson());
-    final updated = _withTags(audio, '歌曲二', art);
+    final replacement = Uint8List.fromList([...art, 0]);
+    final updated = _withTags(audio, '歌曲二', replacement);
     await file.writeAsBytes(updated);
     await restored.pick(folder: true);
-    expect(restored.tracks.single.title, '歌曲二');
-    await restored.forget(restored.tracks.single);
+    final next = restored.tracks.single;
+    expect(next.title, '歌曲二');
+    final nextImage = await indexedCover(artworkSource(next.cover)!, disk);
+    expect(nextImage.path, isNot(image.path));
+    expect(await nextImage.readAsBytes(), replacement);
+    expect(await image.exists(), isFalse);
+    await restored.forget(next);
     await restored.saveAccess();
     expect(disk.grants, isEmpty);
-    expect(await image.exists(), isFalse);
+    expect(await nextImage.exists(), isFalse);
     expect(await file.readAsBytes(), updated);
     await restored.restore();
     expect(restored.tracks, isEmpty);

@@ -44,7 +44,10 @@ class _CoverImage extends ImageProvider<_CoverImage> {
     try {
       if (source.scheme == 'iey-cover') {
         final file = await indexedCover(source, desktopPlatform);
-        return await decode(await ui.ImmutableBuffer.fromFilePath(file.path));
+        // Release the file before Flutter caches the decoded image. Windows
+        // must be able to remove a superseded revision while it is on screen.
+        final bytes = await file.readAsBytes();
+        return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
       }
       return await disk!.load(
         source,

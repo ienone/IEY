@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/artwork.dart';
+import '../../core/artwork_uri.dart';
 import 'cover_blur.dart';
 import 'cover_image.dart';
 
@@ -71,10 +72,7 @@ class Artwork extends StatelessWidget {
         ].firstWhere((n) => n >= requested, orElse: () => 640);
     final disk = memoryOnly ? null : CoverScope.of(context);
     final src = artworkSource(url);
-    final thumb =
-        src != null &&
-            src.host.endsWith('.music.126.net') &&
-            (!src.hasQuery || RegExp(r'^param=\d+y\d+$').hasMatch(src.query))
+    final thumb = src != null && isPublicCover(src)
         ? src.replace(queryParameters: {'param': '${pixels}y$pixels'})
         : src;
     Widget frame(
