@@ -14,6 +14,7 @@ import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/resume.dart';
 import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/player/seek_bar.dart';
+import 'package:iey_flutter/ui/shell/workspace.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart' show Slider;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -42,8 +43,9 @@ Future<Track> fixture() async {
 }
 
 class FixtureCatalog extends Catalog {
+  List<String>? selection;
   @override
-  Future<List<String>> open() async => [(await fixture()).path!];
+  Future<List<String>> open() async => selection ?? [(await fixture()).path!];
 }
 
 class _PickedDirectory extends Catalog {
@@ -313,6 +315,51 @@ void main() {
     await restored.restore();
     expect(restored.tracks, isEmpty);
   });
+  testWidgets('The player bar opens each file selection as a distinct queue', (
+    tester,
+  ) async {
+    final a = (await fixture()).path!;
+    final b = (await fixture()).path!;
+    final catalog = FixtureCatalog();
+    await tester.pumpWidget(IeyApp(catalog: catalog));
+    Workspace workspace() =>
+        tester.widget<Workspace>(find.byType(Workspace).first);
+    final player = workspace().player;
+    Future<void> open(List<String> paths) async {
+      catalog.selection = paths;
+      final before = player.selection;
+      await tester.tap(find.bySemanticsLabel('打开本地音乐'));
+      for (
+        var i = 0;
+        i < 50 && (player.selection == before || player.busy);
+        i++
+      ) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      expect(player.queue.map((song) => song.path), paths);
+      expect(player.playing, isTrue, reason: player.error);
+      expect(player.index, 0);
+    }
+
+    await open([a]);
+    await open([a, b]);
+    await open([b]);
+    expect(player.source, isNull);
+    const all = PlaySource('local', '本地音乐');
+    await player.fromSource(all, workspace().local);
+    expect(player.queue.map((song) => song.path), [a, b]);
+    expect(player.owns(all), isTrue);
+    workspace().forget(workspace().local.last);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(workspace().local.single.path, a);
+    expect(player.owns(all), isFalse);
+    expect(player.playing, isTrue);
+    await player.fromSource(all, workspace().local);
+    expect(player.queue.single.path, a);
+    player.clear();
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('The player bar controls the running decoder', (tester) async {
     await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));
     await tester.tap(find.bySemanticsLabel('打开本地音乐'));

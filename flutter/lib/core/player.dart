@@ -194,6 +194,14 @@ class Player extends ChangeNotifier {
   bool owns(PlaySource origin) =>
       track != null && source?.matches(origin) == true;
 
+  // The active queue is a snapshot. An edit to the device library should
+  // leave playback alone, but its next Play all must use the new list.
+  void localLibraryChanged() {
+    if (source?.kind != 'local') return;
+    order.source = null;
+    notifyListeners();
+  }
+
   bool currentRow(PlaySource origin, List<Track> rows, int at) {
     final current = track;
     if (current == null || !_same(current, rows[at])) return false;

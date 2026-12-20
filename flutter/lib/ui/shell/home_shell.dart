@@ -420,7 +420,9 @@ class _HomeState extends State<Home> {
   Future<void> forget(Track song) async {
     try {
       await local.forget(song);
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      player.localLibraryChanged();
+      setState(() {});
       await saveAccess();
     } on MusicError catch (error) {
       if (mounted) message(context, error.message);
@@ -445,6 +447,7 @@ class _HomeState extends State<Home> {
       if (result.skipped > 0) {
         message(context, '已跳过 ${result.skipped} 个无法读取的文件或文件夹');
       }
+      if (directory) player.localLibraryChanged();
       setState(() {});
       await saveAccess();
       if (!mounted) return;
@@ -453,7 +456,7 @@ class _HomeState extends State<Home> {
         return;
       }
       visit(roots.last);
-      await player.fromSource(const PlaySource('local', '本地音乐'), files, at: 0);
+      await player.select(files, 0);
     } on MusicError catch (error) {
       if (mounted) message(context, error.message);
     } on FileSystemException {
