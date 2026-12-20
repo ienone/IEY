@@ -14,7 +14,10 @@ fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
         .as_i64()
         .or_else(|| body["code"].as_str()?.parse().ok());
     let data = &body["data"];
-    let failed = data["failedCode"].as_i64().filter(|&v| v != 0);
+    let failed = data["failedCode"]
+        .as_i64()
+        .or_else(|| data["failedCode"].as_str()?.parse().ok())
+        .filter(|&v| v != 0);
     if response.status != 200
         || code.is_some_and(|v| v != 200)
         || *data == false
@@ -32,11 +35,14 @@ fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
         let reason = failed
             .or(code.filter(|&v| v != 200))
             .unwrap_or(response.status);
-        return Err(IeyError::RoomRejected(match hint {
-            Some(text) => text.to_owned(),
-            None if reason != 200 => format!("房间请求被拒绝（{reason}）"),
-            None => "房间请求被拒绝".to_owned(),
-        }));
+        return Err(IeyError::RoomRejected {
+            code: reason,
+            hint: match hint {
+                Some(text) => text.to_owned(),
+                None if reason != 200 => format!("房间请求被拒绝（{reason}）"),
+                None => "房间请求被拒绝".to_owned(),
+            },
+        });
     }
     code.ok_or_else(|| invalid("missing room response code"))?;
     Ok(body)
@@ -121,9 +127,17 @@ impl IeyCore {
     }
 
     pub async fn room_action(&self, owner: u64, action: String, payload: String) -> Result<String> {
+        let data = serde_json::from_str(&payload).map_err(|_| invalid("bad room request"))?;
+        Ok(self.room_request(owner, &action, data).await?.to_string())
+    }
+
+    pub(crate) async fn room_request(
+        &self,
+        owner: u64,
+        action: &str,
+        mut data: Value,
+    ) -> Result<Value> {
         let (epoch, query) = self.owned_snapshot(owner)?;
-        let mut data: Value =
-            serde_json::from_str(&payload).map_err(|_| invalid("bad room request"))?;
         if !data.is_object() {
             return Err(invalid("expected room parameters"));
         }
@@ -152,10 +166,9 @@ impl IeyCore {
             return Ok(serde_json::json!({
                 "accId": access["accId"],
                 "token": access["token"],
-            })
-            .to_string());
+            }));
         }
-        let path = match action.as_str() {
+        let path = match action {
             "create" => "multi/room/create",
             "join" => "multi/match/ack",
             "match" => "multi/match",
@@ -173,7 +186,7 @@ impl IeyCore {
             "send" => "send",
             _ => return Err(invalid("unknown room action")),
         };
-        if matches!(action.as_str(), "create" | "join" | "match" | "operate") {
+        if matches!(action, "create" | "join" | "match" | "operate") {
             let token = self.response(epoch, self.client.register_checktoken_v3(&query).await)?;
             data["checkToken"] = token["token"].clone();
         }
@@ -195,9 +208,7 @@ impl IeyCore {
             room_reply(result)?
         };
         let data = &body["data"];
-        if matches!(action.as_str(), "create" | "join" | "match" | "exit")
-            && data["success"] != true
-        {
+        if matches!(action, "create" | "join" | "match" | "exit") && data["success"] != true {
             return Err(invalid("房间操作未确认"));
         }
         if action == "operate"
@@ -206,7 +217,7 @@ impl IeyCore {
         {
             return Err(invalid("房间歌曲操作未确认"));
         }
-        Ok(data.to_string())
+        Ok(data.clone())
     }
 }
 
@@ -233,6 +244,14 @@ mod tests {
 
     #[test]
     fn preserves_room_rejections_when_sdk_normalizes_status() {
+        let ended = reply(
+            200,
+            json!({"code":200,"data":{"failedCode":"488","hintText":"已关闭"}}),
+        );
+        assert!(matches!(
+            ended,
+            Err(IeyError::RoomRejected { code: 488, .. })
+        ));
         let err = reply(400, json!({"code": 10001, "msg": "邀请已过期"})).unwrap_err();
         assert_eq!(err.to_string(), "邀请已过期");
         let err = reply(400, json!({"code": "10002"})).unwrap_err();

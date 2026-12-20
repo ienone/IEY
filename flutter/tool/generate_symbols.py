@@ -89,7 +89,7 @@ def main():
           for code, name in cmap.items()),
         "}",
     ]
-    (FLUTTER / "lib/ui/glyph.dart").write_text("\n".join(lines) + "\n")
+    (FLUTTER / "lib/ui/design/glyph.dart").write_text("\n".join(lines) + "\n")
     print(f"Generated {len(paths)} glyphs from {SOURCE.name}")
 
 

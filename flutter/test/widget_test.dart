@@ -1,14 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iey_flutter/ui/workspace.dart';
-import 'package:iey_flutter/ui/search.dart';
-import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/player.dart';
+import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/main.dart';
-import 'package:iey_flutter/ui/seek_bar.dart';
+import 'package:iey_flutter/ui/discovery/search.dart';
+import 'package:iey_flutter/ui/player/seek_bar.dart';
+import 'package:iey_flutter/ui/player/stage.dart';
+import 'package:iey_flutter/ui/shell/workspace.dart';
 import 'package:material_ui/material_ui.dart';
 
 class TestCatalog extends Catalog {
@@ -65,6 +67,35 @@ void main() {
     expect(p.offset(track), -100);
     p.dispose();
   });
+  testWidgets('The stage can reverse mid-flight and respects reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
+    await tester.pumpAndSettle();
+    final w = tester.widget<Workspace>(find.byType(Workspace).first);
+    w.player.restoreQueue(
+      [const Track(title: '本地测试', artist: '本地音乐', path: 'test.wav')],
+      0,
+      0,
+      0,
+    );
+    await tester.pumpAndSettle();
+    w.go('stage', '播放器');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    w.back();
+    await tester.pumpAndSettle();
+    expect(find.byType(Stage), findsNothing);
+    tester.widget<Prefs>(find.byType(Prefs)).notifier!.set('reduced', true);
+    await tester.pumpAndSettle();
+    w.go('stage', '播放器');
+    await tester.pump();
+    expect(find.byType(Stage), findsOneWidget);
+    w.back();
+    await tester.pump();
+    expect(find.byType(Stage), findsNothing);
+  });
+
   testWidgets('Keyboard history and controls at the minimum Mac window size', (
     tester,
   ) async {
@@ -75,9 +106,12 @@ void main() {
     await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
     await tester.pumpAndSettle();
     Future<void> command(LogicalKeyboardKey key) async {
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      final keyModifier = Platform.isMacOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(keyModifier);
       await tester.sendKeyEvent(key);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyUpEvent(keyModifier);
       await tester.pumpAndSettle();
     }
 
@@ -90,7 +124,11 @@ void main() {
     final w = tester.widget<Workspace>(find.byType(Workspace).first);
     w.go('local', '本地音乐');
     await tester.pumpAndSettle();
+    await tester.tap(find.text('添加音乐'));
+    await tester.pumpAndSettle();
     expect(find.text('导入文件夹'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     w.player.restoreQueue(
       List.generate(4, (i) => Track(id: i + 1, title: '歌曲$i', artist: '艺人')),
       1,
@@ -98,9 +136,11 @@ void main() {
       0,
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('查看队列'));
+    await tester.tap(find.bySemanticsLabel('歌曲1的更多操作'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('列表内查找'));
+    await tester.tap(find.text('待播队列'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('列表内查找'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(EditableText).last, '歌曲1');
     await tester.pumpAndSettle();
@@ -119,6 +159,8 @@ void main() {
       await tester.pumpWidget(IeyApp(catalog: catalog));
       await tester.pumpAndSettle();
       expect(find.text('测试歌曲'), findsOneWidget);
+      await tester.tap(find.byType(SearchPill));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), '音乐');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
@@ -130,7 +172,7 @@ void main() {
       tester.view.physicalSize = const Size(660, 480);
       await tester.pumpAndSettle();
       expect(find.text('队列还是空的'), findsOneWidget);
-      await tester.tap(find.byTooltip('返回'));
+      await tester.tap(find.bySemanticsLabel('返回'));
       await tester.pumpAndSettle();
       expect(find.text('没有匹配结果'), findsOneWidget);
       expect(tester.takeException(), isNull);

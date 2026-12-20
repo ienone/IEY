@@ -4,8 +4,9 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import 'catalog.dart';
-import 'player.dart';
+import 'desktop_platform.dart';
 import 'native.dart';
+import 'player.dart';
 import 'preferences.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
@@ -14,7 +15,6 @@ class Resume {
     player.addListener(save);
     player.clock.addListener(tick);
   }
-  static const channel = MethodChannel('studio.iey.music.flutter/player');
   final Player player;
   int? _owner;
   int _generation = 0;
@@ -32,7 +32,7 @@ class Resume {
     final before = player.selection;
     try {
       final imported = await prefs?.importPlayback(id);
-      final data = await channel.invokeMapMethod<String, dynamic>('resume', id);
+      final data = await desktopPlatform.resume(id);
       if (ticket != _generation) return;
       if (player.remember &&
           data != null &&
@@ -106,13 +106,13 @@ class Resume {
     try {
       if (!retain) {
         if (_saved != null || !player.remember) {
-          await channel.invokeMethod<void>('forget', owner);
+          await desktopPlatform.forget(owner);
         }
         if (ticket == _generation) _saved = null;
         return;
       }
       final index = player.index;
-      await channel.invokeMethod<void>('checkpoint', {
+      await desktopPlatform.checkpoint({
         'owner': owner,
         'index': index,
         'position': position,

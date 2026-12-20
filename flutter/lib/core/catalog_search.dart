@@ -24,8 +24,15 @@ class SearchVisit extends ChangeNotifier {
   void search(String raw) {
     final term = raw.trim();
     if (term == query) return;
+    results.dispose();
     results = CatalogSearch(results.catalog, term);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    results.dispose();
+    super.dispose();
   }
 
   void select(String kind) {
@@ -82,6 +89,12 @@ class CatalogSearch {
     'artist': artists,
     'album': albums,
   };
+  void dispose() {
+    for (final page in [...overview.values, lyrics]) {
+      page.dispose();
+    }
+  }
+
   void load(String facet) {
     final pages = facet == 'all'
         ? overview.values

@@ -148,6 +148,18 @@ impl IeyCore {
     pub fn credentials(&self) -> Result<Option<Credentials>> {
         Ok(self.state()?.account.as_ref().map(|(c, _)| c.clone()))
     }
+    /// Commit a verified login only if the active session has not changed.
+    /// The candidate can be discarded freely while I/O is in flight.
+    pub fn adopt_login(&self, epoch: u64, candidate: &Self) -> Result<UserProfile> {
+        let (credentials, user) = candidate
+            .state()?
+            .account
+            .clone()
+            .ok_or(IeyError::LoginRequired)?;
+        self.authorize(epoch, credentials, user.clone())?;
+        Ok(user)
+    }
+
     pub fn logout(&self) -> Result<()> {
         let mut state = self.state()?;
         state.advance()?;
@@ -352,4 +364,35 @@ impl IeyCore {
         state.account = Some((credentials, profile));
         Ok(())
     }
+}
+
+#[test]
+fn a_verified_candidate_cannot_restore_a_logged_out_session() {
+    let current = IeyCore::new();
+    let candidate = IeyCore::new();
+    let epoch = current.session_epoch().unwrap();
+    let user = UserProfile {
+        user_id: 7,
+        nickname: "test".into(),
+        avatar_url: None,
+    };
+    candidate
+        .authorize(
+            0,
+            Credentials {
+                cookie: "MUSIC_U=test".into(),
+            },
+            user.clone(),
+        )
+        .unwrap();
+    current.logout().unwrap();
+    assert!(matches!(
+        current.adopt_login(epoch, &candidate),
+        Err(IeyError::StaleSession)
+    ));
+    assert!(current.profile().unwrap().is_none());
+    assert!(current.credentials().unwrap().is_none());
+    let fresh = current.session_epoch().unwrap();
+    assert_eq!(current.adopt_login(fresh, &candidate).unwrap(), user);
+    assert!(current.adopt_login(fresh, &candidate).is_err());
 }

@@ -1,0 +1,78 @@
+name: Flutter desktop checks
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, target: macos }
+          - { os: ubuntu-24.04, target: linux }
+          - { os: windows-2022, target: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb xauth dbus-x11 pulseaudio playerctl fonts-noto-cjk
+      - name: Install Flutter 3.47.8
+        run: |
+          git clone --branch 3.47.8 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 737ba8f885dc774b53b442759999a312c9461e4e
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Test shared logic and the native bridge
+        working-directory: rust
+        run: cargo test --locked -p iey-core -p iey-flutter
+      - name: Verify Flutter
+        working-directory: flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Verify local audio and restore without a physical sound card
+        if: runner.os == 'Linux'
+        working-directory: flutter
+        run: |
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=ieytest"
+          export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
+          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
+            flutter test --no-pub -d linux integration_test/catalog_test.dart \
+            --name 'Folder import|Local playback|Save and restore|player bar'
+      - name: Verify system media integration
+        working-directory: flutter
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
+            xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
+              flutter test --no-pub -d linux integration_test/media_test.dart
+          else
+            flutter test --no-pub -d ${{ matrix.target }} integration_test/media_test.dart
+          fi
+      - name: Locate Windows installer tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            if (!$env:WIX) { throw 'WiX 3 is required to build the MSI' }
+            Join-Path $env:WIX 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append
+          }
+      - name: Package the Flutter desktop client
+        run: |
+          ./scripts/package-trial.sh --${{ matrix.target }} --version-only
+          ./scripts/package-trial.sh --${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: IEY-Flutter-${{ matrix.target }}
+          path: dist/IEY-*
+          if-no-files-found: error

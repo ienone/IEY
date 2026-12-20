@@ -7,7 +7,7 @@ import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/pair.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/preferences.dart';
-import 'package:iey_flutter/ui/stage.dart';
+import 'package:iey_flutter/ui/player/stage.dart';
 
 class TestPair extends PairSession {
   TestPair(super.player, super.session);
@@ -32,6 +32,34 @@ class TestPair extends PairSession {
 }
 
 void main() {
+  test(
+    'Heart requests coalesce, retry after failure and respect account changes',
+    () async {
+      final pending = <Completer<int>>[];
+      final session = Session(
+        request: (section, args) {
+          final call = Completer<int>();
+          pending.add(call);
+          return call.future;
+        },
+      );
+      addTearDown(session.dispose);
+      final first = session.hearts(1);
+      expect(session.hearts(1), same(first));
+      pending.single.completeError(const MusicError('offline'));
+      expect(await first, isNull);
+      final retry = session.hearts(1);
+      expect(pending, hasLength(2));
+      session.adopt(null);
+      final fresh = session.hearts(1);
+      pending[1].completeError(const MusicError('stale'));
+      expect(await retry, isNull);
+      pending.last.complete(0);
+      expect(await fresh, 0);
+      expect(session.hearts(1), same(fresh));
+    },
+  );
+
   const a = Track(id: 1, title: 'first', artist: 'artist', duration: 3000);
   const b = Track(id: 2, title: 'second', artist: 'artist', duration: 4000);
   const file = Track(path: 'local.wav', title: 'local', artist: '');

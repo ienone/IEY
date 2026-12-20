@@ -9,7 +9,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 mod waveform;
-pub use waveform::spectrum_from_pcm16;
+pub use waveform::{spectrum_from_pcm16, BINS};
 mod worker;
 
 use render::{Renderer, Signals};
@@ -186,7 +186,8 @@ impl DesktopAudioEngine {
         self.shared.set(&mut t, PlaybackState::Paused);
         Ok(())
     }
-    pub fn set_equalizer(&self, bands: Vec<i8>, balance: i8) -> Result<()> {
+    pub fn set_equalizer(&self, bands: impl AsRef<[i8]>, balance: i8) -> Result<()> {
+        let bands = bands.as_ref();
         if bands.len() != 5
             || bands.iter().any(|n| !(-12..=12).contains(n))
             || !(-100..=100).contains(&balance)
@@ -194,7 +195,7 @@ impl DesktopAudioEngine {
             return Err(AudioError::InvalidState);
         }
         let mut bytes = [0u8; 8];
-        for (i, gain) in bands.into_iter().enumerate() {
+        for (i, &gain) in bands.iter().enumerate() {
             bytes[i] = gain as u8;
         }
         bytes[5] = balance as u8;
@@ -215,6 +216,9 @@ impl DesktopAudioEngine {
         Ok(())
     }
     pub fn waveform(&self) -> Vec<u8> {
+        self.waveform_frame().map(Vec::from).unwrap_or_default()
+    }
+    pub fn waveform_frame(&self) -> Option<[u8; BINS]> {
         self.shared.signals.waveform()
     }
     pub fn snapshot(&self) -> PlaybackSnapshot {

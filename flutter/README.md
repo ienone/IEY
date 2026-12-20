@@ -1,10 +1,10 @@
 # IEY Flutter
 
-同仓库的 macOS 单窗口客户端。应用名为 IEY Flutter，标识为 `studio.iey.music.flutter`，可与现有 CMP 版并行使用。关窗后可从 Dock 再次打开，按 `⌘ Q` 退出。
+macOS、Windows 和 Linux 共用一个 Flutter 客户端和 Rust 播放引擎。Android 使用独立的 Jetpack Compose 工程。应用名为 IEY Flutter，标识为 `studio.iey.music.flutter`，可与现有 CMP 版并行使用。macOS 关窗后可从 Dock 再次打开，按 `⌘ Q` 退出。
 
 ## 登录和音乐库
 
-首次启动可扫码，或使用手机验证码、手机密码、网易邮箱登录。已在本机 CMP 版登录的用户可先启动一次 Flutter 版，用 `⌘ Q` 退出后从 `flutter/` 执行一次以下命令，再启动 Flutter 版。
+首次启动可扫码，或使用手机验证码、手机密码、网易邮箱登录。在 macOS 上，已在本机 CMP 版登录的用户可先启动一次 Flutter 版，用 `⌘ Q` 退出后从 `flutter/` 执行一次以下命令，再启动 Flutter 版。
 
 ```sh
 ./tool/import-cmp-session.sh
@@ -25,7 +25,20 @@
 
 ## 构建和验证
 
-使用 Flutter 3.47.8、Xcode 和 Rust 工具链，从 `flutter/` 运行。Release 构建与现有 macOS 试包一样使用 Apple Silicon。
+Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库根目录运行试包命令，先加 `--version-only` 核对版本。版本下限来自 [version.properties](../version.properties)，脚本根据已有试包递增。
+
+| 目标 | 额外工具 | 本地试包 |
+| --- | --- | --- |
+| macOS arm64 | Xcode | `./scripts/package-trial.sh --macos` |
+| Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 开发包、dpkg | `./scripts/package-trial.sh --linux` |
+| Windows x64 | Git Bash、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
+
+在 macOS 上省略平台参数可同时打包 Android 和 macOS，`--cmp` 仍可构建旧桌面版本。[桌面检查](../.github/workflows/flutter-desktop.yml) 可手动触发，在三个原生环境分别运行测试并生成试包。正式发布仍由 [release.yml](../.github/workflows/release.yml) 负责。
+
+[平台适配](lib/core/desktop_platform.dart) 在 macOS 复用原有书签、偏好和播放检查点。Windows 和 Linux 使用应用数据目录中的文件，登录信息由 Rust 单独管理。Windows 使用当前用户的 DPAPI，Linux 沿用 Unix 文件权限约束。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。在 Windows 和 Linux 上使用 Ctrl 代替上述快捷键中的 ⌘。
+
+
+从 `flutter/` 运行开发和测试命令。下面以 macOS 为例，其他平台将设备名替换成 `linux` 或 `windows`。
 
 ```sh
 flutter pub get
@@ -33,8 +46,11 @@ flutter run -d macos
 flutter analyze
 flutter test
 flutter test integration_test/catalog_test.dart -d macos
+flutter test integration_test/media_test.dart -d macos
 flutter build macos --release
 ```
+
+Linux 的系统媒体测试需要 `playerctl`、会话 D-Bus 和可用的音频输出。可在隔离会话中运行 `dbus-run-session -- flutter test -d linux integration_test/media_test.dart`。
 
 公开曲库测试使用播放器内部静音验证在线播放，以临时 WAV 测试本地解码、定位与切歌，并验证二维码生成和取消。以下测试需要本机已有登录态、非空的收藏和播放记录。它检查首页、调频、歌单广场、个人音乐库与歌单批量选择，静音播放收藏歌曲并验证侧栏、校时、主题及搜索，不提交收藏、歌单、评论或私信修改。
 
@@ -46,6 +62,6 @@ flutter test -d macos --dart-define=IEY_TEST_ACCOUNT=true integration_test/signe
 
 - [构建钩子](hook/build.dart) 调用 Cargo，将 [iey-flutter](../rust/crates/iey-flutter/) 动态库嵌入应用。Rust 复用 `iey-core` 和 `iey-audio`，管理会话存储、服务请求和音频设备。恢复会话时仅把显示所需的用户资料交给 Dart。
 - [曲库与播放](lib/core/) 管理异步请求和界面状态。播放队列复用 CMP 的 Rust [Timeline](../rust/crates/iey-core/src/timeline.rs)，Dart 按队列条目标识持有歌曲信息和来源位置。网络和解码命令在后台 isolate 执行。macOS 通过 [Runner](macos/Runner/MainFlutterWindow.swift) 对接系统媒体键、正在播放和本地播放记忆。
-- [主题和界面](lib/ui/) 优先使用官方 `material_ui`。播放进度条沿用 Slider 的输入与无障碍支持，波形绘制封装在 [seek_bar.dart](lib/ui/seek_bar.dart)，官方支持可交互波形后可单独替换轨道。
-- [主题色](lib/ui/palette.dart) 和[滚动标题栏](lib/ui/scrolling_bars.dart) 分别对照 CMP 的 [PaletteColors.kt](../shared/kotlin/studio/iey/theme/PaletteColors.kt) 和 [ScrollingBars.kt](../shared/kotlin/studio/iey/feature/ScrollingBars.kt)。迁移页面时沿用原组件的状态来源、布局和插值公式，用运行截图与录屏检查结果。
-- 修改 [MaterialSymbols.kt](../shared/kotlin/studio/iey/feature/MaterialSymbols.kt) 后，在仓库根目录运行 `uv run flutter/tool/generate_symbols.py`，一并提交生成的 [Glyph](lib/ui/glyph.dart)、图标字体和许可文本。正常构建直接读取 [assets](assets/) 里的文件。
+- [主题和界面](lib/ui/) 优先使用官方 `material_ui`。播放进度条沿用 Slider 的输入与无障碍支持，波形绘制封装在 [seek_bar.dart](lib/ui/player/seek_bar.dart)，官方支持可交互波形后可单独替换轨道。
+- [主题色](lib/ui/design/palette.dart) 和[滚动标题栏](lib/ui/design/scrolling_bars.dart) 分别对照 CMP 的 [PaletteColors.kt](../shared/kotlin/studio/iey/theme/PaletteColors.kt) 和 [ScrollingBars.kt](../shared/kotlin/studio/iey/feature/ScrollingBars.kt)。迁移页面时沿用原组件的状态来源、布局和插值公式，用运行截图与录屏检查结果。
+- 修改 [MaterialSymbols.kt](../shared/kotlin/studio/iey/feature/MaterialSymbols.kt) 后，在仓库根目录运行 `uv run flutter/tool/generate_symbols.py`，一并提交生成的 [Glyph](lib/ui/design/glyph.dart)、图标字体和许可文本。正常构建直接读取 [assets](assets/) 里的文件。

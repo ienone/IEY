@@ -1,6 +1,11 @@
 # IEY Rust 核心与桌面音频
 
-从 `rust/` 运行：
+- [iey-core](crates/iey-core/src/) 维护账号、曲库、音质选择、播放队列、双人房轮询和多人房协议。
+- [iey-audio](crates/iey-audio/src/) 负责桌面解码、音频输出和频谱采样。
+- [iey-ffi](crates/iey-ffi/src/) 为 Android 和 CMP 桌面端提供 UniFFI 绑定。
+- [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求通过 JSON 返回数据或分类错误。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
+
+从 `rust/` 运行以下命令。
 
 ```sh
 cargo test --locked

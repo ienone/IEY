@@ -1,25 +1,37 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 
-import 'catalog.dart';
+import 'desktop_platform.dart';
+import 'media/controls.dart';
+import 'media/system.dart';
 import 'native.dart';
 import 'player.dart';
 
 class Desktop {
-  Desktop(this.player, {required this.openSearch});
+  Desktop(
+    this.player, {
+    required this.openSearch,
+    required this.openSettings,
+    MediaControls? controls,
+    DesktopPlatform? platform,
+  }) : _controls = controls ?? systemMediaControls(),
+       _platform = platform ?? desktopPlatform;
+
+  final MediaControls _controls;
+  final DesktopPlatform _platform;
+  final void Function() openSettings;
   final Player player;
   final void Function() openSearch;
-  static const channel = MethodChannel('studio.iey.music.flutter/player');
-  Track? _track;
+  bool _published = false;
   bool _closed = false;
   bool _enabled = true;
   set enabled(bool value) {
     if (_enabled == value) return;
     _enabled = value;
     if (!value) {
-      channel.invokeMethod<void>('state');
+      _publish(null);
     } else {
       sync();
     }
@@ -27,29 +39,41 @@ class Desktop {
 
   Timer? _save;
   String? _prefs;
+  Future<void> _command(MediaAction action, [num? value]) async {
+    if (_closed) return;
+    if (action == MediaAction.settings) return openSettings();
+    if (action == MediaAction.searchMusic) return openSearch();
+    if (!_enabled || player.track == null) return;
+    switch (action) {
+      case MediaAction.previous:
+        await player.step(-1);
+      case MediaAction.next:
+        await player.step(1);
+      case MediaAction.play:
+        if (!player.playing) await player.toggle();
+      case MediaAction.pause:
+        if (player.playing) await player.toggle();
+      case MediaAction.stop:
+        if (player.playing) await player.toggle();
+        if (player.canScrub) await player.seek(0);
+      case MediaAction.toggle:
+        await player.toggle();
+      case MediaAction.seek:
+        if (value is int && player.canScrub) {
+          await player.seek(value.clamp(0, player.clock.value.duration));
+        }
+      case MediaAction.volume:
+        if (value != null && value.isFinite) {
+          await player.setVolume(value.clamp(0.0, 1.0).toDouble());
+        }
+      case MediaAction.settings || MediaAction.searchMusic:
+        break;
+    }
+  }
+
   Future<void> attach() async {
-    channel.setMethodCallHandler((call) async {
-      if (call.method == 'searchMusic') {
-        openSearch();
-        return;
-      }
-      if (!_enabled) return;
-      switch (call.method) {
-        case 'previous':
-          await player.step(-1);
-        case 'next':
-          await player.step(1);
-        case 'play':
-          if (!player.playing) await player.toggle();
-        case 'pause':
-          if (player.playing) await player.toggle();
-        case 'toggle':
-          await player.toggle();
-        case 'seek':
-          await player.seek(call.arguments as int);
-      }
-    });
-    final saved = await channel.invokeMethod<String>('restore');
+    _controls.listen(_command);
+    final saved = await _platform.audio();
     if (_closed) return;
     if (saved != null) {
       try {
@@ -76,36 +100,52 @@ class Desktop {
     if (value != _prefs) {
       _prefs = value;
       _save?.cancel();
-      _save = Timer(
-        const Duration(milliseconds: 250),
-        () => channel.invokeMethod<void>('save', value),
-      );
+      _save = Timer(const Duration(milliseconds: 250), flush);
     }
-    if (!_enabled) return;
+    if (!_enabled || player.busy) return;
     final song = player.track;
-    if (song == null && _track == null) return;
-    _track = song;
-    if (player.busy) return;
+    if (song == null && !_published) return;
     final clock = player.clock.value;
-    channel.invokeMethod<void>(
-      'state',
+    _publish(
       song == null
           ? null
-          : {
-              'title': song.title,
-              'artist': song.artist,
-              'album': song.album,
-              'playing': player.playing,
-              'duration': clock.duration,
-              'position': clock.position,
-            },
+          : (
+              key: player.order.key(player.index),
+              title: song.title,
+              artist: song.artist,
+              album: song.album,
+              cover: mediaArtwork(song.cover),
+              playing: player.playing,
+              duration: clock.duration,
+              position: clock.position,
+              canSeek: player.canScrub,
+              volume: player.volume,
+            ),
     );
+  }
+
+  void _publish(MediaState? state) {
+    _published = state != null;
+    unawaited(
+      _controls.update(state).catchError((Object error) {
+        // The player stays usable on desktops without a media service.
+        debugPrint('系统媒体控制暂不可用 (${error.runtimeType})');
+      }),
+    );
+  }
+
+  Future<void> flush() async {
+    if (_save == null) return;
+    _save?.cancel();
+    _save = null;
+    await _platform.audio(_prefs!);
   }
 
   void dispose() {
     _closed = true;
     _save?.cancel();
-    channel.setMethodCallHandler(null);
+    _controls.listen(null);
+    if (_published) _publish(null);
     player.removeListener(sync);
   }
 }

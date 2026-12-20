@@ -13,6 +13,7 @@ class FixtureRoom extends MultiSession {
   final requests = <String>[];
   final vote = Completer<void>();
   final latest = Completer<Json>();
+  MusicError? beatError;
   bool delayed = false;
   int count = 1;
   @override
@@ -36,6 +37,7 @@ class FixtureRoom extends MultiSession {
         await vote.future;
         return null;
       case 'beat':
+        if (beatError case final error?) throw error;
         return {'specified': true};
       case 'status':
         return {'room': 'r', 'status': 'MATCHED'};
@@ -77,6 +79,16 @@ void main() {
     m.pair.dispose();
     player.dispose();
     account.dispose();
+  });
+  test('Only a room rejection with code 488 ends the room', () async {
+    await m.enter('create');
+    await Future<void>.delayed(Duration.zero);
+    m.beatError = const MusicError('488', kind: 'network');
+    await m.beat();
+    expect(m.active, isTrue);
+    m.beatError = const MusicError('已关闭', kind: 'room', code: 488);
+    await m.beat();
+    expect(m.active, isFalse);
   });
   test(
     'Match, deduplicate polls and votes, stop intercepting after exit',

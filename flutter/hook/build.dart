@@ -8,14 +8,19 @@ import 'package:hooks/hooks.dart';
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
   final target = input.config.code;
-  if (target.targetOS != OS.macOS) throw UnsupportedError('IEY requires macOS');
+  final (platform, filename) = switch (target.targetOS) {
+    OS.macOS => ('apple-darwin', 'libiey_flutter.dylib'),
+    OS.linux => ('unknown-linux-gnu', 'libiey_flutter.so'),
+    OS.windows => ('pc-windows-msvc', 'iey_flutter.dll'),
+    _ => throw UnsupportedError('IEY requires a desktop target'),
+  };
   final arch = switch (target.targetArchitecture) {
     Architecture.arm64 => 'aarch64',
     Architecture.x64 => 'x86_64',
-    _ => throw UnsupportedError('Unsupported macOS architecture'),
+    _ => throw UnsupportedError('Unsupported desktop architecture'),
   };
   final rust = input.packageRoot.resolve('../rust/');
-  for (final path in ['Cargo.toml', 'Cargo.lock']) {
+  for (final path in ['Cargo.toml', 'Cargo.lock', '../version.properties']) {
     output.dependencies.add(rust.resolve(path));
   }
   for (final crate in ['iey-flutter', 'iey-core', 'iey-audio']) {
@@ -24,8 +29,11 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
       if (file is File) output.dependencies.add(file.uri);
     }
   }
-  final host = Abi.current() == Abi.macosArm64 ? 'aarch64' : 'x86_64';
-  final triple = '$arch-apple-darwin';
+  final host = switch (Abi.current()) {
+    Abi.macosArm64 || Abi.linuxArm64 || Abi.windowsArm64 => 'aarch64',
+    _ => 'x86_64',
+  };
+  final triple = '$arch-$platform';
   final result = await Process.run(
     'cargo',
     [
@@ -41,8 +49,8 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
   );
   if (result.exitCode != 0) throw StateError(result.stderr.toString());
   final path = host == arch ? 'target/' : 'target/$triple/';
-  final lib = input.outputDirectory.resolve('libiey_flutter.dylib');
-  await File.fromUri(rust.resolve('${path}release/libiey_flutter.dylib'))
+  final lib = input.outputDirectory.resolve(filename);
+  await File.fromUri(rust.resolve('${path}release/$filename'))
       .copy(lib.toFilePath());
   output.assets.code.add(
     CodeAsset(

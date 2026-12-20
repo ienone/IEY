@@ -1,14 +1,14 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iey_flutter/core/catalog.dart';
-import 'package:iey_flutter/main.dart';
-import 'package:iey_flutter/ui/stage.dart';
-import 'package:iey_flutter/ui/workspace.dart';
-import 'package:iey_flutter/ui/catalog_tiles.dart';
-import 'package:iey_flutter/core/preferences.dart';
-import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/account.dart';
-import 'package:iey_flutter/ui/library.dart';
+import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/native.dart';
+import 'package:iey_flutter/core/preferences.dart';
+import 'package:iey_flutter/main.dart';
+import 'package:iey_flutter/ui/discovery/catalog_tiles.dart';
+import 'package:iey_flutter/ui/library/track_list.dart';
+import 'package:iey_flutter/ui/player/stage.dart';
+import 'package:iey_flutter/ui/shell/workspace.dart';
 import 'package:integration_test/integration_test.dart';
 
 // Opt-in. Only reads the logged-in user's collections. Never print account data.
@@ -111,7 +111,7 @@ void main() {
       if (player.canSeek) break;
     }
     expect(player.canSeek, isTrue, reason: player.error);
-    await send({'op': 'volume', 'level': 0.0});
+    setOutputVolume(0);
     await player.toggle();
     try {
       await tester.pump(const Duration(milliseconds: 950));

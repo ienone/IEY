@@ -1,6 +1,6 @@
 <p align="center"><img src=".github/images/iey.png" width="112" alt="IEY"></p>
 <h1 align="center">IEY</h1>
-<p align="center">一款采用 Material 3 Expressive 设计的跨平台第三方网易云音乐播放器<br>基于 Rust、Jetpack Compose 和 Compose Multiplatform 构建</p>
+<p align="center">一款采用 Material 3 Expressive 设计的跨平台第三方网易云音乐播放器<br>基于 Rust、Jetpack Compose、Compose Multiplatform 和 Flutter 构建</p>
 <p align="center">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-262626?logo=rust">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white">
@@ -59,7 +59,7 @@ Ubuntu 版本尚未进行功能实测
 | --- | --- | --- |
 | Android 10 及以上 | [Jetpack Compose](android/) | `(cd android && ./gradlew -PieyAndroidAbis=arm64-v8a :app:assembleDebug)` |
 | 现有桌面端 | [Compose Multiplatform](app/) | `(cd app && ./gradlew :composeApp:run)` |
-| macOS 迁移版 | [Flutter](flutter/) | `(cd flutter && flutter run -d macos)` |
+| 桌面迁移版 | [Flutter](flutter/) | 在对应系统的 `flutter/` 下运行 `flutter run -d macos`、`flutter run -d windows` 或 `flutter run -d linux` |
 
 两个 Gradle 工程分别管理依赖，迁移期间复用 [Kotlin 源码](shared/kotlin/)。三个客户端共用 [Rust 核心](rust/README.md)。Flutter 版可与现有桌面端并存，功能范围和测试方法见 [Flutter 开发说明](flutter/README.md)。
 

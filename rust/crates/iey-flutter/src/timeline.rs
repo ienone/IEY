@@ -63,11 +63,19 @@ fn mode(value: i32) -> Result<PlaybackMode, &'static str> {
     }
 }
 
+fn song_id(id: i64) -> u64 {
+    if id < 0 {
+        iey_core::library::DEVICE_BASE + id.unsigned_abs() - 1
+    } else {
+        id as u64
+    }
+}
+
 fn entry((key, song): (i64, i64)) -> Entry {
     // Negative IDs are local files, keyed by path in this playback session.
     Entry {
         key,
-        song: song as u64,
+        song: song_id(song),
     }
 }
 fn order(o: Order) -> Value {
@@ -96,7 +104,7 @@ pub fn execute(session: i64, action: Action) -> JsonResult {
             mode(m)?,
             radio,
             original,
-            manual.into_iter().map(|id| id as u64).collect(),
+            manual.into_iter().map(song_id).collect(),
         )),
         Mode { mode: m } => order(q.change_mode(mode(m)?)),
         Append { rows } => order(q.append(rows.into_iter().map(entry).collect())),
@@ -111,4 +119,33 @@ pub fn execute(session: i64, action: Action) -> JsonResult {
         Clear => q.clear_pending(None).map_or(Value::Null, order),
         Dispose => unreachable!(),
     })
+}
+
+#[test]
+fn local_ids_are_distinct_and_restored_manual_entries_stay_unique() {
+    use iey_core::library::is_device;
+    assert!(is_device(entry((1, -1)).song));
+    assert_ne!(entry((1, -1)).song, entry((2, -2)).song);
+    assert_eq!(entry((1, 123)).song, 123);
+    execute(
+        1,
+        Action::Replace {
+            rows: vec![(1, 123), (2, -1)],
+            slot: 0,
+            mode: 0,
+            radio: false,
+            original: None,
+            manual: vec![-1],
+        },
+    )
+    .unwrap();
+    let result = execute(
+        1,
+        Action::Append {
+            rows: vec![(3, -1), (4, -2)],
+        },
+    )
+    .unwrap();
+    assert_eq!(result["keys"], json!([1, 2, 4]));
+    execute(1, Action::Dispose).unwrap();
 }

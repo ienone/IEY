@@ -94,6 +94,11 @@ class MainFlutterWindow: NSWindow {
     orderOut(sender)
   }
 
+  @IBAction func showSettings(_ sender: Any?) {
+    restoreMain()
+    channel.invokeMethod("settings", arguments: nil)
+  }
+
   @IBAction func searchMusic(_ sender: Any?) {
     channel.invokeMethod("searchMusic", arguments: nil)
   }
@@ -142,6 +147,29 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  private var artworkURL: URL?
+  private var artwork: MPMediaItemArtwork?
+  private var artworkTask: URLSessionDataTask?
+
+  private func loadArtwork(_ cover: String?) {
+    let url = cover.flatMap(URL.init(string:))
+    guard url != artworkURL else { return }
+    artworkTask?.cancel()
+    artworkURL = url
+    artwork = nil
+    guard let url, url.scheme == "https", url.host?.hasSuffix(".music.126.net") == true else { return }
+    artworkTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+      guard let data else { return }
+      DispatchQueue.main.async {
+        guard let self, self.artworkURL == url, let image = NSImage(data: data) else { return }
+        let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        self.artwork = art
+        MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] = art
+      }
+    }
+    artworkTask?.resume()
+  }
+
   private var handlers = [(MPRemoteCommand,Any)]()
   private func controls() {
     guard !registered else { return }
@@ -167,6 +195,7 @@ class MainFlutterWindow: NSWindow {
     guard let data = state, let title = data["title"] as? String else {
       for (command, token) in handlers { command.removeTarget(token) }
       handlers.removeAll()
+      loadArtwork(nil)
       registered = false
       center.playbackState = .stopped
       center.nowPlayingInfo = nil
@@ -175,13 +204,16 @@ class MainFlutterWindow: NSWindow {
     controls()
     let artist = data["artist"] as? String ?? ""
     let playing = data["playing"] as? Bool ?? false
-    center.nowPlayingInfo = [
+    loadArtwork(data["cover"] as? String)
+    var info: [String: Any] = [
       MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: artist,
       MPMediaItemPropertyAlbumTitle: data["album"] as? String ?? "",
       MPMediaItemPropertyPlaybackDuration: ((data["duration"] as? NSNumber)?.doubleValue ?? 0) / 1000,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: ((data["position"] as? NSNumber)?.doubleValue ?? 0) / 1000,
       MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
     ]
+    info[MPMediaItemPropertyArtwork] = artwork
+    center.nowPlayingInfo = info
     center.playbackState = playing ? .playing : .paused
   }
 }

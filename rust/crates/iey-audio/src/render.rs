@@ -57,7 +57,7 @@ impl Signals {
         self.clock_epoch.store(epoch, SeqCst);
         self.sequence.fetch_add(1, SeqCst);
     }
-    pub fn waveform(&self) -> Vec<u8> {
+    pub fn waveform(&self) -> Option<[u8; BINS]> {
         self.requested.store(true, Relaxed);
         let mut frame = [0; BINS];
         loop {
@@ -68,9 +68,9 @@ impl Signals {
             }
             if before & 1 == 0 && self.sequence.load(SeqCst) == before {
                 return if epoch != 0 && epoch == self.gate.load(SeqCst) >> 1 {
-                    frame.to_vec()
+                    Some(frame)
                 } else {
-                    Vec::new()
+                    None
                 };
             }
         }

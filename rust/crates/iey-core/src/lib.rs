@@ -36,8 +36,8 @@ pub enum IeyError {
     Sdk(String),
     #[error("invalid upstream response: {0}")]
     InvalidResponse(String),
-    #[error("{0}")]
-    RoomRejected(String),
+    #[error("{hint}")]
+    RoomRejected { code: i64, hint: String },
     #[error("invalid stored credentials")]
     InvalidCredentials,
     #[error("login required")]
@@ -179,6 +179,7 @@ pub mod playback;
 pub mod queue;
 pub use catalog::PageIndex;
 pub mod intent;
+pub mod multi;
 pub mod receipts;
 pub mod room;
 pub use catalog::search_history;
@@ -190,4 +191,4 @@ pub use collections::Favorites;
 pub mod chat;
 pub mod player;
 pub mod transport;
-pub use together::PairConnection;
+pub use together::{PairConnection, PairPoll};

@@ -1,0 +1,59 @@
+use iey_core::IeyError;
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+pub struct BridgeError {
+    kind: &'static str,
+    code: Option<i64>,
+    message: String,
+}
+
+impl BridgeError {
+    pub fn core(error: &IeyError, message: &str) -> Self {
+        use IeyError::*;
+        let (kind, code) = match error {
+            RoomRejected { code, .. } => ("room", Some(*code)),
+            Upstream(code) => ("upstream", Some(*code)),
+            Transport(_) => ("network", None),
+            InvalidCredentials | LoginRequired => ("login", None),
+            StaleSession => ("session_changed", None),
+            NoChallenge => ("qr_expired", None),
+            InvalidResponse(_) => ("response", None),
+            Sdk(_) => ("sdk", None),
+            _ => ("state", None),
+        };
+        Self {
+            kind,
+            code,
+            message: message.into(),
+        }
+    }
+    pub fn io(error: &std::io::Error, message: &str) -> Self {
+        Self {
+            kind: "storage",
+            code: error.raw_os_error().map(i64::from),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<&'static str> for BridgeError {
+    fn from(message: &'static str) -> Self {
+        Self {
+            kind: "request",
+            code: None,
+            message: message.into(),
+        }
+    }
+}
+
+#[test]
+fn room_code_is_independent_of_the_hint() {
+    let error = IeyError::RoomRejected {
+        code: 488,
+        hint: "已结束".into(),
+    };
+    let value = serde_json::to_value(BridgeError::core(&error, "已结束")).unwrap();
+    assert_eq!(value["code"], 488);
+    assert_eq!(value["kind"], "room");
+}

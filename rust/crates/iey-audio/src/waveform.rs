@@ -3,7 +3,7 @@ use crate::RATE;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
 use std::{cell::RefCell, f32::consts::TAU, sync::Arc};
 
-pub(super) const BINS: usize = 64;
+pub const BINS: usize = 64;
 const WINDOW: usize = 2048;
 
 struct Analyzer {

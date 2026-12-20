@@ -108,6 +108,31 @@ pub enum QualityDecision {
     KeepFull,
     KeepQuality,
 }
+impl crate::StreamResolution {
+    pub fn quality_decision(
+        &self,
+        trial: Option<bool>,
+        previous: Option<Quality>,
+        requested: Quality,
+    ) -> QualityDecision {
+        let old = trial.map(|trial| {
+            if trial {
+                Availability::TrialOnly
+            } else {
+                Availability::Playable
+            }
+        });
+        change_quality(
+            old,
+            previous,
+            self.availability,
+            self.actual_quality,
+            requested,
+            self.url.is_some(),
+        )
+    }
+}
+
 pub fn change_quality(
     old: Option<Availability>,
     previous: Option<Quality>,

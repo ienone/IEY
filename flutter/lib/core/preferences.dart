@@ -1,22 +1,29 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
+import 'desktop_platform.dart';
 import 'native.dart';
 
 typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 
 class Preferences extends ChangeNotifier {
   Preferences(this.persistent);
-  static const channel = MethodChannel('studio.iey.music.flutter/player');
   static const defaultImageCache = 24 * 1024 * 1024;
   final bool persistent;
   Json data = {};
-  int? owner;
+  int? _owner;
+  int? get owner => _owner;
+  set owner(int? next) {
+    if (next == _owner) return;
+    _partMs = 0;
+    _owner = next;
+  }
+
+  final statistics = ValueNotifier<int>(0);
   Timer? _flush;
   int _partMs = 0;
   int seconds(DateTime day) =>
@@ -37,15 +44,14 @@ class Preferences extends ChangeNotifier {
     _partMs %= 1000;
     _flush ??= Timer(const Duration(seconds: 10), () {
       _flush = null;
-      if (!_closed) set('daysUpdated', DateTime.now().millisecondsSinceEpoch);
+      statistics.value++;
+      _persist();
     });
   }
 
   Future<Json?> importPlayback(int id) async {
     if (!persistent || own('imported') == true) return null;
-    final file = File(
-      '${Platform.environment['HOME']}/Library/Application Support/studio.iey.music.flutter/import-$id.json',
-    );
+    final file = File('${await desktopPlatform.directory}/import-$id.json');
     try {
       if (!await file.exists()) return null;
       final snapshot = jsonDecode(await file.readAsString()) as Json;
@@ -66,18 +72,43 @@ class Preferences extends ChangeNotifier {
 
   bool _closed = false;
   String get _prefix => 'user.${owner ?? "guest"}.';
+  int index(String key, int length, [int fallback = 0]) {
+    final value = data[key];
+    return value is int && value >= 0 && value < length ? value : fallback;
+  }
+
+  int get startup => index('startup', 4);
+  int get alignment => index('align', 3, 1);
+  ThemeMode get themeMode =>
+      ThemeMode.values[index('mode', ThemeMode.values.length)];
+  double get lyricScale => switch (data['size']) {
+    .84 => .84,
+    1.24 => 1.24,
+    _ => 1,
+  };
   dynamic get(String key) => data[key];
   dynamic own(String key) => get('$_prefix$key');
   void set(String key, dynamic value) {
     data[key] = value;
     notifyListeners();
-    if (persistent) channel.invokeMethod<void>('preferences', jsonEncode(data));
+    _persist();
+  }
+
+  Future<void> _persist() async {
+    if (persistent) await desktopPlatform.preferences(jsonEncode(data));
+  }
+
+  Future<void> flush() async {
+    if (_flush == null) return;
+    _flush?.cancel();
+    _flush = null;
+    await _persist();
   }
 
   void save(String key, dynamic value) => set('$_prefix$key', value);
   Future<void> load() async {
     if (!persistent) return;
-    final raw = await channel.invokeMethod<String>('preferences');
+    final raw = await desktopPlatform.preferences();
     if (raw != null && !_closed) {
       try {
         data = jsonDecode(raw) as Json;
@@ -174,6 +205,7 @@ class Preferences extends ChangeNotifier {
   @override
   void dispose() {
     _flush?.cancel();
+    statistics.dispose();
     _closed = true;
     super.dispose();
   }

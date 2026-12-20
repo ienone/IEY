@@ -83,7 +83,7 @@ impl From<iey_core::IeyError> for BridgeError {
             NoChallenge => Self::NoChallenge,
             Transport(reason) => Self::Transport { reason },
             Upstream(code) => Self::Upstream { code },
-            RoomRejected(hint) => Self::RoomRejected { hint },
+            RoomRejected { hint, .. } => Self::RoomRejected { hint },
             other => Self::Catalog {
                 reason: other.to_string(),
             },

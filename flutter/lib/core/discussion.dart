@@ -103,6 +103,12 @@ class CommentFeed extends ChangeNotifier {
   }
 
   PageIndex _seen = PageIndex();
+  @override
+  void dispose() {
+    _ticket++;
+    _seen.dispose();
+    super.dispose();
+  }
 }
 
 class CommentDraft {
@@ -127,9 +133,19 @@ class Discussion extends ChangeNotifier {
   CommentDraft? editor;
   bool busy = false;
 
+  bool _disposed = false;
+  @override
+  void dispose() {
+    _disposed = true;
+    main.dispose();
+    replies?.dispose();
+    super.dispose();
+  }
+
   void sort(bool latest) {
     if (main.latest == latest || busy) return;
     _collapse();
+    main.dispose();
     main = CommentFeed(song, latest: latest)..load();
     notifyListeners();
   }
@@ -137,6 +153,7 @@ class Discussion extends ChangeNotifier {
   void open(SongComment? target) {
     if (busy) return;
     _collapse();
+    replies?.dispose();
     _root = target;
     replies = target == null
         ? null
@@ -199,6 +216,7 @@ class Discussion extends ChangeNotifier {
         'action': action,
         'content': text,
       });
+      if (_disposed) return false;
       if (sending || action == 'delete') {
         drafts.remove(target?.id);
         if (editor?.target?.id == target?.id) editor = null;
@@ -213,7 +231,7 @@ class Discussion extends ChangeNotifier {
       return false;
     } finally {
       busy = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 }

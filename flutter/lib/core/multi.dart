@@ -371,7 +371,7 @@ class MultiSession extends ChangeNotifier {
       }
     } catch (e) {
       if (ticket == _beat) {
-        if (e.toString().contains('488')) {
+        if (e is MusicError && e.kind == 'room' && e.code == 488) {
           reset(reason: '一起听房间已结束');
         } else {
           error = '正在重新连接房间';

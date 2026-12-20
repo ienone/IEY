@@ -46,6 +46,10 @@ class _Row {
 // Rust owns order and the playhead. The view holds track objects by occurrence,
 // including two copies of the same song and entries added outside the source.
 class PlaybackQueue {
+  static final _cleanup = Finalizer<int>(
+    (session) => timeline(session, 'dispose'),
+  );
+  bool _attached = false;
   static int _nextSession = 0;
   final int _session = ++_nextSession;
   int _nextKey = 0;
@@ -63,8 +67,13 @@ class PlaybackQueue {
   int _id(Track song) =>
       song.id ?? _files.putIfAbsent(song.path!, () => -1 - _files.length);
   List<int> _entry(_Row row) => [row.key, _id(row.track)];
-  Object? _call(String kind, [Json values = const {}]) =>
-      timeline(_session, kind, values);
+  Object? _call(String kind, [Json values = const {}]) {
+    if (!_attached) {
+      _cleanup.attach(this, _session, detach: this);
+      _attached = true;
+    }
+    return timeline(_session, kind, values);
+  }
 
   void _publish(Json order, [List<_Row> batch = const []]) {
     final byKey = {
@@ -217,7 +226,11 @@ class PlaybackQueue {
 
   void clear() {
     version++;
-    if (_nextKey != 0) _call('dispose');
+    if (_attached) {
+      _cleanup.detach(this);
+      _attached = false;
+      timeline(_session, 'dispose');
+    }
     source = null;
     mode = 0;
     slot = -1;

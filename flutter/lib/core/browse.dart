@@ -19,13 +19,22 @@ class CatalogPage<T> extends ChangeNotifier {
   bool busy = false, complete = false;
   String? error;
 
+  bool _disposed = false;
+  @override
+  void dispose() {
+    _disposed = true;
+    _seen.dispose();
+    super.dispose();
+  }
+
   Future<void> loadMore() async {
-    if (busy || complete) return;
+    if (_disposed || busy || complete) return;
     busy = true;
     error = null;
     notifyListeners();
     try {
       final page = await fetch(offset);
+      if (_disposed) return;
       final accepted = _seen.accept(page.items.map(id).toList(growable: false));
       items.addAll(accepted.map((i) => page.items[i]));
       offset += page.items.length;
@@ -36,7 +45,7 @@ class CatalogPage<T> extends ChangeNotifier {
       error = e.message;
     } finally {
       busy = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 }
@@ -149,8 +158,11 @@ class PlaylistDiscovery {
     category = name;
     _lastFeatured = featured;
     revision++;
+    page.dispose();
     page = _create();
   }
+
+  void dispose() => page.dispose();
 
   CatalogPage<Json> _create() {
     final selected = category, highQuality = featured;

@@ -289,3 +289,62 @@ impl IeyCore {
         })
     }
 }
+
+pub struct PairPoll {
+    pub room: String,
+    pub song: u64,
+    pub ids: Vec<u64>,
+    pub known: Vec<u64>,
+    pub beat: bool,
+    pub playing: bool,
+    pub progress: u64,
+}
+
+impl IeyCore {
+    /// A missing room on a heartbeat ends the session. Only fetch missing tracks.
+    pub async fn poll_pair(
+        &self,
+        owner: u64,
+        poll: PairPoll,
+    ) -> Result<Option<(RoomSnapshot, Vec<crate::TrackSummary>)>> {
+        let PairPoll {
+            room,
+            song,
+            ids,
+            known,
+            beat,
+            playing,
+            progress,
+        } = poll;
+        if beat {
+            if !self
+                .together_status(owner)
+                .await?
+                .is_some_and(|r| r.room_id == room)
+            {
+                return Ok(None);
+            }
+        }
+        if beat && song != 0 {
+            self.together_beat(owner, &room, song, playing, progress)
+                .await?;
+        }
+        let snapshot = self.together_poll(owner, &room, song, ids).await?;
+
+        let known: std::collections::HashSet<_> = known.into_iter().collect();
+        let mut needed = snapshot
+            .order
+            .iter()
+            .copied()
+            .chain(snapshot.play.as_ref().map(|p| p.song))
+            .filter(|id| !known.contains(id))
+            .collect::<Vec<_>>();
+        needed.sort_unstable();
+        needed.dedup();
+        let mut added = Vec::new();
+        for part in needed.chunks(100) {
+            added.extend(self.together_tracks(owner, part.to_vec()).await?);
+        }
+        Ok(Some((snapshot, added)))
+    }
+}

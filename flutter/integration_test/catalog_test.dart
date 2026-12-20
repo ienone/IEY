@@ -2,15 +2,17 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/account.dart';
+import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/resume.dart';
 import 'package:iey_flutter/main.dart';
-import 'package:iey_flutter/ui/seek_bar.dart';
+import 'package:iey_flutter/ui/player/seek_bar.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart' show Slider;
+import 'package:qr_flutter/qr_flutter.dart';
 
 // Four seconds of silent, mono 16-bit PCM exercise the real decoder and clock.
 Future<Track> fixture() async {
@@ -30,7 +32,7 @@ Future<Track> fixture() async {
   label(36, 'data');
   final dir = await Directory.systemTemp.createTemp('iey-audio-');
   addTearDown(() => dir.delete(recursive: true));
-  final file = await File('${dir.path}/silence.wav')
+  final file = await File.fromUri(dir.uri.resolve('silence.wav'))
       .writeAsBytes(wav.buffer.asUint8List());
   return Track(title: 'silence', artist: 'test', path: file.path);
 }
@@ -98,8 +100,9 @@ void main() {
     () async {
       final song = await fixture();
       final dir = File(song.path!).parent;
-      await File('${dir.path}/unrelated.txt').writeAsString('fixture');
-      final file = await File('${dir.path}/silence.lrc')
+      await File.fromUri(dir.uri.resolve('unrelated.txt'))
+          .writeAsString('fixture');
+      final file = await File.fromUri(dir.uri.resolve('silence.lrc'))
           .writeAsString('[00:00.20]first\n[00:01.80]second');
       expect((await Catalog().scan(dir.path)).single.path, song.path);
       final lines =
@@ -107,7 +110,7 @@ void main() {
       expect(lines.last['ms'], 1800);
       final owner = -DateTime.now().microsecondsSinceEpoch;
       addTearDown(() async {
-        await Resume.channel.invokeMethod<void>('forget', owner);
+        await desktopPlatform.forget(owner);
       });
       final player = Player();
       final store = Resume(player);
@@ -131,18 +134,19 @@ void main() {
       expect(player.playing, isTrue, reason: player.error);
       // The engine enables its FFT on demand and publishes on the next audio callback.
       var frame = readSpectrum();
-      for (int i = 0; i < 20 && frame.isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+      final wait = Stopwatch()..start();
+      while (frame.isEmpty && wait.elapsed < const Duration(seconds: 4)) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
         frame = readSpectrum();
       }
-      expect(frame.length, 64);
+      expect(frame.length, 64, reason: 'Playback state: ${readClock()}');
       await player.toggle();
     },
   );
   test('Save and restore a duplicate queue without autoplay or cross-account leakage', () async {
     final owner = -DateTime.now().microsecondsSinceEpoch;
     addTearDown(() async {
-      await Resume.channel.invokeMethod<void>('forget', owner);
+      await desktopPlatform.forget(owner);
     });
     const a = Track(id: 1, title: 'A', artist: 'artist', duration: 60000);
     const b = Track(id: 2, title: 'B', artist: 'artist', duration: 40000);
@@ -169,27 +173,35 @@ void main() {
     expect(player.index, 2);
     player.setRemember(false);
     await store.flush();
-    expect(await Resume.channel.invokeMethod<Object?>('resume', owner), isNull);
+    expect(await desktopPlatform.resume(owner), isNull);
   });
   testWidgets('The player bar controls the running decoder', (tester) async {
     await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));
-    await tester.tap(
-      find.byTooltip('打开本地音乐').evaluate().isEmpty
-          ? find.text('打开本地音乐')
-          : find.byTooltip('打开本地音乐'),
-    );
-    for (var i = 0; i < 50 && find.byTooltip('暂停').evaluate().isEmpty; i++) {
+    await tester.tap(find.bySemanticsLabel('打开本地音乐'));
+    for (
+      var i = 0;
+      i < 50 && find.bySemanticsLabel('暂停').evaluate().isEmpty;
+      i++
+    ) {
       await tester.pump(const Duration(milliseconds: 80));
     }
     expect(find.byType(PlaybackSeekBar), findsOneWidget);
-    await tester.tap(find.byTooltip('暂停'));
-    for (var i = 0; i < 20 && find.byTooltip('播放').evaluate().isEmpty; i++) {
+    await tester.tap(find.bySemanticsLabel('暂停'));
+    for (
+      var i = 0;
+      i < 20 && find.bySemanticsLabel('播放').evaluate().isEmpty;
+      i++
+    ) {
       await tester.pump(const Duration(milliseconds: 80));
     }
-    expect(find.byTooltip('播放'), findsOneWidget);
-    await tester.tapAt(tester.getCenter(find.byType(PlaybackSeekBar)));
+    expect(find.bySemanticsLabel('播放'), findsOneWidget);
+    final bar = find.byType(PlaybackSeekBar);
+    final slider = find.descendant(of: bar, matching: find.byType(Slider));
+    await tester.tap(slider);
     await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('0:02'), findsOneWidget);
+    final progress = tester.widget<PlaybackSeekBar>(bar);
+    expect(progress.clock.value.position, closeTo(2000, 40));
+    if (progress.showTimes) expect(find.text('0:02'), findsOneWidget);
   });
   testWidgets(
     'A fresh QR challenge can be cancelled or switched without submitting credentials',
@@ -205,12 +217,12 @@ void main() {
       }
       expect(find.byType(QrImageView), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.text('邮箱'));
-      for (var i = 0; i < 80 && find.text('网易邮箱').evaluate().isEmpty; i++) {
+      await tester.tap(find.text('密码'));
+      for (var i = 0; i < 80 && find.text('手机号或网易邮箱').evaluate().isEmpty; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('网易邮箱'), findsOneWidget);
-      await tester.tap(find.text('取消'));
+      expect(find.text('手机号或网易邮箱'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('关闭登录'));
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('登录'), findsOneWidget);
     },

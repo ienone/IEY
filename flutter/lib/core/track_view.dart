@@ -92,6 +92,12 @@ class TrackView extends ChangeNotifier {
     _apply();
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
   void _apply() async {
     final generation = ++_generation;
     slots = null;
@@ -135,6 +141,13 @@ class RecordVisit extends ChangeNotifier {
   String? error;
   bool loading = false;
   bool Function()? _requireAll;
+
+  @override
+  void dispose() {
+    _epoch++;
+    view.dispose();
+    super.dispose();
+  }
 
   int? _targetId;
   void resume({int? targetId}) {

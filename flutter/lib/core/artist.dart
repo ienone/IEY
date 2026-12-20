@@ -18,6 +18,11 @@ class ArtistBrowse {
   final Session session;
   final int id;
   ArtistSection active;
+  void dispose() {
+    songs.dispose();
+    releases.dispose();
+  }
+
   Future<ArtistInfo> detail;
   late final songs = CatalogPage<Track>((t) => t.id!, (offset) async {
     final items = tracks(

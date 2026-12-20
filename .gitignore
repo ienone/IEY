@@ -18,5 +18,10 @@ target/
 
 # Local notes, experiments and performance reports
 /docs/
-/scripts/
+/scripts/*
+!/scripts/package-trial.sh
+!/scripts/package-flutter-macos.sh
+!/scripts/package-flutter-windows.sh
+!/scripts/package-flutter-linux.sh
+/.amp/
 /hover-demo.html

@@ -3,11 +3,12 @@ import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
-import 'catalog.dart';
 import 'account.dart' show Session, library, tracks;
-import 'native.dart';
+import 'catalog.dart';
 import 'lyrics.dart';
+import 'native.dart';
 import 'timeline.dart';
+
 export 'timeline.dart' show PlaySource;
 
 typedef Clock = ({int position, int duration});
@@ -146,15 +147,17 @@ class Player extends ChangeNotifier {
       if (revision != _revision) return;
       final next = response as Json;
       if (next['kept'] case String reason) {
-        note = reason;
+        note = switch (reason) {
+          'network' => '切换音质失败，继续使用当前音质',
+          'full' => '该音质仅支持试听，已保留完整版',
+          _ => '本曲暂不支持该音质，继续使用当前音质',
+        };
         return;
       }
       final target = clock.value.position;
       format = next;
-      await send({'op': 'volume', 'level': volume});
-      if (revision != _revision) return;
-      await applyEq();
-      if (revision != _revision) return;
+      setOutputVolume(volume);
+      setEqualizer(bands, balance);
       final ms = _seekTarget(target);
       if (ms > 0) await send({'op': 'seek', 'ms': ms});
       if (running && revision == _revision) await send({'op': 'play'});
@@ -180,7 +183,7 @@ class Player extends ChangeNotifier {
 
   Future<void> applyEq() async {
     notifyListeners();
-    if (_ready) await send({'op': 'eq', 'bands': bands, 'balance': balance});
+    if (_ready) setEqualizer(bands, balance);
   }
 
   Future<void> cycle() async => changeMode((mode + 1) % 4);
@@ -331,7 +334,7 @@ class Player extends ChangeNotifier {
     _playing = _ready = _busy = false;
     _pending = _pending
         .then((_) async {
-          if (readClock()?['playing'] == true) await send({'op': 'pause'});
+          if (readClock()?.playing == true) await send({'op': 'pause'});
         })
         .catchError((Object _) {});
     notifyListeners();
@@ -422,9 +425,9 @@ class Player extends ChangeNotifier {
   bool _sample() {
     final state = readClock();
     if (state == null) return false;
-    if (state['failed'] == true) throw const MusicError('音频解码失败，请重新播放');
-    _playing = state['playing'];
-    final current = (state['position'] as int) + _origin;
+    if (state.failed) throw const MusicError('音频解码失败，请重新播放');
+    _playing = state.playing;
+    final current = state.position + _origin;
     if (_previous case final last?) {
       final delta = current - last;
       if (delta > 0 && delta <= 2000) {
@@ -441,13 +444,13 @@ class Player extends ChangeNotifier {
       position: trial ? current.clamp(0, format['end']).toInt() : current,
       duration: trial
           ? (track!.duration > format['end'] ? track!.duration : format['end'])
-          : (state['duration'] as int? ?? track!.duration),
+          : (state.duration ?? track!.duration),
     );
     if (trial && current >= format['end']) {
       if (_playing) _pendingPause();
       return true;
     }
-    return state['ended'] as bool;
+    return state.ended;
   }
 
   void _pendingPause() {
@@ -511,7 +514,7 @@ class Player extends ChangeNotifier {
     // A cold resume passes the saved position. New selections start at zero.
     clock.value = (position: start, duration: song.duration);
     return _run((revision) async {
-      if (readClock()?['playing'] == true) await send({'op': 'pause'});
+      if (readClock()?.playing == true) await send({'op': 'pause'});
       if (revision != _revision) return;
       final response = await send(
         song.path == null
@@ -520,11 +523,9 @@ class Player extends ChangeNotifier {
       );
       if (revision != _revision) return;
       format = response as Json? ?? {};
-      await send({'op': 'volume', 'level': volume});
-      if (revision != _revision) return;
+      setOutputVolume(volume);
+      setEqualizer(bands, balance);
       _ready = true;
-      if (bands.any((b) => b != 0) || balance != 0) await applyEq();
-      if (revision != _revision) return;
       final initial = _seekTarget(start);
       if (initial > 0) await send({'op': 'seek', 'ms': initial});
       if (play && revision == _revision) await send({'op': 'play'});
@@ -640,7 +641,7 @@ class Player extends ChangeNotifier {
     notifyListeners();
     if (!_ready) return;
     try {
-      await send({'op': 'volume', 'level': level});
+      setOutputVolume(level);
     } on MusicError catch (e) {
       if (_ready) {
         error = e.message;

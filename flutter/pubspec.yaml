@@ -1,12 +1,13 @@
 name: iey_flutter
-description: IEY macOS client
+description: IEY music client for macOS, Windows and Linux
 publish_to: none
-version: 0.1.1+6
+# Product versions come from ../version.properties and the trial build script.
 
 environment:
   sdk: ^3.13.7
 
 dependencies:
+  dbus: ^0.7.15
   ffi: ^2.1.5
   qr_flutter: ^4.1.0
   flutter:

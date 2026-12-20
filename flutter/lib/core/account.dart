@@ -29,6 +29,9 @@ class ArtistInfo {
 }
 
 class Session extends ChangeNotifier {
+  Session({this.request = library});
+  final Future<Object?> Function(String, Json) request;
+
   final smsSent = Stopwatch();
   var music = PersonalLibrary();
   Json? profile;
@@ -146,16 +149,16 @@ class Session extends ChangeNotifier {
     if (_levels.length >= 32 && !_levels.containsKey(id)) {
       _levels.remove(_levels.keys.first);
     }
-    return _levels.putIfAbsent(id, () async {
-      try {
-        return (await library('qualities', {'id': id}) as List)
-            .cast<String>()
-            .toSet();
-      } catch (_) {
-        _levels.remove(id);
-        return null;
-      }
-    });
+    final cached = _levels[id];
+    if (cached != null) return cached;
+    late final Future<Set<String>?> result;
+    result = request('qualities', {'id': id})
+        .then<Set<String>?>((value) => (value as List).cast<String>().toSet())
+        .catchError((Object _) {
+          if (identical(_levels[id], result)) _levels.remove(id);
+          return null;
+        });
+    return _levels[id] = result;
   }
 
   final Map<int, Future<int?>> _hearts = {};
@@ -163,13 +166,17 @@ class Session extends ChangeNotifier {
     if (_hearts.length >= 300 && !_hearts.containsKey(id)) {
       _hearts.remove(_hearts.keys.first);
     }
-    return _hearts.putIfAbsent(id, () async {
-      try {
-        return await library('hearts', {'id': id}) as int?;
-      } catch (_) {
-        return null;
-      }
+    final cached = _hearts[id];
+    if (cached != null) return cached;
+    final pending = request('hearts', {
+      'id': id,
+    }).then<int?>((value) => value as int);
+    late final Future<int?> result;
+    result = pending.catchError((Object _) {
+      if (identical(_hearts[id], result)) _hearts.remove(id);
+      return null;
     });
+    return _hearts[id] = result;
   }
 
   bool likesReady = false;

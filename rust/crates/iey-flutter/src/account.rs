@@ -1,19 +1,29 @@
 //! Keep session serialization, verification and file access inside Rust.
 //! The Dart client receives display fields only.
-use super::{JsonResult, CORE, RUNTIME};
+use super::{BridgeError, CORE, RUNTIME};
+use crate::storage::{directory, read, stage};
+use iey_core::IeyCore;
 use iey_core::{Credentials, QrChallenge, QrLoginState, UserProfile};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::Mutex;
-use std::{
-    env, fs,
-    io::{self, Read, Write},
-    path::{Path, PathBuf},
-};
+use std::sync::{Arc, Mutex};
+use std::{fs, io};
 
 const STORAGE: &str = "无法读写本机登录信息";
 const LOGIN: &str = "未能登录，请检查网络和登录信息";
-static AUTH: Mutex<Option<(u64, QrChallenge)>> = Mutex::new(None);
+struct Scan {
+    ticket: u64,
+    client: Arc<IeyCore>,
+    challenge: Option<QrChallenge>,
+}
+
+static AUTH: Mutex<Option<Scan>> = Mutex::new(None);
+
+fn active(scan: &mut Option<Scan>, ticket: u64) -> Result<&mut Scan, &'static str> {
+    scan.as_mut()
+        .filter(|scan| scan.ticket == ticket)
+        .ok_or("二维码已失效")
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
@@ -46,43 +56,6 @@ pub enum Account {
     },
 }
 
-fn directory() -> Result<PathBuf, &'static str> {
-    Ok(PathBuf::from(env::var_os("HOME").ok_or(STORAGE)?)
-        .join("Library/Application Support/studio.iey.music.flutter"))
-}
-
-fn read(directory: &Path) -> io::Result<Option<String>> {
-    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-    let mut file = match fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(directory.join("session"))
-    {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        other => other?,
-    };
-    let meta = file.metadata()?;
-    if !meta.is_file() || meta.mode() & 0o777 != 0o600 || meta.uid() != unsafe { libc::geteuid() } {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    let mut bytes = String::new();
-    file.read_to_string(&mut bytes)?;
-    Ok(Some(bytes))
-}
-
-fn persist(directory: &Path, data: &str) -> io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)?;
-    let mut pending = tempfile::NamedTempFile::new_in(directory)?;
-    pending.write_all(data.as_bytes())?;
-    pending.as_file().sync_all()?;
-    pending.persist(directory.join("session"))?;
-    Ok(())
-}
-
 fn profile(p: UserProfile) -> Value {
     json!({"id":p.user_id,"name":p.nickname,"avatar":p.avatar_url})
 }
@@ -95,43 +68,55 @@ pub fn current() -> Result<u64, &'static str> {
         .ok_or("请先登录")
 }
 
-pub fn execute(action: Account) -> JsonResult {
+pub fn execute(action: Account) -> Result<Value, BridgeError> {
     use Account::*;
     if matches!(action, Regions) {
         let data = RUNTIME
             .block_on(CORE.dialing_regions())
-            .map_err(|_| "暂时无法加载区号")?;
+            .map_err(|e| BridgeError::core(&e, "暂时无法加载区号"))?;
         return Ok(Value::Array(
             data.into_iter()
                 .map(|r| json!({"name":r.zh,"en":r.en,"code":r.code,"locale":r.locale}))
                 .collect(),
         ));
     }
-    let mut challenge = AUTH.lock().map_err(|_| LOGIN)?;
+    // All network work and fsync happen on a candidate. Only the final
+    // rename and publication are serialized with cancel and logout.
     let dir = directory()?;
-    let user = match action {
+    let epoch = CORE
+        .session_epoch()
+        .map_err(|e| BridgeError::core(&e, LOGIN))?;
+    let client: Arc<IeyCore>;
+    let mut scan_ticket = None;
+    let restore = matches!(action, Restore);
+    match action {
         Regions => unreachable!(),
         Restore => {
-            if let Some(p) = CORE.profile().map_err(|_| LOGIN)? {
+            client = Arc::new(IeyCore::new());
+            if let Some(p) = CORE.profile().map_err(|e| BridgeError::core(&e, LOGIN))? {
                 return Ok(profile(p));
             }
-            let Some(data) = read(&dir).map_err(|_| STORAGE)? else {
+            let Some(data) = read(&dir).map_err(|e| BridgeError::io(&e, STORAGE))? else {
                 return Ok(Value::Null);
             };
-            let stored =
-                Credentials::deserialize(&data).map_err(|_| "本机登录信息不可用，请重新登录")?;
-            return RUNTIME
-                .block_on(CORE.restore(stored))
-                .map(profile)
-                .map_err(|_| "恢复登录失败，请重试或重新登录");
+            let stored = Credentials::deserialize(&data)
+                .map_err(|e| BridgeError::core(&e, "本机登录信息不可用，请重新登录"))?;
+            RUNTIME
+                .block_on(client.restore(stored))
+                .map_err(|e| BridgeError::core(&e, "恢复登录失败，请重试或重新登录"))?;
         }
         Logout => {
-            match fs::remove_file(dir.join("session")) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(STORAGE),
-                _ => {}
+            {
+                let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
+                match fs::remove_file(dir.join("session")) {
+                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                        return Err(BridgeError::io(&e, STORAGE))
+                    }
+                    _ => {}
+                }
+                scan.take();
+                CORE.logout().map_err(|e| BridgeError::core(&e, LOGIN))?;
             }
-            challenge.take();
-            CORE.logout().map_err(|_| LOGIN)?;
             if let Some(player) = super::PLAYER.get() {
                 let _ = player.pause();
             }
@@ -140,7 +125,7 @@ pub fn execute(action: Account) -> JsonResult {
         Code { phone, country } => {
             RUNTIME
                 .block_on(CORE.send_login_code(&phone, &country))
-                .map_err(|_| "验证码发送失败，请稍后重试")?;
+                .map_err(|e| BridgeError::core(&e, "验证码发送失败，请稍后重试"))?;
             return Ok(Value::Null);
         }
         Phone {
@@ -148,59 +133,94 @@ pub fn execute(action: Account) -> JsonResult {
             country,
             secret,
             sms,
-        } => if sms {
-            RUNTIME.block_on(CORE.login_phone_code(&phone, &country, &secret))
-        } else {
-            RUNTIME.block_on(CORE.login_phone_password(&phone, &country, &secret))
+        } => {
+            client = Arc::new(IeyCore::new());
+            if sms {
+                RUNTIME.block_on(client.login_phone_code(&phone, &country, &secret))
+            } else {
+                RUNTIME.block_on(client.login_phone_password(&phone, &country, &secret))
+            }
+            .map_err(|e| BridgeError::core(&e, LOGIN))?;
         }
-        .map_err(|_| LOGIN)?,
-        Email { email, password } => RUNTIME
-            .block_on(CORE.login_email(&email, &password))
-            .map_err(|_| LOGIN)?,
+        Email { email, password } => {
+            client = Arc::new(IeyCore::new());
+            RUNTIME
+                .block_on(client.login_email(&email, &password))
+                .map_err(|e| BridgeError::core(&e, LOGIN))?;
+        }
         Qr { ticket } => {
+            client = Arc::new(IeyCore::new());
+            *AUTH.lock().map_err(|_| LOGIN)? = Some(Scan {
+                ticket,
+                client: client.clone(),
+                challenge: None,
+            });
             let qr = RUNTIME
-                .block_on(CORE.start_qr_login())
-                .map_err(|_| "二维码加载失败")?;
+                .block_on(client.start_qr_login())
+                .map_err(|e| BridgeError::core(&e, "二维码加载失败"))?;
             let url = json!(qr.url);
-            *challenge = Some((ticket, qr));
+            let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
+            active(&mut scan, ticket)?.challenge = Some(qr);
             return Ok(url);
         }
         Cancel { ticket } => {
-            if challenge.as_ref().is_some_and(|q| q.0 == ticket) {
-                challenge.take();
+            let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
+            if active(&mut scan, ticket).is_ok() {
+                scan.take();
             }
             return Ok(CORE
                 .profile()
-                .map_err(|_| LOGIN)?
+                .map_err(|e| BridgeError::core(&e, LOGIN))?
                 .map_or(Value::Null, profile));
         }
         Poll { ticket } => {
-            let (_, qr) = challenge
-                .as_ref()
-                .filter(|q| q.0 == ticket)
-                .ok_or("二维码已失效")?;
+            let qr = {
+                let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
+                let current = active(&mut scan, ticket)?;
+                client = current.client.clone();
+                current.challenge.clone().ok_or("二维码已失效")?
+            };
             match RUNTIME
-                .block_on(CORE.poll_qr_login(qr))
-                .map_err(|_| LOGIN)?
+                .block_on(client.poll_qr_login(&qr))
+                .map_err(|e| BridgeError::core(&e, LOGIN))?
             {
                 QrLoginState::WaitingScan => return Ok(json!("请使用网易云音乐扫码")),
                 QrLoginState::WaitingConfirm => return Ok(json!("请在手机上确认登录")),
-                QrLoginState::Expired => return Err("二维码已失效，请刷新"),
-                QrLoginState::Authorized(p) => p,
+                QrLoginState::Expired => return Err("二维码已失效，请刷新".into()),
+                QrLoginState::Authorized(_) => scan_ticket = Some(ticket),
             }
         }
-    };
-    challenge.take();
-    let stored = CORE
-        .credentials()
-        .map_err(|_| LOGIN)?
-        .ok_or(LOGIN)?
-        .serialize()
-        .map_err(|_| LOGIN)?;
-    if persist(&dir, &stored).is_err() {
-        CORE.logout().map_err(|_| LOGIN)?;
-        return Err(STORAGE);
     }
+    let pending = if restore {
+        None
+    } else {
+        let stored = client
+            .credentials()
+            .map_err(|e| BridgeError::core(&e, LOGIN))?
+            .ok_or(LOGIN)?
+            .serialize()
+            .map_err(|e| BridgeError::core(&e, LOGIN))?;
+        Some(stage(&dir, &stored).map_err(|e| BridgeError::io(&e, STORAGE))?)
+    };
+    let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
+    if let Some(ticket) = scan_ticket {
+        active(&mut scan, ticket)?;
+    }
+    if CORE
+        .session_epoch()
+        .map_err(|e| BridgeError::core(&e, LOGIN))?
+        != epoch
+    {
+        return Err("账号已切换".into());
+    }
+    if let Some(file) = pending {
+        file.persist(dir.join("session"))
+            .map_err(|e| BridgeError::io(&e.error, STORAGE))?;
+    }
+    let user = CORE
+        .adopt_login(epoch, &client)
+        .map_err(|e| BridgeError::core(&e, LOGIN))?;
+    scan.take();
     Ok(profile(user))
 }
 
@@ -208,15 +228,36 @@ pub fn execute(action: Account) -> JsonResult {
 mod tests {
     use super::*;
     #[test]
+    fn cancelled_or_replaced_scan_cannot_commit() {
+        let mut scan = Some(Scan {
+            ticket: 2,
+            client: Arc::new(IeyCore::new()),
+            challenge: None,
+        });
+        assert!(active(&mut scan, 1).is_err());
+        assert!(active(&mut scan, 2).is_ok());
+        scan.take();
+        assert!(active(&mut scan, 2).is_err());
+    }
+    #[test]
     fn session_is_private_and_atomic() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         assert!(read(dir).unwrap().is_none());
-        persist(dir, "first").unwrap();
-        persist(dir, "second").unwrap();
+        stage(dir, "first")
+            .unwrap()
+            .persist(dir.join("session"))
+            .unwrap();
+        stage(dir, "second")
+            .unwrap()
+            .persist(dir.join("session"))
+            .unwrap();
         assert_eq!(read(dir).unwrap().as_deref(), Some("second"));
         fs::remove_file(dir.join("session")).unwrap();
-        std::os::unix::fs::symlink("other", dir.join("session")).unwrap();
-        assert!(read(dir).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("other", dir.join("session")).unwrap();
+            assert!(read(dir).is_err());
+        }
     }
 }
