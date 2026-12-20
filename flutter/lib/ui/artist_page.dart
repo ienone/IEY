@@ -196,6 +196,7 @@ class _ArtistState extends State<ArtistPage> {
                         top,
                         panel,
                         bar,
+                        c,
                         gutter,
                         scale,
                         reduced,
@@ -447,6 +448,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
     this.top,
     this.panel,
     this.bar,
+    this.colors,
     this.gutter,
     this.scale,
     this.reduced,
@@ -457,6 +459,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
   final VoidCallback top;
   final double gutter, scale;
   final Color panel, bar;
+  final ColorScheme colors;
   final bool reduced;
   @override
   double get minExtent => math.max(56, scale * 26 + 16);
@@ -469,7 +472,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final t = Theme.of(context), c = t.colorScheme;
+    final t = Theme.of(context);
     final pinned = shrinkOffset >= maxExtent - minExtent - 1;
     final duration = reduced
         ? Duration.zero
@@ -485,7 +488,8 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                 : LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [panel, c.surface],
+                    // Reveal the same animated surface that the list paints on.
+                    colors: [panel, panel.withValues(alpha: 0)],
                   ),
           ),
           child: Padding(
@@ -566,6 +570,9 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                       child: LayoutBuilder(
                         builder: (_, box) {
                           final tight = box.maxWidth < 290 * scale;
+                          final style = tight
+                              ? t.textTheme.titleMedium!
+                              : t.textTheme.titleLarge!;
                           return FacetTabs(
                             {
                               for (final tab in ArtistSection.values)
@@ -573,9 +580,14 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                             },
                             active,
                             select,
-                            labelStyle: tight
-                                ? t.textTheme.titleMedium
-                                : t.textTheme.titleLarge,
+                            labelStyle: style.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            unselectedLabelStyle: style.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w400,
+                            ),
                             labelPadding: tight ? 5 : 12,
                           );
                         },
@@ -592,6 +604,8 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(_ArtistTabs old) =>
       active != old.active ||
       panel != old.panel ||
+      bar != old.bar ||
+      colors != old.colors ||
       artist != old.artist ||
       scale != old.scale ||
       reduced != old.reduced ||

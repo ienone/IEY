@@ -10,10 +10,11 @@ class FacetTabs<T> extends StatefulWidget {
     super.key,
     this.fill = false,
     this.labelStyle,
+    this.unselectedLabelStyle,
     this.labelPadding,
   });
   final bool fill;
-  final TextStyle? labelStyle;
+  final TextStyle? labelStyle, unselectedLabelStyle;
   final double? labelPadding;
   final Map<T, String> labels;
   final T active;
@@ -83,7 +84,7 @@ class _TabsState<T> extends State<FacetTabs<T>> with TickerProviderStateMixin {
         dividerHeight: 0,
         dividerColor: Colors.transparent,
         labelStyle: widget.labelStyle,
-        unselectedLabelStyle: widget.labelStyle,
+        unselectedLabelStyle: widget.unselectedLabelStyle ?? widget.labelStyle,
         labelPadding: EdgeInsets.symmetric(
           horizontal: widget.labelPadding ?? (fill ? 6 : 18),
         ),

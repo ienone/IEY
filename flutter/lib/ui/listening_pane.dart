@@ -44,13 +44,12 @@ class ListeningPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
-    final c = Theme.of(context).colorScheme;
     final active = w.player.track;
     final settings = Prefs.of(context);
     final tabs = {
       'queue': ('队列', Glyph.queue),
       if (active != null) 'lyrics': ('歌词', Glyph.lyrics),
-      if (song?.id != null) 'comments': ('评论', Glyph.comment),
+      if (song?.id != null) 'comments': ('评论', Glyph.commentOutline),
       if (w.session.id != null) 'room': ('一起听', Glyph.together),
       if (song != null) 'details': ('详情', Glyph.info),
     };
@@ -71,84 +70,44 @@ class ListeningPane extends StatelessWidget {
             ? const QueuePanel(pinned: true)
             : const _Queue(),
     };
+    final inbox = selected == 'inbox';
     final toolbar = SizedBox(
       height: 62,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        padding: inbox || pinned
+            ? const EdgeInsets.symmetric(horizontal: 4)
+            : const EdgeInsets.only(left: 16, right: 8),
         child: Row(
           children: [
             Expanded(
-              child: selected == 'inbox'
+              child: inbox
                   ? InboxHeader(mail!)
-                  : LayoutBuilder(
-                      builder: (context, box) {
-                        final target = canPin ? 44.0 : 48.0;
-                        final labels =
-                            box.maxWidth >=
-                            tabs.length * target +
-                                MediaQuery.textScalerOf(context).scale(64);
-                        return SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final tab in tabs.entries)
-                                if (tab.key == selected && labels)
-                                  FilledButton.tonalIcon(
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                    ),
-                                    onPressed: () => choose(tab.key),
-                                    label: Text(tab.value.$1),
-                                    icon: Icon(tab.value.$2, size: 20),
-                                  )
-                                else if (tab.key == selected)
-                                  Semantics(
-                                    selected: true,
-                                    child: ActionButton(
-                                      size: target,
-                                      tooltip: tab.value.$1,
-                                      fill: c.primaryContainer,
-                                      ink: c.onPrimaryContainer,
-                                      onPressed: () => choose(tab.key),
-                                      icon: Icon(tab.value.$2, size: 22),
-                                    ),
-                                  )
-                                else
-                                  QuietIconButton(
-                                    size: target,
-                                    tooltip: tab.value.$1,
-                                    onPressed: () => tab.key == 'room'
-                                        ? w.together()
-                                        : choose(tab.key),
-                                    icon: Badge(
-                                      isLabelVisible:
-                                          tab.key == 'room' &&
-                                          (w.room?.unread ?? 0) > 0,
-                                      child: Icon(tab.value.$2, size: 22),
-                                    ),
-                                  ),
-                            ],
-                          ),
-                        );
-                      },
+                  : _ListeningTabs(
+                      tabs: tabs,
+                      selected: selected,
+                      unread: (w.room?.unread ?? 0) > 0,
+                      choose: (key) => key == 'room' && selected != key
+                          ? w.together()
+                          : choose(key),
                     ),
             ),
             if (canPin)
               if (pinned)
                 ActionButton(
+                  size: inbox ? 48 : 44,
                   tooltip: '取消固定',
                   icon: const Icon(Glyph.unpin),
                   onPressed: () => settings.set('pinPanel', false),
                 )
               else
                 QuietIconButton(
+                  size: inbox ? 48 : 44,
                   tooltip: '固定侧栏',
                   icon: const Icon(Glyph.pin),
                   onPressed: () => settings.set('pinPanel', true),
                 ),
             QuietIconButton(
+              size: inbox ? 48 : 44,
               tooltip: selected == 'queue' && !pinned ? '关闭队列' : '关闭侧栏',
               onPressed: close,
               icon: const Icon(Glyph.close),
@@ -208,6 +167,109 @@ class ListeningPane extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keep the targets centred on a fixed grid while the selected pill expands
+/// into the space between icons. Only the pill may move at the outer edges.
+class _ListeningTabs extends StatelessWidget {
+  const _ListeningTabs({
+    required this.tabs,
+    required this.selected,
+    required this.unread,
+    required this.choose,
+  });
+
+  final Map<String, (String, IconData)> tabs;
+  final String selected;
+  final bool unread;
+  final ValueChanged<String> choose;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const target = 40.0;
+      final stride = (box.maxWidth / tabs.length).clamp(target, 72.0);
+      final width = tabs.length == 1 ? box.maxWidth : stride * tabs.length;
+      final theme = Theme.of(context);
+      final style = theme.textTheme.labelLarge!;
+      final scale = MediaQuery.textScalerOf(context);
+      final label = tabs[selected]!.$1;
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textScaler: scale,
+        textDirection: Directionality.of(context),
+      )..layout();
+      final pill = 8 + 20 + 4 + painter.width.ceilToDouble() + 8;
+      painter.dispose();
+      final edge = selected == tabs.keys.first || selected == tabs.keys.last;
+      final showLabel = tabs.length == 1
+          ? pill <= width
+          : pill <= (edge ? (3 * stride - target) / 2 : 2 * stride - target);
+      final colors = theme.colorScheme;
+      Widget tab(int index, String key, String title, IconData icon) {
+        final active = key == selected;
+        final expanded = active && showLabel;
+        final size = expanded ? pill : target;
+        final left = ((index + .5) * stride - size / 2).clamp(
+          0.0,
+          width - size,
+        );
+        return Positioned(
+          key: ValueKey(key),
+          left: left,
+          width: size,
+          child: expanded
+              ? Semantics(
+                  selected: true,
+                  child: FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(target),
+                      textStyle: style,
+                    ),
+                    onPressed: () => choose(key),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4,
+                      children: [
+                        Icon(icon, size: 20),
+                        Text(title, maxLines: 1),
+                      ],
+                    ),
+                  ),
+                )
+              : QuietIconButton(
+                  size: target,
+                  tooltip: title,
+                  isSelected: active,
+                  selectedColor: active ? colors.secondaryContainer : null,
+                  foreground: active
+                      ? colors.onSecondaryContainer
+                      : colors.onSurfaceVariant,
+                  onPressed: () => choose(key),
+                  icon: Badge(
+                    isLabelVisible: !active && key == 'room' && unread,
+                    child: Icon(icon, size: 22),
+                  ),
+                ),
+        );
+      }
+
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: width,
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              for (final (index, item) in tabs.entries.indexed)
+                tab(index, item.key, item.value.$1, item.value.$2),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Queue extends StatefulWidget {
