@@ -969,10 +969,8 @@ dependencies = [
 name = "iey-ffi"
 version = "0.1.0"
 dependencies = [
- "cc",
  "iey-audio",
  "iey-core",
- "libc",
  "thiserror",
  "uniffi",
 ]

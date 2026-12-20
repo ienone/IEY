@@ -7,5 +7,5 @@ case "$(uname -s)" in
   MINGW*|MSYS*) library=iey_ffi.dll ;;
   *) echo 'Unsupported bindgen host' >&2; exit 1 ;;
 esac
-cargo build --release -p iey-ffi
-cargo run --features bindgen -p iey-ffi --bin uniffi-bindgen -- generate --library "${CARGO_TARGET_DIR:-target}/release/$library" --language kotlin --out-dir bindings/kotlin --no-format
+cargo build --locked --release -p iey-ffi
+cargo run --locked --features bindgen -p iey-ffi --bin uniffi-bindgen -- generate --library "${CARGO_TARGET_DIR:-target}/release/$library" --language kotlin --out-dir bindings/kotlin --no-format

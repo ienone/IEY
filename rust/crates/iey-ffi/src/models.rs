@@ -1,4 +1,3 @@
-pub use iey_audio::{PlaybackSnapshot, PlaybackState};
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
     DialingRegion, ListenerDetails, LyricDocument, LyricLine, NewRelease, PlayRecordEntry,
@@ -249,23 +248,6 @@ struct LyricLine {
 struct LyricDocument {
     lines: Vec<LyricLine>,
 }
-#[uniffi::remote(Enum)]
-enum PlaybackState {
-    Idle,
-    Loading,
-    Ready,
-    Playing,
-    Paused,
-    Ended,
-    Failed { message: String },
-}
-#[uniffi::remote(Record)]
-struct PlaybackSnapshot {
-    state: PlaybackState,
-    position_ms: u64,
-    duration_ms: Option<u64>,
-}
-
 pub use iey_core::{SongComment, SongComments};
 
 #[uniffi::remote(Record)]

@@ -1,4 +1,4 @@
-use crate::{render::Renderer, AudioError, Result, RATE};
+use super::{render::Renderer, AudioError, Result, RATE};
 use std::{ffi::c_void, ptr, slice};
 use symphonia::core::audio::SignalSpec;
 

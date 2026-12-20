@@ -1,4 +1,4 @@
-use crate::{AudioError, Result};
+use super::{AudioError, Result};
 use symphonia::core::{io::MediaSourceStream, meta::StandardTagKey, probe::Hint};
 
 pub struct LocalTags {

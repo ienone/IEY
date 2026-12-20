@@ -1,5 +1,6 @@
 //! One FFT window produces one simultaneous set of frequency bands, from bass to treble.
-use crate::RATE;
+#[cfg(feature = "playback")]
+use crate::playback::RATE;
 use rustfft::{num_complex::Complex32, Fft, FftPlanner};
 use std::{cell::RefCell, f32::consts::TAU, sync::Arc};
 
@@ -78,7 +79,7 @@ pub fn spectrum_from_pcm16(rate: u32, pcm: &[u8]) -> Vec<u8> {
             *slot = Some(Analyzer::new(rate));
         }
         let a = slot.as_mut().unwrap();
-        for (i, frame) in pcm.chunks_exact(4).enumerate() {
+        for (i, frame) in pcm.as_chunks::<4>().0.iter().enumerate() {
             let left = i16::from_le_bytes([frame[0], frame[1]]) as f32 / 32768.0;
             let right = i16::from_le_bytes([frame[2], frame[3]]) as f32 / 32768.0;
             a.write(i, left, right);
@@ -87,6 +88,7 @@ pub fn spectrum_from_pcm16(rate: u32, pcm: &[u8]) -> Vec<u8> {
     })
 }
 
+#[cfg(feature = "playback")]
 pub(super) struct SpectrumTap {
     pub levels: [u8; BINS],
     analyzer: Analyzer,
@@ -95,6 +97,7 @@ pub(super) struct SpectrumTap {
     capture_left: usize,
 }
 
+#[cfg(feature = "playback")]
 impl Default for SpectrumTap {
     fn default() -> Self {
         Self {
@@ -107,6 +110,7 @@ impl Default for SpectrumTap {
     }
 }
 
+#[cfg(feature = "playback")]
 impl SpectrumTap {
     // A read keeps capture alive briefly. Plans and buffers are allocated before playback.
     pub fn begin(&mut self, epoch: u64, requested: bool, frames: usize) -> bool {
@@ -132,6 +136,36 @@ impl SpectrumTap {
                 self.levels = self.analyzer.bands();
                 self.frames = 0;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media3_requires_a_full_stereo_window_and_a_sample_rate() {
+        let silence = vec![0; WINDOW * 4];
+        assert!(spectrum_from_pcm16(0, &silence).is_empty());
+        assert!(spectrum_from_pcm16(44_100, &silence[1..]).is_empty());
+        assert_eq!(spectrum_from_pcm16(44_100, &silence), [0; BINS]);
+    }
+
+    #[test]
+    fn opposite_channels_survive_rate_and_song_changes() {
+        for rate in [48_000, 44_100, 48_000] {
+            let mut pcm = Vec::with_capacity(WINDOW * 4);
+            for i in 0..WINDOW {
+                let value = (16_384. * (TAU * i as f32 * 440. / rate as f32).sin()) as i16;
+                pcm.extend(value.to_le_bytes());
+                pcm.extend((-value).to_le_bytes());
+            }
+            let bands = spectrum_from_pcm16(rate, &pcm);
+            assert_eq!(bands.len(), BINS);
+            assert!(bands.iter().max().unwrap() > &200);
+            pcm.fill(0);
+            assert_eq!(spectrum_from_pcm16(rate, &pcm), [0; BINS]);
         }
     }
 }

@@ -1,4 +1,4 @@
-use crate::{AudioError, Result};
+use super::{AudioError, Result};
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},

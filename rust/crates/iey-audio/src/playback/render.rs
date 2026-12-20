@@ -48,8 +48,8 @@ impl Signals {
     fn publish(&self, epoch: u64, frame: u64, levels: Option<&[u8; BINS]>) {
         self.sequence.fetch_add(1, SeqCst);
         if let Some(levels) = levels {
-            for (word, chunk) in self.wave_words.iter().zip(levels.chunks_exact(8)) {
-                word.store(u64::from_le_bytes(chunk.try_into().unwrap()), SeqCst);
+            for (word, chunk) in self.wave_words.iter().zip(levels.as_chunks::<8>().0) {
+                word.store(u64::from_le_bytes(*chunk), SeqCst);
             }
             self.wave_epoch.store(epoch, SeqCst);
         }
@@ -63,8 +63,13 @@ impl Signals {
         loop {
             let before = self.sequence.load(SeqCst);
             let epoch = self.wave_epoch.load(SeqCst);
-            for (chunk, word) in frame.chunks_exact_mut(8).zip(&self.wave_words) {
-                chunk.copy_from_slice(&word.load(SeqCst).to_le_bytes());
+            for (chunk, word) in frame
+                .as_chunks_mut::<8>()
+                .0
+                .iter_mut()
+                .zip(&self.wave_words)
+            {
+                *chunk = word.load(SeqCst).to_le_bytes();
             }
             if before & 1 == 0 && self.sequence.load(SeqCst) == before {
                 return if epoch != 0 && epoch == self.gate.load(SeqCst) >> 1 {

@@ -1,4 +1,4 @@
-use crate::{native::Converter, AudioError, Result};
+use super::{native::Converter, AudioError, Result};
 use symphonia::core::{
     audio::SampleBuffer,
     codecs::Decoder,

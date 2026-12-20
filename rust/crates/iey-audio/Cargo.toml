@@ -4,14 +4,22 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+default = ["playback"]
+playback = ["dep:rtrb", "dep:symphonia", "dep:ureq", "dep:tempfile", "dep:thiserror", "dep:url", "dep:cc"]
+
+[[example]]
+name = "playback_host"
+required-features = ["playback"]
+
 [dependencies]
-rtrb = "0.3"
+rtrb = { version = "0.3", optional = true }
 rustfft = "6.4"
-symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "opt-simd"] }
-ureq = { version = "3.5.2", default-features = false, features = ["rustls"] }
-tempfile = "3"
-thiserror = "2"
-url = "2"
+symphonia = { optional = true, version = "0.5.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "ogg", "vorbis", "wav", "pcm", "opt-simd"] }
+ureq = { optional = true, version = "3.5.2", default-features = false, features = ["rustls"] }
+tempfile = { version = "3", optional = true }
+thiserror = { version = "2", optional = true }
+url = { version = "2", optional = true }
 
 [build-dependencies]
-cc = "1"
+cc = { version = "1", optional = true }

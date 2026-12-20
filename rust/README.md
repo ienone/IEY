@@ -1,7 +1,7 @@
 # IEY Rust 核心与桌面音频
 
 - [iey-core](crates/iey-core/src/) 维护账号、曲库、音质选择、播放队列、双人房轮询和多人房协议。
-- [iey-audio](crates/iey-audio/src/) 负责桌面解码、音频输出和频谱采样。
+- [iey-audio](crates/iey-audio/src/) 为两端提供频谱采样。只有桌面客户端启用 `playback` 功能，编译 Symphonia 解码和 miniaudio 输出。
 - [iey-ffi](crates/iey-ffi/src/) 为 Android 提供 UniFFI 绑定。
 - [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求通过 JSON 返回数据或分类错误。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
 
@@ -15,7 +15,7 @@ cargo test --locked -p iey-core --test anonymous -- --ignored --nocapture
 
 生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1和 kotlinx-coroutines-core；可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
 
-可选的 Kotlin 端到端烟测需要网络和可用的音频设备，以静音实际播放试听流。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行：
+可选的 Kotlin 联网测试验证曲库、音源解析和 Media3 频谱接口。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行以下命令。
 
 ```sh
 kotlinc bindings/kotlin/studio/iey/bindings/iey_ffi.kt crates/iey-ffi/tests/kotlin/BindingSmoke.kt -jvm-target 17 -cp "$JNA_JAR:$COROUTINES_JAR" -include-runtime -d target/binding-smoke.jar
@@ -69,6 +69,7 @@ JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入
 ```sh
 (cd rust && cargo test --offline --locked -p iey-core --test session)
 (cd rust && cargo test --offline --locked --workspace)
+(cd rust && cargo test --offline --locked -p iey-audio --no-default-features)
 (cd android && ./gradlew --offline -PieyAndroidAbis=arm64-v8a :app:testProfileUnitTest :app:compileDebugKotlin)
 (cd flutter && flutter test --no-pub)
 ```
@@ -79,14 +80,13 @@ JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入
 | --- | --- | --- |
 | `IeyCore()` | `sessionEpoch`, `profile`, `exportCredentials`, `logout` | `startQrLogin`, `pollQrLogin`, `restore`, `searchTracks`, `searchPlaylists`, `playlistDetail`, `personalizedPlaylists`, `personalizedNewSongs`, `userPlaylists`, `dailyRecommendSongs`, `personalFm`, `toplists`, `recentSongs`, `userPlayRecord`, `likelist`, `likeTrack`, `albumDetail`, `artistTopSongs`, `lyrics`, `resolveStream`, `prepareStream`, `playbackStream`, `songContext`, `inbox`, `publicProfile`, `createPlaylist` |
 | `QrChallenge` | `url` | — |
-| `DesktopAudioEngine()` | `loadUrl`, `play`, `pause`, `seekMs`, `setVolume`, `snapshot` | — |
 
 UniFFI 对象用 Kotlin `use` / `close()` 管理。`exportCredentials()` 返回可持久化的凭据，只存系统安全存储，不记录日志；`restore()` 会向上游验证。扫码轮询绕过固定版 SDK 的 `login_qr_check` 包装，用同一 SDK 请求同一端点：该包装会用响应头覆盖原始 `body.cookie`，导致没有 `Set-Cookie` 时无法回退。每日推荐无会话时抛 `BridgeException.LoginRequired`；试听、授权和过期状态以 `StreamResolution` 为准。
 
-## 播放契约
+## 桌面解码与播放契约
 
-- `loadUrl`、`seekMs` 等待解码线程确认；Kotlin 应在 `Dispatchers.IO` 调用。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，不重开设备。播完后 `seekMs(0uL)` 再 `play()` 可重播。
-- 每个引擎开一个固定 48 kHz、双声道 f32 设备。HTTP(S) 响应按需读取并写入自动清理的临时文件（每曲上限 1 GiB），已缓存部分可直接回读，跨过缓存的跳转需下载中间字节。无法提前确定总时长时 `durationMs` 为 `null`。
+- `load_url`、`seek_ms` 等待解码线程确认，Dart 在后台 isolate 调用。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，不重开设备。播完后 `seek_ms(0)` 再 `play()` 可重播。
+- 每个引擎开一个固定 48 kHz、双声道 f32 设备。HTTP(S) 响应按需读取并写入自动清理的临时文件（每曲上限 1 GiB），已缓存部分可直接回读，跨过缓存的跳转需下载中间字节。无法提前确定总时长时 `duration_ms` 为 `None`。
 - 普通解码线程执行 Symphonia 解包/解码和 miniaudio 声道混合/重采样；有界 `rtrb` 存放内联双声道块。每次切歌或 seek 更新代际。设备回调仅访问自有状态、原子量与队列；缺数据补零，不推进位置，音量在约 5 ms 内平滑过渡。最后一帧被消费后进入 `Ended`，后续解码失败则进入 `Failed(message)`。
 - C 只持有不透明设备和转换器。每个设备只有一个回调线程能解引用 Rust renderer；设备销毁并等待回调停止后才释放 renderer。设备句柄没有运行期共享修改接口。
 

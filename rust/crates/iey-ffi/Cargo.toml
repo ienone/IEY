@@ -17,12 +17,6 @@ required-features = ["bindgen"]
 
 [dependencies]
 iey-core = { path = "../iey-core" }
-iey-audio = { path = "../iey-audio" }
+iey-audio = { path = "../iey-audio", default-features = false }
 uniffi = { version = "=0.31.2", features = ["tokio"] }
 thiserror = "2"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2"
-
-[build-dependencies]
-cc = "1"

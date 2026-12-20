@@ -1,44 +1,7 @@
-#[cfg(target_os = "macos")]
-mod mac_media;
-
-// HotSpot checks the archived class path before main(). Keep the jar names
-// relative to Contents/app so moving a signed .app does not invalidate CDS.
-#[cfg(target_os = "macos")]
-#[no_mangle]
-unsafe extern "C" fn Agent_OnLoad(
-    _vm: *mut libc::c_void,
-    app_dir: *const libc::c_char,
-    _reserved: *mut libc::c_void,
-) -> libc::c_int {
-    if app_dir.is_null() {
-        return -1;
-    }
-    unsafe { libc::chdir(app_dir) }
-}
-
 uniffi::setup_scaffolding!();
 #[uniffi::export]
 pub fn spectrum_from_pcm16(sample_rate: u32, pcm: Vec<u8>) -> Vec<u8> {
     iey_audio::spectrum_from_pcm16(sample_rate, &pcm)
-}
-#[derive(uniffi::Record)]
-pub struct LocalAudioTags {
-    pub title: String,
-    pub artist: String,
-    pub album: String,
-    pub duration_ms: u64,
-    pub artwork: Option<Vec<u8>>,
-}
-#[uniffi::export]
-pub fn read_local_audio(path: String) -> Result<LocalAudioTags, BridgeError> {
-    let t = iey_audio::local_tags(&path)?;
-    Ok(LocalAudioTags {
-        title: t.title,
-        artist: t.artist,
-        album: t.album,
-        duration_ms: t.duration_ms,
-        artwork: t.artwork,
-    })
 }
 #[derive(uniffi::Record)]
 pub struct CloudLibrary {
@@ -70,8 +33,6 @@ pub enum BridgeError {
     Catalog { reason: String },
     #[error("{hint}")]
     RoomRejected { hint: String },
-    #[error("audio: {reason}")]
-    Audio { reason: String },
 }
 impl From<iey_core::IeyError> for BridgeError {
     fn from(value: iey_core::IeyError) -> Self {
@@ -90,14 +51,6 @@ impl From<iey_core::IeyError> for BridgeError {
         }
     }
 }
-impl From<iey_audio::AudioError> for BridgeError {
-    fn from(value: iey_audio::AudioError) -> Self {
-        Self::Audio {
-            reason: value.to_string(),
-        }
-    }
-}
-
 #[derive(uniffi::Object)]
 pub struct IeyCore {
     inner: iey_core::IeyCore,
@@ -437,47 +390,6 @@ impl IeyCore {
         cursor: String,
     ) -> Result<SongComments, BridgeError> {
         Ok(self.inner.song_comments(id, latest, page, &cursor).await?)
-    }
-}
-
-#[derive(uniffi::Object)]
-pub struct DesktopAudioEngine {
-    inner: iey_audio::DesktopAudioEngine,
-}
-#[uniffi::export]
-impl DesktopAudioEngine {
-    #[uniffi::constructor]
-    pub fn new() -> Result<Arc<Self>, BridgeError> {
-        Ok(Arc::new(Self {
-            inner: iey_audio::DesktopAudioEngine::new()?,
-        }))
-    }
-    pub fn load_file(&self, path: String) -> Result<(), BridgeError> {
-        Ok(self.inner.load_file(&path)?)
-    }
-    pub fn load_url(&self, url: String) -> Result<(), BridgeError> {
-        Ok(self.inner.load_url(&url)?)
-    }
-    pub fn play(&self) -> Result<(), BridgeError> {
-        Ok(self.inner.play()?)
-    }
-    pub fn pause(&self) -> Result<(), BridgeError> {
-        Ok(self.inner.pause()?)
-    }
-    pub fn seek_ms(&self, ms: u64) -> Result<(), BridgeError> {
-        Ok(self.inner.seek_ms(ms)?)
-    }
-    pub fn set_equalizer(&self, bands: Vec<i8>, balance: i8) -> Result<(), BridgeError> {
-        Ok(self.inner.set_equalizer(bands, balance)?)
-    }
-    pub fn set_volume(&self, volume: f32) -> Result<(), BridgeError> {
-        Ok(self.inner.set_volume(volume)?)
-    }
-    pub fn waveform(&self) -> Vec<u8> {
-        self.inner.waveform()
-    }
-    pub fn snapshot(&self) -> PlaybackSnapshot {
-        self.inner.snapshot()
     }
 }
 
