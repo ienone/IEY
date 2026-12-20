@@ -5,8 +5,10 @@ import 'package:flutter/foundation.dart'
 
 import 'account.dart';
 import 'artwork_uri.dart';
+import 'cached_request.dart';
 import 'cover_cache.dart';
 import 'desktop_platform.dart';
+import 'native.dart' show MusicError;
 
 // Only numeric IDs in the private index may address a local cover. Never
 // accept file paths from the network, history or a restored queue.
@@ -64,19 +66,13 @@ Future<DownloadedCover> downloadCover(Uri uri) async {
 }
 
 class ArtworkRecovery {
-  static final _recovered = <(int, String), Future<String?>>{};
-  static Future<String?> fallback(int id, String url) {
-    final k = (id, url);
-    if (_recovered.length >= 64 && !_recovered.containsKey(k)) {
-      _recovered.remove(_recovered.keys.first);
-    }
-    return _recovered.putIfAbsent(k, () async {
-      try {
-        return await library('track_cover', {'id': id}) as String?;
-      } catch (_) {
-        _recovered.remove(k);
-        return null;
-      }
-    });
-  }
+  static final _recovered = RequestCache<(int, String), String?>(64);
+  static Future<String?> fallback(int id, String url) =>
+      _recovered.read((id, url), () async {
+        try {
+          return await library('track_cover', {'id': id}) as String?;
+        } on MusicError {
+          return null;
+        }
+      }, keep: (value) => value != null && value != url);
 }

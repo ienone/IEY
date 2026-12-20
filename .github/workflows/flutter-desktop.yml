@@ -72,11 +72,11 @@ jobs:
           # Hosted runners may not have an audio output device.
           flutter test --no-pub -d ${{ matrix.target }} integration_test/catalog_test.dart \
             --name 'Folder import restores|Save and restore'
-      - name: Verify native media controls and storage settings
+      - name: Verify native media controls, storage settings and artwork recovery
         working-directory: flutter
         run: |
           # Linux runners need a fresh GTK application and D-Bus session per suite.
-          for suite in media storage; do
+          for suite in media storage artwork; do
             if [[ "$RUNNER_OS" == Linux ]]; then
               export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
               xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \

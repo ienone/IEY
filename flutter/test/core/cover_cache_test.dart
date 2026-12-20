@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/artwork.dart';
+import 'package:iey_flutter/core/cached_request.dart';
 import 'package:iey_flutter/core/cover_cache.dart';
 import 'package:iey_flutter/core/media/controls.dart';
 import 'package:iey_flutter/core/preferences.dart';
@@ -49,6 +50,29 @@ class _SettingsCache extends CoverCache {
 }
 
 void main() {
+  test(
+    'A failed or superseded cover lookup cannot poison the next lookup',
+    () async {
+      final requests = RequestCache<Uri, String?>(1);
+      Future<String?> read(Uri key, Future<String?> Function() get) =>
+          requests.read(key, get, keep: (value) => value != null);
+      final old = Completer<String?>();
+      final pending = read(_a, () => old.future);
+      expect(read(_a, () async => 'duplicate'), same(pending));
+      expect(await read(_b, () async => null), isNull);
+      expect(requests.contains(_b), isFalse);
+      await expectLater(
+        read(_b, () async => throw const FormatException()),
+        throwsFormatException,
+      );
+      expect(requests.contains(_b), isFalse);
+      expect(await read(_a, () async => 'new'), 'new');
+      old.complete(null);
+      expect(await pending, isNull);
+      expect(await read(_a, () async => 'duplicate'), 'new');
+    },
+  );
+
   test('Indexed artwork only accepts local track IDs and never file paths', () {
     for (final value in [
       'file:///example/item',

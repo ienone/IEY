@@ -8,6 +8,7 @@ import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/artwork.dart';
+import '../../core/cached_request.dart';
 import '../../core/cover_cache.dart';
 import '../../core/preferences.dart';
 import '../shell/page_deck.dart' show ArtworkPageSurface;
@@ -110,15 +111,17 @@ _Colors _resolve((List<int>, _Settings) input) {
 }
 
 class _Palettes {
-  static final samples = <Uri, Future<List<int>>>{};
-  static final colors = <(Uri, _Settings, String?), Future<_Colors?>>{};
+  static final samples = RequestCache<Uri, List<int>>(48);
+  static final colors = RequestCache<(Uri, _Settings, String?), _Colors?>(48);
   static Future<List<int>> sample(Uri source, CoverCache? disk) async {
     final public = CoverCache.accepts(source);
     final thumb = public ? source.replace(query: 'param=128y128') : source;
     for (final uri in {thumb, source}) {
       try {
         final data = await _read(uri, disk);
-        if (data != null) return await compute(_sample, data);
+        if (data == null) continue;
+        final seeds = await compute(_sample, data);
+        if (seeds.isNotEmpty) return seeds;
       } catch (_) {
         continue;
       }
@@ -127,10 +130,11 @@ class _Palettes {
   }
 
   static Future<List<int>> seedsFor(Uri source, [CoverCache? disk]) {
-    if (samples.length >= 48 && !samples.containsKey(source)) {
-      samples.remove(samples.keys.first);
-    }
-    return samples.putIfAbsent(source, () => sample(source, disk));
+    return samples.read(
+      source,
+      () => sample(source, disk),
+      keep: (seeds) => seeds.isNotEmpty,
+    );
   }
 
   static Future<_Colors?>? from(
@@ -149,17 +153,16 @@ class _Palettes {
       contrast: prefs?.get('contrast') == true,
     );
     final key = (source, settings, fallback);
-    if (colors.length >= 48 && !colors.containsKey(key)) {
-      colors.remove(colors.keys.first);
-    }
-    return colors.putIfAbsent(key, () async {
+    var primary = false;
+    return colors.read(key, () async {
       var seeds = await seedsFor(source, disk);
+      primary = seeds.isNotEmpty;
       if (seeds.isEmpty && fallback != null && fallback != cover) {
         final alt = artworkSource(fallback);
         if (alt != null) seeds = await seedsFor(alt, disk);
       }
       return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
-    });
+    }, keep: (value) => primary && value != null);
   }
 }
 
@@ -190,8 +193,7 @@ class TrackTone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context).colorScheme;
-    final future =
-        cachedOnly && !_Palettes.samples.containsKey(artworkSource(url))
+    final future = cachedOnly && !_Palettes.samples.contains(artworkSource(url))
         ? null
         : _Palettes.from(context, url);
     return FutureBuilder(

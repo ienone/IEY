@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,8 +7,9 @@ import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/ui/design/cover_image.dart';
 import 'package:iey_flutter/ui/settings/storage_settings.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'desktop_binding.dart';
 
 class _Files extends DesktopPlatform {
   _Files(this.root);
@@ -20,29 +20,7 @@ class _Files extends DesktopPlatform {
 }
 
 void main() {
-  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  // AppKit can turn on accessibility shortly after launching the runner.
-  // Let Flutter register that process-wide handle before the per-test count.
-  if (Platform.isMacOS) {
-    setUpAll(() async {
-      if (binding.platformDispatcher.semanticsEnabled) return;
-      final ready = Completer<void>();
-      void changed() {
-        if (!ready.isCompleted) ready.complete();
-      }
-
-      binding.addSemanticsEnabledListener(changed);
-      try {
-        // The host may also leave accessibility disabled.
-        await ready.future.timeout(
-          const Duration(seconds: 1),
-          onTimeout: () {},
-        );
-      } finally {
-        binding.removeSemanticsEnabledListener(changed);
-      }
-    });
-  }
+  initializeDesktopTests();
   testWidgets(
     'Desktop storage restores the cover limit and clears only its own files',
     (tester) async {

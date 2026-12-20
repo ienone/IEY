@@ -15,9 +15,10 @@ import 'package:iey_flutter/core/resume.dart';
 import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/player/seek_bar.dart';
 import 'package:iey_flutter/ui/shell/workspace.dart';
-import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart' show Slider;
 import 'package:qr_flutter/qr_flutter.dart';
+
+import 'desktop_binding.dart';
 
 // Four seconds of silent, mono 16-bit PCM exercise the real decoder and clock.
 Future<Track> fixture() async {
@@ -99,7 +100,7 @@ List<int> _withTags(Uint8List audio, String title, Uint8List cover) {
 }
 
 void main() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  initializeDesktopTests();
   test(
     'Anonymous catalog and audio output through the bundled Rust library',
     () async {
