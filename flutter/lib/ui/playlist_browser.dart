@@ -230,6 +230,16 @@ class _Categories extends StatefulWidget {
 }
 
 class _CategoryState extends State<_Categories> {
+  final tiles = <String, ExpansibleController>{};
+
+  @override
+  void dispose() {
+    for (final tile in tiles.values) {
+      tile.dispose();
+    }
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -251,40 +261,23 @@ class _CategoryState extends State<_Categories> {
           padding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
           child: Text('歌单分类', style: theme.textTheme.titleMedium),
         ),
-        Semantics(
-          selected: active == '全部',
-          inMutuallyExclusiveGroup: true,
-          child: Material(
-            color: active == '全部' ? c.primaryContainer : c.surfaceContainer,
-            borderRadius: BorderRadius.circular(18),
-            clipBehavior: Clip.antiAlias,
-            child: IeyInk(
-              onTap: () => widget.choose('全部'),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  spacing: 10,
-                  children: [
-                    Icon(
-                      Glyph.discover,
-                      size: 20,
-                      color: active == '全部'
-                          ? c.onPrimaryContainer
-                          : c.onSurface,
-                    ),
-                    Text(
-                      '全部歌单',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: active == '全部'
-                            ? c.onPrimaryContainer
-                            : c.onSurface,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        Material(
+          color: active == '全部' ? c.primaryContainer : c.surfaceContainer,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            selected: active == '全部',
+            onTap: () => widget.choose('全部'),
+            minTileHeight: 48,
+            minLeadingWidth: 20,
+            horizontalTitleGap: 10,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+            selectedColor: c.onPrimaryContainer,
+            iconColor: c.onSurface,
+            textColor: c.onSurface,
+            titleTextStyle: theme.textTheme.titleSmall,
+            leading: const Icon(Glyph.discover, size: 20),
+            title: const Text('全部歌单'),
           ),
         ),
         if (widget.error)
@@ -296,87 +289,61 @@ class _CategoryState extends State<_Categories> {
           ),
         for (final entry in groups.entries) ...[
           const SizedBox(height: 4),
-          Material(
-            borderRadius: BorderRadius.circular(14),
-            clipBehavior: Clip.antiAlias,
-            color: expanded == entry.key
-                ? c.surfaceContainerHighest
-                : c.surfaceContainer,
-            animationDuration: Duration.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  expanded: expanded == entry.key,
-                  child: IeyInk(
-                    onTap: () => setState(
-                      () =>
-                          browse.group = entry.key == expanded ? '' : entry.key,
-                    ),
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              entry.key,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: entry.key == owner
-                                    ? c.primary
-                                    : c.onSurface,
-                              ),
-                            ),
-                          ),
-                          RotatedBox(
-                            quarterTurns: entry.key == expanded ? 2 : 0,
-                            child: Icon(
-                              Glyph.down,
-                              size: 16,
-                              color: c.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+          ExpansionTile(
+            key: ValueKey(entry.key),
+            controller: tiles.putIfAbsent(entry.key, ExpansibleController.new),
+            initiallyExpanded: expanded == entry.key,
+            onExpansionChanged: (open) {
+              if (open) {
+                final previous = expanded;
+                setState(() => browse.group = entry.key);
+                if (previous != entry.key) tiles[previous]?.collapse();
+              } else if ((browse.group ?? expanded) == entry.key) {
+                setState(() => browse.group = '');
+              }
+            },
+            expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                ? AnimationStyle.noAnimation
+                : AnimationStyle(
+                    duration: MotionCurve.fast.duration,
+                    curve: MotionCurve.fast,
                   ),
-                ),
-                SpringProgress(
-                  active: entry.key == expanded,
-                  spring: Springs.expressiveFastSpatial,
-                  builder: (context, t, child) => t == 0
-                      ? const SizedBox.shrink()
-                      : ClipRect(
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            heightFactor: t,
-                            child: child,
-                          ),
-                        ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                    child: Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final tag in entry.value)
-                          SizedBox(
-                            height: 48,
-                            child: Center(
-                              widthFactor: 1,
-                              child: FilterChip(
-                                label: Text(tag['name']),
-                                showCheckmark: false,
-                                selected: active == tag['name'],
-                                onSelected: (_) => widget.choose(tag['name']),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+            minTileHeight: 48,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 14),
+            childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            expandedAlignment: Alignment.centerLeft,
+            backgroundColor: c.surfaceContainerHighest,
+            collapsedBackgroundColor: c.surfaceContainer,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
+            collapsedShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            clipBehavior: Clip.antiAlias,
+            title: Text(
+              entry.key,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: entry.key == owner ? c.primary : c.onSurface,
+              ),
+            ),
+            children: [
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final tag in entry.value)
+                    FilterChip(
+                      materialTapTargetSize: MaterialTapTargetSize.padded,
+                      visualDensity: VisualDensity.standard,
+                      label: Text(tag['name']),
+                      showCheckmark: false,
+                      selected: active == tag['name'],
+                      onSelected: (_) => widget.choose(tag['name']),
+                    ),
+                ],
+              ),
+            ],
           ),
         ],
       ],

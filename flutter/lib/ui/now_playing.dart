@@ -665,10 +665,7 @@ class _SkipButtonsState extends State<_SkipButtons>
         );
       },
       child: ActionButton(
-        onPressChange: (v) => (left ? widget.previous : widget.next).update(
-          WidgetState.pressed,
-          v,
-        ),
+        statesController: left ? widget.previous : widget.next,
         onPressed: inRoom && left ? null : () => widget.player.step(direction),
         tooltip: left
             ? '上一首'

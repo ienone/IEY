@@ -275,10 +275,26 @@ class ConnectedChoices<T extends Object> extends StatefulWidget {
 
 class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
   final scroll = ScrollController();
+  // Only the linked pair changes its neighbour's width on press.
+  final _linked = <int, WidgetStatesController>{};
   int? pressed;
+  WidgetStatesController linkedController(int index) =>
+      _linked.putIfAbsent(index, () {
+        final states = WidgetStatesController();
+        states.addListener(() {
+          final down = states.value.contains(WidgetState.pressed);
+          if (down != (pressed == index)) {
+            setState(() => pressed = down ? index : null);
+          }
+        });
+        return states;
+      });
 
   @override
   void dispose() {
+    for (final states in _linked.values) {
+      states.dispose();
+    }
     scroll.dispose();
     super.dispose();
   }
@@ -307,8 +323,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
   @override
   Widget build(BuildContext context) {
     final options = widget.choices.entries.toList();
-    final theme = Theme.of(context);
-    final c = theme.colorScheme;
+    final c = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return LayoutBuilder(
@@ -328,79 +343,63 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
           final item = options[i];
           final selected = widget.selected == item.key;
           final badge = widget.unread?.call(item.key) ?? 0;
-          final ink = !widget.enabled
-              ? c.onSurfaceVariant.withValues(alpha: .38)
-              : selected
-              ? c.onPrimary
-              : c.onSurfaceVariant;
-          final fill = !widget.enabled
-              ? c.onSurface.withValues(alpha: .10)
-              : selected
-              ? c.primary
-              : c.surfaceContainer;
+          final ink = selected ? c.onPrimary : c.onSurfaceVariant;
+          final fill = selected ? c.primary : c.surfaceContainer;
           const edge = Radius.circular(20);
           return Semantics(
-            selected: selected,
-            enabled: widget.enabled,
-            button: true,
             inMutuallyExclusiveGroup: true,
-            child: SpringValue(
-              target: pressed == i
-                  ? 4
-                  : selected
-                  ? 20
-                  : 8,
-              spring: Springs.expressiveFastSpatial,
+            selected: selected,
+            child: FilledButton(
+              isSelected: selected,
+              statesController: linked ? linkedController(i) : null,
+              onPressed: widget.enabled
+                  ? () {
+                      if (!selected) widget.onSelect(item.key);
+                    }
+                  : null,
+              style:
+                  FilledButton.styleFrom(
+                    foregroundColor: ink,
+                    backgroundColor: fill,
+                    textStyle: Theme.of(context).textTheme.labelLarge,
+                    disabledForegroundColor: c.onSurfaceVariant.withValues(
+                      alpha: .38,
+                    ),
+                    disabledBackgroundColor: c.onSurface.withValues(alpha: .10),
+                    minimumSize: const Size(40, 40),
+                    visualDensity: VisualDensity.standard,
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tight ? 4 : 10,
+                      vertical: 8,
+                    ),
+                  ).copyWith(
+                    shape: WidgetStateProperty.resolveWith((states) {
+                      final inner = Radius.circular(
+                        states.contains(WidgetState.pressed)
+                            ? 4
+                            : selected
+                            ? 20
+                            : 8,
+                      );
+                      return RoundedRectangleBorder(
+                        borderRadius: BorderRadius.horizontal(
+                          left: i == 0 ? edge : inner,
+                          right: i == options.length - 1 ? edge : inner,
+                        ),
+                      );
+                    }),
+                  ),
               child: Badge(
                 isLabelVisible: badge > 0,
                 offset: const Offset(5, -3),
                 child: Text(
                   item.value,
                   semanticsLabel: badge > 0 ? '${item.value}，$badge 条未读' : null,
-                  style: theme.textTheme.labelLarge?.copyWith(color: ink),
                   maxLines: 1,
                   softWrap: false,
                 ),
               ),
-              builder: (context, v, label) {
-                final inner = Radius.circular(v.clamp(0.0, 20.0));
-                final radius = BorderRadius.horizontal(
-                  left: i == 0 ? edge : inner,
-                  right: i == options.length - 1 ? edge : inner,
-                );
-                return IeyInk(
-                  accent: ink,
-                  borderRadius: radius,
-                  inset: const EdgeInsets.symmetric(vertical: 4),
-                  onTap: !widget.enabled
-                      ? null
-                      : () {
-                          if (!selected) widget.onSelect(item.key);
-                        },
-                  onHighlightChanged: (down) {
-                    if (down || pressed == i) {
-                      setState(() => pressed = down ? i : null);
-                    }
-                  },
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      color: fill,
-                    ),
-                    alignment: Alignment.center,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: tight ? 4 : 10,
-                      vertical: 8,
-                    ),
-                    child: label,
-                  ),
-                );
-              },
             ),
           );
         }

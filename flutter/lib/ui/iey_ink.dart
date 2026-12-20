@@ -9,8 +9,7 @@ import 'artwork_theme.dart' show artworkInkColor;
 import 'ripple.dart';
 
 /// The effect can occupy a smaller area than the pointer / accessibility target.
-/// These correspond to QuietIconButton, IeyMenuItem and InlineAction in Controls.kt.
-enum InkRegion { surface, quiet, menu, inline }
+enum InkRegion { surface, menu, inline }
 
 // Pointer downs arrive from the innermost target out. A nested control, even
 // when disabled, owns this part of the enclosing card or song row.
@@ -283,10 +282,7 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
 
   void _begin(Offset origin) {
     _requestCover();
-    final centered =
-        widget.centered ||
-        widget.region == InkRegion.quiet ||
-        widget.region == InkRegion.inline;
+    final centered = widget.centered || widget.region == InkRegion.inline;
     _motion.press(this, centered ? null : origin, reduced);
     _shape();
     widget.onHighlightChanged?.call(true);
@@ -676,14 +672,6 @@ class _InkLayer extends CustomPainter {
         } else {
           canvas.clipRect(bounds);
         }
-      case InkRegion.quiet:
-        area = Rect.fromCircle(
-          center: bounds.center,
-          radius: math.min(18, size.shortestSide / 2),
-        );
-        canvas.clipRRect(
-          RRect.fromRectAndRadius(area, const Radius.circular(18)),
-        );
       case InkRegion.menu:
         canvas.clipPath(
           const MenuFeedbackShape().getOuterPath(
@@ -764,37 +752,29 @@ class QuietIconButton extends StatelessWidget {
     final color = onPressed == null
         ? c.onSurface.withValues(alpha: .38)
         : foreground ?? (active ? c.primary : c.onSurface);
-    return Tooltip(
-      message: tooltip,
-      excludeFromSemantics: true,
-      child: Semantics(
-        label: tooltip,
-        button: true,
-        enabled: onPressed != null,
-        selected: isSelected,
-        child: IeyInk(
-          region: InkRegion.quiet,
-          onTap: onPressed,
-          child: SizedBox.square(
-            dimension: size,
-            child: Center(
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: selectedColor == null
-                    ? null
-                    : BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: selectedColor,
-                      ),
-                alignment: Alignment.center,
-                child: IconTheme.merge(
-                  data: IconThemeData(size: iconSize, color: color),
-                  child: active ? selectedIcon ?? icon : icon,
-                ),
-              ),
-            ),
+    // Keep the state layer smaller than the accessible pointer target.
+    final side = math.min(36.0, size);
+    return SizedBox.square(
+      dimension: size,
+      child: Center(
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          isSelected: isSelected,
+          selectedIcon: selectedIcon,
+          iconSize: iconSize,
+          style: IconButton.styleFrom(
+            backgroundColor: selectedColor ?? Colors.transparent,
+            foregroundColor: color,
+            disabledForegroundColor: c.onSurface.withValues(alpha: .38),
+            fixedSize: Size.square(side),
+            minimumSize: Size.square(side),
+            padding: EdgeInsets.zero,
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.padded,
+            shape: const CircleBorder(),
           ),
+          icon: icon,
         ),
       ),
     );

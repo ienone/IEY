@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'iey_ink.dart';
 import 'motion.dart';
 
 /// Desktop Action in Controls.kt. The quiet variant has its own smaller
@@ -15,7 +14,7 @@ class ActionButton extends StatefulWidget {
     this.ink,
     this.fill,
     this.corners,
-    this.onPressChange,
+    this.statesController,
     this.radio = false,
     this.selected = false,
     this.disabledFill,
@@ -26,7 +25,7 @@ class ActionButton extends StatefulWidget {
   final double size;
   final Color? ink, fill, disabledFill;
   final BorderRadius? corners;
-  final ValueChanged<bool>? onPressChange;
+  final WidgetStatesController? statesController;
   final bool radio, selected;
 
   @override
@@ -34,21 +33,11 @@ class ActionButton extends StatefulWidget {
 }
 
 class _ActionState extends State<ActionButton> {
-  bool pressed = false;
-
-  void press(bool value) {
-    if (pressed == value) return;
-    setState(() => pressed = value);
-    widget.onPressChange?.call(value);
-  }
-
+  WidgetStatesController? _local;
   @override
-  void didUpdateWidget(ActionButton old) {
-    super.didUpdateWidget(old);
-    if (pressed && widget.onPressed == null) {
-      pressed = false;
-      widget.onPressChange?.call(false);
-    }
+  void dispose() {
+    _local?.dispose();
+    super.dispose();
   }
 
   @override
@@ -56,7 +45,6 @@ class _ActionState extends State<ActionButton> {
     final c = Theme.of(context).colorScheme;
     final radio = widget.radio;
     final checked = widget.selected;
-    final enabled = widget.onPressed != null;
     final ink =
         widget.ink ?? (radio && checked ? c.onPrimary : c.onSecondaryContainer);
     final fill =
@@ -66,68 +54,57 @@ class _ActionState extends State<ActionButton> {
                   ? c.primary
                   : c.onSecondaryContainer.withValues(alpha: .10)
             : c.secondaryContainer.withValues(alpha: .88));
-    final from = widget.corners ?? BorderRadius.circular(widget.size / 2);
-    final to = BorderRadius.circular(radio ? 14 : 8);
-    final surface = SpringProgress(
-      active: pressed || checked,
-      spring: radio
-          ? Springs.expressiveFastSpatial
-          : Springs.expressiveDefaultEffects,
-      rebound: radio,
-      child: IconTheme.merge(
-        data: IconThemeData(
-          size: radio ? 24 : widget.size * .48,
-          color: enabled
-              ? ink
-              : (radio ? c.onSecondaryContainer : c.onSurface).withValues(
+    final normal = widget.corners ?? BorderRadius.circular(widget.size / 2);
+    final controller =
+        widget.statesController ??
+        (radio ? (_local ??= WidgetStatesController()) : null);
+    final button = IconButton.filledTonal(
+      statesController: controller,
+      tooltip: widget.tooltip,
+      onPressed: widget.onPressed,
+      isSelected: checked ? true : null,
+      iconSize: radio ? 24 : widget.size * .48,
+      style:
+          IconButton.styleFrom(
+            fixedSize: Size.square(widget.size),
+            minimumSize: Size.square(widget.size),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: ink,
+            backgroundColor: fill,
+            disabledForegroundColor:
+                (radio ? c.onSecondaryContainer : c.onSurface).withValues(
                   alpha: .38,
                 ),
-        ),
-        child: widget.icon,
-      ),
-      builder: (context, amount, icon) {
-        final corners = BorderRadius.lerp(from, to, amount)!;
-        return IeyInk(
-          onTap: widget.onPressed,
-          onHighlightChanged: press,
-          accent: ink,
-          borderRadius: corners,
-          child: Container(
-            width: widget.size,
-            height: widget.size,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: corners,
-              color: enabled || radio
-                  ? fill
-                  : widget.disabledFill ?? c.onSurface.withValues(alpha: .1),
+            disabledBackgroundColor: radio
+                ? fill
+                : widget.disabledFill ?? c.onSurface.withValues(alpha: .1),
+            padding: EdgeInsets.zero,
+          ).copyWith(
+            shape: WidgetStateProperty.resolveWith(
+              (states) => RoundedRectangleBorder(
+                borderRadius: checked || states.contains(WidgetState.pressed)
+                    ? BorderRadius.circular(radio ? 14 : 8)
+                    : normal,
+              ),
             ),
-            child: icon,
           ),
-        );
-      },
+      icon: widget.icon,
     );
-    return Tooltip(
-      message: widget.tooltip,
-      excludeFromSemantics: true,
-      child: Semantics(
-        label: widget.tooltip,
-        button: true,
-        enabled: enabled,
-        selected: checked ? true : null,
-        child: radio
-            ? SpringProgress(
-                active: pressed,
-                spring: Springs.expressiveFastSpatial,
-                rebound: true,
-                child: surface,
-                builder: (_, amount, button) => Transform.scale(
-                  scale: 1 - amount * .10,
-                  transformHitTests: false,
-                  child: button,
-                ),
-              )
-            : surface,
+    if (!radio) return button;
+    return ValueListenableBuilder(
+      valueListenable: controller!,
+      child: button,
+      builder: (_, states, child) => SpringProgress(
+        active: states.contains(WidgetState.pressed),
+        spring: Springs.expressiveFastSpatial,
+        rebound: true,
+        builder: (_, amount, button) => Transform.scale(
+          scale: 1 - amount * .10,
+          transformHitTests: false,
+          child: button,
+        ),
+        child: child,
       ),
     );
   }

@@ -17,7 +17,7 @@ import 'bookmark.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
 import 'moving_label.dart';
-import 'motion.dart';
+import 'facet_tabs.dart';
 import 'record_page.dart';
 import 'search.dart';
 import 'track_row.dart';
@@ -566,70 +566,17 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                       child: LayoutBuilder(
                         builder: (_, box) {
                           final tight = box.maxWidth < 290 * scale;
-                          return SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              spacing: tight ? 2 : 8,
-                              children: [
-                                for (final tab in ArtistSection.values)
-                                  Semantics(
-                                    selected: tab == active,
-                                    button: true,
-                                    child: IeyInk(
-                                      onTap: () => select(tab),
-                                      borderRadius: BorderRadius.circular(10),
-                                      child: Padding(
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: tight ? 4 : 8,
-                                        ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            ConstrainedBox(
-                                              constraints: const BoxConstraints(
-                                                minHeight: 44,
-                                              ),
-                                              child: Center(
-                                                child: Text(
-                                                  tab.label,
-                                                  style:
-                                                      (tight
-                                                              ? t
-                                                                    .textTheme
-                                                                    .titleMedium
-                                                              : t
-                                                                    .textTheme
-                                                                    .titleLarge)
-                                                          ?.copyWith(
-                                                            color: tab == active
-                                                                ? c.onSurface
-                                                                : c.onSurfaceVariant,
-                                                          ),
-                                                ),
-                                              ),
-                                            ),
-                                            SpringProgress(
-                                              active: tab == active,
-                                              spring:
-                                                  Springs.expressiveFastSpatial,
-                                              rebound: true,
-                                              builder: (_, t, _) => Container(
-                                                width: math.max(0, 34 * t),
-                                                height: 4,
-                                                decoration: BoxDecoration(
-                                                  color: c.primary,
-                                                  borderRadius:
-                                                      BorderRadius.circular(2),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                          return FacetTabs(
+                            {
+                              for (final tab in ArtistSection.values)
+                                tab: tab.label,
+                            },
+                            active,
+                            select,
+                            labelStyle: tight
+                                ? t.textTheme.titleMedium
+                                : t.textTheme.titleLarge,
+                            labelPadding: tight ? 5 : 12,
                           );
                         },
                       ),

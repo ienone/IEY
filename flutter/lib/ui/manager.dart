@@ -12,7 +12,6 @@ import 'moving_label.dart';
 import 'playlist_destination.dart';
 import 'shelf.dart';
 import 'workspace.dart';
-import 'iey_ink.dart';
 
 enum PlaylistChange { edited, deleted }
 
@@ -215,39 +214,27 @@ class _ManagerState extends State<PlaylistManager> {
                 key: ValueKey(id),
                 children: [
                   Expanded(
-                    child: IeyInk(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: busy ? null : pick,
-                      child: Row(
-                        children: [
-                          Checkbox(
-                            value: checked,
-                            onChanged: busy ? null : (_) => pick(),
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  MovingLabel(
-                                    song.title,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                    hoverOnly: true,
-                                  ),
-                                  MovingLabel(
-                                    song.artist,
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: c.onSurfaceVariant),
-                                    hoverOnly: true,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
+                    child: CheckboxListTile(
+                      value: checked,
+                      onChanged: busy ? null : (_) => pick(),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      horizontalTitleGap: 0,
+                      minTileHeight: 54,
+                      minVerticalPadding: 8,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      title: MovingLabel(
+                        song.title,
+                        style: Theme.of(context).textTheme.titleSmall,
+                        hoverOnly: true,
+                      ),
+                      subtitle: MovingLabel(
+                        song.artist,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: c.onSurfaceVariant),
+                        hoverOnly: true,
                       ),
                     ),
                   ),

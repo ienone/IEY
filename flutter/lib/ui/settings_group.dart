@@ -4,7 +4,6 @@ import 'glyph.dart';
 import 'iey_menu.dart';
 
 import '../core/preferences.dart';
-import 'iey_ink.dart';
 import 'motion.dart';
 
 /// Profile.kt groups adjacent list items. Resolve the outside corners only
@@ -78,15 +77,18 @@ class _SegmentSurface extends StatefulWidget {
 }
 
 class _SegmentState extends State<_SegmentSurface> {
-  bool pressed = false, focused = false, hovered = false;
+  final states = WidgetStatesController();
 
-  void press(bool value) => setState(() => pressed = value);
-  void hover(bool value) => setState(() => hovered = value);
-  void focus(bool value) {
-    if (mounted) setState(() => focused = value);
+  @override
+  void dispose() {
+    states.dispose();
+    super.dispose();
   }
 
-  BorderRadius get corners {
+  BorderRadius corners(Set<WidgetState> active) {
+    final pressed = active.contains(WidgetState.pressed);
+    final focused = active.contains(WidgetState.focused);
+    final hovered = active.contains(WidgetState.hovered);
     final single = widget.first && widget.last;
     if (pressed) return BorderRadius.circular(single ? 20 : 16);
     // For checked switches Profile.kt sets selectedShape to the resting shape.
@@ -104,19 +106,23 @@ class _SegmentState extends State<_SegmentSurface> {
   @override
   Widget build(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surfaceContainerHigh;
-    return TweenAnimationBuilder<BorderRadius?>(
-      tween: BorderRadiusTween(end: corners),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : MotionCurve.fast.duration,
-      curve: MotionCurve.fast,
+    return ValueListenableBuilder(
+      valueListenable: states,
       child: widget.child,
-      builder: (context, radius, child) => Material(
-        color: surface,
-        animationDuration: Duration.zero,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        child: child,
+      builder: (_, active, row) => TweenAnimationBuilder<BorderRadius?>(
+        tween: BorderRadiusTween(end: corners(active)),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : MotionCurve.fast.duration,
+        curve: MotionCurve.fast,
+        child: row,
+        builder: (context, radius, child) => Material(
+          color: surface,
+          animationDuration: Duration.zero,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
       ),
     );
   }
@@ -139,48 +145,28 @@ class SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
-    final surface = context.findAncestorStateOfType<_SegmentState>();
-    return IeyInk(
-      onTap: onTap,
-      onHighlightChanged: surface?.press,
-      onHover: surface?.hover,
-      onFocusChange: surface?.focus,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        constraints: BoxConstraints(minHeight: detail == null ? 56 : 64),
-        child: IconTheme.merge(
-          data: IconThemeData(color: c.onSurfaceVariant, size: 22),
-          child: Row(
-            spacing: 12,
-            children: [
-              if (icon != null) Icon(icon),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: t.textTheme.bodyLarge),
-                    if (detail != null)
-                      Text(
-                        detail!,
-                        style: t.textTheme.bodyMedium?.copyWith(
-                          color: c.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (trailing != null)
-                DefaultTextStyle(
-                  style: t.textTheme.bodyMedium!.copyWith(
-                    color: c.onSurfaceVariant,
-                  ),
-                  child: trailing!,
-                ),
-            ],
-          ),
-        ),
+    return ListTile(
+      statesController: context
+          .findAncestorStateOfType<_SegmentState>()
+          ?.states,
+      title: Text(label),
+      subtitle: detail == null ? null : Text(detail!),
+      titleTextStyle: t.textTheme.bodyLarge,
+      subtitleTextStyle: t.textTheme.bodyMedium?.copyWith(
+        color: c.onSurfaceVariant,
       ),
+      leadingAndTrailingTextStyle: t.textTheme.bodyMedium?.copyWith(
+        color: c.onSurfaceVariant,
+      ),
+      leading: icon == null ? null : Icon(icon, size: 22),
+      iconColor: c.onSurfaceVariant,
+      minLeadingWidth: 22,
+      horizontalTitleGap: 12,
+      minTileHeight: detail == null ? 56 : 64,
+      minVerticalPadding: 8,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      onTap: onTap,
+      trailing: trailing,
     );
   }
 }
@@ -198,21 +184,16 @@ class SettingSwitch extends StatelessWidget {
   final bool value;
   final ValueChanged<bool> change;
   @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: SettingsRow(
-      label,
-      detail: detail,
-      onTap: () => change(!value),
-      trailing: ExcludeFocus(
-        child: IgnorePointer(
-          child: Switch(
-            value: value,
-            onChanged: change,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => SwitchListTile(
+    statesController: context.findAncestorStateOfType<_SegmentState>()?.states,
+    value: value,
+    onChanged: change,
+    title: Text(label),
+    subtitle: detail == null ? null : Text(detail!),
+    minTileHeight: detail == null ? 56 : 64,
+    minVerticalPadding: 8,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
 }
 
