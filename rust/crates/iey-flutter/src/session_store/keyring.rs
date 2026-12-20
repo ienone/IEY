@@ -1,4 +1,4 @@
-//! The file contains only a random reference. A fresh item for each
+//! A keyring-backed file contains only a random reference. A fresh item for each
 //! candidate prevents a cancelled scan from replacing the active login.
 use std::io::{self, Write};
 
@@ -15,49 +15,20 @@ pub fn stage(file: &mut impl Write, data: &str) -> io::Result<super::Retired> {
     getrandom::fill(&mut bytes).map_err(|_| io::Error::other("session identifier"))?;
     let id = format!("{:032x}", u128::from_le_bytes(bytes));
     let marker = format!("{PREFIX}{id}");
-    file.write_all(marker.as_bytes())?;
     backend::set(&id, data)?;
-    Ok(super::Retired {
-        marker: Some(marker),
-    })
+    let candidate = super::Retired {
+        marker: Some(marker.clone()),
+    };
+    file.write_all(marker.as_bytes())?;
+    Ok(candidate)
 }
 
 pub use backend::{get, remove};
 
-#[cfg(not(test))]
-mod backend {
-    use security_framework::passwords::{
-        delete_generic_password, generic_password, set_generic_password, PasswordOptions,
-    };
-    use security_framework_sys::base::errSecItemNotFound;
-    use std::io;
-
-    const SERVICE: &str = "studio.iey.music.session";
-
-    pub fn get(id: &str) -> io::Result<Option<String>> {
-        let options = PasswordOptions::new_generic_password(SERVICE, id);
-        match generic_password(options) {
-            Ok(bytes) => String::from_utf8(bytes)
-                .map(Some)
-                .map_err(|_| io::ErrorKind::InvalidData.into()),
-            Err(e) if e.code() == errSecItemNotFound => Ok(None),
-            Err(e) => Err(io::Error::from_raw_os_error(e.code())),
-        }
-    }
-
-    pub fn set(id: &str, data: &str) -> io::Result<()> {
-        set_generic_password(SERVICE, id, data.as_bytes())
-            .map_err(|e| io::Error::from_raw_os_error(e.code()))
-    }
-
-    pub fn remove(id: &str) {
-        if let Err(e) = delete_generic_password(SERVICE, id) {
-            if e.code() != errSecItemNotFound {
-                eprintln!("IEY: unable to remove retired keychain item ({})", e.code());
-            }
-        }
-    }
-}
+#[cfg(all(target_os = "macos", not(test)))]
+use super::macos as backend;
+#[cfg(all(target_os = "linux", not(test)))]
+use super::secret_service as backend;
 
 #[cfg(test)]
 mod backend {
@@ -69,10 +40,16 @@ mod backend {
 
     thread_local! {
         static ITEMS: RefCell<HashMap<String, String>> = RefCell::default();
+        #[cfg(target_os = "linux")]
+        pub(super) static UNAVAILABLE: Cell<bool> = const { Cell::new(false) };
         pub(super) static LOCKED: Cell<bool> = const { Cell::new(false) };
     }
 
     fn accessible() -> io::Result<()> {
+        #[cfg(target_os = "linux")]
+        if UNAVAILABLE.get() {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         if LOCKED.get() {
             return Err(io::Error::from_raw_os_error(-25308));
         }
@@ -151,6 +128,33 @@ mod tests {
         drop(next);
         assert_eq!(backend::count(), 1);
         assert_eq!(read(dir).unwrap().as_deref(), Some("first"));
+        drop(remove(dir).unwrap());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn absent_service_keeps_the_file_store_but_cannot_replace_a_keyring_login() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join("session");
+        backend::UNAVAILABLE.set(true);
+        let raw = r#"{"fixture":true}"#;
+        stage(dir, raw).unwrap().publish(dir).unwrap();
+        assert_eq!(read(dir).unwrap().as_deref(), Some(raw));
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let mut late = stage(dir, raw).unwrap();
+        backend::UNAVAILABLE.set(false);
+        stage(dir, "protected").unwrap().publish(dir).unwrap();
+        assert!(late.publish(dir).is_err());
+        backend::UNAVAILABLE.set(true);
+        assert!(read(dir).is_err());
+        assert!(stage(dir, raw).is_err());
+        backend::UNAVAILABLE.set(false);
+        assert_eq!(read(dir).unwrap().as_deref(), Some("protected"));
         drop(remove(dir).unwrap());
     }
 

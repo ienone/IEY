@@ -16,6 +16,13 @@ fn storage_error(error: io::Error) -> BridgeError {
         "本机登录信息不可用，请重新登录"
     } else if cfg!(target_os = "macos") && error.raw_os_error().is_some_and(|code| code < 0) {
         "无法访问钥匙串，请解锁或允许 IEY 访问后重试"
+    } else if cfg!(target_os = "linux") && error.kind() == io::ErrorKind::Unsupported {
+        "找不到系统密钥环，请启用后重试"
+    } else if cfg!(target_os = "linux")
+        && error.get_ref().is_some()
+        && error.kind() == io::ErrorKind::PermissionDenied
+    {
+        "无法访问系统密钥环，请解锁或允许 IEY 访问后重试"
     } else {
         STORAGE
     };

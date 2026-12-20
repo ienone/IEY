@@ -22,12 +22,12 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 | 目标 | 额外工具 | 本地试包 |
 | --- | --- | --- |
 | macOS arm64 | Xcode | `./scripts/package-trial.sh --macos` |
-| Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 开发包、dpkg | `./scripts/package-trial.sh --linux` |
+| Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 和 libsecret 开发包、dpkg | `./scripts/package-trial.sh --linux` |
 | Windows x64 | Git Bash、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
 
 在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
 
-[平台适配](lib/core/desktop_platform.dart) 在各系统的应用数据目录保存偏好和本地曲库。三端共用 Rust 播放检查点，队列和进度按账号分开存储，恢复时校验修订号。macOS 把登录凭据保存在钥匙串，应用目录只保存随机引用。钥匙串锁定时可解锁后重试，或继续以游客身份使用。Windows 使用当前用户的 DPAPI，Linux 使用仅当前用户可读写的文件。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。
+[平台适配](lib/core/desktop_platform.dart) 在各系统的应用数据目录保存偏好和本地曲库。三端共用 Rust 播放检查点，队列和进度按账号分开存储，恢复时校验修订号。macOS 把登录凭据保存在钥匙串，应用目录只保存随机引用。钥匙串锁定时可解锁后重试，或继续以游客身份使用。Windows 使用当前用户的 DPAPI。Linux 通过 libsecret 访问系统密钥环。仅当 D-Bus 确认未安装 Secret Service 且没有密钥环登录记录时，才使用权限为 `0600` 的私有文件。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。
 
 「设置 → 关于」会按当前系统和 CPU 架构匹配正式版安装包。缺少匹配包时可从对应的 GitHub 发布页查看其他下载。
 
@@ -46,7 +46,7 @@ flutter test integration_test/storage_test.dart -d macos
 flutter build macos --release
 ```
 
-Linux 的系统媒体测试需要 `playerctl`、会话 D-Bus 和可用的音频输出。可在隔离会话中运行 `dbus-run-session -- flutter test -d linux integration_test/media_test.dart`。
+Linux 的系统密钥环测试使用临时用户目录与独立 D-Bus 会话，见 [test-linux-keyring.sh](../rust/test-linux-keyring.sh)。Linux 的系统媒体测试需要 `playerctl`、会话 D-Bus 和可用的音频输出。可在隔离会话中运行 `dbus-run-session -- flutter test -d linux integration_test/media_test.dart`。
 
 公开曲库测试使用播放器内部静音验证在线播放，以临时 WAV 测试本地解码、定位与切歌，并验证二维码生成和取消。以下测试需要本机已有登录态、非空的收藏和播放记录。它检查首页、调频、歌单广场、个人音乐库与歌单批量选择，静音播放收藏歌曲并验证侧栏、校时、主题及搜索，不提交收藏、歌单、评论或私信修改。
 

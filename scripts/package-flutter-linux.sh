@@ -43,7 +43,8 @@ Package: iey
 Version: $debian
 Architecture: $arch
 Maintainer: IEY <ienone@users.noreply.github.com>
-Depends: libgtk-3-0, libstdc++6, libasound2 | libasound2t64, xdg-utils
+Depends: libgtk-3-0, libsecret-1-0, libstdc++6, libasound2 | libasound2t64, xdg-utils
+Suggests: gnome-keyring
 Description: IEY music player
 CONTROL
 file="$stage/IEY-$version-Ubuntu-$arch.deb"

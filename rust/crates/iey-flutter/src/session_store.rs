@@ -6,11 +6,15 @@ use std::io::Write;
 use std::{fs, io, path::Path};
 use tempfile::NamedTempFile;
 
-#[cfg(target_os = "macos")]
-mod keychain;
+#[cfg(unix)]
+mod keyring;
+#[cfg(all(target_os = "macos", not(test)))]
+mod macos;
+#[cfg(target_os = "linux")]
+mod secret_service;
 
 #[cfg(unix)]
-fn read_file(directory: &Path) -> io::Result<Option<String>> {
+fn read_file(directory: &Path, marker_only: bool) -> io::Result<Option<String>> {
     use std::{
         io::Read,
         os::unix::fs::{MetadataExt, OpenOptionsExt},
@@ -27,8 +31,7 @@ fn read_file(directory: &Path) -> io::Result<Option<String>> {
     if !meta.is_file() || meta.mode() & 0o777 != 0o600 || meta.uid() != unsafe { libc::geteuid() } {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    #[cfg(target_os = "macos")]
-    if meta.len() != keychain::MARKER_BYTES {
+    if marker_only && meta.len() != keyring::MARKER_BYTES {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut bytes = String::new();
@@ -36,65 +39,75 @@ fn read_file(directory: &Path) -> io::Result<Option<String>> {
     Ok(Some(bytes))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 pub fn read(directory: &Path) -> io::Result<Option<String>> {
-    read_file(directory)
-}
-
-#[cfg(target_os = "macos")]
-pub fn read(directory: &Path) -> io::Result<Option<String>> {
-    let Some(marker) = read_file(directory)? else {
+    let Some(marker) = read_file(directory, cfg!(target_os = "macos"))? else {
         return Ok(None);
     };
-    let account = keychain::account(&marker).ok_or(io::ErrorKind::InvalidData)?;
-    keychain::get(account)
+    #[cfg(target_os = "linux")]
+    if marker.starts_with('{') {
+        return Ok(Some(marker));
+    }
+    let account = keyring::account(&marker).ok_or(io::ErrorKind::InvalidData)?;
+    keyring::get(account)
 }
 
 // Drop outside AUTH even when the challenge expires or commit fails. A
 // cancelled login owns its candidate. After commit it owns the old item.
 #[derive(Default)]
 pub struct Retired {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     marker: Option<String>,
 }
 
 impl Drop for Retired {
     fn drop(&mut self) {
-        #[cfg(target_os = "macos")]
-        if let Some(id) = self.marker.as_deref().and_then(keychain::account) {
-            keychain::remove(id);
+        #[cfg(unix)]
+        if let Some(id) = self.marker.as_deref().and_then(keyring::account) {
+            keyring::remove(id);
         }
     }
 }
 
 pub struct Pending {
     file: Option<NamedTempFile>,
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     retired: Retired,
 }
 
 pub fn stage(directory: &Path, data: &str) -> io::Result<Pending> {
     prepare(directory)?;
     let mut pending = NamedTempFile::new_in(directory)?;
-    #[cfg(target_os = "macos")]
-    let retired = keychain::stage(&mut pending, data)?;
-    #[cfg(target_os = "linux")]
-    pending.write_all(data.as_bytes())?;
+    #[cfg(unix)]
+    let retired = match keyring::stage(&mut pending, data) {
+        // Only retain private-file storage on Linux desktops where D-Bus
+        // reports no Secret Service. Denials and timeouts must fail.
+        #[cfg(target_os = "linux")]
+        Err(error)
+            if error.kind() == io::ErrorKind::Unsupported
+                && previous_marker(directory)?.is_none() =>
+        {
+            pending.write_all(data.as_bytes())?;
+            Retired::default()
+        }
+        other => other?,
+    };
     #[cfg(windows)]
     pending.write_all(&protect(data.as_bytes(), true)?)?;
     pending.as_file().sync_all()?;
     Ok(Pending {
         file: Some(pending),
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         retired,
     })
 }
 
 // An explicit login can replace an unreadable marker. Never use malformed
 // local data as a keychain account, including when retiring an old entry.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn previous_marker(directory: &Path) -> io::Result<Option<String>> {
-    match read_file(directory) {
+    match read_file(directory, true) {
+        Ok(marker) => Ok(marker.filter(|m| keyring::account(m).is_some())),
         Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(None),
         result => result,
     }
@@ -102,14 +115,20 @@ fn previous_marker(directory: &Path) -> io::Result<Option<String>> {
 
 impl Pending {
     pub fn publish(&mut self, directory: &Path) -> io::Result<()> {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         let previous = previous_marker(directory)?;
+        // Do not downgrade an existing keyring session even if another
+        // instance installed a marker while our login was in progress.
+        #[cfg(target_os = "linux")]
+        if previous.is_some() && self.retired.marker.is_none() {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         self.file
             .take()
             .ok_or(io::ErrorKind::InvalidInput)?
             .persist(directory.join("session"))
             .map_err(|e| e.error)?;
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         {
             self.retired.marker = previous;
         }
@@ -118,14 +137,14 @@ impl Pending {
 }
 
 pub fn remove(directory: &Path) -> io::Result<Retired> {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     let marker = previous_marker(directory)?;
     match fs::remove_file(directory.join("session")) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
     Ok(Retired {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         marker,
     })
 }

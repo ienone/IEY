@@ -5,6 +5,8 @@
 - [iey-ffi](crates/iey-ffi/src/) 为 Android 提供 UniFFI 绑定。
 - [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求通过 JSON 返回数据或分类错误。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
 
+在 Linux 上构建 `iey-flutter` 需要 `libsecret-1-dev`。安装 GNOME Keyring 和 D-Bus 后，可运行 [test-linux-keyring.sh](test-linux-keyring.sh) 测试密钥环读写和服务缺失两种路径。
+
 从 `rust/` 运行以下命令。
 
 ```sh
