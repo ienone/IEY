@@ -191,7 +191,7 @@ class RecordVisit extends ChangeNotifier {
     try {
       if (detail == null) {
         final data = album
-            ? await library('album', {'id': id}) as Json
+            ? await session.request('album', {'id': id}) as Json
             : await session.firstPage(id);
         if (epoch != _epoch) return;
         final songs = tracks(data['tracks']);
@@ -215,7 +215,9 @@ class RecordVisit extends ChangeNotifier {
         final limit = full ? 500 : (wanted - offset).clamp(1, 500);
         final ids = _ids.skip(offset).take(limit).toList();
         if (ids.isEmpty) throw const MusicError('曲目加载失败');
-        final page = tracks(await library('playlist_songs', {'ids': ids}));
+        final page = tracks(
+          await session.request('playlist_songs', {'ids': ids}),
+        );
         if (epoch != _epoch) return;
         if (page.isEmpty) throw const MusicError('曲目加载失败');
         tracksLoaded = [...tracksLoaded, ...page];

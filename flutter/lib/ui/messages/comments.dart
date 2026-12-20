@@ -291,9 +291,8 @@ class _CommentCard extends StatelessWidget {
   final bool parent;
 
   Future<void> like(BuildContext context) async {
-    final w = Workspace.of(context);
     while (context.mounted) {
-      if (await data.submit(w.session, item.liked ? 'unlike' : 'like', item)) {
+      if (await data.submit(item.liked ? 'unlike' : 'like', item)) {
         return;
       }
       if (!context.mounted || !await _confirm(context, '更新点赞失败', '重试')) return;
@@ -324,11 +323,7 @@ class _CommentCard extends StatelessWidget {
       ).then((v) => v == true);
   Future<void> remove(BuildContext context) async {
     if (!await _confirm(context, '删除这条评论？', '删除') || !context.mounted) return;
-    final success = await data.submit(
-      Workspace.of(context).session,
-      'delete',
-      item,
-    );
+    final success = await data.submit('delete', item);
     if (!success && context.mounted) message(context, '未能确认操作结果，请检查评论');
   }
 
@@ -604,7 +599,6 @@ class _InlineEditorState extends State<_InlineEditor> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data, draft = widget.draft, target = draft.target;
-    final session = Workspace.of(context).session;
     final t = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -650,7 +644,7 @@ class _InlineEditorState extends State<_InlineEditor> {
               FilledButton(
                 onPressed: d.busy || draft.text.trim().isEmpty
                     ? null
-                    : () => d.submit(session, 'post', target),
+                    : () => d.submit('post', target),
                 child: Text(target == null ? '发布' : '发送'),
               ),
             ],

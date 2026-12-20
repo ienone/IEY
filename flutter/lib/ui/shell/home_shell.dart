@@ -471,7 +471,7 @@ class _HomeState extends State<Home> {
     final id = (inspected ?? player.track)?.id;
     if (dock != 'comments' || id == null || id == discussion?.song) return;
     discussion?.dispose();
-    discussion = Discussion(id);
+    discussion = Discussion(id, session);
   }
 
   Track? inspected;

@@ -24,7 +24,8 @@ class SongComment {
 }
 
 class CommentFeed extends ChangeNotifier {
-  CommentFeed(this.id, {this.latest = false, this.parent});
+  CommentFeed(this.id, this._request, {this.latest = false, this.parent});
+  final SessionRequest _request;
   final int id;
   final bool latest;
   final int? parent;
@@ -52,7 +53,7 @@ class CommentFeed extends ChangeNotifier {
     notifyListeners();
     try {
       while (true) {
-        final data = await library('comments', {
+        final data = await _request('comments', {
           'id': id,
           'latest': latest,
           'parent': parent,
@@ -121,7 +122,9 @@ class CommentDraft {
 /// One song owns the current thread and its draft per reply target, even while
 /// the sidebar switches to lyrics or a profile is being viewed.
 class Discussion extends ChangeNotifier {
-  Discussion(this.song) : main = CommentFeed(song)..load();
+  Discussion(this.song, this._session)
+    : main = CommentFeed(song, _session.request)..load();
+  final Session _session;
   final int song;
   CommentFeed main;
   CommentFeed? replies;
@@ -146,7 +149,7 @@ class Discussion extends ChangeNotifier {
     if (main.latest == latest || busy) return;
     _collapse();
     main.dispose();
-    main = CommentFeed(song, latest: latest)..load();
+    main = CommentFeed(song, _session.request, latest: latest)..load();
     notifyListeners();
   }
 
@@ -157,7 +160,7 @@ class Discussion extends ChangeNotifier {
     _root = target;
     replies = target == null
         ? null
-        : (CommentFeed(song, parent: target.id)..load());
+        : (CommentFeed(song, _session.request, parent: target.id)..load());
     notifyListeners();
   }
 
@@ -197,12 +200,8 @@ class Discussion extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> submit(
-    Session session,
-    String action,
-    SongComment? target,
-  ) async {
-    if (busy) return false;
+  Future<bool> submit(String action, SongComment? target) async {
+    if (_disposed || busy) return false;
     final sending = action == 'post', draft = editor;
     final text = sending ? draft?.text ?? '' : '';
     if (sending && text.trim().isEmpty) return false;
@@ -210,7 +209,7 @@ class Discussion extends ChangeNotifier {
     if (sending) draft?.failed = false;
     notifyListeners();
     try {
-      await session.change('comment', {
+      await _session.change('comment', {
         'id': song,
         'comment': target?.id,
         'action': action,

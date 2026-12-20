@@ -235,6 +235,9 @@ class Mailbox extends ChangeNotifier {
   }
 
   void loadMore() {
+    if (_closed || !_open || !_active) return;
+    final view = page(peer?.id ?? tab);
+    if (view.loading || !view.more) return;
     _watch(older: true);
     notifyListeners();
   }
@@ -247,7 +250,7 @@ class Mailbox extends ChangeNotifier {
   Future<void> _badges(int ticket) async {
     Json data;
     try {
-      data = await library('counts') as Json;
+      data = await session.request('counts', const {}) as Json;
     } on MusicError {
       data = {};
     }
@@ -265,13 +268,14 @@ class Mailbox extends ChangeNotifier {
       },
     });
     if (verify && !_open) {
+      Json? contacts;
       try {
-        final contacts = await _request(InboxTab.private, null, -1);
-        if (ticket != _generation) return;
-        _accept(InboxTab.private, contacts, false);
+        contacts = await _request(InboxTab.private, null, -1);
       } on MusicError {
         // Keep the last contact list when an opportunistic refresh fails.
       }
+      if (ticket != _generation) return;
+      if (contacts != null) _accept(InboxTab.private, contacts, false);
     }
     if (!_open) {
       _timer = Timer(const Duration(seconds: 90), () => _badges(ticket));
@@ -280,7 +284,7 @@ class Mailbox extends ChangeNotifier {
   }
 
   Future<Json> _request(InboxTab section, Contact? contact, int cursor) async =>
-      await library('inbox', {
+      await session.request('inbox', {
         'kind': contact == null ? section.name : 'history',
         'peer': contact?.id ?? 0,
         'cursor': cursor,
@@ -373,6 +377,7 @@ class Mailbox extends ChangeNotifier {
   }
 
   Future<void> sendMessage(Contact target) async {
+    if (_closed) return;
     final view = page(target.id);
     final text = view.draft.trim();
     if (view.sending || text.isEmpty) return;
