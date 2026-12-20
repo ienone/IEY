@@ -17,8 +17,21 @@ const projectPages = {
 };
 
 abstract class DesktopPlatform {
-  late final Future<Json> _info = send({'op': 'desktop_info'})
-      .then((value) => value as Json);
+  Future<Json>? _pendingInfo;
+  Future<Json> get _info => _pendingInfo ??= _loadInfo();
+
+  Future<Json> _loadInfo() async {
+    try {
+      return await send({'op': 'desktop_info'}) as Json;
+    } on MusicError catch (error) {
+      _pendingInfo = null;
+      throw PlatformException(
+        code: error.kind ?? 'storage',
+        message: error.message,
+      );
+    }
+  }
+
   Future<String> get directory async => (await _info)['directory'];
   Future<String?> version() async {
     const product = String.fromEnvironment('IEY_PRODUCT_VERSION');
@@ -116,14 +129,23 @@ class FileDesktop extends DesktopPlatform {
     final raw = await _read('queue-$owner');
     if (raw == null) return null;
     final base = jsonDecode(raw);
-    if (base is! Json || base['queue'] is! String) {
+    if (base is! Json || base['owner'] != owner || base['queue'] is! String) {
       throw const FormatException('Invalid queue');
     }
     final cursor = await _read('cursor-$owner');
     if (cursor == null) return base;
-    final state = jsonDecode(cursor);
-    if (state is! Json) throw const FormatException('Invalid cursor');
-    return {...state, 'queue': base['queue']};
+    // A bad position update must not discard the last complete snapshot.
+    try {
+      final state = jsonDecode(cursor);
+      if (state is! Json ||
+          state['owner'] != owner ||
+          state['position'] is! int) {
+        return base;
+      }
+      return {...state, 'queue': base['queue']};
+    } on FormatException {
+      return base;
+    }
   });
 
   // Position updates never read, decode or rewrite the full track list.

@@ -74,7 +74,7 @@ class _CollectionState extends State<Collection> {
           if (await confirm(
                 context,
                 '退出登录？',
-                '仅退出 IEY Flutter，保留 CMP 版的登录状态。',
+                "将在这台设备上退出「${s.profile?['name'] ?? '当前账号'}」并停止播放。",
               ) &&
               mounted) {
             await perform(context, s.logout);
@@ -351,7 +351,9 @@ class _Sources extends StatefulWidget {
 class _SourceState extends State<_Sources> {
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context), s = w.session, t = Theme.of(context);
+    final w = Workspace.listening(context),
+        s = w.session,
+        t = Theme.of(context);
     final source = widget.visit.source;
     Widget preview(List<Track> rows, String? detail) {
       final cloud = source == _Source.cloud;

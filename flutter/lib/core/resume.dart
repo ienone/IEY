@@ -11,33 +11,42 @@ import 'preferences.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
 class Resume {
-  Resume(this.player) {
+  Resume(this.player, {DesktopPlatform? platform, this.settingsReady})
+    : _platform = platform ?? desktopPlatform {
     player.addListener(save);
     player.clock.addListener(tick);
   }
   final Player player;
+  final DesktopPlatform _platform;
+  final Future<bool>? settingsReady;
   int? _owner;
   int _generation = 0;
   List<Track>? _saved;
   int? _position;
   Timer? _pending;
 
-  Future<void> switchAccount(int? id, {Preferences? prefs}) async {
+  Future<bool> switchAccount(int? id, {Preferences? prefs}) async {
     final ticket = ++_generation;
     _pending?.cancel();
     _owner = null;
     _saved = null;
     _position = null;
-    if (id == null) return;
+    if (id == null) return false;
     final before = player.selection;
+    final loaded = settingsReady == null || await settingsReady!;
+    if (ticket != _generation || !loaded) return false;
     try {
+      if (!player.remember) return false;
       final imported = await prefs?.importPlayback(id);
-      final data = await desktopPlatform.resume(id);
-      if (ticket != _generation) return;
-      if (player.remember &&
-          data != null &&
-          before == player.selection &&
-          player.track == null) {
+      if (ticket != _generation) return false;
+      final data = await _platform.resume(id);
+      if (ticket != _generation ||
+          !player.remember ||
+          before != player.selection ||
+          player.track != null) {
+        return false;
+      }
+      if (data != null) {
         final saved = (jsonDecode(data['queue']) as List).cast<Json>();
         player.restoreQueue(
           saved.map(Track.online).toList(),
@@ -50,13 +59,8 @@ class Resume {
               ? null
               : PlaySource.fromJson(jsonDecode(data['source'])),
         );
-        _saved = player.queue;
-      } else if (player.remember &&
-          data == null &&
-          before == player.selection &&
-          player.track == null &&
-          imported != null &&
-          (imported['queue'] as List).isNotEmpty) {
+        if (player.track != null) _saved = player.queue;
+      } else if (imported != null && (imported['queue'] as List).isNotEmpty) {
         player.restoreQueue(
           [for (final t in imported['queue']) Track.online(t)],
           imported['index'],
@@ -64,6 +68,7 @@ class Resume {
           0,
         );
       }
+      return player.track != null;
     } on PlatformException {
       // A missing or unreadable local checkpoint must not block login.
     } on FormatException {
@@ -76,6 +81,7 @@ class Resume {
         save();
       }
     }
+    return false;
   }
 
   void tick() {
@@ -106,13 +112,13 @@ class Resume {
     try {
       if (!retain) {
         if (_saved != null || !player.remember) {
-          await desktopPlatform.forget(owner);
+          await _platform.forget(owner);
         }
         if (ticket == _generation) _saved = null;
         return;
       }
       final index = player.index;
-      await desktopPlatform.checkpoint({
+      await _platform.checkpoint({
         'owner': owner,
         'index': index,
         'position': position,

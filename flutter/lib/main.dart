@@ -59,8 +59,7 @@ class _AppState extends State<IeyApp> {
     if (!ready) {
       prefs.load().whenComplete(() {
         if (!mounted) return;
-        PaintingBinding.instance.imageCache.maximumSizeBytes =
-            prefs.get('imageBytes') ?? Preferences.defaultImageCache;
+        PaintingBinding.instance.imageCache.maximumSizeBytes = prefs.imageBytes;
         setState(() => ready = true);
       });
     }

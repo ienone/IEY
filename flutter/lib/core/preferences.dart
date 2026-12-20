@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
@@ -11,7 +12,9 @@ import 'native.dart';
 typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 
 class Preferences extends ChangeNotifier {
-  Preferences(this.persistent);
+  Preferences(this.persistent, {DesktopPlatform? platform})
+    : _platform = platform ?? desktopPlatform;
+  final DesktopPlatform _platform;
   static const defaultImageCache = 24 * 1024 * 1024;
   final bool persistent;
   Json data = {};
@@ -51,7 +54,7 @@ class Preferences extends ChangeNotifier {
 
   Future<Json?> importPlayback(int id) async {
     if (!persistent || own('imported') == true) return null;
-    final file = File('${await desktopPlatform.directory}/import-$id.json');
+    final file = File('${await _platform.directory}/import-$id.json');
     try {
       if (!await file.exists()) return null;
       final snapshot = jsonDecode(await file.readAsString()) as Json;
@@ -77,6 +80,10 @@ class Preferences extends ChangeNotifier {
     return value is int && value >= 0 && value < length ? value : fallback;
   }
 
+  int get imageBytes => switch (get('imageBytes')) {
+    final int bytes when bytes >= 4000000 && bytes <= 256000000 => bytes,
+    _ => defaultImageCache,
+  };
   int get startup => index('startup', 4);
   int get alignment => index('align', 3, 1);
   ThemeMode get themeMode =>
@@ -94,28 +101,43 @@ class Preferences extends ChangeNotifier {
     _persist();
   }
 
-  Future<void> _persist() async {
-    if (persistent) await desktopPlatform.preferences(jsonEncode(data));
+  Future<void>? _writing;
+  void _persist() {
+    if (persistent) _writing = _write(jsonEncode(data));
+  }
+
+  Future<void> _write(String json) async {
+    try {
+      await _platform.preferences(json);
+    } on PlatformException catch (e) {
+      debugPrint('未能保存偏好设置 (${e.code})');
+    }
   }
 
   Future<void> flush() async {
-    if (_flush == null) return;
-    _flush?.cancel();
-    _flush = null;
-    await _persist();
+    if (_flush != null) {
+      _flush?.cancel();
+      _flush = null;
+      _persist();
+    }
+    // The Windows and Linux stores can still have an ordered write in flight.
+    await _writing;
   }
 
   void save(String key, dynamic value) => set('$_prefix$key', value);
   Future<void> load() async {
     if (!persistent) return;
-    final raw = await desktopPlatform.preferences();
-    if (raw != null && !_closed) {
-      try {
-        data = jsonDecode(raw) as Json;
-      } on FormatException {
-        return;
-      }
+    try {
+      final raw = await _platform.preferences();
+      if (raw == null || _closed) return;
+      final stored = jsonDecode(raw);
+      if (stored is! Json) return;
+      data = stored;
       notifyListeners();
+    } on PlatformException catch (e) {
+      debugPrint('无法读取偏好设置 (${e.code})');
+    } on FormatException {
+      debugPrint('偏好设置格式错误');
     }
   }
 

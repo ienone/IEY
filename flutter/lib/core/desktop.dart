@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'desktop_platform.dart';
 import 'media/controls.dart';
@@ -71,20 +72,32 @@ class Desktop {
     }
   }
 
-  Future<void> attach() async {
+  // Keep playback usable if preferences cannot be read. The resume service
+  // must not infer permission to restore or overwrite the last queue.
+  Future<bool> attach() async {
     _controls.listen(_command);
-    final saved = await _platform.audio();
-    if (_closed) return;
-    if (saved != null) {
-      try {
-        player.restoreSettings(jsonDecode(saved) as Json);
-      } on FormatException {
-        /* Old settings are replaced on next edit. */
+    var loaded = false;
+    try {
+      final saved = await _platform.audio();
+      if (_closed) return false;
+      if (saved != null) {
+        final value = jsonDecode(saved);
+        if (value is! Json) {
+          throw const FormatException('Invalid audio settings');
+        }
+        player.restoreSettings(value);
       }
+      loaded = true;
+    } on FormatException {
+      debugPrint('播放设置格式错误，跳过自动恢复');
+    } on PlatformException catch (e) {
+      debugPrint('无法读取播放设置 (${e.code})');
     }
+    if (_closed) return false;
     _prefs = settings;
     player.addListener(sync);
     sync();
+    return loaded;
   }
 
   String get settings => jsonEncode({
@@ -134,11 +147,23 @@ class Desktop {
     );
   }
 
+  Future<void>? _writing;
   Future<void> flush() async {
-    if (_save == null) return;
-    _save?.cancel();
-    _save = null;
-    await _platform.audio(_prefs!);
+    if (_save != null) {
+      _save?.cancel();
+      _save = null;
+      _writing = _writeSettings(_prefs!);
+    }
+    await _writing;
+  }
+
+  Future<void> _writeSettings(String value) async {
+    try {
+      await _platform.audio(value);
+    } on PlatformException catch (e) {
+      debugPrint('未能保存播放设置 (${e.code})');
+      if (_prefs == value) _prefs = null;
+    }
   }
 
   void dispose() {

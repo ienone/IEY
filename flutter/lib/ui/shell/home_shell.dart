@@ -204,10 +204,11 @@ class _HomeState extends State<Home> {
         },
       );
       followCalendar();
-      if (widget.resume) resume = Resume(player);
       desktop.enabled = widget.prefs.get('media') != false;
       widget.prefs.addListener(mediaSettings);
-      if (widget.resume) desktop.attach();
+      if (widget.resume) {
+        resume = Resume(player, settingsReady: desktop.attach());
+      }
       session.restore();
     }
   }
@@ -257,8 +258,11 @@ class _HomeState extends State<Home> {
         search.clear();
         player.radio.reset();
         player.clear();
-        resume?.switchAccount(session.id, prefs: widget.prefs).then((_) {
-          if (mounted &&
+        final owner = session.id;
+        resume?.switchAccount(owner, prefs: widget.prefs).then((restored) {
+          if (restored &&
+              mounted &&
+              owner == session.id &&
               widget.prefs.get('auto') == true &&
               player.track != null &&
               player.selection == 0 &&
