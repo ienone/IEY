@@ -316,14 +316,13 @@ impl IeyCore {
             playing,
             progress,
         } = poll;
-        if beat {
-            if !self
+        if beat
+            && self
                 .together_status(owner)
                 .await?
-                .is_some_and(|r| r.room_id == room)
-            {
-                return Ok(None);
-            }
+                .is_none_or(|r| r.room_id != room)
+        {
+            return Ok(None);
         }
         if beat && song != 0 {
             self.together_beat(owner, &room, song, playing, progress)
