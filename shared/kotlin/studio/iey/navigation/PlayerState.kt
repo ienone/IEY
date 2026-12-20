@@ -1147,7 +1147,6 @@ class PlayerState(
         appearanceStore?.save(settings)
     }
     var expansionTarget by mutableFloatStateOf(expanded)
-    internal var floatingPlayer by mutableStateOf(false)
     internal var commentDrafts: CommentDrafts? = null
     internal var pane by mutableStateOf<ListeningPane?>(null)
     internal var pinned by mutableStateOf(false)

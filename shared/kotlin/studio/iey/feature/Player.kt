@@ -1031,7 +1031,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
                         if (tool == PlayerTool.Info && quality && levels != null) IeyMenu(true, { quality = false }, Modifier.width(SongMenuWidth)) {
                             AudioMenu(s, current, levels) { quality = false }
                         }
-                        if (tool == PlayerTool.Settings && options) PlayerDisplayOptions(s, mobile) { options = false }
+                        if (tool == PlayerTool.Settings && options) PlayerDisplayOptions(s) { options = false }
                         if (tool == PlayerTool.Timer && timer) SleepTimerOptions(s, mobile || short) { timer = false }
                         if (tool == PlayerTool.Volume && volume) VolumePopup(s) { volume = false }
                     }
@@ -1087,7 +1087,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
                             TextButton({ s.lyricOffset += 200 }, enabled = offset < 15000) { Text("延后") }
                         }
                     }
-                    if (options && PlayerTool.Settings !in visible) PlayerDisplayOptions(s, mobile) { options = false }
+                    if (options && PlayerTool.Settings !in visible) PlayerDisplayOptions(s) { options = false }
                     if (editing) PlayerToolEditor(s) { editing = false }
                     if (timer && PlayerTool.Timer !in visible) SleepTimerOptions(s, mobile || short) { timer = false }
                     if (volume && PlayerTool.Volume !in visible) VolumePopup(s) { volume = false }
@@ -1448,12 +1448,12 @@ private fun RowScope.DockTitle(s: PlayerState) {
 }
 
 @Composable
-private fun PlayerDisplayOptions(s: PlayerState, mobile: Boolean, close: () -> Unit) {
+private fun PlayerDisplayOptions(s: PlayerState, close: () -> Unit) {
     DetailOptions("播放器显示", "完成", close) {
         LyricPreview(s)
         SegmentedSettings("歌词") { lyricChoices(s) }
         val wide = supportsSideLyrics()
-        SegmentedSettings("布局") { playerLayoutChoices(s, wide, desktop = !mobile) }
+        SegmentedSettings("布局") { playerLayoutChoices(s, wide) }
     }
 }
 

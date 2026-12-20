@@ -261,7 +261,6 @@ private suspend fun desktopApplication(args: Array<String>) = kotlinx.coroutines
                     if (loaded.audio != null) MacMediaSession(state)
                     PlayerEffects(state)
                 }
-                if (state.floatingPlayer) FloatingPlayerWindow(state)
             }
             val pages = rememberSaveableStateHolder()
             var visible by remember { mutableStateOf(true) }
@@ -283,7 +282,7 @@ private suspend fun desktopApplication(args: Array<String>) = kotlinx.coroutines
                     value = true
                 }
                 if (released) {
-                    if (player?.state?.floatingPlayer == false) LaunchedEffect(Unit) {
+                    LaunchedEffect(Unit) {
                         coil3.SingletonImageLoader.get(coil3.PlatformContext.INSTANCE).memoryCache?.clear()
                         // Let disposal and the queued Metal layer flush finish first.
                         kotlinx.coroutines.delay(1.seconds)

@@ -188,10 +188,9 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
 private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
     when (pane) {
         SettingsPane.Player -> {
-            val desktop = LocalPlaybackKeyboard.current != null
             val wide = supportsSideLyrics()
             SegmentedSettings("播放页") {
-                playerLayoutChoices(s, wide, desktop)
+                playerLayoutChoices(s, wide)
                 item { shapes ->
                     var editing by remember { mutableStateOf(false) }
                     SegmentedListItem(onClick = { editing = true }, shapes = shapes, colors = settingsColors(),
@@ -546,7 +545,7 @@ internal fun SettingsRows.lyricChoices(s: PlayerState) {
 @Composable
 internal fun supportsSideLyrics() = !LocalMobileUi.current || LocalSpaciousWindow.current
 
-internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean, desktop: Boolean) {
+internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean) {
     if (!wide) item { shapes ->
         SegmentedListItem(selected = false, onClick = { s.openOnLyrics = !s.openOnLyrics },
             shapes = shapes, colors = settingsColors(), supportingContent = {
@@ -554,8 +553,6 @@ internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean, des
                     Modifier.fillMaxWidth().padding(top = 8.dp), tag = "player-start", linkedPress = !s.reduced) { s.openOnLyrics = it == 1 }
             }) { Text("展开播放器时显示") }
     }
-    if (desktop)
-        toggle("桌面歌词与迷你播放器", s.floatingPlayer) { s.floatingPlayer = it }
     toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
     if (wide) toggle("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
 
