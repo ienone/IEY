@@ -6,17 +6,11 @@ import 'checkpoint.dart';
 import 'media/controls.dart';
 import 'media/system.dart';
 import 'native.dart';
+import 'updates.dart';
 
 final DesktopPlatform desktopPlatform = Platform.isMacOS
     ? MacDesktop()
     : DesktopPlatform();
-
-const projectPages = {
-  'home': '',
-  'issues': '/issues',
-  'releases': '/releases',
-  'latest': '/releases/latest',
-};
 
 class DesktopPlatform {
   MediaControls mediaControls() => systemMediaControls();
@@ -139,10 +133,8 @@ class DesktopPlatform {
     await _store(owner, {'kind': 'forget'});
   }
 
-  Future<bool> open(String page) async {
-    final path = projectPages[page];
-    if (path == null) return false;
-    final url = 'https://github.com/ienone/IEY$path';
+  Future<bool> open(ProjectLink link) async {
+    final url = link.url;
     try {
       final result = Platform.isWindows
           ? await Process.run('rundll32.exe', [
@@ -165,6 +157,6 @@ class MacDesktop extends DesktopPlatform {
   Future<List<String>> musicAccess([List<String>? paths]) async =>
       await _channel.invokeListMethod<String>('musicAccess', paths) ?? [];
   @override
-  Future<bool> open(String page) async =>
-      await _channel.invokeMethod<bool>('project', page) ?? false;
+  Future<bool> open(ProjectLink link) async =>
+      await _channel.invokeMethod<bool>('project', link.url) ?? false;
 }

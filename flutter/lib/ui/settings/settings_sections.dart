@@ -151,20 +151,24 @@ class AboutSettings extends StatefulWidget {
 class _AboutState extends State<AboutSettings> {
   late final version = desktopPlatform.version();
   bool checking = false;
-  String? messageText, latest;
-  Future<void> open(String page) async {
+  String? messageText;
+  Release? latest;
+  Future<void> open(ProjectLink page) async {
     final opened = await desktopPlatform.open(page);
     if (mounted && opened != true) message(context, '无法打开链接');
   }
 
   Future<void> check() async {
-    if (latest != null) return open('latest');
-    setState(() => checking = true);
+    if (latest case final release?) return open(release.link);
+    setState(() {
+      checking = true;
+      messageText = null;
+    });
     try {
       final release = await latestRelease();
       if (release == null) {
         messageText = '暂无正式版本';
-      } else if (isNewerRelease(release, await version)) {
+      } else if (isNewerRelease(release.tag, await version)) {
         latest = release;
       } else {
         messageText = '已是最新版本';
@@ -179,14 +183,18 @@ class _AboutState extends State<AboutSettings> {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
-    Widget link(String page, String label, String summary, IconData icon) =>
-        SettingsRow(
-          label,
-          detail: summary,
-          icon: icon,
-          onTap: () => open(page),
-          trailing: const Icon(Icons.north_east_rounded),
-        );
+    Widget link(
+      ProjectLink page,
+      String label,
+      String summary,
+      IconData icon,
+    ) => SettingsRow(
+      label,
+      detail: summary,
+      icon: icon,
+      onTap: () => open(page),
+      trailing: const Icon(Icons.north_east_rounded),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -231,9 +239,12 @@ class _AboutState extends State<AboutSettings> {
                         child: Text(
                           checking
                               ? '正在检查…'
-                              : latest == null
-                              ? '检查更新'
-                              : '查看 $latest',
+                              : switch (latest) {
+                                  null => '检查更新',
+                                  Release(:final tag, download: null) =>
+                                    '查看 $tag',
+                                  Release(:final tag) => '下载 $tag',
+                                },
                         ),
                       ),
                       if (messageText != null && !checking)
@@ -249,9 +260,19 @@ class _AboutState extends State<AboutSettings> {
           ),
         ),
         SettingsGroup('项目', [
-          link('home', '项目主页', 'github.com/ienone/IEY', Glyph.homeOutline),
-          link('releases', '版本记录', '查看历次更新与安装包', Glyph.history),
-          link('issues', '问题与建议', '前往 GitHub Issues 反馈', Glyph.comment),
+          link(
+            ProjectLink.home,
+            '项目主页',
+            'github.com/ienone/IEY',
+            Glyph.homeOutline,
+          ),
+          link(ProjectLink.releases, '版本记录', '查看历次更新与安装包', Glyph.history),
+          link(
+            ProjectLink.issues,
+            '问题与建议',
+            '前往 GitHub Issues 反馈',
+            Glyph.comment,
+          ),
           SettingsRow(
             '开源许可',
             icon: Icons.description_outlined,

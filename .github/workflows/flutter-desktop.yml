@@ -39,13 +39,23 @@ jobs:
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Test shared logic and the native bridge
         working-directory: rust
-        run: cargo test --locked -p iey-core -p iey-audio -p iey-flutter
+        run: |
+          cargo test --locked -p iey-core -p iey-audio -p iey-flutter
+          cargo test --locked -p iey-audio --no-default-features
       - name: Verify Flutter
         working-directory: flutter
         run: |
           flutter pub get --enforce-lockfile
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Verify macOS menus, release links and Now Playing
+        if: runner.os == 'macOS'
+        working-directory: flutter
+        run: |
+          flutter build macos --no-pub --debug -t test/support/native_host.dart
+          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath build/macos -parallel-testing-enabled NO \
+            FLUTTER_TARGET=test/support/native_host.dart test
       - name: Verify local audio and restore without a physical sound card
         if: runner.os == 'Linux'
         working-directory: flutter

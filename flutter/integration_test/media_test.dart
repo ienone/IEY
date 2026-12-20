@@ -61,8 +61,8 @@ void main() {
     },
   );
 
-  if (Platform.isWindows) {
-    test('SMTC rejects incomplete, invalid and out-of-range state without crashing', () async {
+  if (Platform.isWindows || Platform.isMacOS) {
+    test('The media channel rejects incomplete, invalid and out-of-range state without crashing', () async {
       const channel = MethodChannel('studio.iey.music/player');
       final state = <String, Object>{
         'key': 1 << 34,

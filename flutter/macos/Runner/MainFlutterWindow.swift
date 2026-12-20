@@ -4,7 +4,6 @@ import MediaPlayer
 
 class MainFlutterWindow: NSWindow {
   private var channel: FlutterMethodChannel!
-  private var registered = false
   private var fileAccess = [String: URL]()
 
   // Keep read-only access to files and folders explicitly chosen in the picker.
@@ -37,6 +36,15 @@ class MainFlutterWindow: NSWindow {
     return Array(fileAccess.keys)
   }
 
+  static func projectURL(_ raw: String) -> URL? {
+    guard let url = URL(string: raw), url.scheme == "https", url.host == "github.com",
+          url.user == nil, url.password == nil, url.port == nil,
+          url.query == nil, url.fragment == nil,
+          url.standardized.pathComponents.prefix(3) == ["/", "ienone", "IEY"]
+    else { return nil }
+    return url
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     isReleasedWhenClosed = false
@@ -58,9 +66,8 @@ class MainFlutterWindow: NSWindow {
       guard let self = self else { result(nil); return }
       switch call.method {
       case "project":
-        let paths = ["home": "", "releases": "/releases", "issues": "/issues", "latest": "/releases/latest"]
-        guard let key = call.arguments as? String, let path = paths[key],
-              let url = URL(string: "https://github.com/ienone/IEY" + path)
+        guard let raw = call.arguments as? String,
+              let url = Self.projectURL(raw)
         else { result(false); return }
         result(NSWorkspace.shared.open(url))
       case "version":
@@ -68,7 +75,10 @@ class MainFlutterWindow: NSWindow {
       case "musicAccess":
         result(self.libraryAccess(call.arguments as? [String]))
       case "state":
-        self.update(call.arguments as? [String: Any])
+        guard self.updateMedia(call.arguments) else {
+          result(FlutterError(code: "invalid_media_state", message: nil, details: nil))
+          return
+        }
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
@@ -118,10 +128,9 @@ class MainFlutterWindow: NSWindow {
     artworkTask?.resume()
   }
 
-  private var handlers = [(MPRemoteCommand,Any)]()
+  private var handlers = [(MPRemoteCommand, Any)]()
   private func controls() {
-    guard !registered else { return }
-    registered = true
+    guard handlers.isEmpty else { return }
     let remote = MPRemoteCommandCenter.shared()
     let commands: [(MPRemoteCommand, String)] = [
       (remote.playCommand, "play"), (remote.pauseCommand, "pause"),
@@ -134,36 +143,56 @@ class MainFlutterWindow: NSWindow {
         DispatchQueue.main.async { self?.channel.invokeMethod(action, arguments: time) }
         return .success
       }
-      handlers.append((command,token))
+      handlers.append((command, token))
     }
   }
 
-  private func update(_ state: [String: Any]?) {
+  @discardableResult
+  func updateMedia(_ state: Any?) -> Bool {
     let center = MPNowPlayingInfoCenter.default()
-    guard let data = state, let title = data["title"] as? String else {
+    let seek = MPRemoteCommandCenter.shared().changePlaybackPositionCommand
+    guard let state else {
       for (command, token) in handlers { command.removeTarget(token) }
       handlers.removeAll()
+      seek.isEnabled = false
       loadArtwork(nil)
-      registered = false
       center.playbackState = .stopped
       center.nowPlayingInfo = nil
-      return
+      return true
     }
+    // The binary codec delivers both booleans and integers as NSNumber.
+    // Check the wire type before bridging, as Swift casts 0/1 to Bool.
+    func flag(_ value: Any?) -> Bool? {
+      guard let number = value as? NSNumber,
+            CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+      return number.boolValue
+    }
+    func integer(_ value: Any?) -> Int? {
+      guard let number = value as? NSNumber,
+            CFGetTypeID(number) == CFNumberGetTypeID(),
+            !CFNumberIsFloatType(number) else { return nil }
+      return number.intValue
+    }
+    guard let data = state as? [String: Any], integer(data["key"]) != nil,
+          let title = data["title"] as? String,
+          let duration = integer(data["duration"]), duration >= 0, duration <= Int.max / 10000,
+          let position = integer(data["position"]),
+          let canSeek = flag(data["canSeek"]), let playing = flag(data["playing"])
+    else { return false }
     controls()
-    MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled =
-      data["canSeek"] as? Bool ?? false
-    let artist = data["artist"] as? String ?? ""
-    let playing = data["playing"] as? Bool ?? false
+    seek.isEnabled = canSeek
     loadArtwork(data["cover"] as? String)
     var info: [String: Any] = [
-      MPMediaItemPropertyTitle: title, MPMediaItemPropertyArtist: artist,
+      MPMediaItemPropertyTitle: title,
+      MPMediaItemPropertyArtist: data["artist"] as? String ?? "",
       MPMediaItemPropertyAlbumTitle: data["album"] as? String ?? "",
-      MPMediaItemPropertyPlaybackDuration: ((data["duration"] as? NSNumber)?.doubleValue ?? 0) / 1000,
-      MPNowPlayingInfoPropertyElapsedPlaybackTime: ((data["position"] as? NSNumber)?.doubleValue ?? 0) / 1000,
-      MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
+      MPMediaItemPropertyPlaybackDuration: Double(duration) / 1000,
+      MPNowPlayingInfoPropertyElapsedPlaybackTime: Double(max(0, min(position, duration))) / 1000,
+      MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
     ]
     info[MPMediaItemPropertyArtwork] = artwork
     center.nowPlayingInfo = info
     center.playbackState = playing ? .playing : .paused
+    return true
   }
 }
