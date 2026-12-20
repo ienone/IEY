@@ -9,7 +9,9 @@ import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/discovery/search.dart';
 import 'package:iey_flutter/ui/player/seek_bar.dart';
 import 'package:iey_flutter/ui/player/stage.dart';
+import 'package:iey_flutter/ui/shell/listening_pane.dart';
 import 'package:iey_flutter/ui/shell/workspace.dart';
+import 'package:iey_flutter/ui/shell/workspace_viewport.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/test_catalog.dart';
@@ -77,57 +79,111 @@ void main() {
     expect(find.byType(Stage), findsNothing);
   });
 
-  testWidgets('Keyboard history and controls at the minimum Mac window size', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(660, 480);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
-    await tester.pumpAndSettle();
-    Future<void> command(LogicalKeyboardKey key) async {
-      final keyModifier = Platform.isMacOS
-          ? LogicalKeyboardKey.metaLeft
-          : LogicalKeyboardKey.controlLeft;
-      await tester.sendKeyDownEvent(keyModifier);
-      await tester.sendKeyEvent(key);
-      await tester.sendKeyUpEvent(keyModifier);
+  testWidgets(
+    'The same queue can switch between pinned and overlay while resizing',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 850);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
       await tester.pumpAndSettle();
-    }
+      final workspace = tester.widget<Workspace>(find.byType(Workspace).first);
+      final prefs = tester.widget<Prefs>(find.byType(Prefs)).notifier!;
+      final main = find.byType(WorkspaceViewport);
+      final pane = find.byType(ListeningPane);
+      double width(Finder view) =>
+          MediaQuery.sizeOf(tester.element(view)).width;
+      prefs.set('pinPanel', true);
+      workspace.player.restoreQueue(
+        [const Track(title: '队列测试', artist: '本地', path: '/queue.wav')],
+        0,
+        0,
+        0,
+      );
+      workspace.queue();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListeningPane>(pane).pinned, isTrue);
+      expect(width(main), 896);
+      expect(width(pane), 384);
+      expect(tester.getSize(main).width, width(main));
 
-    await command(LogicalKeyboardKey.comma);
-    expect(find.text('外观与动效'), findsOneWidget);
-    await command(LogicalKeyboardKey.bracketLeft);
-    expect(find.text('测试歌曲'), findsOneWidget);
-    await command(LogicalKeyboardKey.bracketRight);
-    expect(find.text('外观与动效'), findsOneWidget);
-    final w = tester.widget<Workspace>(find.byType(Workspace).first);
-    w.go('local', '本地音乐');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('添加音乐'));
-    await tester.pumpAndSettle();
-    expect(find.text('导入文件夹'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    w.player.restoreQueue(
-      List.generate(4, (i) => Track(id: i + 1, title: '歌曲$i', artist: '艺人')),
-      1,
-      0,
-      0,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('歌曲1的更多操作'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('待播队列'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('列表内查找'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(EditableText).last, '歌曲1');
-    await tester.pumpAndSettle();
-    expect(find.text('歌曲2'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      tester.view.physicalSize = const Size(660, 480);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListeningPane>(pane).pinned, isFalse);
+      expect(width(main), 660);
+      expect(width(pane), 420);
+      workspace.back();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      workspace.queue();
+      await tester.pumpAndSettle();
+      expect(pane, findsOneWidget);
+      expect(workspace.player.track?.path, '/queue.wav');
+
+      prefs.set('reduced', true);
+      await tester.pumpAndSettle();
+      workspace.back();
+      await tester.pump();
+      expect(pane, findsNothing);
+      tester.view.physicalSize = const Size(1280, 850);
+      await tester.pumpAndSettle();
+      expect(width(main), 1280);
+    },
+  );
+
+  testWidgets(
+    'Keyboard history and controls at the minimum desktop window size',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(660, 480);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
+      await tester.pumpAndSettle();
+      Future<void> command(LogicalKeyboardKey key) async {
+        final keyModifier = Platform.isMacOS
+            ? LogicalKeyboardKey.metaLeft
+            : LogicalKeyboardKey.controlLeft;
+        await tester.sendKeyDownEvent(keyModifier);
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyUpEvent(keyModifier);
+        await tester.pumpAndSettle();
+      }
+
+      await command(LogicalKeyboardKey.comma);
+      expect(find.text('外观与动效'), findsOneWidget);
+      await command(LogicalKeyboardKey.bracketLeft);
+      expect(find.text('测试歌曲'), findsOneWidget);
+      await command(LogicalKeyboardKey.bracketRight);
+      expect(find.text('外观与动效'), findsOneWidget);
+      final w = tester.widget<Workspace>(find.byType(Workspace).first);
+      w.go('local', '本地音乐');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加音乐'));
+      await tester.pumpAndSettle();
+      expect(find.text('导入文件夹'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      w.player.restoreQueue(
+        List.generate(4, (i) => Track(id: i + 1, title: '歌曲$i', artist: '艺人')),
+        1,
+        0,
+        0,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('歌曲1的更多操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('待播队列'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('列表内查找'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).last, '歌曲1');
+      await tester.pumpAndSettle();
+      expect(find.text('歌曲2'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'Narrow and wide navigation remains usable while a search completes',

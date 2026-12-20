@@ -10,30 +10,24 @@ import '../../core/browse.dart';
 import '../../core/catalog.dart';
 import '../../core/catalog_search.dart';
 import '../../core/daily.dart';
-import '../../core/desktop.dart';
 import '../../core/discussion.dart';
 import '../../core/inbox.dart';
 import '../../core/local_library.dart';
 import '../../core/multi.dart';
 import '../../core/native.dart';
 import '../../core/pair.dart';
+import '../../core/playback_session.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
-import '../../core/resume.dart';
 import '../account/login.dart';
-import '../account/restore_notice.dart';
-import '../design/theme.dart';
 import '../discovery/search.dart';
-import '../player/now_playing.dart';
 import '../room/room_panel.dart';
 import 'listening_pane.dart';
-import 'page_deck.dart';
 import 'shortcuts.dart';
-import 'sidebar.dart';
-import 'window_header.dart';
 import 'workspace.dart';
 import 'workspace_page.dart';
 import 'workspace_toolbar.dart';
+import 'workspace_viewport.dart';
 
 const roots = [
   Destination('home', '首页'),
@@ -64,8 +58,8 @@ class _HomeState extends State<Home> {
     request: widget.catalog.request,
     authenticate: widget.authenticate,
   );
-  late final player = Player(request: widget.catalog.request);
-  Resume? resume;
+  late final playback = PlaybackSession(session, widget.prefs);
+  Player get player => playback.player;
   late final pair = PairSession(player, session);
   late final multi = MultiSession(pair);
   final roomKey = GlobalKey<RoomPanelState>();
@@ -92,12 +86,6 @@ class _HomeState extends State<Home> {
     });
   }
 
-  late final desktop = Desktop(
-    player,
-    openSearch: openSearch,
-    openSettings: settings,
-    platform: widget.prefs.platform,
-  );
   final search = TextEditingController();
   final focus = FocusNode();
   late MusicNavigation navigation = MusicNavigation(
@@ -139,7 +127,6 @@ class _HomeState extends State<Home> {
     widget.prefs.platform,
     persistent: widget.prefs.persistent,
   );
-  int? displayedUser;
   bool _sessionReady = false;
   late DiscoverFeed feed = DiscoverFeed(widget.catalog);
   late DailySelections daily = DailySelections(feed, guest: session.id == null);
@@ -167,26 +154,12 @@ class _HomeState extends State<Home> {
     FocusManager.instance.addListener(editingChanged);
     final localReady = widget.resume ? restoreLocal() : Future<void>.value();
     player.addListener(trackChanged);
-    player.onPlayed = widget.prefs.record;
-    player.listened = (delta) =>
-        widget.prefs.listened(delta, songId: player.track?.historyId);
-    player.syncListening = () => widget.prefs.get('sync') == true;
-    player.onReport = (report) {
-      if (session.id != report.owner) return;
-      session
-          .change('report', {
-            'id': report.song,
-            'seconds': report.seconds,
-            'source': report.source,
-          })
-          .catchError((Object _) => null);
-    };
     session.addListener(sessionChanged);
     multi.addListener(roomChanged);
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
         onExitRequested: () async {
-          await flush();
+          await playback.flush();
           return AppExitResponse.exit;
         },
         onResume: followCalendar,
@@ -200,34 +173,19 @@ class _HomeState extends State<Home> {
           midnight?.cancel();
           mail?.visible = false;
           roomKey.currentState?.windowVisible(false);
-          unawaited(flush());
+          unawaited(playback.flush());
         },
       );
       followCalendar();
-      desktop.enabled = widget.prefs.get('media') != false;
-      widget.prefs.addListener(mediaSettings);
       if (widget.resume) {
-        final audio = desktop.attach();
-        resume = Resume(
-          player,
-          platform: widget.prefs.platform,
-          settingsReady: localReady.then((_) => audio),
+        playback.attach(
+          localReady: localReady,
+          openSearch: openSearch,
+          openSettings: settings,
         );
       }
       session.restore();
     }
-  }
-
-  Future<void> flush() async {
-    await Future.wait([
-      if (resume != null) resume!.flush(),
-      widget.prefs.flush(),
-      desktop.flush(),
-    ]);
-  }
-
-  void mediaSettings() {
-    desktop.enabled = widget.prefs.get('media') != false;
   }
 
   Track? _activeTrack;
@@ -245,19 +203,18 @@ class _HomeState extends State<Home> {
   void sessionChanged() {
     if (!mounted || session.restoring) return;
     final initial = !_sessionReady;
-    if (!initial && displayedUser == session.id) return;
+    final previous = player.listenerId;
+    if (!initial && previous == session.id) return;
     _sessionReady = true;
     if (initial && session.id == null) {
       // Offline restoration still owns the guest queue. Keep music and
       // searches started while authentication was pending.
-      restorePlayback(null, autoPlay: true);
+      unawaited(playback.activate(initial: true));
       return;
     }
-    final previous = displayedUser;
-    if (!initial && previous == null) unawaited(resume?.flush());
     setState(() {
       final starting =
-          displayedUser == null && player.track == null && navigation.starting;
+          previous == null && player.track == null && navigation.starting;
       mail?.dispose();
       mail = null;
       dock = null;
@@ -266,9 +223,7 @@ class _HomeState extends State<Home> {
       expanded = false;
       discussion?.dispose();
       discussion = null;
-      displayedUser = session.id;
-      player.listenerId = session.id;
-      widget.prefs.owner = session.id;
+      unawaited(activatePlayback(initial));
       if (session.id != null) {
         mail = Mailbox(session, widget.prefs, visible);
       }
@@ -278,42 +233,16 @@ class _HomeState extends State<Home> {
         starting ? roots[widget.prefs.startup] : roots.first,
       );
       search.clear();
-      player.radio.reset();
-      player.clear();
-      restorePlayback(
-        session.id,
-        autoPlay: initial,
-        signedOut: session.id == null ? previous : null,
-      );
       feed = DiscoverFeed(widget.catalog);
       daily = DailySelections(feed, guest: session.id == null);
     });
   }
 
-  Future<void> restorePlayback(
-    int? owner, {
-    required bool autoPlay,
-    int? signedOut,
-  }) async {
-    final store = resume;
-    if (store == null) return;
-    if (signedOut != null) {
-      unawaited(
-        store.forget(signedOut).catchError((Object error) {
-          if (mounted) message(context, '已退出登录，上次播放记录未能清除');
-        }),
-      );
-    }
-    final restored = await store.switchAccount(owner);
-    if (restored &&
-        autoPlay &&
-        mounted &&
-        owner == session.id &&
-        widget.prefs.get('auto') == true &&
-        player.track != null &&
-        player.selection == 0 &&
-        !player.playing) {
-      await player.toggle();
+  Future<void> activatePlayback(bool initial) async {
+    try {
+      await playback.activate(initial: initial);
+    } on PlatformException {
+      if (mounted) message(context, '已退出登录，上次播放记录未能清除');
     }
   }
 
@@ -503,15 +432,12 @@ class _HomeState extends State<Home> {
     navigation.dispose();
     lifecycle?.dispose();
     midnight?.cancel();
-    resume?.dispose();
     mail?.dispose();
     multi.removeListener(roomChanged);
     multi.dispose();
     pair.dispose();
-    widget.prefs.removeListener(mediaSettings);
-    if (widget.restore && widget.resume) desktop.dispose();
     player.removeListener(trackChanged);
-    player.dispose();
+    playback.dispose();
     session.dispose();
     search.dispose();
     FocusManager.instance.removeListener(editingChanged);
@@ -600,13 +526,9 @@ class _HomeState extends State<Home> {
     WidgetsBinding.instance.scheduleFrame();
   }
 
-  Widget surface(BuildContext context, Widget toolbar, bool wide) {
-    final theme = Theme.of(context);
+  @override
+  Widget build(BuildContext context) {
     final song = player.track;
-    final paneWidth = pinned
-        ? (MediaQuery.sizeOf(this.context).width * .30).clamp(360.0, 456.0)
-        : 420.0;
-    final reserve = song != null ? NowPlaying.dockHeight(context) + 24 : 0.0;
     final target = inspected ?? song;
     final selected = switch (dock) {
       'details' when target == null => 'queue',
@@ -614,133 +536,6 @@ class _HomeState extends State<Home> {
       'comments' when target?.id == null => 'queue',
       _ => dock,
     };
-    final flow = widget.prefs.get('ambient') == 2;
-    final colors = theme.colorScheme;
-    final main = RailViewport(
-      wide: wide,
-      navigation: navigation,
-      roots: roots,
-      feed: feed,
-      builder: (rail, content) => ListenableBuilder(
-        listenable: player,
-        child: WorkspaceFlow(
-          enabled: flow,
-          moving: !expanded,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Hit-test the controls first. Only empty header space reaches the window.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: railHeader,
-                child: WindowHeader(
-                  platform: widget.prefs.platform,
-                  back: back,
-                  forward: forward,
-                ),
-              ),
-              content,
-            ],
-          ),
-        ),
-        builder: (_, child) => NowPlaying(
-          player: player,
-          expanded: expanded,
-          onExpansion: expand,
-          leftInset: rail,
-          sidebarLyrics: pinned && selected == 'lyrics',
-          child: child!,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.only(right: outerEdge, bottom: outerEdge),
-        child: Column(
-          children: [
-            SizedBox(
-              height: railHeader,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: toolbar,
-              ),
-            ),
-            const RestoreNotice(),
-            Expanded(
-              child: Material(
-                color: flow
-                    ? colors.surfaceContainerLow.withValues(alpha: .76)
-                    : colors.surface,
-                borderRadius: BorderRadius.circular(contentRadius),
-                clipBehavior: Clip.antiAlias,
-                child: PageDeck(
-                  key: ValueKey(session.id),
-                  visit: navigation.entry,
-                  motion: navigation.motion,
-                  inset: reserve,
-                  child: Material(
-                    type: MaterialType.transparency,
-                    clipBehavior: Clip.hardEdge,
-                    child: WorkspacePage(
-                      prefs: widget.prefs,
-                      feed: feed,
-                      submit: submit,
-                      search: page.kind == 'search' ? currentSearch : null,
-                      retry: () => setState(() => daily.retry()),
-                      importMusic: importMusic,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return ListeningFrame(
-      owner: session.id,
-      pinned: pinned,
-      paneWidth: paneWidth,
-      close: closeDock,
-      main: main,
-      pane: selected == null
-          ? null
-          : MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                size: Size(paneWidth, MediaQuery.sizeOf(context).height),
-              ),
-              child: PageStorage(
-                bucket: paneStorage,
-                child: ListeningPane(
-                  selected: selected,
-                  song: target,
-                  discussion: discussion,
-                  mail: mail,
-                  roomPanel: selected == 'room'
-                      ? RoomPanel(
-                          multi,
-                          key: roomKey,
-                          expanded: expanded,
-                          invitation: roomInvitation,
-                        )
-                      : null,
-                  pinned: pinned,
-                  canPin: canPin,
-                  close: closeDock,
-                  choose: (value) => setState(() => dock = value),
-                ),
-              ),
-            ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final window = MediaQuery.sizeOf(context);
-    final workspaceWidth =
-        window.width -
-        (pinned ? (window.width * .30).clamp(360.0, 456.0) : 0.0);
-    final wide = canOpenRail(context, workspaceWidth);
     final toolbar = WorkspaceToolbar(
       navigation: navigation,
       forward: forward,
@@ -797,10 +592,50 @@ class _HomeState extends State<Home> {
               dismissSong: (song) => setState(() => daily.dismiss(song)),
               back: back,
               local: local.tracks,
-              child: MediaQuery(
-                data: MediaQuery.of(context)
-                    .copyWith(size: Size(workspaceWidth, window.height)),
-                child: Builder(builder: (ctx) => surface(ctx, toolbar, wide)),
+              child: ListeningFrame(
+                owner: session.id,
+                pinned: pinned,
+                close: closeDock,
+                main: WorkspaceViewport(
+                  navigation: navigation,
+                  feed: feed,
+                  forward: forward,
+                  expanded: expanded,
+                  onExpansion: expand,
+                  sidebarLyrics: pinned && selected == 'lyrics',
+                  toolbar: toolbar,
+                  child: WorkspacePage(
+                    prefs: widget.prefs,
+                    feed: feed,
+                    submit: submit,
+                    search: page.kind == 'search' ? currentSearch : null,
+                    retry: () => setState(() => daily.retry()),
+                    importMusic: importMusic,
+                  ),
+                ),
+                pane: selected == null
+                    ? null
+                    : PageStorage(
+                        bucket: paneStorage,
+                        child: ListeningPane(
+                          selected: selected,
+                          song: target,
+                          discussion: discussion,
+                          mail: mail,
+                          roomPanel: selected == 'room'
+                              ? RoomPanel(
+                                  multi,
+                                  key: roomKey,
+                                  expanded: expanded,
+                                  invitation: roomInvitation,
+                                )
+                              : null,
+                          pinned: pinned,
+                          canPin: canPin,
+                          close: closeDock,
+                          choose: (value) => setState(() => dock = value),
+                        ),
+                      ),
               ),
             ),
           ),

@@ -33,14 +33,12 @@ class RailViewport extends StatelessWidget {
     super.key,
     required this.wide,
     required this.navigation,
-    required this.roots,
     required this.feed,
     required this.child,
     required this.builder,
   });
   final bool wide;
   final MusicNavigation navigation;
-  final List<Destination> roots;
   final DiscoverFeed feed;
   final Widget child;
   final Widget Function(double inset, Widget row) builder;
@@ -71,7 +69,7 @@ class RailViewport extends StatelessWidget {
                     open: open,
                     progress: progress,
                     nav: navigation,
-                    roots: roots,
+                    roots: navigation.roots,
                     lists: guest ? snap.data ?? const [] : lists,
                     guest: guest,
                   ),

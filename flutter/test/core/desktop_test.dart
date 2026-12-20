@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/core/audio_output.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/checkpoint.dart';
 import 'package:iey_flutter/core/desktop.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
 import 'package:iey_flutter/core/media/controls.dart';
+import 'package:iey_flutter/core/playback_session.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/resume.dart';
@@ -15,6 +17,9 @@ import 'package:iey_flutter/core/resume.dart';
 class _TestFiles extends DesktopPlatform {
   _TestFiles(this.root);
   final Directory root;
+  final controls = _Controls();
+  @override
+  MediaControls mediaControls() => controls;
   final audioRead = Completer<String?>();
   final restored = <String>[];
 
@@ -73,6 +78,97 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('iey-desktop-');
     files = _TestFiles(dir);
     addTearDown(() => dir.delete(recursive: true));
+  });
+
+  group('Desktop playback session', () {
+    late Session session;
+    late Preferences prefs;
+    late PlaybackSession playback;
+    final reports = <int>[];
+
+    setUp(() {
+      reports.clear();
+      session = Session(
+        request: (section, args) async {
+          if (section == 'report') reports.add(args['owner'] as int);
+          if (section == 'likes') return {'ids': [], 'tracks': []};
+          return [];
+        },
+      );
+      addTearDown(session.dispose);
+      prefs = Preferences(false, platform: files);
+      addTearDown(prefs.dispose);
+      playback = PlaybackSession(session, prefs)
+        ..attach(
+          localReady: Future.value(),
+          openSearch: () {},
+          openSettings: () {},
+        );
+    });
+
+    test(
+      'Logout returns to the unsaved guest cursor and clears only the account',
+      () async {
+        addTearDown(playback.dispose);
+        files.audioRead.complete(null);
+        await files.save(3);
+        await playback.activate(initial: true);
+        final player = playback.player;
+        player.restoreQueue(
+          [
+            const Track(
+              path: '/a.wav',
+              title: '游客曲目',
+              artist: '本地',
+              duration: 9000,
+            ),
+          ],
+          0,
+          900,
+          0,
+        );
+        session.adopt({'id': 3});
+        await playback.activate(initial: false);
+        expect(prefs.owner, 3);
+        expect(player.listenerId, 3);
+        expect(player.track?.id, 3);
+        expect(files.controls.state?.position, 4500);
+        expect(files.controls.state?.title, '测试');
+        prefs.set('media', false);
+        expect(files.controls.state, isNull);
+        prefs.set('media', true);
+        player.onReport!((owner: 3, song: 3, source: null, seconds: 80));
+        session.adopt(null);
+        await playback.activate(initial: false);
+        player.onReport!((owner: 3, song: 3, source: null, seconds: 80));
+        await playback.flush();
+        expect(reports, [3]);
+        expect(prefs.owner, isNull);
+        expect(player.listenerId, isNull);
+        expect(player.track?.path, '/a.wav');
+        expect(player.clock.value.position, 900);
+        expect(files.controls.state?.title, '游客曲目');
+        expect(await files.resume('3'), isNull);
+        expect((await files.resume('guest'))?.cursor.position, 900);
+      },
+    );
+
+    test(
+      'Closing during startup leaves saved playback and media commands alone',
+      () async {
+        await files.save(3);
+        session.adopt({'id': 3});
+        final startup = playback.activate(initial: true);
+        expect(files.controls.handler, isNotNull);
+        playback.dispose();
+        files.audioRead.complete('{"volume":0.2}');
+        await startup;
+        expect(files.controls.handler, isNull);
+        expect(files.controls.state, isNull);
+        expect(files.restored, isEmpty);
+        expect((await files.resume('3'))?.cursor.position, 4500);
+      },
+    );
   });
 
   group('Startup playback settings', () {

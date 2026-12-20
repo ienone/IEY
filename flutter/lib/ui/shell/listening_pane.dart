@@ -346,14 +346,12 @@ class ListeningFrame extends StatefulWidget {
     super.key,
     required this.owner,
     required this.pinned,
-    required this.paneWidth,
     required this.main,
     required this.pane,
     required this.close,
   });
   final int? owner;
   final bool pinned;
-  final double paneWidth;
   final Widget main;
   final Widget? pane;
   final VoidCallback close;
@@ -364,7 +362,6 @@ class ListeningFrame extends StatefulWidget {
 class _ListeningFrameState extends State<ListeningFrame> {
   Widget? leaving;
   bool wasPinned = false;
-  double lastWidth = 420;
   @override
   void didUpdateWidget(ListeningFrame old) {
     super.didUpdateWidget(old);
@@ -372,7 +369,6 @@ class _ListeningFrameState extends State<ListeningFrame> {
       leaving = null;
     } else if (old.pane != null) {
       leaving = old.pane;
-      lastWidth = old.paneWidth;
       wasPinned = old.pinned;
     }
   }
@@ -381,11 +377,20 @@ class _ListeningFrameState extends State<ListeningFrame> {
   Widget build(BuildContext context) {
     final open = widget.pane != null;
     final pin = open ? widget.pinned : wasPinned;
-    final width = open ? widget.paneWidth : lastWidth;
+    final query = MediaQuery.of(context);
+    final window = query.size;
+    final width = pin ? (window.width * .30).clamp(360.0, 456.0) : 420.0;
+    final mainWidth = open && pin ? window.width - width : window.width;
     final shade = Theme.of(context).colorScheme.scrim;
     return SpringProgress(
       active: open,
-      child: ExcludeFocus(excluding: open && !pin, child: widget.main),
+      child: ExcludeFocus(
+        excluding: open && !pin,
+        child: MediaQuery(
+          data: query.copyWith(size: Size(mainWidth, window.height)),
+          child: widget.main,
+        ),
+      ),
       builder: (context, p, main) {
         if (p == 0 && !open) leaving = null;
         final pane = widget.pane ?? leaving;
@@ -421,7 +426,14 @@ class _ListeningFrameState extends State<ListeningFrame> {
                       excluding: !open,
                       child: ExcludeSemantics(
                         excluding: !open,
-                        child: RepaintBoundary(child: pane),
+                        child: RepaintBoundary(
+                          child: MediaQuery(
+                            data: query.copyWith(
+                              size: Size(width, window.height),
+                            ),
+                            child: pane,
+                          ),
+                        ),
                       ),
                     ),
                   ),

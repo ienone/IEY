@@ -97,7 +97,8 @@ enum PageMotion {
 
 class MusicNavigation {
   PageMotion motion = PageMotion.open;
-  MusicNavigation(List<Destination> roots, Destination initial)
+  final List<Destination> roots;
+  MusicNavigation(this.roots, Destination initial)
     : _stacks = {
         for (final root in roots) root.kind: [PageVisit(root)],
       },
