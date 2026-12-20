@@ -372,6 +372,7 @@ class _AboutState extends State<AboutSettings> {
                         style: FilledButton.styleFrom(
                           backgroundColor: c.onPrimaryContainer,
                           foregroundColor: c.primaryContainer,
+                          overlayColor: Colors.transparent,
                         ),
                         child: Text(
                           checking

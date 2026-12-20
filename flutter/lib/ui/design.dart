@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
+import 'iey_ink.dart';
 import 'ripple.dart';
 export 'artwork_theme.dart' show ArtworkSurface, CoverTheme;
 
@@ -23,6 +24,7 @@ ThemeData ieyTheme(
   );
   final base = ThemeData(colorScheme: colors, typography: typography);
   final type = base.textTheme;
+  final buttonFeedback = ieyButtonFeedback(reduced: reduced);
   return base.copyWith(
     splashFactory: reduced ? NoSplash.splashFactory : const IeyRippleFactory(),
     highlightColor: Colors.transparent,
@@ -56,12 +58,16 @@ ThemeData ieyTheme(
       trackGap: 6,
     ),
     scaffoldBackgroundColor: colors.surfaceContainerLow,
-    iconButtonTheme: const IconButtonThemeData(
+    iconButtonTheme: IconButtonThemeData(
       variant: StyleVariant.material3Expressive,
+      style: buttonFeedback,
     ),
-    filledButtonTheme: const FilledButtonThemeData(
+    filledButtonTheme: FilledButtonThemeData(
       variant: StyleVariant.material3Expressive,
+      style: buttonFeedback,
     ),
+    textButtonTheme: TextButtonThemeData(style: buttonFeedback),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: buttonFeedback),
     menuTheme: MenuThemeData(
       style: MenuStyle(
         visualDensity: VisualDensity.standard,
@@ -75,15 +81,15 @@ ThemeData ieyTheme(
         ),
       ),
     ),
-    menuButtonTheme: const MenuButtonThemeData(
-      style: ButtonStyle(
+    menuButtonTheme: MenuButtonThemeData(
+      style: const ButtonStyle(
         visualDensity: VisualDensity.standard,
         minimumSize: WidgetStatePropertyAll(Size(112, 48)),
         shape: WidgetStatePropertyAll(MenuFeedbackShape()),
         padding: WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         ),
-      ),
+      ).merge(buttonFeedback),
     ),
     tooltipTheme: const TooltipThemeData(
       waitDuration: Duration(milliseconds: 550),

@@ -17,5 +17,6 @@ class ArtInk extends IeyInk {
     super.accent,
     super.artworkUrl,
     super.showHover,
+    super.segmented,
   }) : super(artwork: true);
 }

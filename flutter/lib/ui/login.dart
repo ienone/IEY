@@ -4,13 +4,13 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'iey_menu.dart';
-
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/account.dart';
 import '../core/native.dart';
 import 'design.dart';
+import 'iey_ink.dart';
+import 'iey_menu.dart';
 import 'shelf.dart';
 
 Future<void> login(BuildContext context, Session session) async {
@@ -332,13 +332,11 @@ class _LoginState extends State<_Login> {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
-          child: IgnorePointer(
-            ignoring: busy,
-            child: ConnectedChoices<bool>(
-              choices: const {true: '验证码', false: '密码'},
-              selected: code,
-              onSelect: switchMethod,
-            ),
+          child: ConnectedChoices<bool>(
+            enabled: !busy,
+            choices: const {true: '验证码', false: '密码'},
+            selected: code,
+            onSelect: switchMethod,
           ),
         ),
         TextField(
@@ -431,7 +429,7 @@ class _LoginState extends State<_Login> {
                         ),
                       ),
                     ),
-                    IconButton(
+                    QuietIconButton(
                       tooltip: '关闭登录',
                       onPressed: busy ? null : close,
                       icon: const Icon(Icons.close_rounded),

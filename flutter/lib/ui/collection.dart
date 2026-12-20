@@ -599,14 +599,11 @@ class _FavoriteState extends State<_Favorites> {
                     overflow: TextOverflow.ellipsis,
                   )
                 else if (compact)
-                  Listener(
-                    onPointerDown: IeyInk.claimPointer,
-                    child: CollectionPlayback(
-                      play: play,
-                      resume: resume,
-                      playing: playing,
-                      tonal: true,
-                    ),
+                  CollectionPlayback(
+                    play: play,
+                    resume: resume,
+                    playing: playing,
+                    tonal: true,
                   )
                 else
                   Padding(

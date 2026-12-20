@@ -4,6 +4,7 @@ import 'iey_menu.dart';
 
 import '../core/preferences.dart';
 import 'iey_ink.dart';
+import 'motion.dart';
 
 /// Profile.kt groups adjacent list items. Resolve the outside corners only
 /// after conditional rows (history, auto resume, etc.) have been collected.
@@ -55,19 +56,73 @@ class SettingsGroup extends StatelessWidget {
         else
           for (final (i, row) in rows.indexed) ...[
             if (i > 0) const SizedBox(height: 2),
-            Material(
-              color: c.surfaceContainerHigh,
-              borderRadius: rows.length == 1
-                  ? BorderRadius.circular(20)
-                  : BorderRadius.vertical(
-                      top: Radius.circular(i == 0 ? 16 : 4),
-                      bottom: Radius.circular(i == rows.length - 1 ? 16 : 4),
-                    ),
-              clipBehavior: Clip.antiAlias,
+            _SegmentSurface(
+              first: i == 0,
+              last: i == rows.length - 1,
               child: row,
             ),
           ],
       ],
+    );
+  }
+}
+
+/// Profile.kt's SegmentedSettings uses ListItemDefaults.segmentedShapes.
+/// A row rounds independently of its neighbours; a single row retains its
+/// larger outline on press. The switch itself conveys checked state.
+class _SegmentSurface extends StatefulWidget {
+  const _SegmentSurface({
+    required this.first,
+    required this.last,
+    required this.child,
+  });
+  final bool first, last;
+  final Widget child;
+  @override
+  State<_SegmentSurface> createState() => _SegmentState();
+}
+
+class _SegmentState extends State<_SegmentSurface> {
+  bool pressed = false, focused = false, hovered = false;
+
+  void press(bool value) => setState(() => pressed = value);
+  void hover(bool value) => setState(() => hovered = value);
+  void focus(bool value) {
+    if (mounted) setState(() => focused = value);
+  }
+
+  BorderRadius get corners {
+    final single = widget.first && widget.last;
+    if (pressed) return BorderRadius.circular(single ? 20 : 16);
+    // For checked switches Profile.kt sets selectedShape to the resting shape.
+    final checked =
+        widget.child is SettingSwitch && (widget.child as SettingSwitch).value;
+    if (!checked && focused) return BorderRadius.circular(16);
+    if (!checked && hovered) return BorderRadius.circular(12);
+    if (single) return BorderRadius.circular(20);
+    return BorderRadius.vertical(
+      top: Radius.circular(widget.first ? 16 : 4),
+      bottom: Radius.circular(widget.last ? 16 : 4),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surfaceContainerHigh;
+    return TweenAnimationBuilder<BorderRadius?>(
+      tween: BorderRadiusTween(end: corners),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : MotionCurve.fast.duration,
+      curve: MotionCurve.fast,
+      child: widget.child,
+      builder: (context, radius, child) => Material(
+        color: surface,
+        animationDuration: Duration.zero,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
     );
   }
 }
@@ -89,8 +144,12 @@ class SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
+    final surface = context.findAncestorStateOfType<_SegmentState>();
     return IeyInk(
       onTap: onTap,
+      onHighlightChanged: surface?.press,
+      onHover: surface?.hover,
+      onFocusChange: surface?.focus,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         constraints: BoxConstraints(minHeight: detail == null ? 56 : 64),

@@ -346,6 +346,7 @@ Future<void> _timer(BuildContext context, Player player) => showSongPopup(
               TextButton(
                 style: TextButton.styleFrom(
                   foregroundColor: Theme.of(popup).colorScheme.error,
+                  overlayColor: Colors.transparent,
                   alignment: Alignment.centerLeft,
                   minimumSize: const Size(48, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 16),

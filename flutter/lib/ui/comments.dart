@@ -440,6 +440,7 @@ class _CommentCard extends StatelessWidget {
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     foregroundColor: c.secondary,
+                    overlayColor: Colors.transparent,
                   ),
                   child: Text(
                     '${_group(item.replies)} 条回复',

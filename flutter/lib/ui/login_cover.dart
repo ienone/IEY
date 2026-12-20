@@ -134,6 +134,7 @@ class LoginCover extends StatelessWidget {
                           ),
                           backgroundColor: c.onPrimaryContainer,
                           foregroundColor: c.primaryContainer,
+                          overlayColor: Colors.transparent,
                         ),
                         child: const Text('登录网易云音乐'),
                       ),

@@ -256,12 +256,13 @@ class ConnectedChoices<T extends Object> extends StatefulWidget {
     required this.onSelect,
     this.unread,
     this.linkedPress = false,
+    this.enabled = true,
   });
   final Map<T, String> choices;
   final T selected;
   final ValueChanged<T> onSelect;
   final int Function(T)? unread;
-  final bool linkedPress;
+  final bool linkedPress, enabled;
 
   @override
   State<ConnectedChoices<T>> createState() => _ChoiceState<T>();
@@ -292,6 +293,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
   @override
   void didUpdateWidget(ConnectedChoices<T> old) {
     super.didUpdateWidget(old);
+    if (!widget.enabled) pressed = null;
     if (old.selected != widget.selected) {
       WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
     }
@@ -321,10 +323,20 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
           final item = options[i];
           final selected = widget.selected == item.key;
           final badge = widget.unread?.call(item.key) ?? 0;
-          final ink = selected ? c.onPrimary : c.onSurface;
+          final ink = !widget.enabled
+              ? c.onSurfaceVariant.withValues(alpha: .38)
+              : selected
+              ? c.onPrimary
+              : c.onSurfaceVariant;
+          final fill = !widget.enabled
+              ? c.onSurface.withValues(alpha: .10)
+              : selected
+              ? c.primary
+              : c.surfaceContainer;
           const edge = Radius.circular(20);
           return Semantics(
             selected: selected,
+            enabled: widget.enabled,
             button: true,
             inMutuallyExclusiveGroup: true,
             child: SpringValue(
@@ -355,9 +367,11 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
                   accent: ink,
                   borderRadius: radius,
                   inset: const EdgeInsets.symmetric(vertical: 4),
-                  onTap: () {
-                    if (!selected) widget.onSelect(item.key);
-                  },
+                  onTap: !widget.enabled
+                      ? null
+                      : () {
+                          if (!selected) widget.onSelect(item.key);
+                        },
                   onHighlightChanged: (down) {
                     if (down || pressed == i) {
                       setState(() => pressed = down ? i : null);
@@ -371,7 +385,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
                     ),
                     decoration: BoxDecoration(
                       borderRadius: radius,
-                      color: selected ? c.primary : c.surfaceContainerHigh,
+                      color: fill,
                     ),
                     alignment: Alignment.center,
                     padding: EdgeInsets.symmetric(

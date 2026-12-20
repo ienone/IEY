@@ -334,6 +334,7 @@ class _ManagerState extends State<PlaylistManager> {
                     child: TextButton(
                       style: TextButton.styleFrom(
                         foregroundColor: colors.error,
+                        overlayColor: Colors.transparent,
                       ),
                       onPressed: busy ? null : () => submit('delete'),
                       child: const Text('删除歌单'),

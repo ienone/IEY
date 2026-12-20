@@ -98,6 +98,7 @@ class ChoiceMenuItem extends StatelessWidget {
         closeOnActivate: closeOnActivate,
         style: MenuItemButton.styleFrom(
           foregroundColor: selected ? c.onTertiaryContainer : c.onSurface,
+          overlayColor: Colors.transparent,
           backgroundColor: selected ? c.tertiaryContainer : Colors.transparent,
           iconColor: selected ? c.onTertiaryContainer : c.onSurfaceVariant,
           shape: RoundedRectangleBorder(

@@ -636,6 +636,7 @@ class _CategorySheetState extends State<_CategorySheet> {
               ? colors.primary
               : colors.surfaceContainerHighest,
           foregroundColor: selected ? colors.onPrimary : colors.onSurface,
+          overlayColor: Colors.transparent,
         ),
         child: Text(name, textAlign: TextAlign.center),
       ),

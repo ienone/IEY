@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,185 @@ import 'ripple.dart';
 /// The effect can occupy a smaller area than the pointer / accessibility target.
 /// These correspond to QuietIconButton, IeyMenuItem and InlineAction in Controls.kt.
 enum InkRegion { surface, quiet, menu, inline }
+
+// Pointer downs arrive from the innermost target out. A nested control, even
+// when disabled, owns this part of the enclosing card or song row.
+final _handled = Expando<bool>();
+bool _claim(PointerDownEvent event) {
+  final original = event.original ?? event;
+  if (_handled[original] == true) return false;
+  _handled[original] = true;
+  return true;
+}
+
+bool _leftTarget(PointerMoveEvent event, Offset start, Size size) {
+  final touch = event.kind == PointerDeviceKind.touch;
+  final bounds = (Offset.zero & size).inflate(touch ? kTouchSlop : 0);
+  return !bounds.contains(event.localPosition) ||
+      (touch &&
+          (event.position - start).distanceSquared > kTouchSlop * kTouchSlop);
+}
+
+/// Keep Material's gestures, focus traversal and menu handling. InkWell uses
+/// overlayColor for both the full pressed highlight and the expanding splash.
+/// Paint a single indication instead, at the size of the actual button.
+ButtonStyle ieyButtonFeedback({required bool reduced}) => ButtonStyle(
+  overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+  splashFactory: NoSplash.splashFactory,
+  backgroundBuilder: _buttonLayer,
+  animationDuration: reduced ? Duration.zero : null,
+);
+
+Widget _buttonLayer(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) => _ButtonLayer(
+  enabled: !states.contains(WidgetState.disabled),
+  pressed: states.contains(WidgetState.pressed),
+  hovered: states.contains(WidgetState.hovered),
+  focused: states.contains(WidgetState.focused),
+  child: child!,
+);
+
+class _ButtonLayer extends StatefulWidget {
+  const _ButtonLayer({
+    required this.enabled,
+    required this.pressed,
+    required this.hovered,
+    required this.focused,
+    required this.child,
+  });
+
+  final bool enabled, pressed, hovered, focused;
+  final Widget child;
+
+  @override
+  State<_ButtonLayer> createState() => _ButtonLayerState();
+}
+
+class _ButtonLayerState extends State<_ButtonLayer>
+    with TickerProviderStateMixin {
+  final motion = _Indication();
+  int? pointer;
+  Offset start = Offset.zero;
+  bool reduced = false;
+
+  void down(PointerDownEvent event) {
+    if (event.buttons != kPrimaryButton || pointer != null) return;
+    if (!_claim(event) || !widget.enabled) return;
+    // Material can defer tap-down until scrolling has been ruled out.
+    pointer = event.pointer;
+    start = event.position;
+    motion.press(this, event.localPosition, reduced);
+  }
+
+  void move(PointerMoveEvent event) {
+    if (pointer == event.pointer &&
+        motion.pressed &&
+        _leftTarget(event, start, context.size!)) {
+      motion.release();
+    }
+  }
+
+  void up(PointerEvent event) {
+    if (event.pointer != pointer) return;
+    pointer = null;
+    motion.release();
+  }
+
+  void sync() {
+    if (!widget.enabled) {
+      pointer = null;
+      motion.clear();
+      return;
+    }
+    motion.highlight(
+      this,
+      hovered: widget.hovered,
+      focused: widget.focused,
+      reduced: reduced,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) motion.snap();
+    sync();
+  }
+
+  @override
+  void didUpdateWidget(_ButtonLayer old) {
+    super.didUpdateWidget(old);
+    sync();
+    if (!widget.enabled || old.pressed == widget.pressed) return;
+    if (!widget.pressed) {
+      // A drag won the gesture, or a keyboard press ended.
+      motion.release();
+    } else if (pointer == null) {
+      motion.press(this, null, reduced);
+    }
+  }
+
+  @override
+  void dispose() {
+    motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // ButtonStyle.backgroundBuilder lives inside the resolved Material.
+    // This picks up local cover colours, tonal variants and connected shapes.
+    final material = context.findAncestorWidgetOfExactType<Material>()!;
+    final color =
+        DefaultTextStyle.of(context).style.color ??
+        Theme.of(context).colorScheme.onSurface;
+    Widget paint(BuildContext context, ShapeBorder? shape, Widget? child) =>
+        CustomPaint(
+          painter: _InkLayer(
+            motion,
+            InkRegion.surface,
+            EdgeInsets.zero,
+            BorderRadius.zero,
+            shape,
+            Directionality.of(context),
+            color,
+            color,
+          ),
+          child: child,
+        );
+    // Material.shape is the target, not the outline currently on screen.
+    // Filled and tonal buttons morph from a stadium to rounded corners.
+    // Match Material's tween on both press and interrupted release so the
+    // state layer never flashes outside the capsule. Transparent surfaces
+    // switch shape directly; clipped buttons already follow the native path.
+    final clipped = material.clipBehavior != Clip.none;
+    final animate =
+        !clipped &&
+        !reduced &&
+        material.type != MaterialType.transparency &&
+        material.animationDuration != Duration.zero;
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: down,
+      onPointerMove: move,
+      onPointerUp: up,
+      onPointerCancel: up,
+      child: animate
+          ? TweenAnimationBuilder<ShapeBorder?>(
+              duration: material.animationDuration,
+              curve: Curves.fastOutSlowIn,
+              tween: ShapeBorderTween(end: material.shape),
+              builder: paint,
+              child: widget.child,
+            )
+          : paint(context, clipped ? null : material.shape, widget.child),
+    );
+  }
+}
 
 class IeyInk extends StatefulWidget {
   const IeyInk({
@@ -28,16 +208,12 @@ class IeyInk extends StatefulWidget {
     this.accent,
     this.region = InkRegion.surface,
     this.artwork = false,
+    this.segmented = false,
     this.artworkUrl,
     this.showHover = true,
     this.centered = false,
     this.inset = EdgeInsets.zero,
   });
-
-  /// A nested Material control has its own recognizer and state layer.
-  static void claimPointer(PointerDownEvent event) {
-    _IeyInkState._handled[event.original ?? event] = true;
-  }
 
   final Widget child;
   final VoidCallback? onTap, onLongPress, onSecondaryTap;
@@ -48,7 +224,7 @@ class IeyInk extends StatefulWidget {
   final ShapeBorder? customBorder;
   final Color? accent;
   final InkRegion region;
-  final bool artwork, centered, showHover;
+  final bool artwork, centered, showHover, segmented;
   final String? artworkUrl;
   final EdgeInsets inset;
 
@@ -66,9 +242,6 @@ class _RowAccent extends InheritedWidget {
 }
 
 class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
-  // Flutter dispatches the same pointer down from the innermost target out.
-  // A heart, cover or overflow button inside a song row owns its own wave.
-  static final _handled = Expando<bool>();
   final _motion = _Indication();
   bool hovered = false, focused = false, reduced = false;
   bool cancelled = false;
@@ -94,15 +267,13 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
     if (event.buttons != kPrimaryButton || pointer != null || heldKey != null) {
       return;
     }
-    final original = event.original ?? event;
-    if (_handled[original] == true) {
+    if (!_claim(event)) {
       // Even a disabled child owns this part of the row. If a parent
       // recognizer wins, it must not interpret the tap as a semantics action.
       pointer = event.pointer;
       cancelled = true;
       return;
     }
-    IeyInk.claimPointer(event);
     if (!enabled) return;
     pointer = event.pointer;
     start = event.position;
@@ -117,19 +288,19 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
         widget.region == InkRegion.quiet ||
         widget.region == InkRegion.inline;
     _motion.press(this, centered ? null : origin, reduced);
+    _shape();
     widget.onHighlightChanged?.call(true);
+  }
+
+  void _shape() {
+    if (widget.segmented) {
+      _motion.roundRow(this, _motion.pressed || focused, reduced);
+    }
   }
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != pointer || cancelled) return;
-    final bounds = Offset.zero & context.size!;
-    final padding = event.kind == PointerDeviceKind.touch ? kTouchSlop : 0.0;
-    if (!bounds.inflate(padding).contains(event.localPosition) ||
-        (event.kind == PointerDeviceKind.touch &&
-            (event.position - start).distanceSquared >
-                kTouchSlop * kTouchSlop)) {
-      _cancel();
-    }
+    if (_leftTarget(event, start, context.size!)) _cancel();
   }
 
   void _cancel() {
@@ -141,6 +312,7 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   void _end() {
     if (!_motion.pressed) return;
     _motion.release();
+    _shape();
     widget.onHighlightChanged?.call(false);
   }
 
@@ -202,6 +374,7 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
       _end();
     }
     focused = value;
+    _shape();
     _stateLayer();
     widget.onFocusChange?.call(value);
   }
@@ -214,19 +387,12 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   }
 
   void _stateLayer() {
-    final keyboard =
-        focused &&
-        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     _motion.highlight(
       this,
-      hovered && widget.showHover
-          ? .08
-          : keyboard
-          ? .1
-          : 0,
+      hovered: hovered && widget.showHover,
+      focused: focused,
       reduced: reduced,
       art: widget.artwork,
-      focus: !hovered && keyboard,
     );
   }
 
@@ -240,6 +406,13 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(IeyInk old) {
     super.didUpdateWidget(old);
+    if (old.segmented != widget.segmented) {
+      _motion.roundRow(
+        this,
+        widget.segmented && (_motion.pressed || focused),
+        true,
+      );
+    }
     if (widget.artworkUrl != old.artworkUrl) {
       requestedCover = null;
       coverInk = null;
@@ -343,18 +516,55 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
 class _Indication extends ChangeNotifier {
   final waves = <PressWave>[];
   AnimationController? _state;
+  AnimationController? _row;
+  double _rowTarget = 0;
+  double get rounding => _row?.value ?? 0;
+  bool hoverLayer = false;
   double target = 0;
   double get alpha => _state?.value ?? 0;
   bool pressed = false;
 
+  // Pages.kt clips the row and its neutral art hover to the group outline.
+  // The SegmentedListItem inside it rounds only its own indication.
+  void roundRow(TickerProvider vsync, bool active, bool reduced) {
+    final end = active ? 1.0 : 0.0;
+    if (_rowTarget == end) return;
+    _rowTarget = end;
+    final row = _row ??= AnimationController.unbounded(vsync: vsync)
+      ..addListener(notifyListeners);
+    if (reduced) {
+      row.value = end;
+    } else {
+      row.animateWith(
+        SpringSimulation(
+          Springs.expressiveFastSpatial,
+          row.value,
+          end,
+          row.velocity,
+          snapToEnd: true,
+        ),
+      );
+    }
+  }
+
   void highlight(
-    TickerProvider vsync,
-    double value, {
-    required bool art,
-    required bool focus,
+    TickerProvider vsync, {
+    required bool hovered,
+    required bool focused,
     required bool reduced,
+    bool art = false,
   }) {
+    final focus =
+        !hovered &&
+        focused &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    final value = hovered
+        ? .08
+        : focus
+        ? .1
+        : 0.0;
     if (value == target) return;
+    if (value != 0) hoverLayer = hovered;
     target = value;
     final state = _state ??= AnimationController(vsync: vsync)
       ..addListener(notifyListeners);
@@ -398,6 +608,7 @@ class _Indication extends ChangeNotifier {
 
   void snap() {
     _state?.value = target;
+    _row?.value = _rowTarget;
     for (final wave in waves) {
       wave.dispose();
     }
@@ -408,6 +619,7 @@ class _Indication extends ChangeNotifier {
   void clear() {
     pressed = false;
     target = 0;
+    _rowTarget = 0;
     snap();
   }
 
@@ -417,6 +629,7 @@ class _Indication extends ChangeNotifier {
       wave.dispose();
     }
     _state?.dispose();
+    _row?.dispose();
     super.dispose();
   }
 }
@@ -481,12 +694,23 @@ class _InkLayer extends CustomPainter {
           RRect.fromRectAndRadius(area, Radius.circular(size.height / 2)),
         );
     }
-    if (motion.alpha != 0) {
+    void paintHighlight() {
       canvas.drawRect(
         area,
         Paint()..color = highlight.withValues(alpha: motion.alpha),
       );
     }
+
+    if (motion.hoverLayer && motion.alpha != 0) paintHighlight();
+    if (motion.rounding > 0) {
+      final radius = BorderRadius.lerp(
+        corners,
+        BorderRadius.circular(16),
+        motion.rounding,
+      )!;
+      canvas.clipRRect(radius.toRRect(bounds));
+    }
+    if (!motion.hoverLayer && motion.alpha != 0) paintHighlight();
     if (motion.pressed && motion.waves.isEmpty) {
       canvas.drawRect(area, Paint()..color = ink.withValues(alpha: .1));
     }

@@ -129,6 +129,7 @@ class _RowState extends State<TrackRow> {
                 borderRadius: shape,
                 clipBehavior: Clip.antiAlias,
                 child: ArtInk(
+                  segmented: widget.style == RowStyle.track && !ranking,
                   borderRadius: shape,
                   accent: menuOpen || useTrackTheme ? accent : null,
                   artworkUrl: song.cover ?? widget.fallbackCover,

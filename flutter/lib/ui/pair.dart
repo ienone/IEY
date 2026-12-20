@@ -39,6 +39,7 @@ class RoomButton extends StatelessWidget {
           style: TextButton.styleFrom(
             backgroundColor: c.secondaryContainer,
             foregroundColor: c.onSecondaryContainer,
+            overlayColor: Colors.transparent,
             minimumSize: const Size(48, 36),
             padding: const EdgeInsets.symmetric(horizontal: 13),
           ),
