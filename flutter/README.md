@@ -33,7 +33,7 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 | Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 开发包、dpkg | `./scripts/package-trial.sh --linux` |
 | Windows x64 | Git Bash、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
 
-在 macOS 上省略平台参数可同时打包 Android 和 macOS，`--cmp` 仍可构建旧桌面版本。[桌面检查](../.github/workflows/flutter-desktop.yml) 可手动触发，在三个原生环境分别运行测试并生成试包。正式发布仍由 [release.yml](../.github/workflows/release.yml) 负责。
+在 macOS 上省略平台参数可同时打包 Android 和 macOS，`--cmp` 仍可构建旧桌面版本。[桌面检查](../.github/workflows/flutter-desktop.yml) 可手动触发，在三个原生环境分别运行测试并生成试包。[主分支构建](../.github/workflows/release.yml) 复用这套流程，Flutter 桌面包和 Android APK 共用一次构建的版本号。推送正式版本标签时仍使用原有 CMP 安装包升级路径。
 
 [平台适配](lib/core/desktop_platform.dart) 在 macOS 复用原有书签、偏好和播放检查点。Windows 和 Linux 使用应用数据目录中的文件，登录信息由 Rust 单独管理。Windows 使用当前用户的 DPAPI，Linux 沿用 Unix 文件权限约束。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。在 Windows 和 Linux 上使用 Ctrl 代替上述快捷键中的 ⌘。
 

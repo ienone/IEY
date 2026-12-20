@@ -1,6 +1,12 @@
 name: Flutter desktop checks
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      build_number:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -11,9 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, target: macos }
-          - { os: ubuntu-24.04, target: linux }
-          - { os: windows-2022, target: windows }
+          - { os: macos-15, target: macos, package: macOS-arm64.dmg }
+          - { os: ubuntu-24.04, target: linux, package: Ubuntu-amd64.deb }
+          - { os: windows-2022, target: windows, package: Windows-x64.msi }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -68,11 +74,23 @@ jobs:
             Join-Path $env:WIX 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append
           }
       - name: Package the Flutter desktop client
+        id: package
+        env:
+          IEY_BUILD_NUMBER: ${{ inputs.build_number || '' }}
         run: |
-          ./scripts/package-trial.sh --${{ matrix.target }} --version-only
+          version=$(./scripts/package-trial.sh --${{ matrix.target }} --version-only)
           ./scripts/package-trial.sh --${{ matrix.target }}
+          installer="dist/IEY-$version-${{ matrix.package }}"
+          test -s "$installer"
+          if [[ -n "$IEY_BUILD_NUMBER" ]]; then
+            mv "$installer" "dist/IEY-v$version-${{ matrix.package }}"
+            installer="dist/IEY-v$version-${{ matrix.package }}"
+          fi
+          echo "installer=$installer" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: IEY-Flutter-${{ matrix.target }}
-          path: dist/IEY-*
+          path: ${{ steps.package.outputs.installer }}
+          archive: false
           if-no-files-found: error
+          overwrite: true
+          retention-days: 7

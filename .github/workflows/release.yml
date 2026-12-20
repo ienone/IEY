@@ -18,17 +18,20 @@ defaults:
     shell: bash
 
 jobs:
+  desktop:
+    if: github.ref_type == 'branch'
+    uses: ./.github/workflows/flutter-desktop.yml
+    with:
+      build_number: ${{ github.run_number }}
+
   build:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: ubuntu-24.04, task: assembleRelease, package: Android-arm64.apk }
-          - { os: macos-15, task: packageDmg, package: macOS-arm64.dmg }
-          - { os: windows-2022, task: packageMsi, package: Windows-x64.msi }
-          - { os: ubuntu-24.04, task: packageDeb, package: Ubuntu-amd64.deb }
-    runs-on: ${{ matrix.os }}
+        # Stable upgrades still use the installed CMP identifiers.
+        task: ${{ fromJSON(github.ref_type == 'tag' && '["assembleRelease","packageDmg","packageMsi","packageDeb"]' || '["assembleRelease"]') }}
+    runs-on: ${{ matrix.task == 'packageDmg' && 'macos-15' || matrix.task == 'packageMsi' && 'windows-2022' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
@@ -86,10 +89,10 @@ jobs:
           project=app
           module=composeApp
           case "${{ matrix.task }}" in
-            assembleRelease) project=android; module=app; native=buildIeyRustarm64v8a; lib=aarch64-linux-android/release/libiey_ffi.so ;;
-            packageDmg) native=buildDesktopRust; lib=release/libiey_ffi.dylib ;;
-            packageDeb) native=buildDesktopRust; lib=release/libiey_ffi.so ;;
-            packageMsi) native=buildDesktopRust; lib=release/iey_ffi.dll ;;
+            assembleRelease) project=android; module=app; native=buildIeyRustarm64v8a; lib=aarch64-linux-android/release/libiey_ffi.so; package=Android-arm64.apk ;;
+            packageDmg) native=buildDesktopRust; lib=release/libiey_ffi.dylib; package=macOS-arm64.dmg ;;
+            packageDeb) native=buildDesktopRust; lib=release/libiey_ffi.so; package=Ubuntu-amd64.deb ;;
+            packageMsi) native=buildDesktopRust; lib=release/iey_ffi.dll; package=Windows-x64.msi ;;
           esac
           args=()
           if [[ "$EXACT_CACHE" == true && -s "rust/target/$lib" ]]; then
@@ -101,10 +104,11 @@ jobs:
           version=$(head -n 1 "$module"/build/installer-versions.txt)
           BUILD_ID="v$version"
           echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
+          echo "PACKAGE=$package" >> "$GITHUB_ENV"
           if [[ "${{ matrix.task }}" == assembleRelease ]]; then exit 0; fi
           cmp "../rust/target/$lib" "composeApp/build/trialResources/common/${lib##*/}"
           cd composeApp/build/compose/binaries/main
-          out="$(git rev-parse --show-toplevel)/packages/IEY-$BUILD_ID-${{ matrix.package }}"
+          out="$(git rev-parse --show-toplevel)/packages/IEY-$BUILD_ID-$package"
           case "${{ matrix.task }}" in
             packageDmg)
               test "$(uname -m)" = arm64
@@ -152,7 +156,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: packages/IEY-${{ env.BUILD_ID }}-${{ matrix.package }}
+          path: packages/IEY-${{ env.BUILD_ID }}-${{ env.PACKAGE }}
           archive: false
           if-no-files-found: error
           overwrite: true

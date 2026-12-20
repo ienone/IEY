@@ -45,6 +45,13 @@ for file in "$dest/IEY-$prefix."*-*-*; do
     case "$n" in ''|*[!0-9]*) continue ;; esac
     if [ "$n" -ge "$next" ]; then next=$((n + 1)); fi
 done
+# release.yml passes the same run number to Android's shared/version.gradle.kts.
+if [ -n "${IEY_BUILD_NUMBER:-}" ]; then
+    case "$IEY_BUILD_NUMBER" in
+        0*|*[!0-9]*) echo "Invalid IEY_BUILD_NUMBER" >&2; exit 2 ;;
+    esac
+    next=$IEY_BUILD_NUMBER
+fi
 version="$prefix.$next"
 echo "$version"
 if "$show"; then exit 0; fi
