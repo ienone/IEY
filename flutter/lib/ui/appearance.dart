@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'slider_feedback.dart';
+
 import '../core/preferences.dart';
 import 'settings_group.dart';
 import 'artwork_theme.dart';
@@ -692,13 +694,15 @@ class _PickerState extends State<_CustomPicker> {
                     ),
                   ),
                 ),
-                Slider(
-                  value: hsv.hue,
-                  max: 360,
-                  activeColor: Colors.transparent,
-                  inactiveColor: Colors.transparent,
-                  thumbColor: Theme.of(context).colorScheme.primary,
-                  onChanged: (v) => pick(hsv.withHue(v)),
+                SliderFeedback(
+                  child: Slider(
+                    value: hsv.hue,
+                    max: 360,
+                    activeColor: Colors.transparent,
+                    inactiveColor: Colors.transparent,
+                    thumbColor: Theme.of(context).colorScheme.primary,
+                    onChanged: (v) => pick(hsv.withHue(v)),
+                  ),
                 ),
               ],
             ),

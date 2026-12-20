@@ -3,6 +3,8 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import 'slider_feedback.dart';
+
 import 'detail_options.dart';
 
 import '../core/preferences.dart';
@@ -93,22 +95,24 @@ class _EqState extends State<EqualizerControls> {
           Expanded(
             child: Semantics(
               label: name,
-              child: Slider(
-                value: value.toDouble(),
-                min: balance ? -100 : -12,
-                max: balance ? 100 : 12,
-                semanticFormatterCallback: (_) => label,
-                onChanged: (v) {
-                  if (v.round() == value) return;
-                  setState(() {
-                    if (balance) {
-                      player.balance = v.round();
-                    } else {
-                      player.bands[i] = v.round();
-                    }
-                  });
-                  perform(context, player.applyEq);
-                },
+              child: SliderFeedback(
+                child: Slider(
+                  value: value.toDouble(),
+                  min: balance ? -100 : -12,
+                  max: balance ? 100 : 12,
+                  semanticFormatterCallback: (_) => label,
+                  onChanged: (v) {
+                    if (v.round() == value) return;
+                    setState(() {
+                      if (balance) {
+                        player.balance = v.round();
+                      } else {
+                        player.bands[i] = v.round();
+                      }
+                    });
+                    perform(context, player.applyEq);
+                  },
+                ),
               ),
             ),
           ),

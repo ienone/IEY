@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import 'design.dart';
 import 'motion.dart';
+import 'slider_feedback.dart';
 
 /// The selection key resets the gesture even for two occurrences of one song.
 class PlaybackSeekBar extends StatefulWidget {
@@ -35,6 +37,10 @@ class _SeekState extends State<PlaybackSeekBar>
   );
   double? preview;
   bool cancelled = false;
+  static const _inset = 7.0;
+  PointerDownEvent? down;
+  double? releasedPosition;
+  bool dragging = false;
   bool reduce = false;
 
   @override
@@ -51,14 +57,69 @@ class _SeekState extends State<PlaybackSeekBar>
   }
 
   void syncMotion() {
-    final animate = widget.playing && preview == null && !reduce;
+    final animate = widget.playing && !dragging && !reduce;
     if (animate && !phase.isAnimating) phase.repeat();
     if (!animate && phase.isAnimating) phase.stop();
   }
 
-  void change(double? value) {
+  void press(PointerDownEvent event) {
+    if (event.buttons != kPrimaryButton || down != null) return;
+    down = event;
+    releasedPosition = null;
+    cancelled = false;
+  }
+
+  // The slider's delta starts *after* the drag recognizer accepts the
+  // gesture. Use the absolute position so a quick first move isn't lost.
+  double position(PointerEvent event, double width) {
+    final extent = math.max(1.0, width - 2 * _inset);
+    final x = ((event.localPosition.dx - _inset) / extent).clamp(0.0, 1.0);
+    return (Directionality.of(context) == TextDirection.rtl ? 1 - x : x) *
+        widget.clock.value.duration;
+  }
+
+  void move(PointerMoveEvent event, double width) {
+    final start = down;
+    if (start == null || event.pointer != start.pointer) return;
+    if (!dragging) {
+      final slop = event.kind == PointerDeviceKind.mouse
+          ? kPrecisePointerHitSlop
+          : kTouchSlop;
+      if ((event.localPosition.dx - start.localPosition.dx).abs() <= slop) {
+        return;
+      }
+      dragging = true;
+      syncMotion();
+    }
+    setState(() => preview = position(event, width));
+  }
+
+  void release(PointerEvent event, double width) {
+    if (event.pointer != down?.pointer) return;
+    down = null;
+    cancelled = event is PointerCancelEvent;
+    if (dragging || cancelled) {
+      releasedPosition = cancelled ? null : position(event, width);
+      setState(() {
+        dragging = false;
+        preview = null;
+      });
+      syncMotion();
+    }
+  }
+
+  Future<void> commit(double sliderValue) async {
+    if (cancelled || !mounted) return;
+    final value = releasedPosition ?? sliderValue;
+    releasedPosition = null;
     setState(() => preview = value);
-    syncMotion();
+    try {
+      await widget.onSeek!(value.round());
+    } finally {
+      if (mounted && preview == value && down == null) {
+        setState(() => preview = null);
+      }
+    }
   }
 
   @override
@@ -100,48 +161,56 @@ class _SeekState extends State<PlaybackSeekBar>
         child: Overlay.wrap(
           clipBehavior: Clip.none,
           child: RepaintBoundary(
-            child: Listener(
-              onPointerCancel: (_) {
-                cancelled = true;
-                change(null);
-              },
-              child: AnimatedBuilder(
-                animation: phase,
-                builder: (context, child) => SpringProgress(
-                  active: widget.playing && preview == null,
-                  child: child,
-                  builder: (context, fraction, child) => SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: widget.showTimes ? 4 : 3,
-                      thumbSize: WidgetStatePropertyAll(
-                        Size(
-                          preview == null ? 4 : 2,
-                          widget.showTimes ? 44 : 26,
+            child: LayoutBuilder(
+              builder: (context, bounds) => Listener(
+                onPointerDown: active ? press : null,
+                onPointerMove: (event) => move(event, bounds.maxWidth),
+                onPointerUp: (event) => release(event, bounds.maxWidth),
+                onPointerCancel: (event) => release(event, bounds.maxWidth),
+                child: SpringProgress(
+                  active: widget.playing,
+                  builder: (context, playing, slider) => SpringProgress(
+                    active: !dragging,
+                    spring: Springs.expressiveFastSpatial,
+                    builder: (context, wave, slider) => AnimatedBuilder(
+                      animation: phase,
+                      builder: (context, child) => SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: widget.showTimes ? 4 : 3,
+                          inactiveTrackColor:
+                              (widget.expanded
+                                      ? t.colorScheme.onSurface
+                                      : t.colorScheme.onSurfaceVariant)
+                                  .withValues(
+                                    alpha: widget.expanded ? .64 : .65,
+                                  ),
+                          trackShape: _WaveTrack(
+                            phase.value,
+                            amplitude * playing * wave,
+                          ),
                         ),
+                        child: child!,
                       ),
-                      inactiveTrackColor:
-                          (widget.expanded
-                                  ? t.colorScheme.onSurface
-                                  : t.colorScheme.onSurfaceVariant)
-                              .withValues(alpha: .65),
-                      trackShape: _WaveTrack(phase.value, amplitude * fraction),
+                      child: slider,
                     ),
-                    child: child!,
+                    child: slider,
                   ),
-                ),
-                child: Slider(
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  value: current.clamp(0, value.duration).toDouble(),
-                  max: value.duration > 0 ? value.duration.toDouble() : 1,
-                  onChangeStart: (_) => cancelled = false,
-                  onChanged: active ? (v) => change(v) : null,
-                  onChangeEnd: active
-                      ? (v) async {
-                          if (cancelled || !mounted) return;
-                          await widget.onSeek!(v.round());
-                          if (mounted) change(null);
-                        }
-                      : null,
+                  child: SliderFeedback(
+                    height: widget.showTimes ? 44 : 26,
+                    child: Slider(
+                      padding: const EdgeInsets.symmetric(horizontal: _inset),
+                      value: current.clamp(0, value.duration).toDouble(),
+                      max: value.duration > 0 ? value.duration.toDouble() : 1,
+                      onChangeStart: (_) => cancelled = false,
+                      // Compose waits for release on a tap. A drag scrubs live.
+                      onChanged: active
+                          ? (v) {
+                              if (down == null) setState(() => preview = v);
+                            }
+                          : null,
+                      onChangeEnd: active ? commit : null,
+                    ),
+                  ),
                 ),
               ),
             ),

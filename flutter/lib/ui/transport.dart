@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import 'slider_feedback.dart';
+
 import 'motion.dart';
 
 import '../core/player.dart';
@@ -386,11 +388,13 @@ class _VolumeState extends State<VolumeMenu> {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 190,
-    child: Slider(
-      value: level,
-      label: '${(level * 100).round()}%',
-      onChanged: (v) => setState(() => level = v),
-      onChangeEnd: widget.player.setVolume,
+    child: SliderFeedback(
+      child: Slider(
+        value: level,
+        label: '${(level * 100).round()}%',
+        onChanged: (v) => setState(() => level = v),
+        onChangeEnd: widget.player.setVolume,
+      ),
     ),
   );
 }
