@@ -15,6 +15,7 @@ import 'art_ink.dart';
 import 'design.dart';
 import 'glyph.dart';
 import 'moving_label.dart';
+import 'motion.dart';
 import 'page_deck.dart';
 import 'shelf.dart';
 import 'workspace.dart';
@@ -99,7 +100,7 @@ class _DeckState extends State<PlaylistDeck> {
         final page = ready ? snap.data : null;
         final rows = page?.rows ?? const <Track>[];
         final rest = page?.remaining ?? const <int>[];
-        final list = ConstrainedBox(
+        Widget list(bool wide) => ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 290),
           child: Center(
             child: !ready
@@ -114,6 +115,7 @@ class _DeckState extends State<PlaylistDeck> {
                     item['title'],
                     args: args,
                     limit: 5,
+                    wide: wide,
                     remaining: rest,
                   ),
           ),
@@ -151,10 +153,10 @@ class _DeckState extends State<PlaylistDeck> {
                         spacing: 24,
                         children: [
                           deck,
-                          Expanded(child: list),
+                          Expanded(child: list(true)),
                         ],
                       )
-                    : Column(spacing: 16, children: [deck, list]);
+                    : Column(spacing: 16, children: [deck, list(false)]);
               },
             ),
           ],
@@ -230,43 +232,11 @@ class _StackState extends State<_StackedDeck> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 280);
     final item = widget.item;
     final size = widget.width;
     Widget cover(Json p, double side, int layer) => ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: AnimatedSwitcher(
-        duration: duration,
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          final fade = FadeTransition(opacity: animation, child: child);
-          if (layer > 0) return fade;
-          final sign = child.key == ValueKey(item['id'])
-              ? widget.direction
-              : -widget.direction;
-          return SlideTransition(
-            position: Tween(
-              begin: Offset(0, sign / 6),
-              end: Offset.zero,
-            ).animate(animation),
-            child: fade,
-          );
-        },
-        child: SharedArt(
-          'playlist',
-          p['id'],
-          key: ValueKey(p['id']),
-          child: Artwork(
-            p['cover'],
-            playlistId: p['id'],
-            size: side,
-            radius: 14,
-          ),
-        ),
-      ),
+      child: _DeckCover(p, side, layer == 0 ? widget.direction : 0),
     );
     final label = [
       if ((widget.total ?? -1) >= 0) '${widget.total} 首',
@@ -407,11 +377,12 @@ class _StackState extends State<_StackedDeck> {
                 if (!single) ...[
                   QuietIconButton(
                     size: 44,
-                    iconSize: 21,
+                    iconSize: 44 * .48,
                     tooltip: '上一张歌单',
                     icon: const Icon(Glyph.back),
                     onPressed: () => move(-1),
                   ),
+                  const SizedBox(width: 2),
                   SizedBox(
                     width: 36,
                     height: 4,
@@ -420,12 +391,12 @@ class _StackState extends State<_StackedDeck> {
                         color: c.outlineVariant,
                         borderRadius: BorderRadius.circular(2),
                       ),
-                      child: AnimatedAlign(
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment(
-                          widget.index * 2 / (widget.count - 1) - 1,
-                          0,
+                      child: SpringValue(
+                        target: widget.index / (widget.count - 1),
+                        spring: Springs.expressiveFastSpatial,
+                        builder: (_, t, child) => Align(
+                          alignment: Alignment(t.clamp(0, 1) * 2 - 1, 0),
+                          child: child,
                         ),
                         child: Container(
                           width: 12,
@@ -438,9 +409,10 @@ class _StackState extends State<_StackedDeck> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 2),
                   QuietIconButton(
                     size: 44,
-                    iconSize: 21,
+                    iconSize: 44 * .48,
                     tooltip: '下一张歌单',
                     icon: const Icon(Glyph.forward),
                     onPressed: () => move(1),
@@ -451,6 +423,90 @@ class _StackState extends State<_StackedDeck> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// PlaylistPreview.kt slides only the front cover. Keep one entry per playlist
+// so a quick reversal retargets the visible cover from its current position.
+class _DeckCover extends StatefulWidget {
+  const _DeckCover(this.item, this.side, this.direction);
+  final Json item;
+  final double side;
+  final int direction;
+
+  @override
+  State<_DeckCover> createState() => _DeckCoverState();
+}
+
+class _DeckCoverState extends State<_DeckCover> {
+  final outgoing = <int, (Json, int)>{};
+  bool first = true, reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      first = true;
+      outgoing.clear();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_DeckCover old) {
+    super.didUpdateWidget(old);
+    if (reduced || old.item['id'] == widget.item['id']) return;
+    first = false;
+    outgoing.remove(widget.item['id']);
+    outgoing[old.item['id']] = (old.item, -widget.direction);
+  }
+
+  Widget cover(Json item, {int? exit}) {
+    final id = item['id'] as int;
+    final front = widget.direction != 0;
+    final art = Artwork(
+      item['cover'],
+      playlistId: id,
+      size: widget.side,
+      radius: 14,
+    );
+    final content = front ? SharedArt('playlist', id, child: art) : art;
+    if (reduced) return content;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(id),
+      tween: Tween(begin: first ? 1 : 0, end: exit == null ? 1 : 0),
+      curve: MotionCurve.fastEffects,
+      duration: MotionCurve.fastEffects.duration,
+      onEnd: exit == null ? null : () => setState(() => outgoing.remove(id)),
+      builder: (_, value, child) =>
+          Opacity(opacity: value.clamp(0, 1), child: child),
+      child: !front
+          ? art
+          : TweenAnimationBuilder<double>(
+              tween: Tween(
+                begin: first ? 0 : widget.direction / 6,
+                end: (exit ?? 0) / 6,
+              ),
+              curve: MotionCurve.spatial,
+              duration: MotionCurve.spatial.duration,
+              builder: (_, value, child) => FractionalTranslation(
+                translation: Offset(0, value),
+                child: child,
+              ),
+              child: content,
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        for (final (item, direction) in outgoing.values)
+          cover(item, exit: direction),
+        cover(widget.item),
+      ],
     );
   }
 }

@@ -440,7 +440,9 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
         coverInk ??
         context.dependOnInheritedWidgetOfExactType<_RowAccent>()?.color ??
         (widget.artwork ? scheme.primary : scheme.onSurface);
-    Widget content = widget.artwork
+    // Only Pages.kt's SegmentedListItem supplies a LocalRippleConfiguration
+    // to nested controls. Other artwork accents belong to the row itself.
+    Widget content = widget.segmented
         ? _RowAccent(ink, child: widget.child)
         : widget.child;
     if (widget.region == InkRegion.inline) {

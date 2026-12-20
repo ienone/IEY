@@ -40,7 +40,14 @@ class _ArtistTile extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 7,
               children: [
-                AccountAvatar(item['cover'], size: side, name: name),
+                AccountAvatar(
+                  item['cover'],
+                  size: side,
+                  name: name,
+                  initialStyle: small
+                      ? Theme.of(context).textTheme.headlineSmall
+                      : Theme.of(context).textTheme.displaySmall,
+                ),
                 MovingLabel(
                   name,
                   style: Theme.of(context).textTheme.titleSmall,

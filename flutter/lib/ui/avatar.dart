@@ -10,15 +10,17 @@ class AccountAvatar extends StatelessWidget {
     required this.size,
     this.border,
     this.name,
+    this.initialStyle,
   });
   final String? url, name;
   final double size;
   final Color? border;
+  final TextStyle? initialStyle;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final image = url?.isNotEmpty == true;
+    final image = url?.trim().isNotEmpty == true;
     return Container(
       width: size,
       height: size,
@@ -48,10 +50,8 @@ class AccountAvatar extends StatelessWidget {
               child: name?.isNotEmpty == true
                   ? Text(
                       name!.characters.first,
-                      style: TextStyle(
-                        color: colors.onSecondaryContainer,
-                        fontSize: size * .28,
-                      ),
+                      style: (initialStyle ?? TextStyle(fontSize: size * .28))
+                          .copyWith(color: colors.onSecondaryContainer),
                     )
                   : Icon(
                       Glyph.profile,

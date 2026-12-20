@@ -22,7 +22,8 @@ Future<void> showSongPopup(
   );
   final theme = Theme.of(source);
   final reduced = MediaQuery.disableAnimationsOf(source);
-  final sheet = MediaQuery.sizeOf(source).width < 600;
+  // SongActions.kt uses the window, including when the caller is a narrow sidebar.
+  final sheet = host.size.width < 600;
   final shape = sheet
       ? const BorderRadius.vertical(top: Radius.circular(28))
       : BorderRadius.circular(18);
@@ -42,8 +43,10 @@ Future<void> showSongPopup(
       final panel = Theme(
         data: theme,
         child: Material(
-          color: theme.colorScheme.surfaceContainer,
-          elevation: sheet ? 0 : 5,
+          color: sheet
+              ? theme.colorScheme.surfaceContainer
+              : theme.colorScheme.surfaceContainerHighest,
+          elevation: sheet ? 0 : 8,
           clipBehavior: Clip.antiAlias,
           borderRadius: shape,
           child: Padding(

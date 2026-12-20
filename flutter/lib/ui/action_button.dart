@@ -77,7 +77,11 @@ class _ActionState extends State<ActionButton> {
       child: IconTheme.merge(
         data: IconThemeData(
           size: radio ? 24 : widget.size * .48,
-          color: enabled ? ink : c.onSurface.withValues(alpha: .38),
+          color: enabled
+              ? ink
+              : (radio ? c.onSecondaryContainer : c.onSurface).withValues(
+                  alpha: .38,
+                ),
         ),
         child: widget.icon,
       ),

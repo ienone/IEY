@@ -15,6 +15,7 @@ import 'scrolling_bars.dart';
 import 'action_button.dart';
 import 'iey_ink.dart';
 import 'track_tools.dart';
+import 'track_row.dart';
 import 'motion.dart';
 import 'transport.dart';
 import 'avatar.dart';
@@ -381,7 +382,13 @@ class _SourceState extends State<_Sources> {
             ),
           ),
           if (rows.isNotEmpty)
-            SongPreview(rows, source.route, source.title, limit: 3),
+            SongPreview(
+              rows,
+              source.route,
+              source.title,
+              style: RowStyle.preview,
+              limit: 3,
+            ),
         ],
       );
     }

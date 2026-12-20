@@ -148,7 +148,7 @@ class _RadioState extends State<RadioShelf> {
                                                 Artwork(
                                                   song.cover,
                                                   size: cover,
-                                                  radius: 16,
+                                                  radius: cover * .20,
                                                 ),
                                               Expanded(
                                                 child: Column(
@@ -218,7 +218,7 @@ class _RadioState extends State<RadioShelf> {
                                         ActionButton(
                                           radio: true,
                                           tooltip: '丢弃 FM 曲目',
-                                          icon: const Icon(Glyph.delete),
+                                          icon: const Icon(Glyph.discard),
                                           onPressed: disabled
                                               ? null
                                               : () => advance(discard: true),

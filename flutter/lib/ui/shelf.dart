@@ -96,10 +96,14 @@ class SongPreview extends StatelessWidget {
     this.args = const {},
     this.limit = 4,
     this.columns = 1,
+    this.style = RowStyle.track,
+    this.wide = false,
     this.remaining = const [],
   });
   final List<Track> rows;
   final int limit, columns;
+  final RowStyle style;
+  final bool wide;
   final List<int> remaining;
   final String kind, title;
   final Json args;
@@ -112,29 +116,29 @@ class SongPreview extends StatelessWidget {
       rows,
       i,
       origin,
-      style: RowStyle.preview,
+      style: style,
+      last: i == count - 1,
+      wideAt: wide ? 0 : double.infinity,
+      titleFlex: 65,
       onChoose: () =>
           w.player.fromSource(origin, rows, at: i, remaining: remaining),
     );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Column(
-        children: [
-          for (int i = 0; i < count; i += columns)
-            if (columns == 1)
-              tile(i)
-            else
-              Row(
-                spacing: 12,
-                children: [
-                  for (int j = i; j < i + columns; j++)
-                    Expanded(
-                      child: j < count ? tile(j) : const SizedBox.shrink(),
-                    ),
-                ],
-              ),
-        ],
-      ),
+    return Column(
+      children: [
+        for (int i = 0; i < count; i += columns)
+          if (columns == 1)
+            tile(i)
+          else
+            Row(
+              spacing: 12,
+              children: [
+                for (int j = i; j < i + columns; j++)
+                  Expanded(
+                    child: j < count ? tile(j) : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+      ],
     );
   }
 }

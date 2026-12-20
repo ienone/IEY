@@ -27,11 +27,14 @@ class QueuePanel extends StatefulWidget {
 class _QueuePanelState extends State<QueuePanel> {
   bool searching = false, editing = false;
   String query = '';
-  final scroll = ScrollController();
+  final unfiltered = ScrollController();
+  final filtered = ScrollController();
+  ScrollController get scroll => searching ? filtered : unfiltered;
   final wheelAxis = RowWheelAxis();
   @override
   void dispose() {
-    scroll.dispose();
+    unfiltered.dispose();
+    filtered.dispose();
     super.dispose();
   }
 
@@ -88,7 +91,7 @@ class _QueuePanelState extends State<QueuePanel> {
       final slot = order.pendingSlot(at);
       final t = songs[slot];
       final key = ValueKey(order.key(slot));
-      final menu = GlobalKey<SongActionState>();
+
       void move(int to) {
         if (!valid()) return;
         p.reorder(at, to);
@@ -99,97 +102,124 @@ class _QueuePanelState extends State<QueuePanel> {
         if (valid()) remove(p, at);
       }
 
-      final options = <String, VoidCallback>{
+      final moves = <String, VoidCallback>{
         if (editable) ...{
-          if (at > 0) '下一首播放': () => move(0),
-          if (at > 1) '上移一位': () => move(at - 1),
+          if (at > 0) '上移一位': () => move(at - 1),
           if (at < count - 1) '下移一位': () => move(at + 1),
+          if (at > 1) '下一首播放': () => move(0),
           if (at < count - 2) '移到队尾': () => move(count - 1),
-          '移出队列': drop,
         },
       };
       final shape = BorderRadius.vertical(
         top: Radius.circular(i == 0 ? 18 : 4),
         bottom: Radius.circular(i == length - 1 ? 18 : 4),
       );
-      final tile = Material(
-        color: colors.surfaceContainer,
-        borderRadius: shape,
-        clipBehavior: Clip.antiAlias,
-        child: ArtInk(
-          artworkUrl: t.cover,
-          onSecondaryTapUp: (e) => menu.currentState?.open(e.globalPosition),
-          onLongPress: () => menu.currentState?.open(),
-          onTap: () {
-            if (sorting) {
-              menu.currentState?.open();
-              return;
-            }
-            if (valid()) {
-              p.step(at + 1);
-              top();
-            }
-          },
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 62),
-            padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
-            child: Row(
-              children: [
-                SongCover(t.cover, size: 42, preview: sorting ? false : null),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      MovingLabel(
-                        t.title,
-                        hoverOnly: true,
-                        maxLines: 2,
-                        style: theme.titleMedium,
+      Widget buildTile(BuildContext context, [MenuController? sortingMenu]) {
+        void menu([Offset? position]) {
+          if (sortingMenu != null) {
+            sortingMenu.open();
+            return;
+          }
+          SongActions(
+            song: t,
+            queueActions: {...moves, if (editable) '移出队列': drop},
+          ).show(context, at: position);
+        }
+
+        return _QueueTile(
+          shape: shape,
+          child: ArtInk(
+            artworkUrl: t.cover,
+            onSecondaryTapUp: (e) => menu(e.globalPosition),
+            onLongPress: () => menu(),
+            onTap: () {
+              if (sorting) {
+                menu();
+                return;
+              }
+              if (valid()) {
+                if (searching) {
+                  setState(() {
+                    searching = false;
+                    query = '';
+                  });
+                }
+                p.step(at + 1);
+                top();
+              }
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 62),
+              padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
+              child: Row(
+                children: [
+                  SongCover(t.cover, size: 42, preview: sorting ? false : null),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        MovingLabel(
+                          t.title,
+                          hoverOnly: true,
+                          maxLines: 2,
+                          style: theme.titleSmall,
+                        ),
+                        MovingLabel(
+                          t.artist,
+                          hoverOnly: true,
+                          style: theme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  if (sorting)
+                    ReorderableDragStartListener(
+                      index: i,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.grab,
+                        child: QuietIconButton(
+                          tooltip: '${t.title}的队列操作',
+                          foreground: colors.onSurfaceVariant,
+                          onPressed: menu,
+                          icon: const Icon(Glyph.dragHandle),
+                        ),
                       ),
-                      MovingLabel(
-                        t.artist,
-                        hoverOnly: true,
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Text(
+                        timeLabel(t.duration),
                         style: theme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SongActions(
-                  song: t,
-                  key: menu,
-                  queueActions: options,
-                  child: sorting
-                      ? ReorderableDragStartListener(
-                          index: i,
-                          child: const MouseRegion(
-                            cursor: SystemMouseCursors.grab,
-                            child: SizedBox.square(
-                              dimension: 48,
-                              child: Icon(Glyph.dragHandle),
-                            ),
-                          ),
-                        )
-                      : Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 10),
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: Text(
-                            timeLabel(t.duration),
-                            style: theme.labelLarge?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                ),
-              ],
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
+        );
+      }
+
+      final tile = !sorting
+          ? Builder(builder: buildTile)
+          : IeyMenuAnchor(
+              style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+              menuChildren: [
+                for (final action in moves.entries)
+                  MenuItemButton(
+                    onPressed: action.value,
+                    child: Text(action.key),
+                  ),
+              ],
+              builder: (context, menu, _) => buildTile(context, menu),
+            );
       return Padding(
         key: key,
         padding: const EdgeInsets.only(bottom: 2),
@@ -248,7 +278,9 @@ class _QueuePanelState extends State<QueuePanel> {
                         : radio
                         ? '下一首由私人 FM 推荐'
                         : '没有待播歌曲',
-                    style: theme.titleSmall,
+                    style: theme.titleSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -262,7 +294,7 @@ class _QueuePanelState extends State<QueuePanel> {
                       query = '';
                       searching = !searching;
                     });
-                    top();
+                    if (searching) top();
                   },
                 ),
               if (!searching) ...[
@@ -299,10 +331,13 @@ class _QueuePanelState extends State<QueuePanel> {
           child: searching && length == 0
               ? const Notice('没有匹配的曲目')
               : CustomScrollView(
+                  key: ValueKey(searching),
                   controller: scroll,
                   slivers: [
                     if (sorting)
                       SliverReorderableList(
+                        proxyDecorator: (child, index, animation) =>
+                            _LiftedEntry(child: child),
                         itemCount: length,
                         itemBuilder: row,
                         onReorderItem: (from, to) {
@@ -346,6 +381,65 @@ class _QueuePanelState extends State<QueuePanel> {
 
   bool _matches(Track t, String q) =>
       '${t.title} ${t.artist} ${t.album}'.toLowerCase().contains(q);
+}
+
+// ReorderableList moves the row into an overlay. Keep drag styling local
+// to the overlay so neighbouring entries retain their group corners.
+class _LiftedEntry extends InheritedWidget {
+  const _LiftedEntry({required super.child});
+
+  @override
+  bool updateShouldNotify(_LiftedEntry oldWidget) => false;
+}
+
+class _QueueTile extends StatelessWidget {
+  const _QueueTile({required this.shape, required this.child});
+  final BorderRadius shape;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final lifted =
+        context.dependOnInheritedWidgetOfExactType<_LiftedEntry>() != null;
+    final tile = Material(
+      animationDuration: Duration.zero,
+      elevation: lifted ? 5 : 0,
+      color: lifted ? colors.secondaryContainer : colors.surfaceContainer,
+      borderRadius: lifted ? BorderRadius.circular(14) : shape,
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
+    if (!lifted) return tile;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: colors.secondaryContainer.withValues(alpha: .45),
+      ),
+      child: CustomPaint(
+        painter: _DropMarker(colors.secondary),
+        child: Transform.scale(scaleX: .97, child: tile),
+      ),
+    );
+  }
+}
+
+class _DropMarker extends CustomPainter {
+  const _DropMarker(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 3;
+    const start = Offset(3, 2);
+    canvas.drawLine(start, Offset(size.width - 3, 2), paint);
+    canvas.drawCircle(start, 3, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DropMarker oldDelegate) => color != oldDelegate.color;
 }
 
 class _Current extends StatelessWidget {

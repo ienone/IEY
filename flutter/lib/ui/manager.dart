@@ -168,7 +168,13 @@ class _ManagerState extends State<PlaylistManager> {
                         }),
                   child: Text(selected.length == items.length ? '取消全选' : '全选'),
                 ),
-                Expanded(child: Text('${selected.length} 首')),
+                Expanded(
+                  child: Text(
+                    '${selected.length} 首',
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: c.onSecondaryContainer),
+                  ),
+                ),
                 TextButton(
                   onPressed: canPick ? () => submit('copy') : null,
                   child: const Text('复制到'),
@@ -228,7 +234,7 @@ class _ManagerState extends State<PlaylistManager> {
                                     song.title,
                                     style: Theme.of(context)
                                         .textTheme
-                                        .titleMedium,
+                                        .titleSmall,
                                     hoverOnly: true,
                                   ),
                                   MovingLabel(

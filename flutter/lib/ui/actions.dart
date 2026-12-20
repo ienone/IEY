@@ -244,7 +244,6 @@ class _MenuState extends State<_Menu> {
                 ),
                 MovingLabel(
                   song.artist,
-                  hoverOnly: true,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -384,7 +383,11 @@ class _MenuState extends State<_Menu> {
             close: false,
           ),
         item('下一首 FM', Glyph.next, radio.loading ? null : () => advance(false)),
-        item('丢弃这首歌', Glyph.delete, radio.loading ? null : () => advance(true)),
+        item(
+          '丢弃这首歌',
+          Glyph.discard,
+          radio.loading ? null : () => advance(true),
+        ),
         divider,
       ] else if (playback) ...[
         if (origin == SongMenuOrigin.narrowDock) ...[

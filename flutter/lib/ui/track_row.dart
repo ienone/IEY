@@ -8,13 +8,15 @@ import 'actions.dart';
 import 'art_ink.dart';
 import 'artwork_theme.dart' show TrackTone;
 import 'design.dart';
+import 'glyph.dart';
+import 'motion.dart';
 import 'moving_label.dart';
 import 'song_cover.dart';
 import 'workspace.dart';
 import 'iey_ink.dart';
 
 /// Shared by CMP's TrackRow, CompactTrackRow and album / artist DetailTrack.
-enum RowStyle { track, preview, album, artist }
+enum RowStyle { track, preview, sample, album, artist }
 
 class TrackRow extends StatefulWidget {
   const TrackRow(
@@ -75,13 +77,16 @@ class _RowState extends State<TrackRow> {
     final album = widget.style == RowStyle.album;
     final artist = widget.style == RowStyle.artist;
     final ranking = widget.plays != null;
-    final preview = widget.style == RowStyle.preview || ranking;
+    final sample = widget.style == RowStyle.sample;
+    final preview = widget.style == RowStyle.preview || sample || ranking;
+    final segmented = widget.style == RowStyle.track && !ranking;
+    final detail = artist || album;
     final last = widget.last ?? i == rows.length - 1;
     final endRadius = album || ranking ? 20.0 : 16.0;
     final shape = artist
         ? BorderRadius.circular(14)
         : preview && !ranking
-        ? BorderRadius.circular(4)
+        ? BorderRadius.circular(sample ? 10 : 12)
         : BorderRadius.vertical(
             top: Radius.circular((widget.first ?? i == 0) ? endRadius : 4),
             bottom: Radius.circular(last ? endRadius : 4),
@@ -94,7 +99,7 @@ class _RowState extends State<TrackRow> {
         final surface = palette.surfaceContainer;
         final base = current
             ? selectionSurface(surface, palette.primary)
-            : artist
+            : artist || preview && !ranking
             ? Colors.transparent
             : c.surfaceContainer;
         final minor = theme.textTheme.bodySmall?.copyWith(
@@ -109,24 +114,25 @@ class _RowState extends State<TrackRow> {
             : artist
             ? 52.0
             : 40.0;
-        final cue = (hover || focus) && !preview && !menuOpen;
+        final cue = (hover || focus) && segmented && !menuOpen;
         return SongMenuKeys(
           open: actions,
           child: Semantics(
             selected: current,
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 2),
+              padding: EdgeInsets.only(bottom: preview && !ranking ? 0 : 2),
               child: Material(
-                color: menuOpen
+                color: menuOpen && segmented
                     ? mixColor(base, accent, current ? .15 : .26)
                     : base,
-                animationDuration: MediaQuery.disableAnimationsOf(context)
+                animationDuration:
+                    !segmented || MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
-                    : const Duration(milliseconds: 150),
+                    : MotionCurve.fastEffects.duration,
                 borderRadius: shape,
                 clipBehavior: Clip.antiAlias,
                 child: ArtInk(
-                  segmented: widget.style == RowStyle.track && !ranking,
+                  segmented: segmented,
                   borderRadius: shape,
                   accent: menuOpen || useTrackTheme ? accent : null,
                   artworkUrl: song.cover ?? widget.fallbackCover,
@@ -147,15 +153,14 @@ class _RowState extends State<TrackRow> {
                           box.maxWidth <
                               (artist ? 398 : 370) * scale.clamp(1.0, 1.3);
                       final wide =
-                          !ranking &&
-                          widget.style == RowStyle.track &&
+                          segmented &&
                           box.maxWidth >= widget.wideAt * scale.clamp(1, 2);
                       final ranked =
                           ranking ||
                           !compact &&
                               (artist || album || widget.ordinal != null);
                       final stackTime =
-                          !ranking && !compact && !wide && scale > 1.25;
+                          segmented && !compact && !wide && scale > 1.25;
                       final subtitle = widget.subtitle ?? song.artist;
                       final duration = Text(
                         timeLabel(song.duration),
@@ -168,7 +173,9 @@ class _RowState extends State<TrackRow> {
                         song.title,
                         hoverOnly: !current,
                         style: title,
-                        maxLines: (compact && !preview || stackTime)
+                        maxLines: sample
+                            ? 2
+                            : (compact && !preview || stackTime)
                             ? (scale >= 1.65 ? 4 : 2)
                             : 1,
                       );
@@ -181,9 +188,12 @@ class _RowState extends State<TrackRow> {
                           : artist
                           ? 10.0
                           : 12.0;
-                      final vertical = album || artist || scale > 1.05
+                      final vertical = preview
+                          ? 4.0
+                          : detail || scale > 1.05
                           ? 6.0
-                          : 4.0;
+                          : 0.0;
+                      final inset = compact && scale > 1.2 ? 4.0 : 10.0;
                       return Container(
                         constraints: BoxConstraints(
                           minHeight: artist
@@ -191,13 +201,17 @@ class _RowState extends State<TrackRow> {
                               : (preview || album ? 56 : rowHeight),
                         ),
                         padding: EdgeInsets.fromLTRB(
-                          album && !compact ? gap : 10,
-                          vertical,
-                          compact || preview
-                              ? 4
-                              : album
+                          detail && !compact
                               ? gap
+                              : segmented
+                              ? inset
                               : 10,
+                          vertical,
+                          segmented
+                              ? inset
+                              : compact || preview
+                              ? 4
+                              : gap,
                           vertical,
                         ),
                         child: Row(
@@ -222,19 +236,26 @@ class _RowState extends State<TrackRow> {
                                           )
                                         : album && playing
                                         ? Icon(
-                                            Icons.equalizer_rounded,
+                                            Glyph.stats,
                                             size: 18,
                                             color: palette.primary,
                                           )
                                         : Text(
                                             '${widget.ordinal ?? i + 1}',
                                             textAlign: TextAlign.center,
-                                            style: theme.textTheme.labelLarge
-                                                ?.copyWith(
-                                                  color: current
-                                                      ? palette.primary
-                                                      : c.onSurfaceVariant,
-                                                ),
+                                            style:
+                                                (segmented
+                                                        ? theme
+                                                              .textTheme
+                                                              .labelMedium
+                                                        : theme
+                                                              .textTheme
+                                                              .labelLarge)
+                                                    ?.copyWith(
+                                                      color: current && !ranking
+                                                          ? palette.primary
+                                                          : c.onSurfaceVariant,
+                                                    ),
                                           ),
                                   ),
                                 SongCover(
@@ -315,19 +336,23 @@ class _RowState extends State<TrackRow> {
                             ),
                             if (widget.label case final String label)
                               Text(label, style: minor),
-                            if (!ranking &&
-                                (!compact || preview && box.maxWidth > 370) &&
-                                !stackTime &&
+                            if ((widget.style == RowStyle.preview ||
+                                    !preview && !compact && !stackTime) &&
                                 song.duration > 0)
-                              SizedBox(
-                                width: (wide ? 56 : 42) * scale,
-                                child: duration,
-                              ),
+                              if (segmented)
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minWidth: wide ? 56 : 38,
+                                  ),
+                                  child: duration,
+                                )
+                              else
+                                duration,
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (song.id != null)
-                                  Heart(song, withCount: box.maxWidth >= 390)
+                                  Heart(song, withCount: true)
                                 else if (p.roomSelect == null && !current)
                                   QuietIconButton(
                                     tooltip: '下一首播放',
