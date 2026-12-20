@@ -13,8 +13,10 @@ import 'lyrics.dart';
 import 'queue.dart';
 import 'shelf.dart';
 import 'motion.dart';
+import 'action_button.dart';
 import 'song_details.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class ListeningPane extends StatelessWidget {
   const ListeningPane({
@@ -41,6 +43,7 @@ class ListeningPane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.of(context);
+    final c = Theme.of(context).colorScheme;
     final active = w.player.track;
     final settings = Prefs.of(context);
     final tabs = {
@@ -100,23 +103,26 @@ class ListeningPane extends StatelessWidget {
                                     label: Text(tab.value.$1),
                                     icon: Icon(tab.value.$2, size: 20),
                                   )
-                                else
-                                  SizedBox.square(
-                                    dimension: target,
-                                    child: IconButton(
+                                else if (tab.key == selected)
+                                  Semantics(
+                                    selected: true,
+                                    child: ActionButton(
+                                      size: target,
                                       tooltip: tab.value.$1,
-                                      isSelected: tab.key == selected,
-                                      selectedIcon: Icon(
-                                        tab.value.$2,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                      ),
-                                      onPressed: () => tab.key == 'room'
-                                          ? w.together()
-                                          : choose(tab.key),
+                                      fill: c.primaryContainer,
+                                      ink: c.onPrimaryContainer,
+                                      onPressed: () => choose(tab.key),
                                       icon: Icon(tab.value.$2, size: 22),
                                     ),
+                                  )
+                                else
+                                  QuietIconButton(
+                                    size: target,
+                                    tooltip: tab.value.$1,
+                                    onPressed: () => tab.key == 'room'
+                                        ? w.together()
+                                        : choose(tab.key),
+                                    icon: Icon(tab.value.$2, size: 22),
                                   ),
                             ],
                           ),
@@ -125,14 +131,19 @@ class ListeningPane extends StatelessWidget {
                     ),
             ),
             if (canPin)
-              IconButton(
-                tooltip: pinned ? '取消固定' : '固定侧栏',
-                icon: Icon(
-                  pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              if (pinned)
+                ActionButton(
+                  tooltip: '取消固定',
+                  icon: const Icon(Icons.push_pin_rounded),
+                  onPressed: () => settings.set('pinPanel', false),
+                )
+              else
+                QuietIconButton(
+                  tooltip: '固定侧栏',
+                  icon: const Icon(Icons.push_pin_outlined),
+                  onPressed: () => settings.set('pinPanel', true),
                 ),
-                onPressed: () => settings.set('pinPanel', !pinned),
-              ),
-            IconButton(
+            QuietIconButton(
               tooltip: selected == 'queue' && !pinned ? '关闭队列' : '关闭侧栏',
               onPressed: close,
               icon: const Icon(Icons.close_rounded),

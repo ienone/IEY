@@ -8,6 +8,8 @@ import '../core/personal.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'art_ink.dart';
+import 'motion.dart';
+import 'transport.dart';
 import 'avatar.dart';
 import 'catalog_tiles.dart';
 import 'cloud_tools.dart';
@@ -522,6 +524,7 @@ class _FavoriteState extends State<_Favorites> {
       borderRadius: shape,
       clipBehavior: Clip.antiAlias,
       child: ArtInk(
+        artworkUrl: covers.firstOrNull,
         onTap: () => w.go('likes', origin.title),
         onHover: (v) => setState(() => hover = v),
         onHighlightChanged: (v) {
@@ -601,22 +604,11 @@ class _FavoriteState extends State<_Favorites> {
                 else
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: IconButton.filled(
-                      tooltip: playing ? '暂停我喜欢的音乐' : '播放我喜欢的音乐',
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size.square(56),
-                        shape: MaterialShapeBorder(
-                          shape: playing
-                              ? MaterialShapes.cookie12Sided
-                              : MaterialShapes.square,
-                        ),
-                      ),
-                      onPressed: play,
-                      icon: Icon(
-                        playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
+                    child: PlaybackToggle(
+                      playing: playing,
+                      label: playing ? '暂停我喜欢的音乐' : '播放我喜欢的音乐',
+                      toggle: play,
+                      sectionSize: 56,
                     ),
                   ),
               ],
@@ -628,19 +620,19 @@ class _FavoriteState extends State<_Favorites> {
                   spacing: 4,
                   children: [
                     Expanded(child: caption),
-                    AnimatedRotation(
-                      turns: reduced
+                    SpringValue(
+                      target: reduced
                           ? 0
-                          : (pressed
-                                    ? -5
-                                    : hover
-                                    ? 4
-                                    : 0) /
-                                360,
-                      duration: reduced
-                          ? Duration.zero
-                          : const Duration(milliseconds: 195),
-                      curve: Curves.easeOutCubic,
+                          : pressed
+                          ? -5
+                          : hover
+                          ? 4
+                          : 0,
+                      spring: Springs.expressiveFastSpatial,
+                      builder: (_, tilt, child) => Transform.rotate(
+                        angle: tilt * math.pi / 180,
+                        child: child,
+                      ),
                       child: SizedBox.square(
                         dimension: art,
                         child: Material(

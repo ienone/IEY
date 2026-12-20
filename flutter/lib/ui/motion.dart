@@ -3,53 +3,72 @@ import 'package:material_ui/material_ui.dart';
 
 /// One reversible Material motion value. Changing the target mid-flight keeps
 /// the current position and velocity, including when the window is resized.
-class SpringProgress extends StatefulWidget {
+class SpringProgress extends SpringValue {
   const SpringProgress({
     super.key,
-    required this.active,
+    required bool active,
+    required super.builder,
+    super.child,
+    super.spring,
+    bool rebound = false,
+  }) : super(target: active ? 1 : 0, bounded: !rebound);
+}
+
+/// Physical transforms (press, tilt, squeeze) keep the short spring rebound.
+/// Progress values used as opacities or to show routes stop at the first edge.
+class SpringValue extends StatefulWidget {
+  const SpringValue({
+    super.key,
+    required this.target,
     required this.builder,
     this.child,
     this.spring = Springs.expressiveDefaultSpatial,
+    this.bounded = false,
   });
 
-  final bool active;
+  final double target;
+  final bool bounded;
   final SpringDescription spring;
   final Widget? child;
   final Widget Function(BuildContext, double, Widget?) builder;
 
   @override
-  State<SpringProgress> createState() => _SpringProgressState();
+  State<SpringValue> createState() => _SpringState();
 }
 
-class _SpringProgressState extends State<SpringProgress>
+class _SpringState extends State<SpringValue>
     with SingleTickerProviderStateMixin {
-  double get target => widget.active ? 1 : 0;
-  late final AnimationController value =
-      AnimationController(vsync: this, value: target)..addListener(() {
-        if (value.isAnimating && value.value == target) {
-          value.stop(canceled: false);
-        }
-      });
+  late final value = widget.bounded
+      ? (AnimationController(vsync: this, value: widget.target)
+          ..addListener(_tick))
+      : AnimationController.unbounded(vsync: this, value: widget.target);
   bool reduced = false;
+
+  void _tick() {
+    if (value.isAnimating && value.value == widget.target) {
+      value.stop(canceled: false);
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     reduced = MediaQuery.disableAnimationsOf(context);
-    if (reduced) value.value = target;
+    if (reduced) value.value = widget.target;
   }
 
   @override
-  void didUpdateWidget(SpringProgress old) {
+  void didUpdateWidget(SpringValue old) {
     super.didUpdateWidget(old);
-    if (old.active == widget.active) return;
-    if (reduced || value.value == target) {
-      value.value = target;
+    if (old.target == widget.target) return;
+    if (reduced || value.value == widget.target && !value.isAnimating) {
+      value.value = widget.target;
     } else {
       value.animateWith(
         SpringSimulation(
           widget.spring,
           value.value,
-          target,
+          widget.target,
           value.velocity,
           snapToEnd: true,
         ),
@@ -82,6 +101,7 @@ class MotionCurve extends Curve {
   static final fast = MotionCurve(Springs.expressiveFastSpatial, 360);
   static final spatial = MotionCurve(Springs.expressiveDefaultSpatial, 520);
   static final slow = MotionCurve(Springs.expressiveSlowSpatial, 640);
+  static final fastEffects = MotionCurve(Springs.expressiveFastEffects, 175);
   static final effects = MotionCurve(Springs.expressiveDefaultEffects, 240);
   @override
   double transformInternal(double t) =>

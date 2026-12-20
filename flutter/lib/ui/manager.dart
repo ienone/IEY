@@ -11,6 +11,7 @@ import 'moving_label.dart';
 import 'playlist_destination.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 enum PlaylistChange { edited, deleted }
 
@@ -207,7 +208,7 @@ class _ManagerState extends State<PlaylistManager> {
                 key: ValueKey(id),
                 children: [
                   Expanded(
-                    child: InkWell(
+                    child: IeyInk(
                       borderRadius: BorderRadius.circular(12),
                       onTap: busy ? null : pick,
                       child: Row(

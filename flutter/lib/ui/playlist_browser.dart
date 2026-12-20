@@ -9,6 +9,7 @@ import 'design.dart';
 import 'shelf.dart';
 import 'facet_tabs.dart';
 import 'motion.dart';
+import 'iey_ink.dart';
 
 class PlaylistBrowser extends StatefulWidget {
   const PlaylistBrowser(this.feed, this.browser, {super.key});
@@ -259,7 +260,7 @@ class _CategoryState extends State<_Categories> {
             color: active == '全部' ? c.primaryContainer : c.surfaceContainer,
             borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: IeyInk(
               onTap: () => widget.choose('全部'),
               child: Container(
                 constraints: const BoxConstraints(minHeight: 48),
@@ -309,7 +310,7 @@ class _CategoryState extends State<_Categories> {
               children: [
                 Semantics(
                   expanded: expanded == entry.key,
-                  child: InkWell(
+                  child: IeyInk(
                     onTap: () => setState(
                       () =>
                           browse.group = entry.key == expanded ? '' : entry.key,
@@ -499,7 +500,7 @@ class _CategorySheetState extends State<_CategorySheet> {
                   ),
                 ),
                 if (all)
-                  IconButton(
+                  QuietIconButton(
                     tooltip: '关闭分类',
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),

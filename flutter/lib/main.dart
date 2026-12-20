@@ -45,6 +45,7 @@ import 'core/personal.dart';
 import 'ui/saved_media.dart';
 import 'ui/saved_playlists.dart';
 import 'ui/feed.dart';
+import 'ui/iey_ink.dart';
 
 void main() => runIey(IeyApp(catalog: Catalog(), restore: true, resume: true));
 
@@ -104,6 +105,9 @@ class _AppState extends State<IeyApp> {
     seed: prefs.get('seed') ?? 0xff397dc3,
     variant: variants[prefs.get('style')] ?? DynamicSchemeVariant.fidelity,
     contrast: prefs.get('contrast') == true,
+    reduced:
+        prefs.get('reduced') == true ||
+        MediaQuery.maybeDisableAnimationsOf(context) == true,
   );
   @override
   Widget build(BuildContext context) => Prefs(
@@ -898,13 +902,13 @@ class _HomeState extends State<Home> {
         ),
         const SizedBox(width: 6),
         if (!logged)
-          IconButton(
+          QuietIconButton(
             tooltip: '打开本地音乐',
             onPressed: openFiles,
             icon: const Icon(Icons.folder_open_outlined),
           ),
         if (logged && !hasTrack)
-          IconButton(
+          QuietIconButton(
             tooltip: '播放队列',
             onPressed: () => visit(roots.last),
             icon: const Icon(Icons.queue_music_rounded),
@@ -922,9 +926,8 @@ class _HomeState extends State<Home> {
         if (mail case final box?)
           ListenableBuilder(
             listenable: box,
-            builder: (_, _) => IconButton(
+            builder: (_, _) => QuietIconButton(
               tooltip: '消息中心',
-              style: IconButton.styleFrom(fixedSize: const Size.square(48)),
               isSelected: dock == 'inbox',
               onPressed: () => dock == 'inbox'
                   ? closeDock()

@@ -17,6 +17,7 @@ import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class RecordPage extends StatefulWidget {
   const RecordPage({super.key});
@@ -164,12 +165,12 @@ class _RecordState extends State<RecordPage> {
                     : inLibrary || entry?['saved'] == true && s.syncing,
               ),
             if (inLibrary)
-              IconButton(
+              QuietIconButton(
                 tooltip: pin ? '取消固定到首页' : '固定到首页',
                 onPressed: () => pinned.pin(id),
                 icon: Icon(pin ? Icons.push_pin : Icons.push_pin_outlined),
               ),
-            IconButton(
+            QuietIconButton(
               tooltip: '复制链接',
               onPressed: () => copyLink(context, page.kind, id),
               icon: const Icon(Icons.content_copy_rounded),
@@ -225,12 +226,12 @@ class _RecordState extends State<RecordPage> {
                         child: const Text('管理'),
                       )
                     else if (s.id != null && entry != null && data.total > 0)
-                      IconButton(
+                      QuietIconButton(
                         tooltip: '批量保存到歌单',
                         onPressed: () => manage(false, entry),
                         icon: const Icon(Icons.playlist_add_rounded),
                       ),
-                    IconButton(
+                    QuietIconButton(
                       tooltip: '歌单内查找和排序',
                       onPressed: () => view.set(open: true),
                       icon: const Icon(Icons.search_rounded),
@@ -501,7 +502,7 @@ class _RecordDetails extends StatelessWidget {
             ),
         ] else ...[
           if (curator != null && curator.isNotEmpty)
-            InkWell(
+            IeyInk(
               onTap: entry['owner'] == null
                   ? null
                   : () => w.go('listener', curator, {'id': entry['owner']}),
@@ -604,7 +605,7 @@ class DescriptionPreview extends StatelessWidget {
                                       style: theme.textTheme.headlineSmall,
                                     ),
                                   ),
-                                  IconButton(
+                                  QuietIconButton(
                                     tooltip: '关闭',
                                     onPressed: () => Navigator.pop(ctx),
                                     icon: const Icon(Icons.close_rounded),

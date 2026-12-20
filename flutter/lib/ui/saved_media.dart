@@ -27,6 +27,7 @@ class _ArtistTile extends StatelessWidget {
       builder: (context, box) {
         final side = math.min(small ? 74.0 : 152.0, box.maxWidth - 8);
         return ArtInk(
+          artworkUrl: item['cover'],
           focusNode: focusNode,
           borderRadius: BorderRadius.circular(14),
           onTap: () =>

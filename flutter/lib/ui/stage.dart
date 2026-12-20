@@ -13,6 +13,7 @@ import 'seek_bar.dart';
 import 'spectrum.dart';
 import 'artist_link.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 export '../core/lyrics.dart' show lyricIndex;
 export 'lyrics.dart' show Lyrics;
@@ -174,7 +175,7 @@ class Stage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (compact)
-                    IconButton(
+                    QuietIconButton(
                       tooltip: '显示封面',
                       onPressed: onCover,
                       icon: const Icon(Icons.album_outlined),
@@ -214,15 +215,15 @@ class _Controls extends StatelessWidget {
     Widget credit(String text, int? id, bool artist) => Flexible(
       child: Tooltip(
         message: artist ? '查看歌手' : '查看专辑',
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+        child: IeyInk(
+          region: InkRegion.inline,
           onTap: id == null
               ? null
               : artist
               ? () => openArtist(context, song)
               : () => w.go('album', text, {'id': id}),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 32),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 6,
@@ -262,7 +263,7 @@ class _Controls extends StatelessWidget {
           ),
         Tooltip(
           message: '歌曲详情',
-          child: InkWell(
+          child: IeyInk(
             onTap: () => w.go('details', song.title, {'song': song}),
             borderRadius: BorderRadius.circular(16),
             child: ConstrainedBox(

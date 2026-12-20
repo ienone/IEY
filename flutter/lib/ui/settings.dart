@@ -13,6 +13,7 @@ import 'pane_stack.dart';
 import 'login_cover.dart';
 import 'avatar.dart';
 import 'artwork_theme.dart' show variants;
+import 'iey_ink.dart';
 
 export 'artwork_theme.dart' show variants;
 export 'listening_settings.dart' show PlayerOptions;
@@ -118,7 +119,7 @@ class _SettingsPageState extends State<SettingsPage> {
               animationDuration: reduced
                   ? Duration.zero
                   : const Duration(milliseconds: 160),
-              child: InkWell(
+              child: IeyInk(
                 borderRadius: BorderRadius.circular(28),
                 onTap: () => choose(pane),
                 child: Semantics(

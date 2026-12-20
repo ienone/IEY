@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
+import 'ripple.dart';
 export 'artwork_theme.dart' show ArtworkSurface, CoverTheme;
 
 ThemeData ieyTheme(
@@ -8,6 +9,7 @@ ThemeData ieyTheme(
   int seed = 0xff388563,
   DynamicSchemeVariant variant = DynamicSchemeVariant.fidelity,
   bool contrast = false,
+  bool reduced = false,
 }) {
   final colors = ColorScheme.fromSeed(
     seedColor: Color(seed),
@@ -22,6 +24,8 @@ ThemeData ieyTheme(
   final base = ThemeData(colorScheme: colors, typography: typography);
   final type = base.textTheme;
   return base.copyWith(
+    splashFactory: reduced ? NoSplash.splashFactory : const IeyRippleFactory(),
+    highlightColor: Colors.transparent,
     textTheme: type.copyWith(
       headlineLarge: type.headlineLarge?.copyWith(
         fontWeight: FontWeight.w700,
@@ -59,7 +63,9 @@ ThemeData ieyTheme(
       variant: StyleVariant.material3Expressive,
     ),
     tooltipTheme: const TooltipThemeData(
-      waitDuration: Duration(milliseconds: 450),
+      waitDuration: Duration(milliseconds: 550),
+      preferBelow: false,
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
     ),
   );
 }

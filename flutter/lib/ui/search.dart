@@ -7,6 +7,7 @@ import '../core/account.dart';
 import '../core/catalog_search.dart';
 import '../core/native.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 final _url = RegExp(
   r'https?://(?:y\.)?music\.163\.com/(?:#/)?(?:m/)?(song|playlist|album|artist)(?:/(\d+)|/?\?([^\s#]+))',
@@ -241,7 +242,7 @@ class _SearchInputState extends State<SearchInput> {
                           : colors.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(16),
                       clipBehavior: Clip.antiAlias,
-                      child: InkWell(
+                      child: IeyInk(
                         onTap: () => commit(terms[i]),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -307,7 +308,7 @@ class _SearchInputState extends State<SearchInput> {
                   ),
                 )
               else
-                IconButton(
+                QuietIconButton(
                   tooltip: '清除搜索词',
                   onPressed: () {
                     widget.controller.clear();

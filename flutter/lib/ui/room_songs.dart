@@ -7,6 +7,7 @@ import 'design.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 BorderRadius roomCorners(int index, int count) => BorderRadius.vertical(
   top: Radius.circular(index == 0 ? 20 : 4),
@@ -194,7 +195,7 @@ class _RoomSongsState extends State<RoomSongs> {
                                 if (!history) ...[
                                   RoomVote(m, item, queue: true),
                                   if (mine)
-                                    IconButton(
+                                    QuietIconButton(
                                       tooltip: '移出队列',
                                       onPressed: m.busy || m.voting(item)
                                           ? null
@@ -261,7 +262,7 @@ class RoomActivity extends StatelessWidget {
       child: Semantics(
         label: '打开歌曲',
         button: true,
-        child: InkWell(
+        child: IeyInk(
           onTap: () => w.go('single', title ?? '歌曲', {'id': song}),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),

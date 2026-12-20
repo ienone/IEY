@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import '../core/native.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 Future<void> editList(BuildContext context, Session session) async {
   final created = await createPlaylist(context, session);
@@ -106,7 +107,7 @@ class _CreatePlaylistState extends State<_CreatePlaylist> {
                 ),
               ),
               MergeSemantics(
-                child: InkWell(
+                child: IeyInk(
                   borderRadius: BorderRadius.circular(12),
                   onTap: saving ? null : () => setState(() => hidden = !hidden),
                   child: Container(

@@ -8,8 +8,10 @@ import '../core/multi.dart';
 import '../core/player.dart';
 import 'login.dart';
 import 'song_metric.dart';
+import 'action_button.dart';
 export 'song_metric.dart';
 import 'navigation.dart';
+import 'iey_ink.dart';
 export 'navigation.dart';
 
 class Workspace extends InheritedWidget {
@@ -123,24 +125,49 @@ class Heart extends StatelessWidget {
     super.key,
     this.withCount = false,
     this.player = false,
+    this.radio = false,
   });
-  final bool withCount, player;
+  final bool withCount, player, radio;
   final Track song;
   @override
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
     final liked = session.liked.contains(song.id);
+    final label = liked ? '取消喜欢' : '喜欢';
+    final icon = Icon(
+      liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+    );
+    final VoidCallback? activate = session.syncing && !session.likesReady
+        ? null
+        : () => session.id == null
+              ? login(context, session)
+              : perform(context, () => session.toggle(song));
+    if (radio) {
+      return ActionButton(
+        radio: true,
+        selected: liked,
+        tooltip: label,
+        icon: icon,
+        onPressed: activate,
+      );
+    }
+    if (player && !withCount) {
+      final c = Theme.of(context).colorScheme;
+      return QuietIconButton(
+        tooltip: liked ? '取消喜欢' : '喜欢这首歌',
+        icon: icon,
+        isSelected: liked,
+        foreground: liked ? c.tertiary : c.onSurface,
+        onPressed: activate,
+      );
+    }
     Widget button(int? count) => SongMetric(
       key: ValueKey(song.id),
-      label: liked ? '取消喜欢' : '喜欢',
+      label: label,
       liked: liked,
       count: count,
       player: player,
-      onTap: session.syncing && !session.likesReady
-          ? null
-          : () => session.id == null
-                ? login(context, session)
-                : perform(context, () => session.toggle(song)),
+      onTap: activate,
     );
     if (!withCount || song.id == null) return button(null);
     return FutureBuilder(

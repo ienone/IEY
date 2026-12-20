@@ -14,6 +14,7 @@ import 'track_row.dart';
 import 'search.dart';
 import 'artist_link.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class SongDetails extends StatefulWidget {
   const SongDetails({super.key, required this.song});
@@ -141,7 +142,7 @@ class _SongDetailsState extends State<SongDetails> {
         padding: const EdgeInsets.only(top: 14, bottom: 6),
         child: more == null
             ? label
-            : InkWell(
+            : IeyInk(
                 borderRadius: BorderRadius.circular(6),
                 onTap: () => w.go(more, more == 'info' ? '制作人员' : '收录歌单', {
                   'id': song.id,
@@ -221,7 +222,7 @@ class _SongDetailsState extends State<SongDetails> {
                 ),
               ),
               if (song.id != null)
-                IconButton(
+                QuietIconButton(
                   tooltip: '复制歌曲链接',
                   onPressed: () => copyLink(context, 'song', song.id!),
                   icon: const Icon(Icons.link_rounded),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
+import 'iey_ink.dart';
 
 /// Profile.kt groups adjacent list items. Resolve the outside corners only
 /// after conditional rows (history, auto resume, etc.) have been collected.
@@ -86,7 +87,7 @@ class SettingsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
-    return InkWell(
+    return IeyInk(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -147,10 +148,12 @@ class SettingSwitch extends StatelessWidget {
       detail: detail,
       onTap: () => change(!value),
       trailing: ExcludeFocus(
-        child: Switch(
-          value: value,
-          onChanged: change,
-          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        child: IgnorePointer(
+          child: Switch(
+            value: value,
+            onChanged: change,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
         ),
       ),
     ),

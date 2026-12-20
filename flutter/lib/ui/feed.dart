@@ -10,6 +10,7 @@ import 'search.dart';
 import 'shelf.dart';
 import 'song_details.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 /// Collections that reuse the same toolbar and track rows as the local library.
 class Feed extends StatefulWidget {
@@ -82,13 +83,13 @@ class _FeedState extends State<Feed> {
           player: w.player,
           actions: [
             if (kind == 'single')
-              IconButton(
+              QuietIconButton(
                 tooltip: '复制歌曲链接',
                 onPressed: () => copyLink(context, 'song', visit.args['id']),
                 icon: const Icon(Icons.link_rounded),
               ),
             if (kind == 'fm' || kind == 'smart')
-              IconButton(
+              QuietIconButton(
                 tooltip: '换一批',
                 onPressed: ready ? refresh : null,
                 icon: const Icon(Icons.refresh_rounded),
@@ -172,7 +173,7 @@ class SongGroupPage extends StatelessWidget {
                 ),
               ),
               if (song.id != null)
-                IconButton(
+                QuietIconButton(
                   tooltip: '复制歌曲链接',
                   onPressed: () => copyLink(context, 'song', song.id!),
                   icon: const Icon(Icons.link_rounded),

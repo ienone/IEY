@@ -17,6 +17,7 @@ import 'moving_label.dart';
 import 'page_deck.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class PlaylistDeck extends StatefulWidget {
   const PlaylistDeck({super.key, required this.items});
@@ -315,6 +316,8 @@ class _StackState extends State<_StackedDeck> {
                             label: '预览${widget.rear[i - 1]['title']}',
                             button: true,
                             child: ArtInk(
+                              artworkUrl: widget.rear[i - 1]['cover'],
+                              borderRadius: BorderRadius.circular(14),
                               onTap: () => move(i),
                               child: Stack(
                                 children: [
@@ -350,6 +353,7 @@ class _StackState extends State<_StackedDeck> {
                                     move(1),
                               },
                         child: ArtInk(
+                          artworkUrl: item['cover'],
                           borderRadius: BorderRadius.circular(14),
                           focusNode: coverFocus,
                           onTap: widget.open,
@@ -365,6 +369,7 @@ class _StackState extends State<_StackedDeck> {
               children: [
                 Expanded(
                   child: ArtInk(
+                    artworkUrl: item['cover'],
                     onTap: widget.open,
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
@@ -399,7 +404,9 @@ class _StackState extends State<_StackedDeck> {
                   ),
                 ),
                 if (!single) ...[
-                  IconButton(
+                  QuietIconButton(
+                    size: 44,
+                    iconSize: 21,
                     tooltip: '上一张歌单',
                     icon: const Icon(Icons.chevron_left_rounded),
                     onPressed: () => move(-1),
@@ -430,7 +437,9 @@ class _StackState extends State<_StackedDeck> {
                       ),
                     ),
                   ),
-                  IconButton(
+                  QuietIconButton(
+                    size: 44,
+                    iconSize: 21,
                     tooltip: '下一张歌单',
                     icon: const Icon(Icons.chevron_right_rounded),
                     onPressed: () => move(1),

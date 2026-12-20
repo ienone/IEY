@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/player.dart';
 import 'playback_options.dart';
+import 'iey_ink.dart';
 
 String? audioSize(int? bytes) {
   if (bytes == null || bytes <= 0) return null;
@@ -89,7 +90,7 @@ class _QualityState extends State<QualityMenu> {
               child: Semantics(
                 button: true,
                 label: widget.standalone ? '关闭音质菜单' : '返回歌曲操作',
-                child: InkWell(
+                child: IeyInk(
                   onTap: widget.back,
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 48),
@@ -118,7 +119,7 @@ class _QualityState extends State<QualityMenu> {
             if (size != null || details.isNotEmpty)
               Semantics(
                 label: expanded ? '收起音频参数' : '展开音频参数',
-                child: InkWell(
+                child: IeyInk(
                   onTap: details.isEmpty
                       ? null
                       : () => setState(() => expanded = !expanded),
@@ -217,7 +218,7 @@ class _QualityChoice extends StatelessWidget {
       child: Material(
         color: selected ? c.secondaryContainer : Colors.transparent,
         borderRadius: shape,
-        child: InkWell(
+        child: IeyInk(
           borderRadius: shape,
           onTap: onTap,
           child: Container(

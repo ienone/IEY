@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import '../core/preferences.dart';
+import 'action_button.dart';
 import 'design.dart';
 import 'motion.dart';
 import 'stage.dart';
@@ -41,12 +42,7 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
     value: widget.expanded ? 1 : 0,
   );
   final previous = WidgetStatesController(), next = WidgetStatesController();
-  late final pressure = AnimationController(
-    vsync: this,
-    lowerBound: -1,
-    upperBound: 1,
-    value: 0,
-  );
+  late final pressure = AnimationController.unbounded(vsync: this);
   bool reduced = false, dragging = false;
   double pressureTarget = 0;
   void syncPressure() {
@@ -663,22 +659,21 @@ class _SkipButtonsState extends State<_SkipButtons>
           ),
         );
       },
-      child: IconButton.filledTonal(
-        statesController: left ? widget.previous : widget.next,
+      child: ActionButton(
+        onPressChange: (v) => (left ? widget.previous : widget.next).update(
+          WidgetState.pressed,
+          v,
+        ),
         onPressed: inRoom && left ? null : () => widget.player.step(direction),
         tooltip: left
             ? '上一首'
             : inRoom
             ? '请求切歌'
             : '下一首',
-        style: IconButton.styleFrom(
-          fixedSize: const Size.square(56),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.horizontal(
-              left: Radius.circular(left ? 28 : 8),
-              right: Radius.circular(left ? 8 : 28),
-            ),
-          ),
+        size: 56,
+        corners: BorderRadius.horizontal(
+          left: Radius.circular(left ? 28 : 8),
+          right: Radius.circular(left ? 8 : 28),
         ),
         icon: Icon(
           left ? Icons.skip_previous_rounded : Icons.skip_next_rounded,

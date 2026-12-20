@@ -10,6 +10,7 @@ import 'design.dart';
 import 'moving_label.dart';
 import 'playlist_editor.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 typedef _Saved = ({int id, String text});
 
@@ -141,6 +142,7 @@ class _PickerState extends State<_Picker> {
       key: ValueKey(id),
       color: c.surfaceContainerHighest,
       child: ArtInk(
+        artworkUrl: list['cover'],
         onTap: pending == null ? () => add(list) : null,
         child: Container(
           constraints: const BoxConstraints(minHeight: 64),
@@ -324,7 +326,7 @@ class _PickerState extends State<_Picker> {
                       ),
                       SizedBox.square(
                         dimension: 48,
-                        child: IconButton(
+                        child: QuietIconButton(
                           tooltip: '关闭歌单选择',
                           onPressed: pending == null
                               ? () => Navigator.pop(context)

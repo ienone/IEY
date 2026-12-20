@@ -10,6 +10,7 @@ import 'design.dart';
 import 'moving_label.dart';
 import 'song_cover.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 /// Shared by CMP's TrackRow, CompactTrackRow and album / artist DetailTrack.
 enum RowStyle { track, preview, album, artist }
@@ -84,11 +85,11 @@ class _RowState extends State<TrackRow> {
             top: Radius.circular((widget.first ?? i == 0) ? endRadius : 4),
             bottom: Radius.circular(last ? endRadius : 4),
           );
-    final readPalette =
-        menuOpen || current && Prefs.of(context).get('ambient') != 0;
+    final useTrackTheme = current && Prefs.of(context).get('ambient') != 0;
     return TrackTone(
-      readPalette ? song.cover ?? widget.fallbackCover : null,
-      builder: (palette, accent) {
+      menuOpen || useTrackTheme ? song.cover ?? widget.fallbackCover : null,
+      builder: (coverTheme, accent) {
+        final palette = useTrackTheme ? coverTheme : c;
         final surface = palette.surfaceContainer;
         final base = current
             ? Color.lerp(
@@ -128,7 +129,9 @@ class _RowState extends State<TrackRow> {
                 borderRadius: shape,
                 clipBehavior: Clip.antiAlias,
                 child: ArtInk(
-                  accent: accent,
+                  borderRadius: shape,
+                  accent: menuOpen || useTrackTheme ? accent : null,
+                  artworkUrl: song.cover ?? widget.fallbackCover,
                   onHover: (value) => setState(() => hover = value),
                   onFocusChange: (value) {
                     if (mounted) setState(() => focus = value);
@@ -328,7 +331,7 @@ class _RowState extends State<TrackRow> {
                                 if (song.id != null)
                                   Heart(song, withCount: box.maxWidth >= 390)
                                 else if (p.roomSelect == null && !current)
-                                  IconButton(
+                                  QuietIconButton(
                                     tooltip: '下一首播放',
                                     onPressed: () =>
                                         p.enqueue(song, next: true),

@@ -52,7 +52,7 @@ typedef _Settings = ({
   DynamicSchemeVariant style,
   bool contrast,
 });
-typedef _Colors = ({ColorScheme scheme, List<Color> stops});
+typedef _Colors = ({ColorScheme scheme, Color accent, List<Color> stops});
 Future<ByteData?> _read(Uri uri) async {
   final resolved = ResizeImage(
     NetworkImage(uri.toString()),
@@ -95,6 +95,7 @@ _Colors _resolve((List<int>, _Settings) input) {
       Color(mcu.TonalPalette.fromHct(mcu.Hct.fromInt(c.toARGB32())).get(level));
   final vivid = settings.style == DynamicSchemeVariant.fidelity;
   return (
+    accent: Color(seeds.first),
     scheme: contrast
         ? scheme.copyWith(
             surface: Colors.black,
@@ -140,19 +141,30 @@ class _Palettes {
     return const [];
   }
 
-  static Future<_Colors?>? from(
-    BuildContext context,
-    String? cover, {
-    String? fallback,
-  }) {
-    if (cover == null) return null;
-    final parsed = Uri.tryParse(cover);
+  static Uri? sourceUri(String? cover) {
+    final parsed = cover == null ? null : Uri.tryParse(cover);
     if (parsed == null ||
         !parsed.hasAuthority ||
         !['https', 'http'].contains(parsed.scheme)) {
       return null;
     }
-    final source = parsed.replace(scheme: 'https');
+    return parsed.replace(scheme: 'https');
+  }
+
+  static Future<List<int>> seedsFor(Uri source) {
+    if (samples.length >= 48 && !samples.containsKey(source)) {
+      samples.remove(samples.keys.first);
+    }
+    return samples.putIfAbsent(source, () => sample(source));
+  }
+
+  static Future<_Colors?>? from(
+    BuildContext context,
+    String? cover, {
+    String? fallback,
+  }) {
+    final source = sourceUri(cover);
+    if (source == null) return null;
     final prefs = context.dependOnInheritedWidgetOfExactType<Prefs>()?.notifier;
     final settings = (
       brightness: Theme.of(context).brightness,
@@ -164,25 +176,25 @@ class _Palettes {
       colors.remove(colors.keys.first);
     }
     return colors.putIfAbsent(key, () async {
-      if (samples.length >= 48 && !samples.containsKey(source)) {
-        samples.remove(samples.keys.first);
-      }
-      var seeds = await samples.putIfAbsent(source, () => sample(source));
+      var seeds = await seedsFor(source);
       if (seeds.isEmpty && fallback != null && fallback != cover) {
-        final other = Uri.tryParse(fallback);
-        if (other != null &&
-            other.hasAuthority &&
-            ['http', 'https'].contains(other.scheme)) {
-          final alt = other.replace(scheme: 'https');
-          seeds = await samples.putIfAbsent(alt, () => sample(alt));
-        }
+        final alt = sourceUri(fallback);
+        if (alt != null) seeds = await seedsFor(alt);
       }
       return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
     });
   }
 }
 
-/// Uses the same small palette as the player. Ordinary rows never request it.
+/// artRipple uses the first quantized seed directly, without building a theme.
+Future<Color?> artworkInkColor(String url) async {
+  final source = _Palettes.sourceUri(url);
+  if (source == null) return null;
+  final seeds = await _Palettes.seedsFor(source);
+  return seeds.isEmpty ? null : Color(seeds.first);
+}
+
+/// Resolve only the row under the pointer, the active menu or the playing song.
 class TrackTone extends StatelessWidget {
   const TrackTone(this.url, {super.key, required this.builder});
   final String? url;
@@ -197,7 +209,7 @@ class TrackTone extends StatelessWidget {
         final palette = future == null ? null : snapshot.data;
         return builder(
           palette?.scheme ?? base,
-          palette?.stops.first ?? base.primary,
+          palette?.accent ?? base.primary,
         );
       },
     );

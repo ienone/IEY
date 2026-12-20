@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/preferences.dart';
 import 'settings_group.dart';
 import 'artwork_theme.dart';
+import 'iey_ink.dart';
 
 const palettes = {
   '嫩绿': 0xff82a443,
@@ -62,7 +63,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
         child: Semantics(
           selected: active,
           inMutuallyExclusiveGroup: true,
-          child: InkWell(
+          child: IeyInk(
             borderRadius: radius,
             onTap: () => p.set('mode', index),
             child: Padding(
@@ -118,7 +119,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
           child: Semantics(
             selected: active,
             inMutuallyExclusiveGroup: true,
-            child: InkWell(
+            child: IeyInk(
               customBorder: const CircleBorder(),
               onTap: () {
                 setState(() => picking = custom && !picking);
@@ -242,7 +243,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
           ),
           child: Material(
             type: MaterialType.transparency,
-            child: InkWell(
+            child: IeyInk(
               borderRadius: BorderRadius.circular(16),
               onTap: () => p.set('style', title),
               child: width < 42 + 38 * scale

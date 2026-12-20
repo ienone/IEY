@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/account.dart';
+import '../core/player.dart' show PersonalRadio;
 import '../core/native.dart';
+import 'art_ink.dart';
 import 'avatar.dart';
 import 'cloud_tools.dart';
 import 'design.dart';
@@ -15,6 +17,7 @@ import 'quality_menu.dart';
 import 'search.dart';
 import 'song_popup.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 const radioModes = {
   'default': '默认',
@@ -57,7 +60,8 @@ class SongMenuRegion extends StatelessWidget {
     void open([Offset? at]) => SongActions(song: song).show(context, at: at);
     return SongMenuKeys(
       open: open,
-      child: InkWell(
+      child: ArtInk(
+        artworkUrl: song.cover,
         focusNode: focusNode,
         onTap: onTap,
         onSecondaryTapUp: (e) => open(e.globalPosition),
@@ -123,21 +127,16 @@ class SongActionState extends State<SongActions> {
     final colors = Theme.of(context).colorScheme;
     final child = widget.child;
     return child != null
-        ? InkWell(onTap: open, child: child)
-        : IconButton(
+        ? IeyInk(onTap: open, child: child)
+        : QuietIconButton(
             tooltip: '${widget.song.title}的更多操作',
             onPressed: open,
             icon: const Icon(Icons.more_horiz_rounded),
             iconSize: MediaQuery.textScalerOf(context).scale(16) > 20 ? 26 : 20,
-            style: IconButton.styleFrom(
-              fixedSize: const Size.square(48),
-              foregroundColor: visible
-                  ? colors.onSecondaryContainer
-                  : colors.onSurfaceVariant,
-              backgroundColor: visible
-                  ? colors.secondaryContainer
-                  : Colors.transparent,
-            ),
+            foreground: visible
+                ? colors.onSecondaryContainer
+                : colors.onSurfaceVariant,
+            selectedColor: visible ? colors.secondaryContainer : null,
           );
   }
 }
@@ -318,20 +317,7 @@ class _MenuState extends State<_Menu> {
                             ),
                           ),
                         ),
-                    if (page == _Page.tuning)
-                      for (final station in radioModes.entries)
-                        SongMenuItem(
-                          station.value,
-                          trailing: station.key == p.radio.mode
-                              ? const Icon(Icons.check_rounded)
-                              : null,
-                          run: () => finish(() async {
-                            await p.radio.prepare(station: station.key);
-                            if (source.mounted && p.radio.error != null) {
-                              message(source, p.radio.error!);
-                            }
-                          }),
-                        ),
+                    if (page == _Page.tuning) RadioStations(p.radio, source),
                     if (root) ...entries(),
                   ],
                 ),
@@ -620,6 +606,34 @@ class _MenuState extends State<_Menu> {
   }
 }
 
+class RadioStations extends StatelessWidget {
+  const RadioStations(this.radio, this.source, {super.key});
+  final PersonalRadio radio;
+  final BuildContext source;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final station in radioModes.entries)
+        SongMenuItem(
+          station.value,
+          trailing: station.key == radio.mode
+              ? const Icon(Icons.check_rounded, size: 20)
+              : null,
+          run: () async {
+            Navigator.of(context).pop();
+            await radio.prepare(station: station.key);
+            if (source.mounted && radio.error != null) {
+              message(source, radio.error!);
+            }
+          },
+        ),
+    ],
+  );
+}
+
 class SongMenuItem extends StatelessWidget {
   const SongMenuItem(
     this.label, {
@@ -638,7 +652,8 @@ class SongMenuItem extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: run != null,
-      child: InkWell(
+      child: IeyInk(
+        region: InkRegion.menu,
         onTap: run,
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),

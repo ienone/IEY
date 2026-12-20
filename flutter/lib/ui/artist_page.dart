@@ -20,6 +20,7 @@ import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 Color _tone(Color source, int level) => Color(
   mcu.TonalPalette.fromHct(mcu.Hct.fromInt(source.toARGB32())).get(level),
@@ -420,7 +421,7 @@ class _Header extends StatelessWidget {
                             ),
                           if (saved)
                             BookmarkAction(kind: 'artist', id: id, saved: null),
-                          IconButton(
+                          QuietIconButton(
                             tooltip: '复制歌手链接',
                             onPressed: () => copyLink(context, 'artist', id),
                             icon: const Icon(Icons.copy_rounded, size: 20),
@@ -500,7 +501,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                       spacing: 8,
                       children: [
                         Expanded(
-                          child: InkWell(
+                          child: IeyInk(
                             onTap: top,
                             borderRadius: BorderRadius.circular(22),
                             child: SizedBox(
@@ -562,7 +563,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                               Semantics(
                                 selected: tab == active,
                                 button: true,
-                                child: InkWell(
+                                child: IeyInk(
                                   onTap: () => select(tab),
                                   borderRadius: BorderRadius.circular(10),
                                   child: Padding(

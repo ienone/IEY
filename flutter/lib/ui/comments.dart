@@ -12,6 +12,7 @@ import 'moving_label.dart';
 import 'pane_stack.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 String _group(int number) =>
     number.toString().replaceAll(RegExp(r'(?<=\d)(?=(\d{3})+$)'), ',');
@@ -73,7 +74,7 @@ class _CommentsState extends State<CommentsPanel> {
                             ),
                           ),
                         if (w.session.id != null)
-                          IconButton(
+                          QuietIconButton(
                             tooltip: '写评论',
                             onPressed: d.busy
                                 ? null
@@ -90,6 +91,7 @@ class _CommentsState extends State<CommentsPanel> {
                     SizedBox(
                       width: 132 * scale,
                       child: ConnectedChoices(
+                        linkedPress: true,
                         choices: const {false: '最热', true: '最新'},
                         selected: main.latest,
                         onSelect: d.sort,
@@ -321,7 +323,7 @@ class _CommentCard extends StatelessWidget {
     final canOpen = reveal != null && item.replies > 0;
     final editor = data.editor;
     final draft = editor != null && editor.target?.id == item.id;
-    final avatar = InkWell(
+    final avatar = IeyInk(
       onTap: item.author == null
           ? null
           : () => w.go('listener', item.name, {
@@ -376,13 +378,13 @@ class _CommentCard extends StatelessWidget {
       children: [
         if (signed) ...[
           if (!parent && item.author == w.session.id)
-            IconButton(
+            QuietIconButton(
               tooltip: '删除',
               onPressed: data.busy ? null : () => remove(context),
               icon: const Icon(Icons.delete_outline_rounded, size: 20),
             ),
           if (!draft)
-            IconButton(
+            QuietIconButton(
               tooltip: '回复',
               onPressed: data.busy ? null : () => data.compose(item),
               icon: const Icon(Icons.reply_rounded, size: 22),
@@ -511,7 +513,7 @@ class _QuoteState extends State<_Quote> {
                         ? '收起引用'
                         : '展开引用'
                   : null,
-              child: InkWell(
+              child: IeyInk(
                 onTap: clipped
                     ? () => setState(() => expanded = !expanded)
                     : null,

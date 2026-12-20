@@ -19,6 +19,7 @@ import 'search.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 void _remember(BuildContext context, CatalogSearch results) {
   final p = Prefs.of(context);
@@ -532,21 +533,18 @@ class _MetadataLinkState extends State<_MetadataLink> {
     return Semantics(
       button: widget.open != null,
       hint: widget.open == null ? null : widget.hint,
-      child: InkWell(
+      child: IeyInk(
         onTap: widget.open,
         onHover: (v) => setState(() => hover = v),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: MovingLabel(
-            widget.label,
-            hoverOnly: true,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: hover
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-              decoration: hover ? TextDecoration.underline : null,
-            ),
+        region: InkRegion.inline,
+        child: MovingLabel(
+          widget.label,
+          hoverOnly: true,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: hover
+                ? theme.colorScheme.primary
+                : theme.colorScheme.onSurfaceVariant,
+            decoration: hover ? TextDecoration.underline : null,
           ),
         ),
       ),
@@ -692,6 +690,7 @@ class _LeadArtist extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: ArtInk(
+          artworkUrl: item['cover'],
           onTap: () => _open(context, 'artist', item, results),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -783,6 +782,7 @@ class _CatalogMatch extends StatelessWidget {
           bottom: Radius.circular(last ? 20 : 4),
         ),
         child: ArtInk(
+          artworkUrl: item['cover'],
           onTap: () => _open(context, kind, item, results),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
@@ -872,7 +872,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
                     ),
                   ),
                 ),
-                IconButton(
+                QuietIconButton(
                   tooltip: expanded ? '收起曲目' : '展开前三首曲目',
                   onPressed: () => setState(() {
                     if (expanded) {

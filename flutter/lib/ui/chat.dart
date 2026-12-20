@@ -8,6 +8,7 @@ import 'design.dart';
 import 'emoticons.dart';
 import 'search.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 void openContact(BuildContext context, Contact person) => Workspace.of(context)
     .go('listener', person.name, {'id': person.id, 'avatar': person.avatar});
@@ -20,7 +21,7 @@ class PersonIcon extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     label: '查看个人主页',
-    child: InkWell(
+    child: IeyInk(
       onTap: () => openContact(context, person),
       customBorder: const CircleBorder(),
       child: AccountAvatar(person.avatar, size: size),
@@ -200,7 +201,7 @@ class MessageBody extends StatelessWidget {
       color: shade,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: IeyInk(
         onTap: () => invite == null
             ? w.visit(music!)
             : w.go('room', '一起听', {'invitation': invite['link']}),
@@ -347,7 +348,7 @@ class _ComposerState extends State<Composer> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
               children: [
-                IconButton(
+                QuietIconButton(
                   tooltip: expanded ? '收起表情' : '表情',
                   onPressed: () => setState(() => expanded = !expanded),
                   icon: Icon(

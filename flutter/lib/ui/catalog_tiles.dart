@@ -99,6 +99,7 @@ class CatalogTile extends StatelessWidget {
           ),
         );
         return ArtInk(
+          artworkUrl: item['cover'],
           focusNode: focusNode,
           onTap:
               onOpen ??

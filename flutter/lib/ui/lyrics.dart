@@ -16,6 +16,7 @@ import 'design.dart';
 import 'motion.dart';
 import 'timed_lyric.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class Lyrics extends StatefulWidget {
   const Lyrics({
@@ -284,7 +285,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
         child: Semantics(
           selected: i == active,
           button: true,
-          child: InkWell(
+          child: IeyInk(
             borderRadius: BorderRadius.circular(12),
             onTap: !playable
                 ? null
@@ -596,7 +597,7 @@ Future<void> copyLines(
             }
           });
           return MergeSemantics(
-            child: InkWell(
+            child: IeyInk(
               borderRadius: BorderRadius.circular(12),
               onTap: toggle,
               child: ConstrainedBox(

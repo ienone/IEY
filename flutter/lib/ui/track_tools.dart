@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/track_view.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class TrackTools extends StatefulWidget {
   const TrackTools(
@@ -69,14 +70,14 @@ class _ToolsState extends State<TrackTools> {
                 borderRadius: BorderRadius.circular(40),
               ),
               hintText: widget.hint,
-              prefixIcon: IconButton(
+              prefixIcon: QuietIconButton(
                 tooltip: widget.exitLabel,
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: widget.close,
               ),
               suffixIcon: input.text.isEmpty
                   ? null
-                  : IconButton(
+                  : QuietIconButton(
                       tooltip: '清除搜索词',
                       icon: const Icon(Icons.close_rounded),
                       onPressed: () {

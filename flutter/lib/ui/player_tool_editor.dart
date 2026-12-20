@@ -8,6 +8,7 @@ import 'detail_options.dart';
 
 import '../core/preferences.dart';
 import 'settings_group.dart';
+import 'iey_ink.dart';
 
 const _tiles = {
   'together': (Icons.headphones_rounded, '一起听'),
@@ -211,7 +212,7 @@ class _EditorState extends State<PlayerToolEditor> {
                           opacity: active == key ? .25 : 1,
                           child: Material(
                             type: MaterialType.transparency,
-                            child: InkWell(
+                            child: IeyInk(
                               onTap: () => move(
                                 shown,
                                 key,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import 'design.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 /// The opposing arch covers shared by DailyRecommendationPage and CollectionPage.
 class CollectionAccents extends StatelessWidget {
@@ -51,7 +52,7 @@ class CollectionAccents extends StatelessWidget {
                 message: '查看专辑《${song.album}》',
                 child: Semantics(
                   button: true,
-                  child: InkWell(
+                  child: IeyInk(
                     borderRadius: shape,
                     onTap: () =>
                         Workspace.of(context)

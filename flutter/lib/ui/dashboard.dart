@@ -8,9 +8,12 @@ import '../core/browse.dart';
 import '../core/native.dart';
 import '../core/preferences.dart';
 import 'moving_label.dart';
+import 'action_button.dart';
+import 'art_ink.dart';
 import 'design.dart';
 import 'workspace.dart';
 import 'motion.dart';
+import 'iey_ink.dart';
 
 const railHeader = 62.0;
 const outerEdge = 14.0;
@@ -197,7 +200,8 @@ class _Sidebar extends StatelessWidget {
                       c.surfaceContainerLow,
                     )
                   : Colors.transparent,
-              child: InkWell(
+              child: ArtInk(
+                artworkUrl: item['cover'],
                 borderRadius: radius,
                 onTap: () => w.go('playlist', item['title'], {
                   'id': item['id'],
@@ -258,7 +262,7 @@ class _Sidebar extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: SizedBox.square(
                     dimension: 48,
-                    child: IconButton(
+                    child: QuietIconButton(
                       tooltip: open ? '收起导航' : '展开导航',
                       onPressed: () => p.set('compactRail', open),
                       icon: CustomPaint(
@@ -358,7 +362,7 @@ class _RailLink extends StatelessWidget {
         color: active ? c.secondaryContainer : Colors.transparent,
         animationDuration: duration,
         borderRadius: radius,
-        child: InkWell(
+        child: IeyInk(
           onTap: onTap,
           borderRadius: radius,
           child: SizedBox(
@@ -434,22 +438,14 @@ class HistoryControls extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     Widget key(bool previous, VoidCallback? action) => SizedBox.square(
       dimension: 48,
-      child: IconButton.filledTonal(
+      child: ActionButton(
         tooltip: previous ? '返回' : '前进',
         onPressed: action,
-        style: IconButton.styleFrom(
-          fixedSize: const Size.square(48),
-          iconSize: 22,
-          backgroundColor: c.secondaryContainer,
-          foregroundColor: c.onSecondaryContainer,
-          disabledBackgroundColor: c.surfaceContainerHigh,
-          disabledForegroundColor: c.onSurface.withValues(alpha: .38),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.horizontal(
-              left: Radius.circular(previous ? 24 : 8),
-              right: Radius.circular(previous ? 8 : 24),
-            ),
-          ),
+        fill: c.secondaryContainer,
+        disabledFill: c.surfaceContainerHigh,
+        corners: BorderRadius.horizontal(
+          left: Radius.circular(previous ? 24 : 8),
+          right: Radius.circular(previous ? 8 : 24),
         ),
         icon: Icon(
           previous ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,

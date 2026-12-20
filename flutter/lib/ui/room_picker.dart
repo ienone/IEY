@@ -17,6 +17,7 @@ import 'pane_stack.dart';
 import 'room_songs.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 enum _Source {
   songs('歌曲', '搜索歌曲或歌手'),
@@ -220,7 +221,7 @@ class RoomPickerState extends State<RoomPicker> {
           height: 56,
           child: Row(
             children: [
-              IconButton(
+              QuietIconButton(
                 tooltip: data == null ? '返回一起听' : '返回${_source.label}',
                 onPressed: widget.back,
                 icon: const Icon(Icons.arrow_back_rounded),
@@ -341,7 +342,7 @@ class RoomPickerState extends State<RoomPicker> {
               prefixIcon: const Icon(Icons.search_rounded),
               suffixIcon: field.text.isEmpty
                   ? null
-                  : IconButton(
+                  : QuietIconButton(
                       tooltip: '清空',
                       onPressed: () {
                         field.clear();
@@ -425,7 +426,7 @@ class RoomPickerState extends State<RoomPicker> {
             color: t.colorScheme.surfaceContainer,
             borderRadius: roomCorners(i, rows.length),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: IeyInk(
               onTap: () => open(row, item, name),
               child: Padding(
                 padding: const EdgeInsets.all(10),
@@ -577,7 +578,7 @@ class RoomPickerState extends State<RoomPicker> {
                 clipBehavior: Clip.antiAlias,
                 child: Semantics(
                   selected: multiple ? chosen : null,
-                  child: InkWell(
+                  child: IeyInk(
                     onTap: locked || done || present
                         ? null
                         : () => choose(song),

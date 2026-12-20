@@ -15,6 +15,7 @@ import 'shelf.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 DateTime _after(DateTime day, int n) =>
     DateTime(day.year, day.month, day.day + n);
@@ -109,7 +110,7 @@ class _StatsState extends State<ListeningStatsPage> {
                   ),
                 ),
                 for (final artist in artists)
-                  InkWell(
+                  IeyInk(
                     onTap: () => w.go('artist', artist.name, {'id': artist.id}),
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
@@ -389,7 +390,7 @@ class _WeekState extends State<ListeningWeek> {
             color: chosen ? c.surfaceContainerHighest : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: IeyInk(
               onTap: i > today
                   ? null
                   : () => setState(() => state.selected = chosen ? null : i),

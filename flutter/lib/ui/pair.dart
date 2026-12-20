@@ -14,6 +14,7 @@ import 'room_picker.dart';
 import 'room_songs.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class RoomButton extends StatelessWidget {
   const RoomButton(this.room, this.open, {super.key});
@@ -304,7 +305,7 @@ class _LobbyState extends State<_Lobby> {
         child: Row(
           children: [
             Expanded(
-              child: InkWell(
+              child: IeyInk(
                 onTap: tap,
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 66),
@@ -345,7 +346,7 @@ class _LobbyState extends State<_Lobby> {
           trailing: Semantics(
             label: '允许陌生人匹配加入',
             toggled: public,
-            child: InkWell(
+            child: IeyInk(
               onTap: available ? () => setState(() => public = !public) : null,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
@@ -491,7 +492,7 @@ class _Header extends StatelessWidget {
                 child: Semantics(
                   label: '在线成员',
                   button: true,
-                  child: InkWell(
+                  child: IeyInk(
                     onTap: members,
                     borderRadius: BorderRadius.circular(22),
                     child: SizedBox(
@@ -608,7 +609,7 @@ class _Members extends StatelessWidget {
                 color: t.colorScheme.surfaceContainer,
                 borderRadius: roomCorners(i, m.members.length),
                 clipBehavior: Clip.antiAlias,
-                child: InkWell(
+                child: IeyInk(
                   onTap: () => openContact(context, who),
                   child: Padding(
                     padding: const EdgeInsets.all(12),

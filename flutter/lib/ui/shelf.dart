@@ -7,6 +7,9 @@ import '../core/native.dart';
 import '../core/player.dart';
 import 'track_row.dart';
 import 'workspace.dart';
+import 'transport.dart';
+import 'motion.dart';
+import 'iey_ink.dart';
 
 class ShelfTitle extends StatelessWidget {
   const ShelfTitle(
@@ -17,12 +20,13 @@ class ShelfTitle extends StatelessWidget {
     this.play,
     this.prominent = false,
     this.playing = false,
+    this.tonal = false,
   });
   final String text;
   final VoidCallback open;
   final Widget? trailing;
   final VoidCallback? play;
-  final bool prominent, playing;
+  final bool prominent, playing, tonal;
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 52,
@@ -31,52 +35,51 @@ class ShelfTitle extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: Alignment.centerLeft,
-            child: InkWell(
+            child: IeyInk(
               onTap: open,
-              borderRadius: BorderRadius.circular(12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: prominent ? 24 : 21,
-                        fontWeight: FontWeight.w800,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.only(right: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Flexible(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prominent
+                              ? Theme.of(context).textTheme.headlineSmall
+                                    ?.copyWith(fontWeight: FontWeight.w700)
+                              : tonal
+                              ? Theme.of(context).textTheme.titleMedium
+                              : Theme.of(context).textTheme.titleLarge,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(Icons.arrow_forward_rounded, size: 18),
-                ],
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
         ?trailing,
         if (play != null)
-          IconButton.filled(
-            tooltip: playing ? '暂停$text' : '播放$text',
-            style: IconButton.styleFrom(
-              minimumSize: Size.square(prominent ? 48 : 40),
-              backgroundColor: prominent
-                  ? null
-                  : Theme.of(context).colorScheme.surfaceContainerHigh,
-              foregroundColor: prominent
-                  ? null
-                  : Theme.of(context).colorScheme.primary,
-              shape: MaterialShapeBorder(
-                shape: playing
-                    ? MaterialShapes.cookie12Sided
-                    : MaterialShapes.square,
-              ),
-            ),
-            onPressed: play,
-            icon: Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            ),
+          PlaybackToggle(
+            playing: playing,
+            label: playing ? '暂停$text' : '播放$text',
+            toggle: play,
+            sectionSize: prominent ? 48 : 38,
+            tonal: tonal,
           ),
       ],
     ),
@@ -252,11 +255,13 @@ class ConnectedChoices<T extends Object> extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     this.unread,
+    this.linkedPress = false,
   });
   final Map<T, String> choices;
   final T selected;
   final ValueChanged<T> onSelect;
   final int Function(T)? unread;
+  final bool linkedPress;
 
   @override
   State<ConnectedChoices<T>> createState() => _ChoiceState<T>();
@@ -264,94 +269,163 @@ class ConnectedChoices<T extends Object> extends StatefulWidget {
 
 class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
   final scroll = ScrollController();
+  int? pressed;
+
   @override
   void dispose() {
     scroll.dispose();
     super.dispose();
   }
 
+  void reveal() {
+    if (!mounted || !scroll.hasClients || widget.choices.length < 2) return;
+    final position = scroll.position;
+    if (!position.hasContentDimensions || position.maxScrollExtent <= 0) return;
+    final index = widget.choices.keys.toList().indexOf(widget.selected);
+    if (index >= 0) {
+      scroll.jumpTo(
+        position.maxScrollExtent * index / (widget.choices.length - 1),
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(ConnectedChoices<T> old) {
+    super.didUpdateWidget(old);
+    if (old.selected != widget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     final options = widget.choices.entries.toList();
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return LayoutBuilder(
       builder: (context, box) {
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        final tight = box.maxWidth < 60 * options.length * scale;
-        final width = box.maxWidth.isFinite ? box.maxWidth : 0.0;
+        final width = box.hasBoundedWidth ? box.maxWidth : 0.0;
+        final tight = width > 0 && width < 60 * options.length * scale;
+        // Only CMP's explicitly linked two-choice rows trade width. Never
+        // squeeze a neighbour when large text already needs the extra room.
+        final linked =
+            widget.linkedPress &&
+            options.length == 2 &&
+            !reduced &&
+            scale <= 1.2 &&
+            width >= 128 * scale.clamp(1.0, 1.2);
+
         Widget choice(int i) {
           final item = options[i];
           final selected = widget.selected == item.key;
           final badge = widget.unread?.call(item.key) ?? 0;
-          return Expanded(
-            child: Semantics(
-              selected: selected,
-              inMutuallyExclusiveGroup: true,
-              child: FilledButton(
-                style: ButtonStyle(
-                  padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(
+          final ink = selected ? c.onPrimary : c.onSurface;
+          const edge = Radius.circular(20);
+          return Semantics(
+            selected: selected,
+            button: true,
+            inMutuallyExclusiveGroup: true,
+            child: SpringValue(
+              target: pressed == i
+                  ? 4
+                  : selected
+                  ? 20
+                  : 8,
+              spring: Springs.expressiveFastSpatial,
+              child: Badge(
+                isLabelVisible: badge > 0,
+                offset: const Offset(5, -3),
+                child: Text(
+                  item.value,
+                  semanticsLabel: badge > 0 ? '${item.value}，$badge 条未读' : null,
+                  style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                  maxLines: 1,
+                  softWrap: false,
+                ),
+              ),
+              builder: (context, v, label) {
+                final inner = Radius.circular(v.clamp(0.0, 20.0));
+                final radius = BorderRadius.horizontal(
+                  left: i == 0 ? edge : inner,
+                  right: i == options.length - 1 ? edge : inner,
+                );
+                return IeyInk(
+                  accent: ink,
+                  borderRadius: radius,
+                  inset: const EdgeInsets.symmetric(vertical: 4),
+                  onTap: () {
+                    if (!selected) widget.onSelect(item.key);
+                  },
+                  onHighlightChanged: (down) {
+                    if (down || pressed == i) {
+                      setState(() => pressed = down ? i : null);
+                    }
+                  },
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    constraints: const BoxConstraints(
+                      minWidth: 40,
+                      minHeight: 40,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: radius,
+                      color: selected ? c.primary : c.surfaceContainerHigh,
+                    ),
+                    alignment: Alignment.center,
+                    padding: EdgeInsets.symmetric(
                       horizontal: tight ? 4 : 10,
                       vertical: 8,
                     ),
+                    child: label,
                   ),
-                  minimumSize: const WidgetStatePropertyAll(Size(40, 40)),
-                  animationDuration: reduced
-                      ? Duration.zero
-                      : const Duration(milliseconds: 180),
-                  visualDensity: VisualDensity.standard,
-                  backgroundColor: WidgetStatePropertyAll(
-                    selected ? c.primary : c.surfaceContainerHigh,
-                  ),
-                  foregroundColor: WidgetStatePropertyAll(
-                    selected ? c.onPrimary : c.onSurface,
-                  ),
-                  shape: WidgetStateProperty.resolveWith((states) {
-                    final pressed = states.contains(WidgetState.pressed);
-                    final outer = Radius.circular(pressed ? 12 : 24);
-                    final inner = Radius.circular(pressed ? 4 : 8);
-                    return RoundedRectangleBorder(
-                      borderRadius: BorderRadius.horizontal(
-                        left: selected || i == 0 ? outer : inner,
-                        right: selected || i == options.length - 1
-                            ? outer
-                            : inner,
-                      ),
-                    );
-                  }),
-                ),
-                onPressed: () {
-                  if (!selected) widget.onSelect(item.key);
-                },
-                child: Badge(
-                  isLabelVisible: badge > 0,
-                  offset: const Offset(5, -3),
-                  child: Text(
-                    item.value,
-                    semanticsLabel: badge > 0
-                        ? '${item.value}，$badge 条未读'
-                        : null,
-                    maxLines: 1,
-                    softWrap: false,
-                  ),
-                ),
-              ),
+                );
+              },
             ),
           );
         }
 
-        final row = Row(
-          spacing: 2,
-          children: [for (int i = 0; i < options.length; i++) choice(i)],
-        );
-        if (width == 0) return IntrinsicWidth(child: row);
-        return SingleChildScrollView(
-          controller: scroll,
-          scrollDirection: Axis.horizontal,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: width),
-            child: IntrinsicWidth(child: row),
+        final buttons = List.generate(options.length, choice);
+        if (linked) {
+          return SpringValue(
+            target: pressed == 0
+                ? 1
+                : pressed == 1
+                ? -1
+                : 0,
+            spring: Springs.expressiveFastSpatial,
+            builder: (context, t, _) {
+              final amount = (t * 150).round();
+              return Row(
+                spacing: 2,
+                children: [
+                  Expanded(flex: 1000 + amount, child: buttons[0]),
+                  Expanded(flex: 1000 - amount, child: buttons[1]),
+                ],
+              );
+            },
+          );
+        }
+        return NotificationListener<ScrollMetricsNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
+            return false;
+          },
+          child: SingleChildScrollView(
+            controller: scroll,
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: width),
+              child: IntrinsicWidth(
+                child: Row(
+                  spacing: 2,
+                  children: [
+                    for (final button in buttons) Expanded(child: button),
+                  ],
+                ),
+              ),
+            ),
           ),
         );
       },

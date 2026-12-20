@@ -12,6 +12,7 @@ import 'actions.dart';
 import 'artist_link.dart';
 import 'workspace.dart';
 import 'seek_bar.dart';
+import 'iey_ink.dart';
 
 // The same slot is occupied by the travelling button throughout the gesture.
 class PlayerBar extends StatelessWidget {
@@ -37,7 +38,7 @@ class PlayerBar extends StatelessWidget {
         ),
       ),
     );
-    final artist = InkWell(
+    final artist = IeyInk(
       onTap: song.artists.isEmpty ? null : () => openArtist(context, song),
       borderRadius: BorderRadius.circular(24),
       child: ConstrainedBox(
@@ -126,7 +127,7 @@ class PlayerBar extends StatelessWidget {
           ),
           if (roomy)
             slot(
-              IconButton(
+              QuietIconButton(
                 tooltip: '上一首',
                 onPressed: player.roomSelect != null
                     ? null
@@ -136,7 +137,7 @@ class PlayerBar extends StatelessWidget {
             ),
           const SizedBox.square(dimension: 48),
           slot(
-            IconButton(
+            QuietIconButton(
               tooltip: player.roomSelect == null ? '下一首' : '请求切歌',
               onPressed: () => player.step(1),
               icon: const Icon(Icons.skip_next_rounded),
@@ -145,7 +146,7 @@ class PlayerBar extends StatelessWidget {
           slot(VolumeButton(player)),
           if (roomy)
             slot(
-              IconButton(
+              QuietIconButton(
                 tooltip: '待播队列',
                 onPressed: w.queue,
                 icon: const Icon(Icons.queue_music_rounded),
@@ -168,7 +169,7 @@ class VolumeButton extends StatelessWidget {
   final Player player;
   @override
   Widget build(BuildContext context) => MenuAnchor(
-    builder: (context, controller, child) => IconButton(
+    builder: (context, controller, child) => QuietIconButton(
       tooltip: '音量',
       icon: Icon(
         player.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
@@ -187,10 +188,13 @@ class PlaybackToggle extends StatefulWidget {
     this.busy = false,
     this.retry = false,
     this.radio = false,
+    this.sectionSize,
+    this.tonal = false,
     this.clock,
     this.label,
   });
-  final bool playing, busy, retry, radio;
+  final bool playing, busy, retry, radio, tonal;
+  final double? sectionSize;
   final String? label;
   final VoidCallback? toggle;
   final ValueListenable<Clock>? clock;
@@ -201,7 +205,6 @@ class PlaybackToggle extends StatefulWidget {
 
 class _PlaybackToggleState extends State<PlaybackToggle>
     with SingleTickerProviderStateMixin {
-  final states = WidgetStatesController();
   // One cycle of sin(0.3 * elapsedSeconds). The queue shows progress on
   // a stationary outline and needs no decorative frames.
   late final phase = AnimationController(
@@ -209,23 +212,13 @@ class _PlaybackToggleState extends State<PlaybackToggle>
     duration: const Duration(microseconds: 20943951),
   );
   bool reduced = false, pressed = false;
-  @override
-  void initState() {
-    super.initState();
-    states.addListener(() {
-      // IconButton can clear its pressed state while rebuilding (buffering).
-      final down = states.value.contains(WidgetState.pressed);
-      if (pressed == down) return;
-      Future.microtask(() {
-        if (mounted) {
-          setState(() => pressed = states.value.contains(WidgetState.pressed));
-        }
-      });
-    });
-  }
-
   void sync() {
-    final active = widget.playing && !reduced && widget.clock == null;
+    final active =
+        widget.playing &&
+        !widget.radio &&
+        !reduced &&
+        widget.clock == null &&
+        widget.sectionSize == null;
     if (active && !phase.isAnimating) phase.repeat();
     if (!active && phase.isAnimating) phase.stop();
     if (reduced) phase.value = 0;
@@ -241,12 +234,12 @@ class _PlaybackToggleState extends State<PlaybackToggle>
   @override
   void didUpdateWidget(PlaybackToggle old) {
     super.didUpdateWidget(old);
+    if (widget.toggle == null || widget.busy) pressed = false;
     sync();
   }
 
   @override
   void dispose() {
-    states.dispose();
     phase.dispose();
     super.dispose();
   }
@@ -255,6 +248,7 @@ class _PlaybackToggleState extends State<PlaybackToggle>
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final radio = widget.radio, playing = widget.playing;
+    final size = widget.sectionSize ?? (radio ? 72.0 : 48.0);
     final label =
         widget.label ??
         (radio
@@ -264,11 +258,12 @@ class _PlaybackToggleState extends State<PlaybackToggle>
             : playing
             ? '暂停'
             : '播放');
+    final enabled = !widget.busy && widget.toggle != null;
     final icon = widget.busy
         ? const SizedBox.square(dimension: 24, child: Busy())
         : Icon(
             playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: radio ? 30 : 20,
+            size: size * .42,
           );
     final start = MaterialShapeBorder(
       shape: radio ? MaterialShapes.cookie12Sided : MaterialShapes.square,
@@ -279,16 +274,27 @@ class _PlaybackToggleState extends State<PlaybackToggle>
     return SpringProgress(
       active: pressed,
       spring: Springs.expressiveFastSpatial,
-      builder: (context, t, child) =>
-          Transform.scale(scale: 1 - .05 * t, child: child),
+      rebound: true,
+      builder: (context, t, child) => Transform.scale(
+        scale: 1 - .05 * t,
+        transformHitTests: false,
+        child: child,
+      ),
       child: RepaintBoundary(
         child: SpringProgress(
           active: playing,
-          spring: widget.clock == null
+          spring: widget.clock == null && !radio && widget.sectionSize == null
               ? Springs.expressiveDefaultSpatial
               : Springs.expressiveFastSpatial,
           builder: (context, t, _) {
             final shape = OutlinedBorder.lerp(start, end, t)!;
+            final mix = radio ? t : 0.0;
+            final fill = widget.tonal
+                ? colors.surfaceContainerHigh
+                : Color.lerp(colors.primary, colors.tertiary, mix)!;
+            final ink = widget.tonal
+                ? colors.onSurfaceVariant
+                : Color.lerp(colors.onPrimary, colors.onTertiary, mix)!;
             double angle() =>
                 math.sin(2 * math.pi * phase.value) * math.pi / 20 * t;
             return AnimatedBuilder(
@@ -299,25 +305,34 @@ class _PlaybackToggleState extends State<PlaybackToggle>
                 foregroundPainter: widget.clock == null
                     ? null
                     : _KeyProgress(widget.clock!, shape, colors.onPrimary),
-                child: IconButton.filled(
-                  statesController: states,
-                  tooltip: label,
-                  style: IconButton.styleFrom(
-                    fixedSize: Size.square(radio ? 72 : 48),
-                    backgroundColor: radio && playing ? colors.tertiary : null,
-                    foregroundColor: radio && playing
-                        ? colors.onTertiary
-                        : null,
-                    padding: EdgeInsets.zero,
-                    animationDuration: Duration.zero,
-                    shape: shape,
-                  ),
-                  onPressed: widget.busy ? null : widget.toggle,
-                  icon: AnimatedBuilder(
-                    animation: phase,
-                    builder: (context, child) =>
-                        Transform.rotate(angle: -angle(), child: child),
-                    child: icon,
+                child: Tooltip(
+                  message: label,
+                  child: Semantics(
+                    button: true,
+                    enabled: enabled,
+                    child: IeyInk(
+                      accent: colors.onSurface,
+                      customBorder: shape,
+                      onHighlightChanged: (value) {
+                        if (pressed != value) setState(() => pressed = value);
+                      },
+                      onTap: enabled ? widget.toggle : null,
+                      child: Container(
+                        width: size,
+                        height: size,
+                        alignment: Alignment.center,
+                        decoration: ShapeDecoration(shape: shape, color: fill),
+                        child: AnimatedBuilder(
+                          animation: phase,
+                          builder: (context, child) =>
+                              Transform.rotate(angle: -angle(), child: child),
+                          child: IconTheme.merge(
+                            data: IconThemeData(color: ink),
+                            child: icon,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),

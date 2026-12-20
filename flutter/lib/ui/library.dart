@@ -16,6 +16,7 @@ import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class TrackList extends StatefulWidget {
   const TrackList({
@@ -243,7 +244,7 @@ class _TrackListState extends State<TrackList> {
               actions: [
                 ...widget.actions,
                 if (hasSongs) ...[
-                  IconButton(
+                  QuietIconButton(
                     tooltip: '在列表中查找',
                     onPressed: () => edit(true),
                     icon: const Icon(Icons.search_rounded),

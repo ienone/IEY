@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
+import 'iey_ink.dart';
 
 class SongCover extends StatefulWidget {
   const SongCover(
@@ -76,7 +77,7 @@ class _CoverState extends State<SongCover> {
           : Semantics(
               button: true,
               label: widget.label,
-              child: InkWell(
+              child: IeyInk(
                 onTap: widget.onTap,
                 customBorder: shape,
                 child: child,

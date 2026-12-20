@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import 'actions.dart';
+import 'action_button.dart';
+import 'song_popup.dart';
 import 'design.dart';
 import 'login.dart';
 import 'moving_label.dart';
@@ -93,138 +95,151 @@ class _RadioState extends State<RadioShelf> {
                   builder: (context) {
                     final theme = Theme.of(context);
                     final c = theme.colorScheme;
-                    return Material(
-                      color: c.secondaryContainer,
-                      borderRadius: BorderRadius.circular(20),
-                      clipBehavior: Clip.antiAlias,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 8, 12, 12),
-                        child: Stack(
-                          children: [
-                            Align(
-                              alignment: Alignment.topRight,
-                              child: PlaybackToggle(
-                                radio: true,
-                                playing: playing,
-                                toggle: song == null || disabled
-                                    ? null
-                                    : radio.toggle,
-                                busy: radio.active && player.busy,
+                    return GestureDetector(
+                      onSecondaryTapUp: song == null
+                          ? null
+                          : (event) => SongActions(
+                              song: song,
+                              origin: SongMenuOrigin.radio,
+                            ).show(context, at: event.globalPosition),
+                      child: Material(
+                        color: c.secondaryContainer,
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(18, 8, 12, 12),
+                          child: Stack(
+                            children: [
+                              Align(
+                                alignment: Alignment.topRight,
+                                child: PlaybackToggle(
+                                  radio: true,
+                                  playing: playing,
+                                  toggle: song == null || disabled
+                                      ? null
+                                      : radio.toggle,
+                                  busy: radio.active && player.busy,
+                                ),
                               ),
-                            ),
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const SizedBox(height: 20),
-                                Flexible(
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(right: 76),
-                                    child: LayoutBuilder(
-                                      builder: (context, b) {
-                                        final cover = math.min(
-                                          (90 / scale).clamp(48.0, 90.0),
-                                          b.maxWidth * .45,
-                                        );
-                                        final lines =
-                                            (b.maxHeight >= 96 * scale &&
-                                                b.maxWidth > 164)
-                                            ? 2
-                                            : 1;
-                                        return Row(
-                                          spacing: 14,
-                                          children: [
-                                            if (song != null)
-                                              Artwork(
-                                                song.cover,
-                                                size: cover,
-                                                radius: 16,
-                                              ),
-                                            Expanded(
-                                              child: Column(
-                                                mainAxisSize: MainAxisSize.min,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                spacing: 3,
-                                                children: [
-                                                  MovingLabel(
-                                                    song?.title ?? '正在调频',
-                                                    maxLines: lines,
-                                                    style: theme
-                                                        .textTheme
-                                                        .titleLarge
-                                                        ?.copyWith(
-                                                          color: c
-                                                              .onSecondaryContainer,
-                                                        ),
-                                                  ),
-                                                  if (song != null)
+                              Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const SizedBox(height: 20),
+                                  Flexible(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 76),
+                                      child: LayoutBuilder(
+                                        builder: (context, b) {
+                                          final cover = math.min(
+                                            (90 / scale).clamp(48.0, 90.0),
+                                            b.maxWidth * .45,
+                                          );
+                                          final lines =
+                                              (b.maxHeight >= 96 * scale &&
+                                                  b.maxWidth > 164)
+                                              ? 2
+                                              : 1;
+                                          return Row(
+                                            spacing: 14,
+                                            children: [
+                                              if (song != null)
+                                                Artwork(
+                                                  song.cover,
+                                                  size: cover,
+                                                  radius: 16,
+                                                ),
+                                              Expanded(
+                                                child: Column(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  spacing: 3,
+                                                  children: [
                                                     MovingLabel(
-                                                      song.artist,
+                                                      song?.title ?? '正在调频',
                                                       maxLines: lines,
                                                       style: theme
                                                           .textTheme
-                                                          .bodyMedium
+                                                          .titleLarge
                                                           ?.copyWith(
                                                             color: c
                                                                 .onSecondaryContainer,
                                                           ),
                                                     ),
-                                                ],
+                                                    if (song != null)
+                                                      MovingLabel(
+                                                        song.artist,
+                                                        maxLines: lines,
+                                                        style: theme
+                                                            .textTheme
+                                                            .bodyMedium
+                                                            ?.copyWith(
+                                                              color: c
+                                                                  .onSecondaryContainer,
+                                                            ),
+                                                      ),
+                                                  ],
+                                                ),
                                               ),
-                                            ),
-                                          ],
-                                        );
-                                      },
+                                            ],
+                                          );
+                                        },
+                                      ),
                                     ),
                                   ),
-                                ),
-                                if (song != null)
-                                  Row(
-                                    spacing: 5,
-                                    children: [
-                                      Expanded(
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 10,
-                                          ),
-                                          child: SizedBox(
-                                            height: 40,
-                                            child: LiveSpectrum(
-                                              key: ValueKey(song.id),
-                                              radio: true,
-                                              active: playing,
+                                  if (song != null)
+                                    Row(
+                                      spacing: 5,
+                                      children: [
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 10,
+                                            ),
+                                            child: SizedBox(
+                                              height: 40,
+                                              child: LiveSpectrum(
+                                                key: ValueKey(song.id),
+                                                radio: true,
+                                                active: playing,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                      SongActions(
-                                        song: song,
-                                        origin: SongMenuOrigin.radio,
-                                      ),
-                                      Heart(song),
-                                      IconButton(
-                                        tooltip: '丢弃 FM 曲目',
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
+                                        if (!guest)
+                                          _TunerButton(
+                                            radio,
+                                            disabled: disabled,
+                                          ),
+                                        Heart(song, radio: true),
+                                        ActionButton(
+                                          radio: true,
+                                          tooltip: '丢弃 FM 曲目',
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                          ),
+                                          onPressed: disabled
+                                              ? null
+                                              : () => advance(discard: true),
                                         ),
-                                        onPressed: disabled
-                                            ? null
-                                            : () => advance(discard: true),
-                                      ),
-                                      IconButton(
-                                        tooltip: '下一首 FM',
-                                        icon: const Icon(
-                                          Icons.skip_next_rounded,
+                                        ActionButton(
+                                          radio: true,
+                                          tooltip: '下一首 FM',
+                                          icon: const Icon(
+                                            Icons.skip_next_rounded,
+                                          ),
+                                          onPressed: disabled ? null : advance,
                                         ),
-                                        onPressed: disabled ? null : advance,
-                                      ),
-                                    ],
-                                  )
-                                else
-                                  const SizedBox(height: 48),
-                              ],
-                            ),
-                          ],
+                                      ],
+                                    )
+                                  else
+                                    const SizedBox(height: 48),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -237,4 +252,24 @@ class _RadioState extends State<RadioShelf> {
       ],
     );
   }
+}
+
+class _TunerButton extends StatelessWidget {
+  const _TunerButton(this.radio, {required this.disabled});
+  final PersonalRadio radio;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) => ActionButton(
+    tooltip: '调频',
+    radio: true,
+    icon: const Icon(Icons.more_horiz_rounded),
+    onPressed: disabled
+        ? null
+        : () => showSongPopup(
+            context,
+            width: 166,
+            child: RadioStations(radio, context),
+          ),
+  );
 }

@@ -7,6 +7,7 @@ import 'playlist_editor.dart';
 import 'design.dart';
 import 'login_cover.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class SavedPlaylists extends StatefulWidget {
   const SavedPlaylists({super.key});
@@ -122,7 +123,7 @@ class _SavedState extends State<SavedPlaylists> {
                             decoration: InputDecoration(
                               hintText: '查找歌单或创建者',
                               prefixIcon: const Icon(Icons.search_rounded),
-                              suffixIcon: IconButton(
+                              suffixIcon: QuietIconButton(
                                 tooltip: '结束查找',
                                 onPressed: finish,
                                 icon: const Icon(Icons.close_rounded),

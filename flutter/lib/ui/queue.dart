@@ -12,6 +12,7 @@ import 'row_swipe.dart';
 import 'song_cover.dart';
 import 'transport.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class QueuePanel extends StatefulWidget {
   const QueuePanel({super.key, this.pinned = false});
@@ -113,6 +114,7 @@ class _QueuePanelState extends State<QueuePanel> {
         borderRadius: shape,
         clipBehavior: Clip.antiAlias,
         child: ArtInk(
+          artworkUrl: t.cover,
           onSecondaryTapUp: (e) => menu.currentState?.open(e.globalPosition),
           onLongPress: () => menu.currentState?.open(),
           onTap: () {
@@ -249,7 +251,7 @@ class _QueuePanelState extends State<QueuePanel> {
                   ),
                 ),
               if (!sorting && (count > 0 || searching))
-                IconButton(
+                QuietIconButton(
                   tooltip: searching ? '结束查找' : '列表内查找',
                   icon: Icon(searching ? Icons.close : Icons.search_rounded),
                   onPressed: () {
@@ -263,12 +265,12 @@ class _QueuePanelState extends State<QueuePanel> {
               if (!searching) ...[
                 if (sorting) ...[
                   if (canSave)
-                    IconButton(
+                    QuietIconButton(
                       tooltip: '保存到歌单',
                       onPressed: save,
                       icon: const Icon(Icons.bookmark_border_rounded),
                     ),
-                  IconButton(
+                  QuietIconButton(
                     tooltip: '清空待播',
                     onPressed: clear,
                     icon: const Icon(Icons.delete_outline_rounded),
@@ -280,7 +282,7 @@ class _QueuePanelState extends State<QueuePanel> {
                 ] else ...[
                   if (!radio && p.roomSelect == null) _QueueMode(p),
                   if (editable)
-                    IconButton(
+                    QuietIconButton(
                       tooltip: '编辑待播队列',
                       onPressed: () => setState(() => editing = true),
                       icon: const Icon(Icons.edit_outlined),
@@ -383,7 +385,7 @@ class _Current extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: InkWell(
+            child: IeyInk(
               borderRadius: BorderRadius.circular(12),
               onTap: player.source == null
                   ? null

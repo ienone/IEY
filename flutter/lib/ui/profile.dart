@@ -11,6 +11,7 @@ import 'login.dart';
 import 'result_row.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class ProfileCover extends StatefulWidget {
   const ProfileCover(this.slot, this.details, this.controller, {super.key});
@@ -81,7 +82,7 @@ class _CoverState extends State<ProfileCover> {
                   children: [
                     Tooltip(
                       message: '我的主页',
-                      child: InkWell(
+                      child: IeyInk(
                         onTap: () => w.go('listener', me['name'], {
                           'id': s.id,
                           'avatar': me['avatar'],
@@ -149,7 +150,7 @@ class _CoverState extends State<ProfileCover> {
                         padding: const EdgeInsets.only(top: 9),
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 520),
-                          child: InkWell(
+                          child: IeyInk(
                             borderRadius: BorderRadius.circular(6),
                             onTap: () => setState(() => expanded = !expanded),
                             child: Text(

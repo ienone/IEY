@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_ink.dart';
+
 /// SongActions.kt leaves room in the top-right stroke for the count. Keeping
 /// the cutout transparent lets the same glyph work over a cover and a row.
 class SongMetric extends StatelessWidget {
@@ -37,64 +39,50 @@ class SongMetric extends StatelessWidget {
         label: label,
         button: true,
         toggled: liked,
-        child: InkWell(
+        child: IeyInk(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: SizedBox.square(
             dimension: 48,
-            child: AnimatedSwitcher(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              transitionBuilder: (child, animation) => ScaleTransition(
-                scale: CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeOutBack,
-                  reverseCurve: Curves.easeIn,
-                ),
-                child: child,
-              ),
-              child: Stack(
-                key: ValueKey(liked),
-                fit: StackFit.expand,
-                children: [
-                  if (count == null)
-                    Center(
-                      child: Icon(icon, size: side, color: color),
-                    )
-                  else ...[
-                    Positioned(
-                      left: 6,
-                      top: (48 - side) / 2,
-                      width: side,
-                      height: side,
-                      child: CustomPaint(painter: _MetricPath(liked, color)),
-                    ),
-                    Positioned(
-                      left: start,
-                      right: 0,
-                      top: 18 - side * .335,
-                      height: 12,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          compactCount(count!),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: TextStyle(
-                            color: colors.onSurfaceVariant,
-                            fontSize: 9,
-                            height: 12 / 9,
-                            fontWeight: FontWeight.normal,
-                            letterSpacing: 0,
-                          ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (count == null)
+                  Center(
+                    child: Icon(icon, size: side, color: color),
+                  )
+                else ...[
+                  Positioned(
+                    left: 6,
+                    top: (48 - side) / 2,
+                    width: side,
+                    height: side,
+                    child: CustomPaint(painter: _MetricPath(liked, color)),
+                  ),
+                  Positioned(
+                    left: start,
+                    right: 0,
+                    top: 18 - side * .335,
+                    height: 12,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        compactCount(count!),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
+                          fontSize: 9,
+                          height: 12 / 9,
+                          fontWeight: FontWeight.normal,
+                          letterSpacing: 0,
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
         ),

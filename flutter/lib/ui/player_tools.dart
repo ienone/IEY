@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'detail_options.dart';
 import '../core/catalog.dart';
 import 'actions.dart';
+import 'action_button.dart';
 import 'quality_menu.dart';
 import 'song_popup.dart';
 
@@ -15,6 +16,7 @@ import 'settings.dart';
 import 'player_tool_editor.dart';
 import 'transport.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class PlayerTools extends StatelessWidget {
   const PlayerTools({super.key, required this.width, required this.close});
@@ -88,7 +90,7 @@ class PlayerTools extends StatelessWidget {
       if (id == 'volume') return VolumeButton(player);
       if (id == 'quality') {
         return Builder(
-          builder: (ctx) => IconButton(
+          builder: (ctx) => QuietIconButton(
             tooltip: label,
             onPressed: () => SongActions(song: song).show(ctx, sound: true),
             icon: Icon(icon),
@@ -99,7 +101,7 @@ class PlayerTools extends StatelessWidget {
         return Builder(
           builder: (ctx) => Badge(
             isLabelVisible: timer,
-            child: IconButton(
+            child: QuietIconButton(
               tooltip: label,
               onPressed: () => _timer(ctx, player),
               icon: Icon(icon),
@@ -108,7 +110,7 @@ class PlayerTools extends StatelessWidget {
         );
       }
 
-      final button = IconButton(
+      final button = QuietIconButton(
         tooltip: label,
         onPressed: run,
         icon: Icon(icon),
@@ -150,7 +152,7 @@ class PlayerTools extends StatelessWidget {
           Badge(
             isLabelVisible: timer && hidden.contains('timer'),
             child: Builder(
-              builder: (anchor) => IconButton(
+              builder: (anchor) => QuietIconButton(
                 tooltip: '更多播放操作',
                 icon: const Icon(Icons.more_horiz_rounded),
                 onPressed: () => showSongPopup(
@@ -165,7 +167,7 @@ class PlayerTools extends StatelessWidget {
               ),
             ),
           ),
-          IconButton.filledTonal(
+          ActionButton(
             tooltip: '收起舞台',
             onPressed: close,
             icon: const Icon(Icons.keyboard_arrow_down_rounded),

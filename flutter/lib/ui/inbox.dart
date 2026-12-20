@@ -10,6 +10,7 @@ import 'emoticons.dart';
 import 'moving_label.dart';
 import 'pane_stack.dart';
 import 'row_swipe.dart';
+import 'iey_ink.dart';
 
 class InboxHeader extends StatelessWidget {
   const InboxHeader(this.mail, {super.key});
@@ -28,7 +29,7 @@ class InboxHeader extends StatelessWidget {
       }
       return Row(
         children: [
-          IconButton(
+          QuietIconButton(
             tooltip: '返回消息列表',
             onPressed: mail.back,
             icon: const Icon(Icons.arrow_back_rounded),
@@ -37,7 +38,7 @@ class InboxHeader extends StatelessWidget {
             child: Semantics(
               label: '查看个人主页',
               button: true,
-              child: InkWell(
+              child: IeyInk(
                 borderRadius: BorderRadius.circular(24),
                 onTap: () => openContact(context, peer),
                 child: SizedBox(
@@ -222,7 +223,7 @@ class _MailRow extends StatelessWidget {
       color: unread > 0 ? c.secondaryContainer : c.surfaceContainer,
       borderRadius: shape,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
+      child: IeyInk(
         onTap: !contacts || person == null
             ? null
             : () {

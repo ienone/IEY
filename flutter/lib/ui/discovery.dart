@@ -8,6 +8,7 @@ import '../core/catalog.dart';
 import '../core/browse.dart';
 import '../core/player.dart';
 import 'actions.dart';
+import 'art_ink.dart';
 import 'design.dart';
 import 'moving_label.dart';
 import 'motion.dart';
@@ -17,6 +18,7 @@ import 'track_row.dart';
 import 'track_scroll.dart';
 import 'shelf.dart';
 import 'workspace.dart';
+import 'iey_ink.dart';
 
 class Discovery extends StatefulWidget {
   const Discovery(this.feed, {super.key});
@@ -336,7 +338,6 @@ class _ChartState extends State<_Charts> {
                           url: chart.cover,
                           child: Builder(
                             builder: (context) {
-                              final colors = Theme.of(context).colorScheme;
                               final current = chart.id == active.id;
                               final reveal =
                                   chart.id ==
@@ -344,11 +345,6 @@ class _ChartState extends State<_Charts> {
                                       ((touch ?? compact)
                                           ? active.id
                                           : focused));
-                              final ink = current
-                                  ? colors.onTertiary
-                                  : reveal
-                                  ? colors.onTertiaryContainer
-                                  : colors.onSurfaceVariant;
                               return MouseRegion(
                                 onHover: (_) => pointer(chart.id, false),
                                 child: Focus(
@@ -368,102 +364,16 @@ class _ChartState extends State<_Charts> {
                                       focused = null;
                                     }
                                   }),
-                                  child: AnimatedContainer(
-                                    duration: duration,
-                                    clipBehavior: Clip.antiAlias,
-                                    decoration: BoxDecoration(
-                                      color: current
-                                          ? colors.tertiary
-                                          : reveal
-                                          ? colors.tertiaryContainer
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(
-                                        current ? 12 : 18,
-                                      ),
-                                    ),
-                                    child: Material(
-                                      type: MaterialType.transparency,
-                                      child: Row(
-                                        children: [
-                                          Semantics(
-                                            selected: current,
-                                            button: true,
-                                            customSemanticsActions: {
-                                              CustomSemanticsAction(
-                                                label: '打开${chart.title}',
-                                              ): () =>
-                                                  open(chart),
-                                            },
-                                            child: InkWell(
-                                              onTap: () => setState(
-                                                () => selected.id = chart.id,
-                                              ),
-                                              child: Container(
-                                                constraints:
-                                                    const BoxConstraints(
-                                                      minHeight: 48,
-                                                    ),
-                                                padding: EdgeInsets.only(
-                                                  left: 12,
-                                                  right: small ? 6 : 12,
-                                                ),
-                                                child: Row(
-                                                  spacing: small ? 4 : 8,
-                                                  children: [
-                                                    if (box.maxWidth >= 330)
-                                                      Artwork(
-                                                        chart.cover,
-                                                        size: small ? 20 : 28,
-                                                        radius: 6,
-                                                        playlistId: chart.id,
-                                                      ),
-                                                    Text(
-                                                      chart.title,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .labelLarge
-                                                          ?.copyWith(
-                                                            color: ink,
-                                                          ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          SpringProgress(
-                                            active: reveal,
-                                            spring:
-                                                Springs.expressiveFastSpatial,
-                                            child: SizedBox(
-                                              width: compact ? 48 : 36,
-                                              height: 48,
-                                              child: IconButton(
-                                                tooltip: '打开${chart.title}',
-                                                onPressed: reveal
-                                                    ? () => open(chart)
-                                                    : null,
-                                                icon: Icon(
-                                                  Icons.chevron_right_rounded,
-                                                  color: ink,
-                                                  size: 18,
-                                                ),
-                                              ),
-                                            ),
-                                            builder: (_, t, arrow) => ClipRect(
-                                              child: Align(
-                                                widthFactor: t,
-                                                alignment: Alignment.centerLeft,
-                                                child: Opacity(
-                                                  opacity: t,
-                                                  child: arrow,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                                  child: _ChartTab(
+                                    chart: chart,
+                                    current: current,
+                                    reveal: reveal,
+                                    compact: compact,
+                                    small: small,
+                                    showArt: box.maxWidth >= 330,
+                                    select: () =>
+                                        setState(() => selected.id = chart.id),
+                                    open: () => open(chart),
                                   ),
                                 ),
                               );
@@ -866,6 +776,133 @@ class _ChartSkeleton extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The tab and its trailing action are separate hit targets. Moving the
+/// pointer over the tab reveals the arrow without adding a second tint.
+class _ChartTab extends StatelessWidget {
+  const _ChartTab({
+    required this.chart,
+    required this.current,
+    required this.reveal,
+    required this.compact,
+    required this.small,
+    required this.showArt,
+    required this.select,
+    required this.open,
+  });
+  final Chart chart;
+  final bool current, reveal, compact, small, showArt;
+  final VoidCallback select, open;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = theme.colorScheme;
+    final label = '打开${chart.title}';
+    final width = compact ? 48.0 : 36.0;
+    final effects = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : MotionCurve.fastEffects.duration;
+    final foreground = current
+        ? c.onTertiary
+        : reveal
+        ? c.onTertiaryContainer
+        : c.onSurfaceVariant;
+    final fill = current
+        ? c.tertiary
+        : reveal
+        ? c.tertiaryContainer
+        : c.tertiaryContainer.withValues(alpha: 0);
+    final content = TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: foreground),
+      duration: effects,
+      curve: MotionCurve.fastEffects,
+      builder: (context, ink, art) => Row(
+        children: [
+          Semantics(
+            selected: current,
+            button: true,
+            customSemanticsActions: {CustomSemanticsAction(label: label): open},
+            child: ArtInk(
+              artworkUrl: chart.cover,
+              showHover: false,
+              onTap: select,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: EdgeInsets.only(left: 12, right: small ? 6 : 12),
+                child: Row(
+                  spacing: small ? 4 : 8,
+                  children: [
+                    ?art,
+                    Text(
+                      chart.title,
+                      style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          SpringProgress(
+            active: reveal,
+            spring: Springs.expressiveFastSpatial,
+            rebound: true,
+            builder: (_, t, arrow) => ClipRect(
+              child: Align(
+                widthFactor: math.max(0, t),
+                alignment: Alignment.centerLeft,
+                child: arrow,
+              ),
+            ),
+            child: AnimatedOpacity(
+              opacity: reveal ? 1 : 0,
+              duration: effects,
+              curve: MotionCurve.fastEffects,
+              child: Tooltip(
+                message: label,
+                child: IeyInk(
+                  onTap: reveal ? open : null,
+                  centered: true,
+                  showHover: false,
+                  accent: ink,
+                  borderRadius: BorderRadius.circular(16),
+                  inset: EdgeInsets.symmetric(
+                    horizontal: (width - 32) / 2,
+                    vertical: 8,
+                  ),
+                  child: SizedBox(
+                    width: width,
+                    height: 48,
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      color: ink,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: showArt
+          ? Artwork(
+              chart.cover,
+              size: small ? 20 : 28,
+              radius: 6,
+              playlistId: chart.id,
+            )
+          : null,
+    );
+    return SpringValue(
+      target: current ? 12 : 18,
+      spring: Springs.expressiveFastSpatial,
+      builder: (context, radius, child) =>
+          ClipRRect(borderRadius: BorderRadius.circular(radius), child: child),
+      child: Material(color: fill, animationDuration: effects, child: content),
     );
   }
 }

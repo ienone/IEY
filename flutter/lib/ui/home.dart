@@ -62,6 +62,7 @@ class _RecentMusicState extends State<RecentMusic> {
             ShelfTitle(
               '最近播放',
               () => w.go('recent', '最近播放'),
+              tonal: true,
               play: rows.isEmpty
                   ? null
                   : () => w.player.fromSource(
@@ -374,6 +375,7 @@ class _DashboardState extends State<Dashboard> {
                         borderRadius: BorderRadius.circular(16),
                         clipBehavior: Clip.antiAlias,
                         child: ArtInk(
+                          artworkUrl: list['cover'],
                           focusNode: node,
                           onTap: () => w.go('playlist', list['title'], {
                             'id': list['id'],
