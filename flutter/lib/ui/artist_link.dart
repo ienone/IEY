@@ -4,6 +4,7 @@ import '../core/account.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'workspace.dart';
 
 class ArtistPortrait extends StatelessWidget {
@@ -32,7 +33,7 @@ class ArtistPortrait extends StatelessWidget {
         return url == null
             ? SizedBox.square(
                 dimension: size,
-                child: Icon(Icons.person_outline_rounded, size: size * .72),
+                child: Icon(Glyph.profile, size: size * .72),
               )
             : Artwork(url, size: size, radius: size / 2, decodePixels: 96);
       },

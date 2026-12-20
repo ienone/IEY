@@ -1,13 +1,15 @@
 import 'dart:async';
 import 'dart:io' show HttpClient, HttpOverrides, SecurityContext;
 
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ui/glyph.dart';
 import 'ui/iey_menu.dart';
 
 import 'core/account.dart';
-import 'core/native.dart';
 import 'core/preferences.dart';
 import 'ui/settings.dart';
 import 'ui/search.dart';
@@ -21,6 +23,7 @@ import 'core/multi.dart';
 import 'ui/pair.dart';
 import 'core/desktop.dart';
 import 'ui/design.dart';
+import 'ui/palette.dart';
 import 'core/browse.dart';
 import 'ui/dashboard.dart';
 import 'ui/discovery.dart';
@@ -60,6 +63,11 @@ class _IeyHttp extends HttpOverrides {
 }
 
 void runIey(Widget app) {
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Material Symbols Rounded',
+    ], await rootBundle.loadString('assets/MaterialSymbols-LICENSE.txt'));
+  });
   HttpOverrides.global = _IeyHttp();
   runApp(app);
 }
@@ -78,6 +86,9 @@ class IeyApp extends StatefulWidget {
 }
 
 class _AppState extends State<IeyApp> {
+  static final _scrollBehavior = const MaterialScrollBehavior().copyWith(
+    scrollbars: false,
+  );
   late final prefs = Preferences(widget.resume);
   bool ready = false;
   @override
@@ -104,8 +115,9 @@ class _AppState extends State<IeyApp> {
 
   ThemeData theme(Brightness brightness) => ieyTheme(
     brightness,
-    seed: prefs.get('seed') ?? 0xff397dc3,
-    variant: variants[prefs.get('style')] ?? DynamicSchemeVariant.fidelity,
+    seed: prefs.themeSeed,
+    second: prefs.appPalette?.second,
+    variant: prefs.paletteStyle,
     contrast: prefs.get('contrast') == true,
     reduced:
         prefs.get('reduced') == true ||
@@ -117,6 +129,7 @@ class _AppState extends State<IeyApp> {
     child: ListenableBuilder(
       listenable: prefs,
       builder: (context, _) => MaterialApp(
+        scrollBehavior: _scrollBehavior,
         themeMode: ThemeMode.values[prefs.get('mode') ?? 0],
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -661,6 +674,8 @@ class _HomeState extends State<Home> {
     if (selected == 'comments' && discussion?.song != target!.id) {
       discussion = Discussion(target.id!);
     }
+    final flow = widget.prefs.get('ambient') == 2;
+    final colors = theme.colorScheme;
     final main = RailViewport(
       wide: wide,
       navigation: navigation,
@@ -672,7 +687,7 @@ class _HomeState extends State<Home> {
         onExpansion: expand,
         leftInset: rail,
         sidebarLyrics: pinned && selected == 'lyrics',
-        child: content,
+        child: WorkspaceFlow(enabled: flow, moving: !expanded, child: content),
       ),
       child: Padding(
         padding: const EdgeInsets.only(right: outerEdge, bottom: outerEdge),
@@ -687,7 +702,9 @@ class _HomeState extends State<Home> {
             ),
             Expanded(
               child: Material(
-                color: theme.colorScheme.surface,
+                color: flow
+                    ? colors.surfaceContainerLow.withValues(alpha: .76)
+                    : colors.surface,
                 borderRadius: BorderRadius.circular(contentRadius),
                 clipBehavior: Clip.antiAlias,
                 child: PageDeck(
@@ -695,19 +712,10 @@ class _HomeState extends State<Home> {
                   visit: navigation.entry,
                   motion: navigation.motion,
                   inset: reserve,
-                  child: ArtworkSurface(
-                    playing: player.playing,
-                    url: switch (widget.prefs.get('ambient') ?? 1) {
-                      2 when page.kind == 'artist' =>
-                        (page.args['item'] as Json?)?['cover'],
-                      2 => song?.cover,
-                      _ => null,
-                    },
-                    child: Material(
-                      type: MaterialType.transparency,
-                      clipBehavior: Clip.hardEdge,
-                      child: body(),
-                    ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    clipBehavior: Clip.hardEdge,
+                    child: body(),
                   ),
                 ),
               ),
@@ -913,7 +921,7 @@ class _HomeState extends State<Home> {
           QuietIconButton(
             tooltip: '播放队列',
             onPressed: () => visit(roots.last),
-            icon: const Icon(Icons.queue_music_rounded),
+            icon: const Icon(Glyph.queue),
           ),
         if (logged)
           ListenableBuilder(
@@ -937,7 +945,7 @@ class _HomeState extends State<Home> {
               icon: Badge.count(
                 count: box.total,
                 isLabelVisible: box.total > 0,
-                child: const Icon(Icons.chat_rounded),
+                child: const Icon(Glyph.comment),
               ),
             ),
           ),

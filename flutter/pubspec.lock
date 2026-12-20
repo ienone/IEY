@@ -260,6 +260,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.2"
+  libmonet:
+    dependency: "direct main"
+    description:
+      name: libmonet
+      sha256: "9c0b9f1d831ffbfcff514cf49d9c4fe262513a89ac0831462966883fafb89ec7"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.2.0"
   lints:
     dependency: transitive
     description:

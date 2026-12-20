@@ -12,6 +12,7 @@ import '../core/preferences.dart';
 import '../core/track_view.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'pane_stack.dart';
 import 'room_songs.dart';
@@ -224,7 +225,7 @@ class RoomPickerState extends State<RoomPicker> {
               QuietIconButton(
                 tooltip: data == null ? '返回一起听' : '返回${_source.label}',
                 onPressed: widget.back,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const Icon(Glyph.back),
               ),
               Expanded(
                 child: MovingLabel(
@@ -339,7 +340,7 @@ class RoomPickerState extends State<RoomPicker> {
               filled: true,
               hintText: _source.hint,
               isDense: true,
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const Icon(Glyph.search),
               suffixIcon: field.text.isEmpty
                   ? null
                   : QuietIconButton(
@@ -348,7 +349,7 @@ class RoomPickerState extends State<RoomPicker> {
                         field.clear();
                         change();
                       },
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Glyph.close),
                     ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
@@ -454,7 +455,7 @@ class RoomPickerState extends State<RoomPicker> {
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, size: 20),
+                    const Icon(Glyph.forward, size: 20),
                   ],
                 ),
               ),
@@ -628,7 +629,7 @@ class RoomPickerState extends State<RoomPicker> {
                               ),
                             )
                           else
-                            Icon(Icons.add_rounded, color: c.primary),
+                            Icon(Glyph.add, color: c.primary),
                         ],
                       ),
                     ),

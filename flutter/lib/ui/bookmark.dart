@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
+import 'glyph.dart';
 import 'workspace.dart';
 
 class BookmarkAction extends StatefulWidget {
@@ -92,9 +93,7 @@ class _BookmarkState extends State<BookmarkAction> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : Icon(
-              saved == true
-                  ? Icons.bookmark_rounded
-                  : Icons.bookmark_outline_rounded,
+              saved == true ? Glyph.bookmark : Glyph.bookmarkOutline,
               size: 22,
             ),
     );

@@ -7,6 +7,7 @@ import '../core/player.dart';
 import '../core/preferences.dart';
 import '../core/daily.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'playback_options.dart';
 import 'quality_menu.dart';
 import 'result_row.dart';
@@ -152,11 +153,7 @@ class _SongDetailsState extends State<SongDetails> {
                 child: Row(
                   children: [
                     Expanded(child: label),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: c.primary,
-                    ),
+                    Icon(Glyph.forward, size: 18, color: c.primary),
                   ],
                 ),
               ),
@@ -225,7 +222,7 @@ class _SongDetailsState extends State<SongDetails> {
                 QuietIconButton(
                   tooltip: '复制歌曲链接',
                   onPressed: () => copyLink(context, 'song', song.id!),
-                  icon: const Icon(Icons.link_rounded),
+                  icon: const Icon(Glyph.link),
                 ),
             ],
           ),

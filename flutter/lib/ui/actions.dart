@@ -9,6 +9,7 @@ import 'art_ink.dart';
 import 'avatar.dart';
 import 'cloud_tools.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'login.dart';
 import 'playlist_destination.dart';
 import 'moving_label.dart';
@@ -131,7 +132,7 @@ class SongActionState extends State<SongActions> {
         : QuietIconButton(
             tooltip: '${widget.song.title}的更多操作',
             onPressed: open,
-            icon: const Icon(Icons.more_horiz_rounded),
+            icon: const Icon(Glyph.more),
             iconSize: MediaQuery.textScalerOf(context).scale(16) > 20 ? 26 : 20,
             foreground: visible
                 ? colors.onSecondaryContainer
@@ -295,18 +296,12 @@ class _MenuState extends State<_Menu> {
                   children: [
                     heading,
                     if (MediaQuery.sizeOf(context).width >= 600) divider,
-                    if (!root)
-                      item(
-                        '返回歌曲操作',
-                        Icons.arrow_back_rounded,
-                        back,
-                        close: false,
-                      ),
+                    if (!root) item('返回歌曲操作', Glyph.back, back, close: false),
                     if (page == _Page.artists)
                       for (final ref in song.artists)
                         item(
                           ref['name'],
-                          Icons.person_rounded,
+                          Glyph.profile,
                           () => w.go('artist', ref['name'], {'id': ref['id']}),
                           leading: FutureBuilder(
                             future: w.session.music.portrait(ref['id']),
@@ -383,35 +378,23 @@ class _MenuState extends State<_Menu> {
         if (s.id != null)
           item(
             '调频',
-            Icons.radio_rounded,
+            Glyph.radio,
             radio.loading ? null : () => setState(() => page = _Page.tuning),
             trailing: Text(radioModes[radio.mode] ?? ''),
             close: false,
           ),
-        item(
-          '下一首 FM',
-          Icons.skip_next_rounded,
-          radio.loading ? null : () => advance(false),
-        ),
-        item(
-          '丢弃这首歌',
-          Icons.delete_outline_rounded,
-          radio.loading ? null : () => advance(true),
-        ),
+        item('下一首 FM', Glyph.next, radio.loading ? null : () => advance(false)),
+        item('丢弃这首歌', Glyph.delete, radio.loading ? null : () => advance(true)),
         divider,
       ] else if (playback) ...[
         if (origin == SongMenuOrigin.narrowDock) ...[
-          item(
-            '上一首',
-            Icons.skip_previous_rounded,
-            room != null ? null : () => p.step(-1),
-          ),
-          item('待播队列', Icons.queue_music_rounded, w.queue),
+          item('上一首', Glyph.previous, room != null ? null : () => p.step(-1)),
+          item('待播队列', Glyph.queue, w.queue),
         ],
         if (from != null && from.kind != 'fm' && current)
           item(
             '返回${from.title}',
-            Icons.arrow_back_rounded,
+            Glyph.back,
             () => w.visit(
               Destination.source(from, song, p.order.position(p.index)),
             ),
@@ -439,7 +422,7 @@ class _MenuState extends State<_Menu> {
         ),
         item(
           inQueue ? '已在播放队列' : '添加到播放队列',
-          Icons.queue_music_rounded,
+          Glyph.queue,
           inQueue
               ? null
               : () {
@@ -448,11 +431,11 @@ class _MenuState extends State<_Menu> {
         ),
       ],
       if (room != null && id != null)
-        item('加入房间队列', Icons.headphones_rounded, () => room(song)),
+        item('加入房间队列', Glyph.together, () => room(song)),
       if (id != null || current)
         item(
           current ? '音质' : '首选音质',
-          Icons.graphic_eq_rounded,
+          Glyph.quality,
           () => setState(() {
             if (levels == null) {
               waiting = true;
@@ -471,7 +454,7 @@ class _MenuState extends State<_Menu> {
                 ),
         ),
       if (song.path != null && w.local.any(same))
-        item('从本地音乐移除', Icons.close_rounded, () async {
+        item('从本地音乐移除', Glyph.close, () async {
           if (await confirm(
                 source,
                 '从本地音乐移除？',
@@ -485,7 +468,7 @@ class _MenuState extends State<_Menu> {
         divider,
         item(
           liked ? '取消喜欢' : '喜欢这首歌',
-          liked ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
+          liked ? Glyph.heart : Glyph.heartOutline,
           s.syncing && !s.likesReady
               ? null
               : () {
@@ -497,14 +480,10 @@ class _MenuState extends State<_Menu> {
                 },
           trailing: count(s.hearts(id)),
         ),
-        item('收藏到歌单', Icons.bookmark_border_rounded, add),
-        item(
-          '相似歌曲',
-          Icons.explore_outlined,
-          () => w.go('similar', '相似歌曲', {'id': id}),
-        ),
+        item('收藏到歌单', Glyph.bookmark, add),
+        item('相似歌曲', Glyph.discover, () => w.go('similar', '相似歌曲', {'id': id})),
         if (s.id != null && inDaily)
-          item('日推减少此类推荐', Icons.not_interested_rounded, () async {
+          item('日推减少此类推荐', Glyph.discard, () async {
             if (!await confirm(source, '减少此类推荐？', song.title) ||
                 !source.mounted) {
               return;
@@ -519,23 +498,19 @@ class _MenuState extends State<_Menu> {
           }),
         item(
           '歌曲评论',
-          Icons.chat_bubble_outline_rounded,
+          Glyph.comment,
           () => w.go('comments', song.title, {'id': id, 'song': song}),
           trailing: count(comments),
         ),
-        item(
-          '复制歌曲链接',
-          Icons.content_copy_rounded,
-          () => copyLink(source, 'song', id),
-        ),
+        item('复制歌曲链接', Glyph.copy, () => copyLink(source, 'song', id)),
       ],
       item(
         '歌曲详情',
-        Icons.info_outline_rounded,
+        Glyph.info,
         () => w.go('details', song.title, {'song': song}),
       ),
       if (song.artists.isNotEmpty)
-        item('查看歌手', Icons.person_outline_rounded, () {
+        item('查看歌手', Glyph.profile, () {
           if (song.artists.length == 1) {
             final artist = song.artists.single;
             finish(() => w.go('artist', artist['name'], {'id': artist['id']}));
@@ -546,7 +521,7 @@ class _MenuState extends State<_Menu> {
       if (song.albumId != null)
         item(
           '查看专辑',
-          Icons.album_outlined,
+          Glyph.cover,
           () => w.go('album', song.album, {
             'id': song.albumId,
             'item': {
@@ -565,7 +540,7 @@ class _MenuState extends State<_Menu> {
         if (!playback && w.page.kind == 'cloud') ...[
           item(
             '纠正匹配',
-            Icons.edit_outlined,
+            Glyph.edit,
             () => manageCloud(source, song: song, refresh: action.refresh),
           ),
           item(
@@ -595,7 +570,7 @@ class _MenuState extends State<_Menu> {
       if (playback && room == null) ...[
         item(
           '播放模式',
-          Icons.repeat_rounded,
+          Glyph.repeat,
           p.cycle,
           trailing: Text(const ['列表循环', '单曲循环', '随机播放', '顺序播放'][p.mode]),
         ),

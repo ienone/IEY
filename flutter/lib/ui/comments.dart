@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/daily.dart';
 import '../core/discussion.dart';
+import 'color_mix.dart';
 import 'avatar.dart';
 import 'design.dart';
 import 'emoticons.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'pane_stack.dart';
 import 'shelf.dart';
@@ -84,7 +86,7 @@ class _CommentsState extends State<CommentsPanel> {
                                       scroll.jumpTo(0);
                                     }
                                   },
-                            icon: const Icon(Icons.edit_outlined, size: 20),
+                            icon: const Icon(Glyph.edit, size: 20),
                           ),
                       ],
                     ),
@@ -127,7 +129,7 @@ class _CommentsState extends State<CommentsPanel> {
                                 IconButton.filledTonal(
                                   tooltip: '返回评论列表',
                                   onPressed: () => d.open(null),
-                                  icon: const Icon(Icons.arrow_back_rounded),
+                                  icon: const Icon(Glyph.back),
                                 ),
                             ],
                           ),
@@ -360,7 +362,7 @@ class _CommentCard extends StatelessWidget {
       spacing: 5,
       children: [
         Icon(
-          item.liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+          item.liked ? Glyph.thumb : Glyph.thumbOutline,
           size: 19,
           color: hue,
         ),
@@ -381,13 +383,13 @@ class _CommentCard extends StatelessWidget {
             QuietIconButton(
               tooltip: '删除',
               onPressed: data.busy ? null : () => remove(context),
-              icon: const Icon(Icons.delete_outline_rounded, size: 20),
+              icon: const Icon(Glyph.delete, size: 20),
             ),
           if (!draft)
             QuietIconButton(
               tooltip: '回复',
               onPressed: data.busy ? null : () => data.compose(item),
-              icon: const Icon(Icons.reply_rounded, size: 22),
+              icon: const Icon(Glyph.reply, size: 22),
             ),
           Tooltip(
             message: likeLabel,
@@ -459,7 +461,7 @@ class _CommentCard extends StatelessWidget {
     );
     if (parent) {
       return Material(
-        color: Color.lerp(c.surfaceContainerHigh, c.secondaryContainer, .28),
+        color: mixColor(c.surfaceContainerHigh, c.secondaryContainer, .28),
         borderRadius: BorderRadius.circular(18),
         child: Padding(padding: const EdgeInsets.all(16), child: content),
       );

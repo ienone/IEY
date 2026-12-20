@@ -6,6 +6,7 @@ import '../core/daily.dart';
 import '../core/native.dart';
 import '../core/multi.dart';
 import '../core/player.dart';
+import 'glyph.dart';
 import 'login.dart';
 import 'song_metric.dart';
 import 'action_button.dart';
@@ -134,9 +135,7 @@ class Heart extends StatelessWidget {
     final session = Workspace.of(context).session;
     final liked = session.liked.contains(song.id);
     final label = liked ? '取消喜欢' : '喜欢';
-    final icon = Icon(
-      liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-    );
+    final icon = Icon(liked ? Glyph.heart : Glyph.heartOutline);
     final VoidCallback? activate = session.syncing && !session.likesReady
         ? null
         : () => session.id == null

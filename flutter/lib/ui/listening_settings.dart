@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'slider_feedback.dart';
 
 import 'detail_options.dart';
@@ -178,7 +179,7 @@ class PlayerOptions extends StatelessWidget {
             Builder(
               builder: (ctx) => SettingsRow(
                 '编辑快捷按钮',
-                trailing: const Icon(Icons.tune_rounded),
+                trailing: const Icon(Glyph.sort),
                 onTap: () => detailOptions(ctx, const PlayerToolEditor()),
               ),
             ),
@@ -197,7 +198,7 @@ class PlayerOptions extends StatelessWidget {
                 SettingsRow(
                   '一起听房间',
                   detail: w.room?.active == true ? '查看成员与邀请链接' : '创建房间或加入好友的邀请',
-                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  trailing: const Icon(Glyph.forward),
                   onTap: w.together,
                 ),
               ]),

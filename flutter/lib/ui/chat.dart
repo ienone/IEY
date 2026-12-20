@@ -8,6 +8,7 @@ import '../core/native.dart';
 import 'avatar.dart';
 import 'design.dart';
 import 'emoticons.dart';
+import 'glyph.dart';
 import 'motion.dart';
 import 'search.dart';
 import 'workspace.dart';
@@ -193,11 +194,11 @@ class MessageBody extends StatelessWidget {
         text != link &&
         !(text.startsWith('分享$kind') && text.contains(label));
     final icon = switch (music?.kind) {
-      'album' => Icons.album_outlined,
-      'playlist' => Icons.queue_music_rounded,
-      'artist' => Icons.person_outline_rounded,
-      'single' => Icons.play_arrow_rounded,
-      _ => Icons.headphones_rounded,
+      'album' => Glyph.cover,
+      'playlist' => Glyph.queue,
+      'artist' => Glyph.profile,
+      'single' => Glyph.play,
+      _ => Glyph.together,
     };
     final image = card?['image'] as String?;
     return Material(
@@ -263,7 +264,7 @@ class MessageBody extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded, size: 16),
+                  const Icon(Glyph.forward, size: 16),
                 ],
               ),
             ],
@@ -355,9 +356,7 @@ class _ComposerState extends State<Composer> {
                 QuietIconButton(
                   tooltip: expanded ? '收起表情' : '表情',
                   onPressed: () => setState(() => expanded = !expanded),
-                  icon: Icon(
-                    expanded ? Icons.expand_more_rounded : Icons.mood_rounded,
-                  ),
+                  icon: Icon(expanded ? Glyph.down : Glyph.mood),
                 ),
                 Expanded(
                   child: TextField(

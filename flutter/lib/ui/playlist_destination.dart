@@ -7,6 +7,7 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import 'art_ink.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'playlist_editor.dart';
 import 'workspace.dart';
@@ -174,7 +175,7 @@ class _PickerState extends State<_Picker> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                Icon(Icons.add_rounded, size: 20, color: c.onSurfaceVariant),
+                Icon(Glyph.add, size: 20, color: c.onSurfaceVariant),
             ],
           ),
         ),
@@ -331,7 +332,7 @@ class _PickerState extends State<_Picker> {
                           onPressed: pending == null
                               ? () => Navigator.pop(context)
                               : null,
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const Icon(Glyph.close),
                         ),
                       ),
                     ],
@@ -346,7 +347,7 @@ class _PickerState extends State<_Picker> {
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         labelText: '搜索我的歌单',
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        prefixIcon: const Icon(Glyph.search),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(16),
                         ),
@@ -397,7 +398,7 @@ class _PickerState extends State<_Picker> {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      icon: const Icon(Icons.add_rounded, size: 18),
+                      icon: const Icon(Glyph.add, size: 18),
                       label: const Text('新建歌单'),
                     ),
                   ),

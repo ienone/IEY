@@ -348,8 +348,6 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
           child: NotificationListener<ScrollNotification>(
             onNotification: onScroll,
             child: CustomScrollView(
-              scrollBehavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false),
               controller: scroll,
               center: center,
               anchor: anchor,

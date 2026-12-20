@@ -47,3 +47,5 @@ flutter test -d macos --dart-define=IEY_TEST_ACCOUNT=true integration_test/signe
 - [构建钩子](hook/build.dart) 调用 Cargo，将 [iey-flutter](../rust/crates/iey-flutter/) 动态库嵌入应用。Rust 复用 `iey-core` 和 `iey-audio`，管理会话存储、服务请求和音频设备。恢复会话时仅把显示所需的用户资料交给 Dart。
 - [曲库与播放](lib/core/) 管理异步请求和界面状态。播放队列复用 CMP 的 Rust [Timeline](../rust/crates/iey-core/src/timeline.rs)，Dart 按队列条目标识持有歌曲信息和来源位置。网络和解码命令在后台 isolate 执行。macOS 通过 [Runner](macos/Runner/MainFlutterWindow.swift) 对接系统媒体键、正在播放和本地播放记忆。
 - [主题和界面](lib/ui/) 优先使用官方 `material_ui`。播放进度条沿用 Slider 的输入与无障碍支持，波形绘制封装在 [seek_bar.dart](lib/ui/seek_bar.dart)，官方支持可交互波形后可单独替换轨道。
+- [主题色](lib/ui/palette.dart) 和[滚动标题栏](lib/ui/scrolling_bars.dart) 分别对照 CMP 的 [PaletteColors.kt](../shared/kotlin/studio/iey/theme/PaletteColors.kt) 和 [ScrollingBars.kt](../shared/kotlin/studio/iey/feature/ScrollingBars.kt)。迁移页面时沿用原组件的状态来源、布局和插值公式，用运行截图与录屏检查结果。
+- 修改 [MaterialSymbols.kt](../shared/kotlin/studio/iey/feature/MaterialSymbols.kt) 后，在仓库根目录运行 `uv run flutter/tool/generate_symbols.py`，一并提交生成的 [Glyph](lib/ui/glyph.dart)、图标字体和许可文本。正常构建直接读取 [assets](assets/) 里的文件。

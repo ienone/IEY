@@ -3,21 +3,24 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import 'iey_ink.dart';
 import 'ripple.dart';
-export 'artwork_theme.dart' show ArtworkSurface, CoverTheme;
+import 'palette.dart';
+export 'artwork_theme.dart' show ArtworkSurface, CoverTheme, WorkspaceFlow;
 
 ThemeData ieyTheme(
   Brightness brightness, {
-  int seed = 0xff388563,
-  DynamicSchemeVariant variant = DynamicSchemeVariant.fidelity,
+  required int seed,
+  int? second,
+  required PaletteStyle variant,
   bool contrast = false,
   bool reduced = false,
 }) {
-  final colors = ColorScheme.fromSeed(
-    seedColor: Color(seed),
-    dynamicSchemeVariant: variant,
-    contrastLevel: contrast && brightness == Brightness.dark ? 0.8 : 0.0,
-    brightness: brightness,
-  );
+  final colors = IeyPalette(
+    seed,
+    variant,
+    brightness,
+    second: second,
+    contrast: contrast,
+  ).scheme;
   final typography = Typography.material2025(
     platform: TargetPlatform.macOS,
     colorScheme: colors,

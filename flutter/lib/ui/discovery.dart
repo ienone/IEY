@@ -10,6 +10,7 @@ import '../core/player.dart';
 import 'actions.dart';
 import 'art_ink.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'motion.dart';
 import 'page_deck.dart';
@@ -130,7 +131,7 @@ class NewSongs extends StatelessWidget {
           TextButton.icon(
             onPressed: () =>
                 Workspace.of(context).go('releases', '新歌速递', {'region': 0}),
-            icon: const Icon(Icons.arrow_forward_rounded),
+            icon: const Icon(Glyph.forward),
             iconAlignment: IconAlignment.end,
             label: const Text('新歌速递'),
           ),
@@ -564,9 +565,7 @@ class _Podium extends StatelessWidget {
                               ),
                               alignment: Alignment.center,
                               child: Icon(
-                                playing(0)
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
+                                playing(0) ? Glyph.pause : Glyph.play,
                                 size: 22,
                                 color: colors.onPrimary,
                               ),
@@ -892,11 +891,7 @@ class _ChartTab extends StatelessWidget {
                   child: SizedBox(
                     width: width,
                     height: 48,
-                    child: Icon(
-                      Icons.chevron_right_rounded,
-                      color: ink,
-                      size: 18,
-                    ),
+                    child: Icon(Glyph.forward, color: ink, size: 18),
                   ),
                 ),
               ),

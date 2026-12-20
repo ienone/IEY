@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
+import 'glyph.dart';
 import 'login_cover.dart';
 import 'settings_group.dart';
 import 'workspace.dart';
@@ -23,7 +24,7 @@ class HistorySettings extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
             children: [
-              Icon(Icons.delete_outline_rounded, size: 18, color: error),
+              Icon(Glyph.delete, size: 18, color: error),
               Text('清空', style: TextStyle(color: error)),
             ],
           ),
@@ -395,18 +396,13 @@ class _AboutState extends State<AboutSettings> {
           ),
         ),
         SettingsGroup('项目', [
-          link('home', '项目主页', 'github.com/ienone/IEY', Icons.home_outlined),
-          link('releases', '版本记录', '查看历次更新与安装包', Icons.history_rounded),
-          link(
-            'issues',
-            '问题与建议',
-            '前往 GitHub Issues 反馈',
-            Icons.chat_bubble_outline_rounded,
-          ),
+          link('home', '项目主页', 'github.com/ienone/IEY', Glyph.homeOutline),
+          link('releases', '版本记录', '查看历次更新与安装包', Glyph.history),
+          link('issues', '问题与建议', '前往 GitHub Issues 反馈', Glyph.comment),
           SettingsRow(
             '开源许可',
             icon: Icons.description_outlined,
-            trailing: const Icon(Icons.arrow_forward_rounded),
+            trailing: const Icon(Glyph.forward),
             onTap: () =>
                 showLicensePage(context: context, applicationName: 'IEY'),
           ),

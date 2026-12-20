@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/player.dart';
 import 'actions.dart';
 import 'action_button.dart';
+import 'glyph.dart';
 import 'song_popup.dart';
 import 'design.dart';
 import 'login.dart';
@@ -68,7 +69,7 @@ class _RadioState extends State<RadioShelf> {
               TextButton.icon(
                 onPressed: () =>
                     guest ? login(context, session) : w.go('likes', '我喜欢的音乐'),
-                icon: const Icon(Icons.favorite_rounded, size: 18),
+                icon: const Icon(Glyph.heart, size: 18),
                 label: const Text('我喜欢的音乐'),
               ),
             ],
@@ -217,9 +218,7 @@ class _RadioState extends State<RadioShelf> {
                                         ActionButton(
                                           radio: true,
                                           tooltip: '丢弃 FM 曲目',
-                                          icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                          ),
+                                          icon: const Icon(Glyph.delete),
                                           onPressed: disabled
                                               ? null
                                               : () => advance(discard: true),
@@ -227,9 +226,7 @@ class _RadioState extends State<RadioShelf> {
                                         ActionButton(
                                           radio: true,
                                           tooltip: '下一首 FM',
-                                          icon: const Icon(
-                                            Icons.skip_next_rounded,
-                                          ),
+                                          icon: const Icon(Glyph.next),
                                           onPressed: disabled ? null : advance,
                                         ),
                                       ],
@@ -263,7 +260,7 @@ class _TunerButton extends StatelessWidget {
   Widget build(BuildContext context) => ActionButton(
     tooltip: '调频',
     radio: true,
-    icon: const Icon(Icons.more_horiz_rounded),
+    icon: const Icon(Glyph.more),
     onPressed: disabled
         ? null
         : () => showSongPopup(

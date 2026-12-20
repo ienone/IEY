@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/player.dart';
+import 'glyph.dart';
 import 'track_row.dart';
 import 'workspace.dart';
 import 'transport.dart';
@@ -62,7 +63,7 @@ class ShelfTitle extends StatelessWidget {
                       ),
                     ),
                     Icon(
-                      Icons.arrow_forward_rounded,
+                      Glyph.forward,
                       size: 18,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),

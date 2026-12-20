@@ -7,6 +7,7 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import '../core/track_view.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'playlist_destination.dart';
 import 'shelf.dart';
@@ -262,7 +263,7 @@ class _ManagerState extends State<PlaylistManager> {
                           cursor: SystemMouseCursors.grab,
                           child: Padding(
                             padding: EdgeInsets.all(6),
-                            child: Icon(Icons.drag_handle_rounded),
+                            child: Icon(Glyph.dragHandle),
                           ),
                         ),
                       ),

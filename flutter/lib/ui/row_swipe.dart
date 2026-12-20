@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'color_mix.dart';
 import 'motion.dart';
 
 enum _Action {
@@ -235,7 +236,7 @@ class _SwipePill extends CustomPainter {
       _Action.hide => (colors.tertiary, colors.onTertiary),
       _ => (colors.primary, colors.onPrimary),
     };
-    final background = Color.lerp(accent, colors.surface, .16 * (1 - tint))!;
+    final background = mixColor(accent, colors.surface, .16 * (1 - tint));
     final left = offset > 0 ? 0.0 : size.width - width;
     final pill = RRect.fromRectAndRadius(
       Rect.fromLTWH(left, 0, width, size.height),

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
 import '../core/player.dart';
+import 'glyph.dart';
 import 'workspace.dart';
 import 'appearance.dart';
 import 'settings_group.dart';
@@ -12,21 +13,22 @@ import 'listening_settings.dart';
 import 'pane_stack.dart';
 import 'login_cover.dart';
 import 'avatar.dart';
-import 'artwork_theme.dart' show variants;
+import 'palette.dart';
+import 'design.dart' show PageInsets;
+import 'scrolling_bars.dart';
 import 'iey_ink.dart';
 
-export 'artwork_theme.dart' show variants;
 export 'listening_settings.dart' show PlayerOptions;
 
 enum _Pane {
-  appearance('外观与动效', Icons.wb_sunny_outlined),
-  lyrics('歌词显示', Icons.lyrics_outlined),
-  playback('启动与播放', Icons.play_arrow_rounded),
-  player('播放器与系统', Icons.radio_outlined),
-  history('历史记录', Icons.history_rounded),
-  storage('存储空间', Icons.storage_rounded),
-  keyboard('键盘快捷键', Icons.keyboard_outlined),
-  about('关于', Icons.info_outline_rounded);
+  appearance('外观与动效', Glyph.sun),
+  lyrics('歌词显示', Glyph.lyrics),
+  playback('启动与播放', Glyph.play),
+  player('播放器与系统', Glyph.radio),
+  history('历史记录', Glyph.history),
+  storage('存储空间', Glyph.storage),
+  keyboard('键盘快捷键', Glyph.keyboard),
+  about('关于', Glyph.info);
 
   const _Pane(this.title, this.icon);
   final String title;
@@ -58,7 +60,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final gutter = MediaQuery.sizeOf(context).width >= 840 ? 32.0 : 24.0;
     final scale = math.max(
       1.0,
       MediaQuery.textScalerOf(context).scale(14) / 14,
@@ -83,12 +84,8 @@ class _SettingsPageState extends State<SettingsPage> {
     String summary(_Pane pane) => switch (pane) {
       _Pane.appearance => [
         ['跟随系统', '浅色', '深色'][p.get('mode') ?? 0],
-        palettes.entries
-                .where((e) => e.value == (p.get('seed') ?? 0xff397dc3))
-                .firstOrNull
-                ?.key ??
-            '自定义',
-        p.get('style') ?? variants.keys.first,
+        p.appPalette?.label ?? '自定义',
+        p.paletteStyle.label,
       ].join('　'),
       _Pane.lyrics => [
         '${lyricSizes[p.get('size') ?? 1]}字号',
@@ -175,75 +172,63 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
       ],
     );
-    Widget column(_Pane? pane, bool wide) => _SettingsScroll(
-      key: PageStorageKey(('settings', pane)),
-      pane: pane,
-      wide: wide,
-      child: pane == null ? index(wide) : detail(pane),
-    );
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1120),
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final wide = box.maxWidth >= 720 * scale;
-              entry?.onBack = !wide && selected != null ? clearSelection : null;
-              if (!wide) {
-                return Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 600),
-                    child: PaneStack(
-                      main: column(null, false),
-                      detail: selected == null ? null : column(selected, false),
-                      color: c.surface,
-                    ),
-                  ),
-                );
-              }
-              return Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 960),
-                  child: Row(
-                    spacing: 28,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 36, child: column(null, true)),
-                      Expanded(
-                        flex: 64,
-                        child: AnimatedSwitcher(
-                          duration: reduced
-                              ? Duration.zero
-                              : const Duration(milliseconds: 180),
-                          reverseDuration: reduced
-                              ? Duration.zero
-                              : const Duration(milliseconds: 90),
-                          switchInCurve: Curves.fastOutSlowIn,
-                          layoutBuilder: (active, outgoing) => Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (outgoing.isNotEmpty)
-                                IgnorePointer(
-                                  child: ExcludeSemantics(child: outgoing.last),
-                                ),
-                              ?active,
-                            ],
+    return LayoutBuilder(
+      builder: (_, box) {
+        final gutter = PageInsets.gutter(context, box.maxWidth);
+        final width = box.maxWidth - 2 * gutter;
+        final wide = width >= 720 * scale;
+        entry?.onBack = !wide && selected != null ? clearSelection : null;
+        Widget column(_Pane? pane) => _SettingsScroll(
+          key: PageStorageKey(('settings', pane)),
+          pane: pane,
+          wide: wide,
+          inset: wide ? 0 : math.max(gutter, (box.maxWidth - 600) / 2),
+          child: pane == null ? index(wide) : detail(pane),
+        );
+        if (!wide) {
+          return PaneStack(
+            main: column(null),
+            detail: selected == null ? null : column(selected),
+            color: c.surface,
+          );
+        }
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: math.min(width, 960)),
+            child: Row(
+              spacing: 28,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 36, child: column(null)),
+                Expanded(
+                  flex: 64,
+                  child: AnimatedSwitcher(
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    reverseDuration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 90),
+                    switchInCurve: Curves.fastOutSlowIn,
+                    layoutBuilder: (active, outgoing) => Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (outgoing.isNotEmpty)
+                          IgnorePointer(
+                            child: ExcludeSemantics(child: outgoing.last),
                           ),
-                          child: column(current, true),
-                        ),
-                      ),
-                    ],
+                        ?active,
+                      ],
+                    ),
+                    child: column(current),
                   ),
                 ),
-              );
-            },
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -304,10 +289,12 @@ class _SettingsScroll extends StatefulWidget {
     super.key,
     required this.pane,
     required this.wide,
+    required this.inset,
     required this.child,
   });
   final _Pane? pane;
   final bool wide;
+  final double inset;
   final Widget child;
   @override
   State<_SettingsScroll> createState() => _SettingsScrollState();
@@ -315,8 +302,11 @@ class _SettingsScroll extends StatefulWidget {
 
 class _SettingsScrollState extends State<_SettingsScroll> {
   final scroll = ScrollController();
+  late final collapse = HeaderProgress(scroll, distance: 64);
+
   @override
   void dispose() {
+    collapse.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -329,9 +319,13 @@ class _SettingsScrollState extends State<_SettingsScroll> {
         ? t.textTheme.headlineSmall!
         : t.textTheme.headlineLarge!;
     final wide = widget.wide;
+    final top = MediaQuery.sizeOf(context).width < 600 ? 12.0 : 16.0;
     final list = SingleChildScrollView(
       controller: scroll,
-      padding: EdgeInsets.only(top: wide ? 16 : 8, bottom: 32),
+      padding: EdgeInsets.only(
+        top: wide ? top : top - 8,
+        bottom: PageInsets.gutter(context) + PageInsets.bottom(context),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -358,17 +352,14 @@ class _SettingsScrollState extends State<_SettingsScroll> {
     if (wide) return list;
     return Column(
       children: [
-        ListenableBuilder(
-          listenable: scroll,
-          builder: (context, _) {
-            final p = Curves.easeInOut.transform(
-              ((scroll.hasClients ? scroll.offset : 0) / 64).clamp(0, 1),
-            );
+        ValueListenableBuilder(
+          valueListenable: collapse,
+          builder: (context, p, _) {
             return Container(
               alignment: Alignment.centerLeft,
               constraints: const BoxConstraints(minHeight: 56),
               color: t.colorScheme.surfaceContainer.withValues(alpha: p),
-              padding: EdgeInsets.symmetric(horizontal: 8 * p),
+              padding: EdgeInsets.symmetric(horizontal: widget.inset + 8 * p),
               child: Semantics(
                 header: true,
                 child: Text(
@@ -383,7 +374,12 @@ class _SettingsScrollState extends State<_SettingsScroll> {
             );
           },
         ),
-        Expanded(child: list),
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.inset),
+            child: collapse.track(list),
+          ),
+        ),
       ],
     );
   }

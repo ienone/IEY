@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'iey_menu.dart';
 
 import '../core/preferences.dart';
@@ -263,7 +264,7 @@ class SettingMenu<T> extends StatelessWidget {
             spacing: 8,
             children: [
               if (!narrow) Text(value),
-              const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
+              const Icon(Glyph.down, size: 20),
             ],
           ),
         ),

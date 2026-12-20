@@ -9,6 +9,7 @@ import 'action_button.dart';
 import 'avatar.dart';
 import 'chat.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'pane_stack.dart';
 import 'room_picker.dart';
@@ -30,7 +31,7 @@ class RoomButton extends StatelessWidget {
         return QuietIconButton(
           tooltip: room.problem ?? '一起听',
           onPressed: open,
-          icon: const Icon(Icons.headphones_outlined),
+          icon: const Icon(Glyph.together),
         );
       }
       return Tooltip(
@@ -44,7 +45,7 @@ class RoomButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 13),
           ),
           onPressed: open,
-          icon: const Icon(Icons.headphones_rounded, size: 18),
+          icon: const Icon(Glyph.together, size: 18),
           label: Badge.count(
             count: room.unread,
             isLabelVisible: room.unread > 0,
@@ -341,7 +342,7 @@ class _LobbyState extends State<_Lobby> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         row(
-          Icons.groups_rounded,
+          Glyph.groups,
           '创建多人房间',
           available ? () => m.enter('create', public: public) : null,
           first: true,
@@ -382,17 +383,9 @@ class _LobbyState extends State<_Lobby> {
           ),
         ),
         const SizedBox(height: 2),
-        row(
-          Icons.headphones_rounded,
-          '创建双人房间',
-          m.busy ? null : () => m.enter('pair'),
-        ),
+        row(Glyph.pairListen, '创建双人房间', m.busy ? null : () => m.enter('pair')),
         const SizedBox(height: 2),
-        row(
-          Icons.shuffle_rounded,
-          '匹配听友',
-          available ? () => m.enter('match') : null,
-        ),
+        row(Glyph.shuffle, '匹配听友', available ? () => m.enter('match') : null),
         const SizedBox(height: 2),
         ValueListenableBuilder(
           valueListenable: input,
@@ -421,7 +414,7 @@ class _LobbyState extends State<_Lobby> {
                     child: Row(
                       children: [
                         const SizedBox(width: 14),
-                        Icon(Icons.link_rounded, color: c.primary),
+                        Icon(Glyph.link, color: c.primary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: TextField(
@@ -447,7 +440,7 @@ class _LobbyState extends State<_Lobby> {
                           QuietIconButton(
                             tooltip: '清空邀请链接',
                             onPressed: input.clear,
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(Glyph.close),
                           ),
                         const SizedBox(width: 8),
                       ],
@@ -539,7 +532,7 @@ class _Header extends StatelessWidget {
                               style: t.textTheme.titleSmall,
                             ),
                           ),
-                          const Icon(Icons.expand_more_rounded, size: 16),
+                          const Icon(Glyph.down, size: 16),
                         ],
                       ),
                     ),
@@ -550,7 +543,7 @@ class _Header extends StatelessWidget {
                 QuietIconButton(
                   tooltip: '点歌',
                   onPressed: m.busy ? null : pick,
-                  icon: const Icon(Icons.add_rounded),
+                  icon: const Icon(Glyph.add),
                 )
               else if (m.current case final item?)
                 RoomVote(m, item, queue: false),
@@ -561,12 +554,12 @@ class _Header extends StatelessWidget {
                     await Clipboard.setData(ClipboardData(text: link));
                     if (context.mounted) m.notice('已复制邀请链接');
                   },
-                  icon: const Icon(Icons.link_rounded),
+                  icon: const Icon(Glyph.link),
                 ),
               QuietIconButton(
                 tooltip: '退出房间',
                 onPressed: m.busy ? null : leave,
-                icon: const Icon(Icons.logout_rounded),
+                icon: const Icon(Glyph.leave),
               ),
             ],
           ),
@@ -591,7 +584,7 @@ class _Members extends StatelessWidget {
             QuietIconButton(
               tooltip: '返回一起听',
               onPressed: back,
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: const Icon(Glyph.back),
             ),
             Text('在线成员', style: t.textTheme.titleLarge),
           ],
@@ -634,7 +627,7 @@ class _Members extends StatelessWidget {
                           ),
                         ),
                         if (mine) Text('我', style: t.textTheme.labelMedium),
-                        const Icon(Icons.chevron_right_rounded, size: 18),
+                        const Icon(Glyph.forward, size: 18),
                       ],
                     ),
                   ),
@@ -698,7 +691,7 @@ class _Live extends StatelessWidget {
                           ink: Theme.of(context).colorScheme.onPrimaryContainer,
                           onPressed: pick,
                           tooltip: '点歌',
-                          icon: const Icon(Icons.add_rounded),
+                          icon: const Icon(Glyph.add),
                         ),
                       ],
                     ),
@@ -784,9 +777,7 @@ class _ChatState extends State<_Chat> {
             spacing: 10,
             children: [
               Icon(
-                activity
-                    ? Icons.history_rounded
-                    : Icons.chat_bubble_outline_rounded,
+                activity ? Glyph.history : Glyph.comment,
                 size: 32,
                 color: t.colorScheme.onSurfaceVariant,
               ),
@@ -899,15 +890,13 @@ class _PlaybackBar extends StatelessWidget {
                 ink: c.onPrimaryContainer,
                 onPressed: p.toggle,
                 tooltip: p.playing ? '暂停' : '播放',
-                icon: Icon(
-                  p.playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                ),
+                icon: Icon(p.playing ? Glyph.pause : Glyph.play),
               ),
               if (!m.active || m.current != null)
                 QuietIconButton(
                   onPressed: () => p.step(1),
                   tooltip: m.active ? '请求切歌' : '下一首',
-                  icon: const Icon(Icons.skip_next_rounded),
+                  icon: const Icon(Glyph.next),
                 ),
             ],
           ),

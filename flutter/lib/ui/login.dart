@@ -9,6 +9,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../core/account.dart';
 import '../core/native.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'iey_ink.dart';
 import 'iey_menu.dart';
 import 'shelf.dart';
@@ -245,11 +246,7 @@ class _LoginState extends State<_Login> {
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
-              Icon(
-                Icons.person_rounded,
-                size: 48,
-                color: theme.colorScheme.primary,
-              ),
+              Icon(Glyph.profile, size: 48, color: theme.colorScheme.primary),
               const Text('已扫码，请在手机上确认登录', textAlign: TextAlign.center),
             ],
           )
@@ -432,7 +429,7 @@ class _LoginState extends State<_Login> {
                     QuietIconButton(
                       tooltip: '关闭登录',
                       onPressed: busy ? null : close,
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Glyph.close),
                     ),
                   ],
                 ),

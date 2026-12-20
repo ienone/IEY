@@ -7,18 +7,19 @@ import 'package:material_ui/material_ui.dart';
 import 'detail_options.dart';
 
 import '../core/preferences.dart';
+import 'glyph.dart';
 import 'settings_group.dart';
 import 'iey_ink.dart';
 
 const _tiles = {
-  'together': (Icons.headphones_rounded, '一起听'),
-  'timer': (Icons.timer_rounded, '定时'),
-  'quality': (Icons.graphic_eq_rounded, '音质'),
-  'comments': (Icons.chat_rounded, '评论'),
-  'favorite': (Icons.favorite_outline_rounded, '喜欢'),
-  'queue': (Icons.queue_music_rounded, '队列'),
-  'volume': (Icons.volume_up_rounded, '音量'),
-  'settings': (Icons.settings_rounded, '显示设置'),
+  'together': (Glyph.together, '一起听'),
+  'timer': (Glyph.timer, '定时'),
+  'quality': (Glyph.quality, '音质'),
+  'comments': (Glyph.comment, '评论'),
+  'favorite': (Glyph.heart, '喜欢'),
+  'queue': (Glyph.queue, '队列'),
+  'volume': (Glyph.volume, '音量'),
+  'settings': (Glyph.settings, '显示设置'),
 };
 
 class PlayerToolEditor extends StatefulWidget {

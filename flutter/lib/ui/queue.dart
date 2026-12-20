@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/player.dart';
+import 'color_mix.dart';
 import 'actions.dart';
 import 'art_ink.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'playlist_destination.dart';
 import 'room_songs.dart';
@@ -167,7 +169,7 @@ class _QueuePanelState extends State<QueuePanel> {
                             cursor: SystemMouseCursors.grab,
                             child: SizedBox.square(
                               dimension: 48,
-                              child: Icon(Icons.drag_handle_rounded),
+                              child: Icon(Glyph.dragHandle),
                             ),
                           ),
                         )
@@ -230,7 +232,7 @@ class _QueuePanelState extends State<QueuePanel> {
                     autofocus: true,
                     decoration: const InputDecoration(
                       hintText: '查找待播歌曲',
-                      prefixIcon: Icon(Icons.search),
+                      prefixIcon: Icon(Glyph.search),
                     ),
                     onChanged: (v) {
                       setState(() => query = v.toLowerCase().trim());
@@ -254,7 +256,7 @@ class _QueuePanelState extends State<QueuePanel> {
               if (!sorting && (count > 0 || searching))
                 QuietIconButton(
                   tooltip: searching ? '结束查找' : '列表内查找',
-                  icon: Icon(searching ? Icons.close : Icons.search_rounded),
+                  icon: Icon(searching ? Glyph.close : Glyph.search),
                   onPressed: () {
                     setState(() {
                       query = '';
@@ -269,12 +271,12 @@ class _QueuePanelState extends State<QueuePanel> {
                     QuietIconButton(
                       tooltip: '保存到歌单',
                       onPressed: save,
-                      icon: const Icon(Icons.bookmark_border_rounded),
+                      icon: const Icon(Glyph.bookmarkOutline),
                     ),
                   QuietIconButton(
                     tooltip: '清空待播',
                     onPressed: clear,
-                    icon: const Icon(Icons.delete_outline_rounded),
+                    icon: const Icon(Glyph.delete),
                   ),
                   FilledButton.tonal(
                     onPressed: () => setState(() => editing = false),
@@ -286,7 +288,7 @@ class _QueuePanelState extends State<QueuePanel> {
                     QuietIconButton(
                       tooltip: '编辑待播队列',
                       onPressed: () => setState(() => editing = true),
-                      icon: const Icon(Icons.edit_outlined),
+                      icon: const Icon(Glyph.edit),
                     ),
                 ],
               ],
@@ -364,10 +366,9 @@ class _Current extends StatelessWidget {
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Color.lerp(
+        color: selectionSurface(
           theme.colorScheme.surfaceContainer,
           theme.colorScheme.primary,
-          theme.brightness == Brightness.dark ? .15 : .10,
         ),
         borderRadius: const BorderRadius.horizontal(
           left: Radius.circular(18),
@@ -441,10 +442,10 @@ class _QueueMode extends StatelessWidget {
   final Player player;
   static const labels = ['列表循环', '单曲循环', '随机播放', '顺序播放'];
   static const icons = [
-    Icons.repeat_rounded,
-    Icons.repeat_one_rounded,
-    Icons.shuffle_rounded,
-    Icons.arrow_forward_rounded,
+    Glyph.repeat,
+    Glyph.repeatOne,
+    Glyph.shuffle,
+    Glyph.inOrder,
   ];
   @override
   Widget build(BuildContext context) {

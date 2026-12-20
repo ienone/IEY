@@ -13,6 +13,7 @@ import '../core/native.dart';
 import '../core/player.dart';
 import 'art_ink.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'page_deck.dart';
 import 'shelf.dart';
@@ -408,7 +409,7 @@ class _StackState extends State<_StackedDeck> {
                     size: 44,
                     iconSize: 21,
                     tooltip: '上一张歌单',
-                    icon: const Icon(Icons.chevron_left_rounded),
+                    icon: const Icon(Glyph.back),
                     onPressed: () => move(-1),
                   ),
                   SizedBox(
@@ -441,7 +442,7 @@ class _StackState extends State<_StackedDeck> {
                     size: 44,
                     iconSize: 21,
                     tooltip: '下一张歌单',
-                    icon: const Icon(Icons.chevron_right_rounded),
+                    icon: const Icon(Glyph.forward),
                     onPressed: () => move(1),
                   ),
                 ],

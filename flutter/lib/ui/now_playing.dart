@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/player.dart';
 import '../core/preferences.dart';
+import 'color_mix.dart';
 import 'action_button.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'motion.dart';
 import 'stage.dart';
 import 'transport.dart';
@@ -208,8 +210,7 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
                     final colors = Theme.of(context).colorScheme;
                     final surface = ArtworkSurface(
                       playing: player.playing,
-                      url: prefs.get('ambient') == 0 ? null : song.cover,
-                      child: const SizedBox.expand(),
+                      url: song.cover,
                     );
                     final bar = PlayerBar(player: player, roomy: roomy);
                     final controls = Stage(
@@ -423,7 +424,11 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
             release(-e.velocity.pixelsPerSecond.dy / travel),
         onVerticalDragCancel: () => settle(widget.expanded, 0),
         child: Material(
-          color: colors.surfaceContainerHigh,
+          color: mixColor(
+            colors.surfaceContainerHigh,
+            colors.surfaceContainerHighest,
+            p,
+          ),
           animationDuration: Duration.zero,
           clipBehavior: Clip.antiAlias,
           borderRadius: radius,
@@ -675,10 +680,7 @@ class _SkipButtonsState extends State<_SkipButtons>
           left: Radius.circular(left ? 28 : 8),
           right: Radius.circular(left ? 8 : 28),
         ),
-        icon: Icon(
-          left ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
-          size: 28,
-        ),
+        icon: Icon(left ? Glyph.previous : Glyph.next, size: 28),
       ),
     );
   }
@@ -688,4 +690,47 @@ class _SkipButtonsState extends State<_SkipButtons>
     mainAxisAlignment: MainAxisAlignment.center,
     children: [skip(-1), const SizedBox(width: 90), skip(1)],
   );
+}
+
+/// Shell.kt draws one stationary fade above the page stack, even during
+/// navigation. Its tint recedes with the same gesture that expands the player.
+class DockShade extends StatelessWidget {
+  const DockShade({super.key, required this.reserved});
+  final double reserved;
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    final expansion = context
+        .findAncestorStateOfType<_NowPlayingState>()!
+        .progress;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: reserved + 32,
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: expansion,
+          builder: (_, _) {
+            final opacity = 1 - expansion.value;
+            return DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, .48, 1],
+                  colors: [
+                    surface.withValues(alpha: 0),
+                    surface.withValues(alpha: .55 * opacity),
+                    surface.withValues(alpha: .96 * opacity),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

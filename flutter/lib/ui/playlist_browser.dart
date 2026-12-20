@@ -6,6 +6,7 @@ import '../core/browse.dart';
 import '../core/native.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'shelf.dart';
 import 'facet_tabs.dart';
 import 'motion.dart';
@@ -117,7 +118,7 @@ class _BrowserState extends State<PlaylistBrowser> {
                                   change(browse.tab, result);
                                 }
                               },
-                              icon: const Icon(Icons.expand_more_rounded),
+                              icon: const Icon(Glyph.down),
                               iconAlignment: IconAlignment.end,
                               label: Text(
                                 browse.category == '全部'
@@ -269,7 +270,7 @@ class _CategoryState extends State<_Categories> {
                   spacing: 10,
                   children: [
                     Icon(
-                      Icons.explore_rounded,
+                      Glyph.discover,
                       size: 20,
                       color: active == '全部'
                           ? c.onPrimaryContainer
@@ -334,7 +335,7 @@ class _CategoryState extends State<_Categories> {
                             duration: duration,
                             turns: entry.key == expanded ? .5 : 0,
                             child: Icon(
-                              Icons.expand_more_rounded,
+                              Glyph.down,
                               size: 16,
                               color: c.onSurfaceVariant,
                             ),
@@ -503,7 +504,7 @@ class _CategorySheetState extends State<_CategorySheet> {
                   QuietIconButton(
                     tooltip: '关闭分类',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(Glyph.close),
                   )
                 else
                   TextButton(

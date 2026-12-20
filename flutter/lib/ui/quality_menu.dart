@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/player.dart';
+import 'glyph.dart';
 import 'playback_options.dart';
 import 'iey_ink.dart';
 
@@ -99,9 +100,7 @@ class _QualityState extends State<QualityMenu> {
                       spacing: 8,
                       children: [
                         Icon(
-                          widget.standalone
-                              ? Icons.close_rounded
-                              : Icons.arrow_back_rounded,
+                          widget.standalone ? Glyph.close : Glyph.back,
                           size: 22,
                         ),
                         Flexible(
@@ -134,10 +133,7 @@ class _QualityState extends State<QualityMenu> {
                           AnimatedRotation(
                             turns: expanded ? .5 : 0,
                             duration: duration,
-                            child: const Icon(
-                              Icons.expand_more_rounded,
-                              size: 20,
-                            ),
+                            child: const Icon(Glyph.down, size: 20),
                           ),
                       ],
                     ),

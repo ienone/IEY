@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/preferences.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'lyrics.dart';
 import 'moving_label.dart';
 import 'motion.dart';
@@ -178,7 +179,7 @@ class Stage extends StatelessWidget {
                     QuietIconButton(
                       tooltip: '显示封面',
                       onPressed: onCover,
-                      icon: const Icon(Icons.album_outlined),
+                      icon: const Icon(Glyph.cover),
                     ),
                   Expanded(
                     child: Lyrics(
@@ -233,10 +234,7 @@ class _Controls extends StatelessWidget {
                 else if (!artist && song.cover != null)
                   Artwork(song.cover, size: 26, radius: 5, decodePixels: 96)
                 else
-                  Icon(
-                    artist ? Icons.person_outline : Icons.album_outlined,
-                    size: 16,
-                  ),
+                  Icon(artist ? Glyph.profile : Glyph.cover, size: 16),
                 Flexible(
                   child: MovingLabel(
                     text,

@@ -14,6 +14,7 @@ import 'artist_link.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
 import 'facet_tabs.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'search.dart';
 import 'track_row.dart';
@@ -159,7 +160,7 @@ class _RecentSearch extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 12,
           children: [
-            Icon(Icons.search_rounded, size: 40, color: t.colorScheme.primary),
+            Icon(Glyph.search, size: 40, color: t.colorScheme.primary),
             Text(
               facet == 'all' ? '搜索歌曲、歌手或专辑' : '输入关键词搜索${searchFacets[facet]}',
             ),
@@ -196,7 +197,7 @@ class _RecentSearch extends StatelessWidget {
             children: [
               for (final term in prefs.terms)
                 InputChip(
-                  avatar: const Icon(Icons.history_rounded, size: 16),
+                  avatar: const Icon(Glyph.history, size: 16),
                   label: Text(term, overflow: TextOverflow.ellipsis),
                   onPressed: () => submit(term),
                   onDeleted: () =>
@@ -886,7 +887,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
                     duration: duration,
                     curve: Curves.easeOutCubic,
                     child: Icon(
-                      Icons.expand_more_rounded,
+                      Glyph.down,
                       color: expanded ? theme.colorScheme.primary : null,
                     ),
                   ),

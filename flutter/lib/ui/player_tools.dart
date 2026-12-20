@@ -4,6 +4,7 @@ import 'detail_options.dart';
 import '../core/catalog.dart';
 import 'actions.dart';
 import 'action_button.dart';
+import 'glyph.dart';
 import 'quality_menu.dart';
 import 'song_popup.dart';
 
@@ -32,7 +33,7 @@ class PlayerTools extends StatelessWidget {
     final actions = <String, (IconData, String, VoidCallback)>{
       if (song.id != null)
         'favorite': (
-          liked ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
+          liked ? Glyph.heart : Glyph.heartOutline,
           liked ? '取消喜欢' : '喜欢这首歌',
           () {
             if (w.session.id == null) {
@@ -42,27 +43,22 @@ class PlayerTools extends StatelessWidget {
             perform(context, () => w.session.toggle(song));
           },
         ),
-      'queue': (Icons.queue_music_rounded, '待播队列', w.queue),
+      'queue': (Glyph.queue, '待播队列', w.queue),
       if (song.id != null)
         'comments': (
-          Icons.chat_bubble_outline_rounded,
+          Glyph.comment,
           '歌曲评论',
           () => w.go('comments', song.title, {'id': song.id, 'song': song}),
         ),
       'quality': (
-        Icons.graphic_eq_rounded,
+        Glyph.quality,
         '音质',
         () => SongActions(song: song).show(context, sound: true),
       ),
-      if (w.session.id != null)
-        'together': (Icons.headphones_rounded, '一起听', w.together),
-      'timer': (
-        Icons.bedtime_outlined,
-        '定时停止播放',
-        () => _timer(context, player),
-      ),
+      if (w.session.id != null) 'together': (Glyph.together, '一起听', w.together),
+      'timer': (Glyph.moon, '定时停止播放', () => _timer(context, player)),
       'volume': (
-        player.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        player.volume == 0 ? Glyph.muted : Glyph.volume,
         '调节音量',
         () => showSongPopup(context, width: 210, child: VolumeMenu(player)),
       ),
@@ -128,13 +124,9 @@ class PlayerTools extends StatelessWidget {
 
     final overflow = <String, (IconData, String, VoidCallback)>{
       for (final name in hidden) name: actions[name]!,
-      'lyrics': (
-        Icons.lyrics_outlined,
-        '校准歌词',
-        () => adjustLyrics(context, song),
-      ),
+      'lyrics': (Glyph.lyrics, '校准歌词', () => adjustLyrics(context, song)),
       'tools': (
-        Icons.sort_rounded,
+        Glyph.sort,
         '编辑快捷按钮',
         () => detailOptions(context, const PlayerToolEditor()),
       ),
@@ -154,7 +146,7 @@ class PlayerTools extends StatelessWidget {
             child: Builder(
               builder: (anchor) => QuietIconButton(
                 tooltip: '更多播放操作',
-                icon: const Icon(Icons.more_horiz_rounded),
+                icon: const Icon(Glyph.more),
                 onPressed: () => showSongPopup(
                   anchor,
                   child: _More(
@@ -170,7 +162,7 @@ class PlayerTools extends StatelessWidget {
           ActionButton(
             tooltip: '收起舞台',
             onPressed: close,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
+            icon: const Icon(Glyph.down),
           ),
         ],
       ),

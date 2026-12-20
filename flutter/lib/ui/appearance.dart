@@ -3,25 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'artwork_theme.dart';
+import 'glyph.dart';
+import 'workspace.dart';
 import 'slider_feedback.dart';
 
 import '../core/preferences.dart';
 import 'settings_group.dart';
-import 'artwork_theme.dart';
+import 'palette.dart';
 import 'iey_ink.dart';
-
-const palettes = {
-  '嫩绿': 0xff82a443,
-  '竹青': 0xff388563,
-  '湖青': 0xff079caa,
-  '海蓝': 0xff397dc3,
-  '靛蓝': 0xff5459bd,
-  '鸢紫': 0xff8963b5,
-  '蔷薇': 0xffc44584,
-  '珊瑚': 0xffd65145,
-  '杏橙': 0xffc77947,
-  '琥珀': 0xffbd910d,
-};
 
 class AppearancePalette extends StatefulWidget {
   const AppearancePalette({super.key});
@@ -35,8 +25,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
   Widget build(BuildContext context) {
     final p = Prefs.of(context);
     final t = Theme.of(context), c = t.colorScheme;
-    final seed = p.get('seed') as int? ?? 0xff397dc3;
-    final style = p.get('style') as String? ?? variants.keys.first;
+    final seed = p.themeSeed, preset = p.appPalette, style = p.paletteStyle;
     final contrast = p.get('contrast') == true;
     final scale = math.max(
       1.0,
@@ -46,18 +35,18 @@ class _AppearancePaletteState extends State<AppearancePalette> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     ColorScheme scheme(
-      int rgb,
-      DynamicSchemeVariant method,
-      Brightness brightness,
-    ) => ColorScheme.fromSeed(
-      seedColor: Color(rgb),
-      dynamicSchemeVariant: method,
-      brightness: brightness,
-      contrastLevel: contrast && brightness == Brightness.dark ? .8 : 0,
-    );
-    final method = variants[style] ?? variants.values.first;
-    final light = scheme(seed, method, Brightness.light),
-        dark = scheme(seed, method, Brightness.dark);
+      PaletteStyle variant,
+      Brightness brightness, [
+      AppPalette? swatch,
+    ]) => IeyPalette(
+      swatch?.seed ?? seed,
+      variant,
+      brightness,
+      second: (swatch ?? preset)?.second,
+      contrast: contrast,
+    ).scheme;
+    final light = scheme(style, Brightness.light),
+        dark = scheme(style, Brightness.dark);
     Widget mode(int index, String label) {
       final active = (p.get('mode') ?? 0) == index;
       final radius = BorderRadius.circular(16);
@@ -106,12 +95,11 @@ class _AppearancePaletteState extends State<AppearancePalette> {
       );
     }
 
-    Widget swatch(String title, int? color, double width) {
-      final custom = color == null;
-      final active = custom ? !palettes.containsValue(seed) : color == seed;
-      final colors = custom
-          ? null
-          : scheme(color, DynamicSchemeVariant.fidelity, t.brightness);
+    Widget swatch(AppPalette? item, double width) {
+      final custom = item == null;
+      final title = item?.label ?? '自定义颜色';
+      final active = item == preset;
+      final colors = custom ? null : scheme(style, t.brightness, item);
       final background = Color(p.get('customSeed') ?? seed);
       return SizedBox(
         width: width,
@@ -125,7 +113,10 @@ class _AppearancePaletteState extends State<AppearancePalette> {
               customBorder: const CircleBorder(),
               onTap: () {
                 setState(() => picking = custom && !picking);
-                if (!custom) p.set('seed', color);
+                if (!custom) {
+                  p.data['useCustom'] = false;
+                  p.set('seed', item.seed);
+                }
               },
               child: Center(
                 child: SizedBox.square(
@@ -141,7 +132,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                             color: background,
                           ),
                           child: Icon(
-                            Icons.palette_outlined,
+                            Glyph.palette,
                             color: background.computeLuminance() > .35
                                 ? Colors.black
                                 : Colors.white,
@@ -155,7 +146,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Expanded(
-                                    child: ColoredBox(color: Color(color)),
+                                    child: ColoredBox(color: Color(item.seed)),
                                   ),
                                   Expanded(
                                     child: Row(
@@ -202,9 +193,18 @@ class _AppearancePaletteState extends State<AppearancePalette> {
       );
     }
 
-    Widget choice(String title, DynamicSchemeVariant variant, double width) {
-      final colors = scheme(seed, variant, t.brightness);
-      final active = title == style;
+    Widget choice(PaletteStyle variant, double width, List<int>? sampled) {
+      final title = variant.label;
+      final colors = sampled == null || sampled.isEmpty
+          ? scheme(variant, t.brightness)
+          : IeyPalette(
+              sampled.first,
+              variant,
+              t.brightness,
+              second: sampled.length > 1 ? sampled[1] : null,
+              contrast: contrast,
+            ).scheme;
+      final active = variant == style;
       final children = [
         ClipRRect(
           borderRadius: BorderRadius.circular(10),
@@ -310,9 +310,9 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                     final width = box.maxWidth / columns;
                     return Wrap(
                       children: [
-                        for (final e in palettes.entries)
-                          swatch(e.key, e.value, width),
-                        swatch('自定义颜色', null, width),
+                        for (final item in AppPalette.values)
+                          swatch(item, width),
+                        swatch(null, width),
                       ],
                     );
                   },
@@ -342,15 +342,26 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                   5,
                 );
                 final cell = (width - 4 * (columns - 1)) / columns;
+                // AppearancePalette.kt previews the same photo in every style.
+                final sample = artworkSeeds(
+                  Workspace.of(context).player.track?.cover,
+                );
                 final grid = SizedBox(
                   width: width,
-                  child: Wrap(
-                    spacing: 4,
-                    runSpacing: 4,
-                    children: [
-                      for (final e in variants.entries)
-                        choice(e.key, e.value, cell),
-                    ],
+                  child: FutureBuilder(
+                    future: sample,
+                    builder: (context, snapshot) => Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final variant in PaletteStyle.values)
+                          choice(
+                            variant,
+                            cell,
+                            sample == null ? null : snapshot.data,
+                          ),
+                      ],
+                    ),
                   ),
                 );
                 final label = Padding(
@@ -533,6 +544,7 @@ class _PickerState extends State<_CustomPicker> {
               : () {
                   final seed = hsv.toColor().toARGB32();
                   prefs.data['customSeed'] = seed;
+                  prefs.data['useCustom'] = true;
                   prefs.set('seed', seed);
                   widget.close();
                 },

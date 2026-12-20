@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/catalog.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
+import 'color_mix.dart';
 import 'actions.dart';
 import 'art_ink.dart';
 import 'artwork_theme.dart' show TrackTone;
@@ -92,11 +93,7 @@ class _RowState extends State<TrackRow> {
         final palette = useTrackTheme ? coverTheme : c;
         final surface = palette.surfaceContainer;
         final base = current
-            ? Color.lerp(
-                surface,
-                palette.primary,
-                surface.computeLuminance() < .5 ? .15 : .1,
-              )!
+            ? selectionSurface(surface, palette.primary)
             : artist
             ? Colors.transparent
             : c.surfaceContainer;
@@ -121,7 +118,7 @@ class _RowState extends State<TrackRow> {
               padding: const EdgeInsets.only(bottom: 2),
               child: Material(
                 color: menuOpen
-                    ? Color.lerp(base, accent, current ? .15 : .26)
+                    ? mixColor(base, accent, current ? .15 : .26)
                     : base,
                 animationDuration: MediaQuery.disableAnimationsOf(context)
                     ? Duration.zero
@@ -162,8 +159,8 @@ class _RowState extends State<TrackRow> {
                       final subtitle = widget.subtitle ?? song.artist;
                       final duration = Text(
                         timeLabel(song.duration),
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: c.onSurfaceVariant,
+                        style: minor?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                         textAlign: TextAlign.end,
                       );

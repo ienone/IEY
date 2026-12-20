@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
+import 'glyph.dart';
 
 class AccountAvatar extends StatelessWidget {
   const AccountAvatar(
@@ -38,7 +39,7 @@ class AccountAvatar extends StatelessWidget {
               radius: size / 2,
               decodePixels: name != null ? 304 : null,
               placeholder: Icon(
-                Icons.person_rounded,
+                Glyph.profile,
                 size: size * .5,
                 color: colors.onSecondaryContainer,
               ),
@@ -53,7 +54,7 @@ class AccountAvatar extends StatelessWidget {
                       ),
                     )
                   : Icon(
-                      Icons.person_rounded,
+                      Glyph.profile,
                       size: size * .5,
                       color: colors.onSecondaryContainer,
                     ),

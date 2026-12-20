@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import 'color_mix.dart';
+import 'glyph.dart';
 import 'iey_menu.dart';
 
 import 'slider_feedback.dart';
@@ -136,7 +138,7 @@ class PlayerBar extends StatelessWidget {
                 onPressed: player.roomSelect != null
                     ? null
                     : () => player.step(-1),
-                icon: const Icon(Icons.skip_previous_rounded),
+                icon: const Icon(Glyph.previous),
               ),
             ),
           const SizedBox.square(dimension: 48),
@@ -144,7 +146,7 @@ class PlayerBar extends StatelessWidget {
             QuietIconButton(
               tooltip: player.roomSelect == null ? '下一首' : '请求切歌',
               onPressed: () => player.step(1),
-              icon: const Icon(Icons.skip_next_rounded),
+              icon: const Icon(Glyph.next),
             ),
           ),
           slot(VolumeButton(player)),
@@ -153,7 +155,7 @@ class PlayerBar extends StatelessWidget {
               QuietIconButton(
                 tooltip: '待播队列',
                 onPressed: w.queue,
-                icon: const Icon(Icons.queue_music_rounded),
+                icon: const Icon(Glyph.queue),
               ),
             ),
           slot(
@@ -175,9 +177,7 @@ class VolumeButton extends StatelessWidget {
   Widget build(BuildContext context) => IeyMenuAnchor(
     builder: (context, controller, child) => QuietIconButton(
       tooltip: '音量',
-      icon: Icon(
-        player.volume == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
-      ),
+      icon: Icon(player.volume == 0 ? Glyph.muted : Glyph.volume),
       onPressed: controller.isOpen ? controller.close : controller.open,
     ),
     menuChildren: [VolumeMenu(player)],
@@ -265,10 +265,7 @@ class _PlaybackToggleState extends State<PlaybackToggle>
     final enabled = !widget.busy && widget.toggle != null;
     final icon = widget.busy
         ? const SizedBox.square(dimension: 24, child: Busy())
-        : Icon(
-            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-            size: size * .42,
-          );
+        : Icon(playing ? Glyph.pause : Glyph.play, size: size * .42);
     final start = MaterialShapeBorder(
       shape: radio ? MaterialShapes.cookie12Sided : MaterialShapes.square,
     );
@@ -295,10 +292,10 @@ class _PlaybackToggleState extends State<PlaybackToggle>
             final mix = radio ? t : 0.0;
             final fill = widget.tonal
                 ? colors.surfaceContainerHigh
-                : Color.lerp(colors.primary, colors.tertiary, mix)!;
+                : mixColor(colors.primary, colors.tertiary, mix);
             final ink = widget.tonal
                 ? colors.onSurfaceVariant
-                : Color.lerp(colors.onPrimary, colors.onTertiary, mix)!;
+                : mixColor(colors.onPrimary, colors.onTertiary, mix);
             double angle() =>
                 math.sin(2 * math.pi * phase.value) * math.pi / 20 * t;
             return AnimatedBuilder(

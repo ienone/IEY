@@ -10,6 +10,7 @@ import 'art_ink.dart';
 import 'avatar.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'login_cover.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
@@ -282,7 +283,7 @@ class _Empty extends StatelessWidget {
                     borderRadius: BorderRadius.circular(artists ? 26 : 14),
                   ),
                   child: Icon(
-                    artists ? Icons.person_rounded : Icons.album_rounded,
+                    artists ? Glyph.profile : Glyph.cover,
                     color: artists
                         ? c.onSecondaryContainer
                         : c.onTertiaryContainer,

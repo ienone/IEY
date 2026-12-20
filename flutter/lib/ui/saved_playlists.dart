@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/native.dart';
 import '../core/preferences.dart';
 import 'catalog_tiles.dart';
+import 'glyph.dart';
 import 'playlist_editor.dart';
 import 'design.dart';
 import 'login_cover.dart';
@@ -124,11 +125,11 @@ class _SavedState extends State<SavedPlaylists> {
                             autofocus: true,
                             decoration: InputDecoration(
                               hintText: '查找歌单或创建者',
-                              prefixIcon: const Icon(Icons.search_rounded),
+                              prefixIcon: const Icon(Glyph.search),
                               suffixIcon: QuietIconButton(
                                 tooltip: '结束查找',
                                 onPressed: finish,
-                                icon: const Icon(Icons.close_rounded),
+                                icon: const Icon(Glyph.close),
                               ),
                             ),
                             onChanged: (v) => setState(() => filters.query = v),
@@ -149,7 +150,7 @@ class _SavedState extends State<SavedPlaylists> {
                         ),
                         tooltip: '新建歌单',
                         onPressed: create,
-                        icon: const Icon(Icons.add_rounded),
+                        icon: const Icon(Glyph.add),
                       )
                     else
                       FilledButton.icon(
@@ -157,7 +158,7 @@ class _SavedState extends State<SavedPlaylists> {
                           minimumSize: const Size(48, 48),
                         ),
                         onPressed: create,
-                        icon: const Icon(Icons.add_rounded),
+                        icon: const Icon(Glyph.add),
                         label: const Text('新建歌单'),
                       ),
                     if (lists.isNotEmpty)
@@ -168,7 +169,7 @@ class _SavedState extends State<SavedPlaylists> {
                           ),
                           tooltip: '查找我的歌单',
                           onPressed: start,
-                          icon: const Icon(Icons.search_rounded),
+                          icon: const Icon(Glyph.search),
                         )
                       else
                         FilledButton.tonalIcon(
@@ -176,7 +177,7 @@ class _SavedState extends State<SavedPlaylists> {
                             minimumSize: const Size(48, 48),
                           ),
                           onPressed: start,
-                          icon: const Icon(Icons.search_rounded),
+                          icon: const Icon(Glyph.search),
                           label: const Text('查找歌单'),
                         ),
                   ],
@@ -202,7 +203,7 @@ class _SavedState extends State<SavedPlaylists> {
                             ),
                             ink: colors.onSurface,
                             onPressed: toggle,
-                            icon: const Icon(Icons.sort_rounded),
+                            icon: const Icon(Glyph.sort),
                           );
                         }
                         return Semantics(
@@ -216,7 +217,7 @@ class _SavedState extends State<SavedPlaylists> {
                               mainAxisSize: MainAxisSize.min,
                               spacing: 6,
                               children: [
-                                Icon(Icons.sort_rounded, size: 18),
+                                Icon(Glyph.sort, size: 18),
                                 Text('排序'),
                               ],
                             ),

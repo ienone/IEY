@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import '../core/catalog_search.dart';
 import '../core/native.dart';
+import 'glyph.dart';
 import 'workspace.dart';
 import 'iey_ink.dart';
 
@@ -249,7 +250,7 @@ class _SearchInputState extends State<SearchInput> {
                           child: Row(
                             spacing: 10,
                             children: [
-                              const Icon(Icons.search_rounded, size: 20),
+                              const Icon(Glyph.search, size: 20),
                               Expanded(
                                 child: Text(
                                   terms[i],
@@ -291,7 +292,7 @@ class _SearchInputState extends State<SearchInput> {
             ),
             leading: const Padding(
               padding: EdgeInsets.only(left: 8),
-              child: Icon(Icons.search_rounded, size: 20),
+              child: Icon(Glyph.search, size: 20),
             ),
             hintText: facet == 'all' ? '搜索音乐' : '搜索${searchFacets[facet]}',
             textInputAction: TextInputAction.search,
@@ -315,7 +316,7 @@ class _SearchInputState extends State<SearchInput> {
                     widget.changed('');
                     widget.focus.requestFocus();
                   },
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(Glyph.close),
                 ),
             ],
           );

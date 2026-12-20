@@ -1,3 +1,4 @@
+import 'glyph.dart';
 import 'shelf.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -34,7 +35,7 @@ class InboxHeader extends StatelessWidget {
           QuietIconButton(
             tooltip: '返回消息列表',
             onPressed: mail.back,
-            icon: const Icon(Icons.arrow_back_rounded),
+            icon: const Icon(Glyph.back),
           ),
           Expanded(
             child: Semantics(
@@ -50,7 +51,7 @@ class InboxHeader extends StatelessWidget {
                     children: [
                       AccountAvatar(peer.avatar, size: 40),
                       Expanded(child: MovingLabel(peer.name, style: style)),
-                      const Icon(Icons.chevron_right_rounded, size: 16),
+                      const Icon(Glyph.forward, size: 16),
                       const SizedBox.shrink(),
                     ],
                   ),
@@ -152,7 +153,7 @@ class _MailIndex extends StatelessWidget {
                 child: Column(
                   spacing: 12,
                   children: [
-                    const Icon(Icons.chat_bubble_outline_rounded, size: 36),
+                    const Icon(Glyph.comment, size: 36),
                     Text('暂无${tab.label}', style: t.textTheme.titleMedium),
                   ],
                 ),

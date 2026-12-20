@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'iey_ink.dart';
 
 /// SongActions.kt leaves room in the top-right stroke for the count. Keeping
@@ -28,10 +29,10 @@ class SongMetric extends StatelessWidget {
         : colors.onSurfaceVariant;
     final side = player ? 25.0 : 23.0;
     final icon = liked == null
-        ? Icons.chat_bubble_outline_rounded
+        ? Glyph.commentOutline
         : liked!
-        ? Icons.favorite_rounded
-        : Icons.favorite_border_rounded;
+        ? Glyph.heart
+        : Glyph.heartOutline;
     final start = 6 + side * .715;
     return Tooltip(
       message: label,

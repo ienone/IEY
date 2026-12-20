@@ -2,23 +2,15 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show compute, ValueListenable;
+import 'package:flutter/foundation.dart'
+    show compute, listEquals, ValueListenable;
 import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/preferences.dart';
 
-const variants = {
-  '原调': DynamicSchemeVariant.fidelity,
-  '邻近': DynamicSchemeVariant.content,
-  '表现': DynamicSchemeVariant.expressive,
-  '鲜明': DynamicSchemeVariant.vibrant,
-  '柔和': DynamicSchemeVariant.tonalSpot,
-  '淡雅': DynamicSchemeVariant.neutral,
-  '黑白': DynamicSchemeVariant.monochrome,
-  '彩虹': DynamicSchemeVariant.rainbow,
-  '果彩': DynamicSchemeVariant.fruitSalad,
-};
+import 'color_mix.dart';
+import 'palette.dart';
 
 // ArtworkPalette.kt quantizes 32x32 samples, each averaged from 4x4 pixels.
 // Keep this work off the UI thread, especially when opening a row of charts.
@@ -49,10 +41,16 @@ Future<List<int>> _sample(ByteData bytes) async {
 
 typedef _Settings = ({
   Brightness brightness,
-  DynamicSchemeVariant style,
+  PaletteStyle style,
   bool contrast,
 });
-typedef _Colors = ({ColorScheme scheme, Color accent, List<Color> stops});
+typedef PhotoColors = ({Color seed, Color panel, Color toolbar});
+typedef _Colors = ({
+  ColorScheme scheme,
+  Color accent,
+  List<Color> stops,
+  PhotoColors photo,
+});
 Future<ByteData?> _read(Uri uri) async {
   final resolved = ResizeImage(
     NetworkImage(uri.toString()),
@@ -83,41 +81,27 @@ Future<ByteData?> _read(Uri uri) async {
 
 _Colors _resolve((List<int>, _Settings) input) {
   final (seeds, settings) = input;
-  final dark = settings.brightness == Brightness.dark;
-  final contrast = dark && settings.contrast;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: Color(seeds.first),
-    brightness: settings.brightness,
-    dynamicSchemeVariant: settings.style,
-    contrastLevel: contrast ? .5 : 0,
+  final palette = IeyPalette(
+    seeds.first,
+    settings.style,
+    settings.brightness,
+    second: seeds.length > 1 ? seeds[1] : null,
+    contrast: settings.contrast,
   );
-  Color tone(Color c, int level) =>
-      Color(mcu.TonalPalette.fromHct(mcu.Hct.fromInt(c.toARGB32())).get(level));
-  final vivid = settings.style == DynamicSchemeVariant.fidelity;
+  // ArtistPage.kt / ListenerPage.kt use the actual tonal palettes, including
+  // in high-contrast mode where the page surface itself is pure black.
+  final roles = palette.roles;
+  final panel = Color(roles.primaryPalette.tone(roles.isDark ? 19 : 92));
+  final neutral = Color(roles.neutralPalette.tone(roles.isDark ? 10 : 94));
   return (
     accent: Color(seeds.first),
-    scheme: contrast
-        ? scheme.copyWith(
-            surface: Colors.black,
-            surfaceDim: Colors.black,
-            surfaceContainerLowest: Colors.black,
-            surfaceContainerLow: Colors.black,
-          )
-        : scheme,
-    stops: [
-      tone(vivid ? Color(seeds.first) : scheme.primary, dark ? 20 : 92),
-      tone(
-        vivid && seeds.length > 1 ? Color(seeds[1]) : scheme.tertiary,
-        dark ? 19 : 91,
-      ),
-      tone(
-        vivid
-            ? Color(seeds.length > 2 ? seeds[2] : seeds.first)
-            : scheme.secondary,
-        dark ? 12 : 96,
-      ),
-      tone(scheme.surface, dark ? 5 : 99),
-    ],
+    scheme: palette.scheme,
+    stops: palette.stops(third: seeds.length > 2 ? seeds[2] : null),
+    photo: (
+      seed: Color(roles.primaryPalette.tone(55)),
+      panel: panel,
+      toolbar: mixColor(neutral, panel, .60),
+    ),
   );
 }
 
@@ -168,7 +152,7 @@ class _Palettes {
     final prefs = context.dependOnInheritedWidgetOfExactType<Prefs>()?.notifier;
     final settings = (
       brightness: Theme.of(context).brightness,
-      style: variants[prefs?.get('style')] ?? DynamicSchemeVariant.fidelity,
+      style: prefs?.paletteStyle ?? PaletteStyle.cmf,
       contrast: prefs?.get('contrast') == true,
     );
     final key = (source, settings, fallback);
@@ -186,12 +170,15 @@ class _Palettes {
   }
 }
 
+Future<List<int>>? artworkSeeds(String? cover) {
+  final source = _Palettes.sourceUri(cover);
+  return source == null ? null : _Palettes.seedsFor(source);
+}
+
 /// artRipple uses the first quantized seed directly, without building a theme.
 Future<Color?> artworkInkColor(String url) async {
-  final source = _Palettes.sourceUri(url);
-  if (source == null) return null;
-  final seeds = await _Palettes.seedsFor(source);
-  return seeds.isEmpty ? null : Color(seeds.first);
+  final seeds = await artworkSeeds(url);
+  return seeds == null || seeds.isEmpty ? null : Color(seeds.first);
 }
 
 /// Resolve only the row under the pointer, the active menu or the playing song.
@@ -220,14 +207,26 @@ class CoverTheme extends StatelessWidget {
   const CoverTheme({
     super.key,
     required this.url,
-    required this.child,
+    required Widget this.child,
     this.surface = false,
     this.fallback,
-  });
+  }) : photoBuilder = null;
+
+  // An artist page uses the picture as its surface theme. A profile takes
+  // only the toolbar and the edge of the photo from it.
+  const CoverTheme.photo({
+    super.key,
+    required this.url,
+    required this.photoBuilder,
+    this.surface = false,
+  }) : child = null,
+       fallback = null;
+
   final String? url;
   final bool surface;
   final String? fallback;
-  final Widget child;
+  final Widget? child;
+  final Widget Function(BuildContext, PhotoColors?)? photoBuilder;
   @override
   Widget build(BuildContext context) {
     final future = _Palettes.from(context, url ?? fallback, fallback: fallback);
@@ -236,9 +235,25 @@ class CoverTheme extends StatelessWidget {
     return FutureBuilder(
       future: future,
       builder: (context, snapshot) {
-        final scheme = future == null ? null : snapshot.data?.scheme;
+        final colors = future == null ? null : snapshot.data;
+        final scheme = colors?.scheme;
+        final content =
+            child ??
+            Builder(
+              builder: (context) => photoBuilder!(context, colors?.photo),
+            );
+        if (photoBuilder != null && !surface) return content;
         return AnimatedTheme(
-          data: scheme == null ? base : base.copyWith(colorScheme: scheme),
+          data: scheme == null
+              ? base
+              : base.copyWith(
+                  colorScheme: scheme,
+                  textTheme: base.textTheme.apply(
+                    bodyColor: scheme.onSurface,
+                    displayColor: scheme.onSurface,
+                  ),
+                  iconTheme: base.iconTheme.copyWith(color: scheme.onSurface),
+                ),
           duration: reduced ? Duration.zero : const Duration(milliseconds: 320),
           curve: Curves.easeOutCubic,
           child: surface
@@ -247,51 +262,84 @@ class CoverTheme extends StatelessWidget {
                   animationDuration: reduced
                       ? Duration.zero
                       : const Duration(milliseconds: 320),
-                  child: child,
+                  child: content,
                 )
-              : child,
+              : content,
         );
       },
     );
   }
 }
 
-class ArtworkSurface extends StatelessWidget {
-  const ArtworkSurface({
+List<Color> _baseStops(BuildContext context) {
+  final prefs = Prefs.of(context);
+  final preset = prefs.appPalette;
+  return IeyPalette(
+    prefs.themeSeed,
+    prefs.paletteStyle,
+    Theme.of(context).brightness,
+    second: preset?.second,
+  ).stops(third: preset?.third);
+}
+
+/// Shell.kt places a single layer behind the rail, toolbar and content. It
+/// uses the selected theme even while a different song or artist is showing.
+class WorkspaceFlow extends StatelessWidget {
+  const WorkspaceFlow({
     super.key,
-    required this.url,
+    required this.enabled,
+    required this.moving,
     required this.child,
-    this.playing = false,
   });
+  final bool enabled, moving;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      if (enabled)
+        RepaintBoundary(
+          child: _Mesh(stops: _baseStops(context), playing: moving),
+        ),
+      child,
+    ],
+  );
+}
+
+/// PlayerState.playbackPalette uses the selected theme until the cover has
+/// actually been sampled. PureTheme uses a solid surface.
+class ArtworkSurface extends StatelessWidget {
+  const ArtworkSurface({super.key, required this.url, required this.playing});
   final String? url;
   final bool playing;
-  final Widget child;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final surface = Theme.of(context).colorScheme.surface;
+    if (Prefs.of(context).get('ambient') == 0) {
+      return ColoredBox(color: surface);
+    }
     final future = _Palettes.from(context, url);
     return FutureBuilder(
       future: future,
-      builder: (_, snapshot) {
-        final palette = future == null ? null : snapshot.data;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: scheme.surface),
-            if (palette != null)
-              RepaintBoundary(
-                child: _Mesh(stops: palette.stops, playing: playing),
-              ),
-            child,
-          ],
+      builder: (context, snapshot) {
+        final colors = future == null ? null : snapshot.data;
+        return ColoredBox(
+          color: surface,
+          child: RepaintBoundary(
+            child: _Mesh(
+              stops: colors?.stops ?? _baseStops(context),
+              playing: playing,
+            ),
+          ),
         );
       },
     );
   }
 }
 
-/// Ambient.kt. The mesh has its own repaint boundary and wakes only while
-/// music is playing. Palette transitions run on the display clock.
+/// Ambient.kt. Only the mesh repaints between palette transitions.
 class _Mesh extends StatefulWidget {
   const _Mesh({required this.stops, required this.playing});
   final List<Color> stops;
@@ -344,7 +392,7 @@ class _MeshState extends State<_Mesh>
   @override
   void didUpdateWidget(_Mesh old) {
     super.didUpdateWidget(old);
-    if (old.stops != widget.stops) {
+    if (!listEquals(old.stops, widget.stops)) {
       from = _lerpStops(from, old.stops, mix.value);
       if (reduced) {
         mix.value = 1;
@@ -390,7 +438,7 @@ class _MeshState extends State<_Mesh>
 List<Color> _lerpStops(List<Color> start, List<Color> end, double t) {
   if (t >= 1) return end;
   final f = Curves.easeInOutCubic.transform(t);
-  return [for (int i = 0; i < 4; i++) Color.lerp(start[i], end[i], f)!];
+  return [for (int i = 0; i < 4; i++) mixColor(start[i], end[i], f)];
 }
 
 class _MeshPainter extends CustomPainter {

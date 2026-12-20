@@ -12,6 +12,7 @@ import '../core/preferences.dart';
 import 'actions.dart';
 import 'art_ink.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'library.dart';
 import 'login.dart';
 import 'moving_label.dart';
@@ -157,7 +158,7 @@ class _DailyCard extends StatelessWidget {
                   child: SizedBox.square(
                     dimension: 32,
                     child: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      playing ? Glyph.pause : Glyph.play,
                       size: 18,
                       color: colors.onTertiary,
                     ),

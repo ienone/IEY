@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/catalog.dart';
 import '../core/player.dart';
+import 'glyph.dart';
 import 'track_row.dart';
 import '../core/preferences.dart';
 import 'design.dart';
@@ -47,12 +48,11 @@ class ListeningPane extends StatelessWidget {
     final active = w.player.track;
     final settings = Prefs.of(context);
     final tabs = {
-      'queue': ('队列', Icons.queue_music_rounded),
-      if (active != null) 'lyrics': ('歌词', Icons.lyrics_outlined),
-      if (song?.id != null)
-        'comments': ('评论', Icons.chat_bubble_outline_rounded),
-      if (w.session.id != null) 'room': ('一起听', Icons.headphones_rounded),
-      if (song != null) 'details': ('详情', Icons.info_outline_rounded),
+      'queue': ('队列', Glyph.queue),
+      if (active != null) 'lyrics': ('歌词', Glyph.lyrics),
+      if (song?.id != null) 'comments': ('评论', Glyph.comment),
+      if (w.session.id != null) 'room': ('一起听', Glyph.together),
+      if (song != null) 'details': ('详情', Glyph.info),
     };
     final page = Destination(selected, song?.title ?? '', {'id': song?.id});
     final content = switch (selected) {
@@ -134,19 +134,19 @@ class ListeningPane extends StatelessWidget {
               if (pinned)
                 ActionButton(
                   tooltip: '取消固定',
-                  icon: const Icon(Icons.push_pin_rounded),
+                  icon: const Icon(Glyph.unpin),
                   onPressed: () => settings.set('pinPanel', false),
                 )
               else
                 QuietIconButton(
                   tooltip: '固定侧栏',
-                  icon: const Icon(Icons.push_pin_outlined),
+                  icon: const Icon(Glyph.pin),
                   onPressed: () => settings.set('pinPanel', true),
                 ),
             QuietIconButton(
               tooltip: selected == 'queue' && !pinned ? '关闭队列' : '关闭侧栏',
               onPressed: close,
-              icon: const Icon(Icons.close_rounded),
+              icon: const Icon(Glyph.close),
             ),
           ],
         ),

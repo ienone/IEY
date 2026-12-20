@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/browse.dart';
 import '../core/native.dart';
 import '../core/preferences.dart';
+import 'color_mix.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'action_button.dart';
 import 'art_ink.dart';
@@ -118,7 +120,6 @@ class _Sidebar extends StatelessWidget {
     final scale = math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
     final scrollAll =
         MediaQuery.sizeOf(context).height - railHeader < 560 * scale;
-    final reduced = MediaQuery.disableAnimationsOf(context);
     Widget link(
       String text,
       IconData icon,
@@ -130,9 +131,9 @@ class _Sidebar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, icon) in const [
-          (Icons.home_outlined, Icons.home_rounded),
-          (Icons.explore_outlined, Icons.explore_rounded),
-          (Icons.person_outline_rounded, Icons.person_rounded),
+          (Glyph.homeOutline, Glyph.home),
+          (Glyph.discoverOutline, Glyph.discover),
+          (Glyph.profileOutline, Glyph.profile),
         ].indexed)
           link(
             roots[i].title,
@@ -144,8 +145,8 @@ class _Sidebar extends StatelessWidget {
         if (guest)
           link(
             roots.last.title,
-            Icons.queue_music_outlined,
-            Icons.queue_music_rounded,
+            Glyph.queue,
+            Glyph.queue,
             selected == 'queue',
             () => w.visit(roots.last),
           ),
@@ -154,8 +155,8 @@ class _Sidebar extends StatelessWidget {
             opacity: 1 - 2 * progress,
             child: link(
               '歌单',
-              Icons.library_music_outlined,
-              Icons.library_music_rounded,
+              Glyph.playlistOutline,
+              Glyph.playlist,
               onList,
               () => guest
                   ? w.go('recommended', '推荐歌单')
@@ -190,15 +191,10 @@ class _Sidebar extends StatelessWidget {
           child: Opacity(
             opacity: 2 * progress - 1,
             child: Material(
-              animationDuration: reduced
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
+              animationDuration: Duration.zero,
               borderRadius: radius,
               color: active
-                  ? Color.alphaBlend(
-                      c.primary.withValues(alpha: .12),
-                      c.surfaceContainerLow,
-                    )
+                  ? selectionSurface(c.surfaceContainerLow, c.primary)
                   : Colors.transparent,
               child: ArtInk(
                 artworkUrl: item['cover'],
@@ -227,9 +223,7 @@ class _Sidebar extends StatelessWidget {
                           item['title'],
                           maxLines: 2,
                           hoverOnly: true,
-                          style: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: theme.textTheme.labelLarge,
                         ),
                       ),
                     ],
@@ -304,8 +298,8 @@ class _Sidebar extends StatelessWidget {
             const SizedBox(height: 8),
             link(
               '设置',
-              Icons.settings_outlined,
-              Icons.settings_rounded,
+              Glyph.settingsOutline,
+              Glyph.settings,
               selected == 'settings',
               () => w.go('settings', '设置'),
             ),
@@ -339,7 +333,7 @@ class _RailLink extends StatelessWidget {
       t.textTheme.labelMedium,
       t.textTheme.labelLarge,
       progress,
-    )!.copyWith(color: color, fontWeight: FontWeight.w600);
+    )!.copyWith(color: color);
     final lineHeight =
         MediaQuery.textScalerOf(context).scale(line.fontSize!) *
         (line.height ?? 1.4);
@@ -352,15 +346,14 @@ class _RailLink extends StatelessWidget {
     final across = math.min(1.0, progress * 2),
         lift = math.max(0.0, progress * 2 - 1);
     final radius = BorderRadius.circular(28);
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 165);
     return Semantics(
       selected: active,
       inMutuallyExclusiveGroup: true,
       child: Material(
         color: active ? c.secondaryContainer : Colors.transparent,
-        animationDuration: duration,
+        // Shell.kt applies selection immediately. Only the rail's width
+        // and pointer indication animate.
+        animationDuration: Duration.zero,
         borderRadius: radius,
         child: IeyInk(
           onTap: onTap,
@@ -374,15 +367,7 @@ class _RailLink extends StatelessWidget {
                   top: lerpDouble(6, (height - 24) / 2, lift),
                   width: 24,
                   height: 24,
-                  child: AnimatedSwitcher(
-                    duration: duration,
-                    child: Icon(
-                      active ? filled : icon,
-                      key: ValueKey(active),
-                      size: 24,
-                      color: color,
-                    ),
-                  ),
+                  child: Icon(active ? filled : icon, size: 24, color: color),
                 ),
                 Positioned(
                   left: lerpDouble(28, 52, across),
@@ -447,8 +432,9 @@ class HistoryControls extends StatelessWidget {
           left: Radius.circular(previous ? 24 : 8),
           right: Radius.circular(previous ? 8 : 24),
         ),
-        icon: Icon(
-          previous ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+        icon: Transform.flip(
+          flipX: !previous,
+          child: const Icon(Glyph.back, size: 22),
         ),
       ),
     );

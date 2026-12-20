@@ -5,6 +5,7 @@ import '../core/catalog.dart';
 import '../core/native.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'library.dart';
 import 'search.dart';
 import 'shelf.dart';
@@ -86,7 +87,7 @@ class _FeedState extends State<Feed> {
               QuietIconButton(
                 tooltip: '复制歌曲链接',
                 onPressed: () => copyLink(context, 'song', visit.args['id']),
-                icon: const Icon(Icons.link_rounded),
+                icon: const Icon(Glyph.link),
               ),
             if (kind == 'fm' || kind == 'smart')
               QuietIconButton(
@@ -176,7 +177,7 @@ class SongGroupPage extends StatelessWidget {
                 QuietIconButton(
                   tooltip: '复制歌曲链接',
                   onPressed: () => copyLink(context, 'song', song.id!),
-                  icon: const Icon(Icons.link_rounded),
+                  icon: const Icon(Glyph.link),
                 ),
             ],
           ),

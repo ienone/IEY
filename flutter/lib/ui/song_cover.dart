@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
+import 'glyph.dart';
 import 'iey_ink.dart';
 
 class SongCover extends StatefulWidget {
@@ -51,9 +52,7 @@ class _CoverState extends State<SongCover> {
                       color: Colors.black.withValues(alpha: .55),
                       child: Center(
                         child: Icon(
-                          widget.playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
+                          widget.playing ? Glyph.pause : Glyph.play,
                           color: Colors.white,
                           size: 23,
                         ),

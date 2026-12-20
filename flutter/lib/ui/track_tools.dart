@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/track_view.dart';
+import 'glyph.dart';
 import 'workspace.dart';
 import 'action_button.dart';
 import 'iey_menu.dart';
@@ -74,14 +75,14 @@ class _ToolsState extends State<TrackTools> {
               hintText: widget.hint,
               prefixIcon: QuietIconButton(
                 tooltip: widget.exitLabel,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const Icon(Glyph.back),
                 onPressed: widget.close,
               ),
               suffixIcon: input.text.isEmpty
                   ? null
                   : QuietIconButton(
                       tooltip: '清除搜索词',
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(Glyph.close),
                       onPressed: () {
                         input.clear();
                         change('');
@@ -131,7 +132,7 @@ class TrackSortMenu extends StatelessWidget {
       builder: (_, menu, _) {
         final toggle = menu.isOpen ? menu.close : menu.open;
         final hint = label(view.order);
-        const icon = Icon(Icons.sort_rounded);
+        const icon = Icon(Glyph.sort);
         return original == null && view.order != TrackOrder.original
             ? ActionButton(tooltip: hint, icon: icon, onPressed: toggle)
             : QuietIconButton(tooltip: hint, icon: icon, onPressed: toggle);
@@ -168,10 +169,7 @@ class CollectionPlayback extends StatelessWidget {
         ? '播放结果'
         : startLabel;
     final colors = Theme.of(context).colorScheme;
-    final icon = Icon(
-      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-      size: 22,
-    );
+    final icon = Icon(playing ? Glyph.pause : Glyph.play, size: 22);
     final textWidth =
         MediaQuery.textScalerOf(context).scale(14) *
         startLabel.length.clamp(4, 8);
@@ -218,7 +216,7 @@ class CollectionPlayback extends StatelessWidget {
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.shuffle_rounded, size: 22),
+                : const Icon(Glyph.shuffle, size: 22),
           ),
       ],
     );

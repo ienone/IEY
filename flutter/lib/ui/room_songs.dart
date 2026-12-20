@@ -4,6 +4,7 @@ import '../core/inbox.dart';
 import '../core/multi.dart';
 import '../core/native.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'moving_label.dart';
 import 'shelf.dart';
 import 'workspace.dart';
@@ -62,8 +63,8 @@ class RoomVote extends StatelessWidget {
                   queue
                       ? Icons.arrow_upward_rounded
                       : voted
-                      ? Icons.thumb_up_rounded
-                      : Icons.thumb_up_outlined,
+                      ? Glyph.thumb
+                      : Glyph.thumbOutline,
                   color: color,
                   size: 21,
                 ),
@@ -121,12 +122,7 @@ class _RoomSongsState extends State<RoomSongs> {
                   ),
                   TextButton.icon(
                     onPressed: () => setState(() => history = !history),
-                    icon: Icon(
-                      history
-                          ? Icons.queue_music_rounded
-                          : Icons.history_rounded,
-                      size: 18,
-                    ),
+                    icon: Icon(history ? Glyph.queue : Glyph.history, size: 18),
                     label: Text(history ? '回到待播' : '已播'),
                   ),
                 ],
@@ -200,7 +196,7 @@ class _RoomSongsState extends State<RoomSongs> {
                                       onPressed: m.busy || m.voting(item)
                                           ? null
                                           : () => m.operate(7, item),
-                                      icon: const Icon(Icons.close_rounded),
+                                      icon: const Icon(Glyph.close),
                                     ),
                                 ],
                               ],

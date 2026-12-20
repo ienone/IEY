@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'iey_menu.dart';
 
 import 'iey_ink.dart';
@@ -101,7 +102,7 @@ class _EmoticonState extends State<EmoticonButton> {
         onPressed: enabled
             ? (controller.isOpen ? controller.close : controller.open)
             : null,
-        icon: const Icon(Icons.mood_rounded, size: 22),
+        icon: const Icon(Glyph.mood, size: 22),
       ),
       menuChildren: [
         SizedBox(
