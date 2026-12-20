@@ -369,13 +369,15 @@ class _TrackListState extends State<TrackList> {
                                 key: scroll.rowsKey,
                                 itemCount: rows.length,
                                 itemBuilder: (_, i) {
-                                  final day = dates[rows[i].id];
+                                  final day = dates[rows[i].historyId];
                                   final first =
                                       i == 0 ||
-                                      dated && day != dates[rows[i - 1].id];
+                                      dated &&
+                                          day != dates[rows[i - 1].historyId];
                                   final end =
                                       i == rows.length - 1 ||
-                                      dated && day != dates[rows[i + 1].id];
+                                      dated &&
+                                          day != dates[rows[i + 1].historyId];
                                   final row = TrackRow(
                                     rows,
                                     i,

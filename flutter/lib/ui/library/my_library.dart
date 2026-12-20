@@ -124,7 +124,9 @@ class _CollectionState extends State<Collection> {
     final profile = s.profile, guest = profile == null;
     final t = Theme.of(context), c = t.colorScheme;
     final prefs = Prefs.of(context);
-    final recent = guest ? prefs.mergedRecent(const []) : const <Track>[];
+    final recent = guest
+        ? prefs.plays.merge(const [], w.local).songs
+        : const <Track>[];
     return LayoutBuilder(
       builder: (context, box) {
         final gap = box.maxWidth >= 930 ? 16.0 : 24.0;

@@ -257,7 +257,7 @@ extension SettingControls on Preferences {
     String? detail,
   }) => SettingSwitch(
     title,
-    get(key) ?? fallback,
+    option(key, fallback),
     (v) => set(key, v),
     detail: detail,
   );
@@ -270,7 +270,9 @@ extension SettingControls on Preferences {
   }) => SettingMenu<T>(
     label,
     items,
-    get(key) ?? fallback ?? items.keys.first,
+    items.keys.where((value) => get(key) == value).firstOrNull ??
+        fallback ??
+        items.keys.first,
     (v) => set(key, v),
     detail: detail,
   );

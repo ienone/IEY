@@ -44,7 +44,8 @@ class _RecentMusicState extends State<RecentMusic> {
     return FutureBuilder(
       future: remote ??= w.session.recent(),
       builder: (context, snap) {
-        final entries = Prefs.of(context).history(snap.data ?? const []);
+        final entries = Prefs.of(context).plays
+            .merge(snap.data ?? const [], w.local);
         final rows = entries.songs;
         final empty = snap.hasError
             ? Notice('无法加载最近播放', action: '重试', onTap: refresh)

@@ -61,6 +61,24 @@ pub struct PlayStats {
     pub local_plays: i32,
     pub heard_seconds: i64,
 }
+impl PlayStats {
+    /// Resuming a known selection keeps its count. The first local play is
+    /// always credited, including a track restored from another source.
+    pub fn after_play(previous: Option<Self>, at: i64, resumed: bool) -> Self {
+        match previous {
+            Some(mut stats) => {
+                stats.local_plays = stats.local_plays.saturating_add(i32::from(!resumed));
+                stats
+            }
+            None => Self {
+                first_local_play_ms: at,
+                local_plays: 1,
+                heard_seconds: 0,
+            },
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayEvent {
@@ -152,7 +170,7 @@ impl Journal {
             if !seen.insert(p.track.id) {
                 continue;
             }
-            if self.plays.len() < 100 {
+            if self.plays.len() < crate::history::RECENT_LIMIT {
                 self.older.remove(&p.track.id);
                 self.plays.push(p);
             } else if let Some(stats) = p.stats() {
@@ -164,14 +182,12 @@ impl Journal {
         if !self.enabled {
             return;
         }
-        let prior = self.stats(track.id);
+        let stats = PlayStats::after_play(self.stats(track.id), at, resumed);
         let event = PlayEvent {
             played_at_ms: Some(at),
-            first_local_play_ms: Some(prior.as_ref().map_or(at, |v| v.first_local_play_ms)),
-            local_plays: prior
-                .as_ref()
-                .map_or(1, |v| v.local_plays.saturating_add(i32::from(!resumed))),
-            heard_seconds: prior.map_or(0, |v| v.heard_seconds),
+            first_local_play_ms: Some(stats.first_local_play_ms),
+            local_plays: stats.local_plays,
+            heard_seconds: stats.heard_seconds,
             track,
         };
         self.merge(vec![event], false);

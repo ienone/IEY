@@ -126,15 +126,15 @@ class WorkspacePage extends StatelessWidget {
       case 'recent':
         return const RecentMusic();
       case 'local_history':
-        final data = prefs.history(const []);
-        final counts = {
-          for (final item in prefs.recent) item['id']: item['count'],
-        };
+        final data = prefs.plays.merge(const [], local);
         return TrackList(
           title: page.title,
           rows: data.songs,
           days: data.days,
-          labels: [for (final t in data.songs) '${counts[t.id] ?? 1} 次'],
+          labels: [
+            for (final t in data.songs)
+              '${prefs.plays.stats(t.historyId)?.count ?? 1} 次',
+          ],
           player: player,
           empty: const Notice('暂无本机播放记录'),
         );

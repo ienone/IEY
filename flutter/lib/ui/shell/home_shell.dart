@@ -165,7 +165,7 @@ class _HomeState extends State<Home> {
     player.addListener(trackChanged);
     player.onPlayed = widget.prefs.record;
     player.listened = (delta) =>
-        widget.prefs.listened(delta, songId: player.track?.id);
+        widget.prefs.listened(delta, songId: player.track?.historyId);
     player.syncListening = () => widget.prefs.get('sync') == true;
     player.onReport = (report) {
       if (session.id != report.owner) return;

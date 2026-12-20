@@ -88,6 +88,7 @@ pub fn execute(dir: &Path, action: Action) -> Result<Value, BridgeError> {
             let song = entry.song;
             // Keep the web song ID empty so local files never become service requests.
             json!({
+                "deviceId": song.id,
                 "path": entry.location,
                 "title": song.name,
                 "artist": song.artists.first(),
@@ -139,6 +140,7 @@ mod tests {
         assert_eq!(songs[0]["duration"], 1000);
         assert_eq!(songs, &execute(&dir, Action::Read).unwrap()["tracks"]);
         let id = library::device_id(&location);
+        assert_eq!(songs[0]["deviceId"], id);
         assert_eq!(library::read(&dir).unwrap()[0].song.id, id);
         assert_eq!(
             execute(&dir, Action::Forget { path: location }).unwrap()["tracks"],

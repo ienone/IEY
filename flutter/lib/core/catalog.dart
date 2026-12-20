@@ -15,12 +15,17 @@ class Track {
     this.albumId,
     this.cover,
     this.id,
+    this.deviceId,
     this.path,
     this.duration = 0,
   });
   final String title, artist, album;
   final String? cover, path;
   final int? id, artistId, albumId;
+  // A device ID is local to this library. It must never be used for service
+  // requests, cloud reports or invitations to listen together.
+  final int? deviceId;
+  int? get historyId => deviceId ?? id;
   final int duration;
   final List<Json> artistRefs;
   List<Json> get artists => artistRefs.isNotEmpty
@@ -33,6 +38,7 @@ class Track {
   Json toJson() => {
     'id': id,
     if (path != null) 'path': path,
+    if (deviceId != null) 'deviceId': deviceId,
     if (cloud) 'cloud': true,
     'title': title,
     'artist': artist,
@@ -46,6 +52,7 @@ class Track {
   factory Track.online(Json song) => Track(
     title: song['title'],
     path: song['path'],
+    deviceId: song['deviceId'],
     cloud: song['cloud'] == true,
     artist: song['artist'],
     album: song['album'],
@@ -63,6 +70,7 @@ class Track {
     cover: data['cover'] as String?,
     duration: data['duration'] as int,
     path: data['path'] as String,
+    deviceId: data['deviceId'] as int?,
   );
   factory Track.fromPath(String path) => Track(
     title: XFile(path).name.replaceFirst(RegExp(r'\.[^.]+$'), ''),

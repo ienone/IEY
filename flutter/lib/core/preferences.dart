@@ -6,9 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'catalog.dart';
 import 'desktop_platform.dart';
+import 'listening_history.dart';
 import 'native.dart';
-
-typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 
 class Preferences extends ChangeNotifier {
   Preferences(this.persistent, {DesktopPlatform? platform})
@@ -17,34 +16,46 @@ class Preferences extends ChangeNotifier {
   static const defaultImageCache = 24 * 1024 * 1024;
   static const defaultDiskCache = 256000000;
   final bool persistent;
-  Json data = {};
+  Json _data = {};
   int? _owner;
   int? get owner => _owner;
   set owner(int? next) {
     if (next == _owner) return;
     _partMs = 0;
     _owner = next;
+    _history = null;
   }
 
   final statistics = ValueNotifier<int>(0);
   Timer? _flush;
   int _partMs = 0;
-  int seconds(DateTime day) =>
-      own('days')?[day.toIso8601String().split('T').first] ?? 0;
+  Json? get _days => switch (own('days')) {
+    final Json days => days,
+    _ => null,
+  };
+
+  Iterable<DateTime> get listeningDays =>
+      _days?.keys.map(DateTime.tryParse).whereType<DateTime>() ?? const [];
+
+  int seconds(DateTime day) {
+    final value = _days?[day.toIso8601String().split('T').first];
+    return value is int ? value : 0;
+  }
+
   void listened(int delta, {int? songId}) {
-    if (get('record') == false) return;
-    if (songId != null && recent.firstOrNull?['id'] == songId) {
-      final entry = recent.first;
-      entry['heardMs'] = (entry['heardMs'] ?? 0) + delta;
-    }
+    if (get('record') == false || delta <= 0) return;
+    final credited = songId != null && plays.credit(songId, delta);
     _partMs += delta;
-    if (_partMs < 1000) return;
-    final day = DateTime.now();
-    final key = day.toIso8601String().split('T').first;
-    final days =
-        data.putIfAbsent('${_prefix}days', () => <String, dynamic>{}) as Json;
-    days[key] = (days[key] ?? 0) + _partMs ~/ 1000;
-    _partMs %= 1000;
+    if (_partMs >= 1000) {
+      final day = DateTime.now();
+      final key = day.toIso8601String().split('T').first;
+      final days = _days ?? <String, dynamic>{};
+      days[key] = seconds(day) + _partMs ~/ 1000;
+      _data['${_prefix}days'] = days;
+      _partMs %= 1000;
+    } else if (!credited) {
+      return;
+    }
     _flush ??= Timer(const Duration(seconds: 10), () {
       _flush = null;
       statistics.value++;
@@ -55,7 +66,7 @@ class Preferences extends ChangeNotifier {
   bool _closed = false;
   String get _prefix => 'user.${owner ?? "guest"}.';
   int index(String key, int length, [int fallback = 0]) {
-    final value = data[key];
+    final value = _data[key];
     return value is int && value >= 0 && value < length ? value : fallback;
   }
 
@@ -71,22 +82,28 @@ class Preferences extends ChangeNotifier {
   int get alignment => index('align', 3, 1);
   ThemeMode get themeMode =>
       ThemeMode.values[index('mode', ThemeMode.values.length)];
-  double get lyricScale => switch (data['size']) {
+  double get lyricScale => switch (_data['size']) {
     .84 => .84,
     1.24 => 1.24,
     _ => 1,
   };
-  dynamic get(String key) => data[key];
-  dynamic own(String key) => get('$_prefix$key');
-  void set(String key, dynamic value) {
-    data[key] = value;
+  Object? get(String key) => _data[key];
+  Object? own(String key) => get('$_prefix$key');
+  T option<T extends Object>(String key, T fallback) {
+    final value = get(key);
+    return value is T ? value : fallback;
+  }
+
+  void set(String key, Object? value) => update({key: value});
+  void update(Map<String, Object?> fields) {
+    _data.addAll(fields);
     notifyListeners();
     _persist();
   }
 
   Future<void>? _writing;
   void _persist() {
-    if (persistent) _writing = _write(jsonEncode(data));
+    if (persistent) _writing = _write(jsonEncode(_data));
   }
 
   Future<void> _write(String json) async {
@@ -107,7 +124,7 @@ class Preferences extends ChangeNotifier {
     await _writing;
   }
 
-  void save(String key, dynamic value) => set('$_prefix$key', value);
+  void save(String key, Object? value) => set('$_prefix$key', value);
   Future<void> load() async {
     if (!persistent) return;
     try {
@@ -115,7 +132,8 @@ class Preferences extends ChangeNotifier {
       if (raw == null || _closed) return;
       final stored = jsonDecode(raw);
       if (stored is! Json) return;
-      data = stored;
+      _history = null;
+      _data = stored;
       notifyListeners();
     } on PlatformException catch (e) {
       debugPrint('无法读取偏好设置 (${e.code})');
@@ -135,78 +153,52 @@ class Preferences extends ChangeNotifier {
     'settings': '播放器显示',
   };
   static const defaultTools = ['favorite', 'queue', 'comments'];
-  List<String> get playerTools =>
-      (get('tools') as List? ?? defaultTools).cast<String>();
-  List<String> get terms => (own('terms') as List? ?? []).cast<String>();
+  List<String> get playerTools => switch (get('tools')) {
+    final List values =>
+      values.whereType<String>().where(tools.containsKey).toSet().toList(),
+    _ => defaultTools,
+  };
+
+  List<String> get terms => switch (own('terms')) {
+    final List values => values.whereType<String>().toList(),
+    _ => const [],
+  };
   void remember(String term) {
     if (get('storeSearch') != false) {
-      save('terms', [term, ...terms.where((s) => s != term).take(19)]);
+      save('terms', searchHistory(terms, term));
     }
   }
 
-  List<int> get pins => (own('pins') as List? ?? []).cast<int>();
+  List<int> get pins => switch (own('pins')) {
+    final List values => values.whereType<int>().toList(),
+    _ => const [],
+  };
   void pin(int id) =>
       save('pins', pins.contains(id) ? ([...pins]..remove(id)) : [id, ...pins]);
-  List<Json> get recent => (own('recent') as List? ?? []).cast<Json>();
-  // Merge both sources by time. Prefer local metadata on a tie
-  // and preserve the service's order when timestamps are missing.
-  List<Track> mergedRecent(List<Json> remote) => history(remote).songs;
-
-  PlayHistory? _lastHistory;
-  List? _lastLocal;
-  List<Json>? _lastRemote;
-  PlayHistory history(List<Json> remote) {
-    final local = own('recent') as List?;
-    if (identical(local, _lastLocal) &&
-        identical(remote, _lastRemote) &&
-        _lastHistory != null) {
-      return _lastHistory!;
-    }
-    _lastLocal = local;
-    _lastRemote = remote;
-    final entries = [...recent, ...remote].indexed.toList();
-    int time(Json e) => e['at'] ?? 0;
-    entries.sort((a, b) {
-      final order = time(b.$2).compareTo(time(a.$2));
-      return order != 0 ? order : a.$1.compareTo(b.$1);
-    });
-    final seen = <int>{}, songs = <Track>[], days = <int, DateTime>{};
-    for (final (_, item) in entries) {
-      final id = item['id'] as int;
-      if (!seen.add(id)) continue;
-      songs.add(Track.online(item));
-      if (time(item) > 0) {
-        final played = DateTime.fromMillisecondsSinceEpoch(time(item));
-        days[id] = DateTime(played.year, played.month, played.day);
-      }
-    }
-    return _lastHistory = (songs: songs, days: days);
-  }
+  ListeningHistory? _history;
+  ListeningHistory get plays =>
+      _history ??= ListeningHistory(own('recent'), own('older'));
 
   void record(Track song) {
-    if (get('record') == false || song.id == null) return;
-    final previous = recent.where((e) => e['id'] == song.id).firstOrNull;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final entry = <String, dynamic>{
-      ...song.toJson(),
-      'count': (previous?['count'] ?? 0) + 1,
-      'at': now,
-      if (previous == null)
-        'firstAt': now
-      else if (previous['firstAt'] != null)
-        'firstAt': previous['firstAt']
-      else if (previous['count'] == 1 && previous['at'] != null)
-        'firstAt': previous['at'],
-      'heardMs': previous?['heardMs'] ?? 0,
-    };
-    save('recent', [
-      entry,
-      ...recent.where((e) => e['id'] != song.id).take(99),
-    ]);
+    if (get('record') == false || song.historyId == null) return;
+    plays.record(song, DateTime.now().millisecondsSinceEpoch);
+    _data['${_prefix}older'] = plays.archive;
+    save('recent', plays.recent);
   }
 
-  int offset(Track song) => own('offset.${song.id ?? song.path}') ?? 0;
-  void adjust(Track song, int ms) => save('offset.${song.id ?? song.path}', ms);
+  void clearHistory() {
+    _history = null;
+    _data.remove('${_prefix}older');
+    save('recent', <Json>[]);
+  }
+
+  int offset(Track song) {
+    final value = own('offset.${song.historyId ?? song.path}');
+    return value is int ? value : 0;
+  }
+
+  void adjust(Track song, int ms) =>
+      save('offset.${song.historyId ?? song.path}', ms);
   @override
   void dispose() {
     _flush?.cancel();

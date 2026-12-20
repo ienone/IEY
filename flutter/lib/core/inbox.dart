@@ -82,7 +82,13 @@ class MessagePage {
 /// retain the 14 most recently used pages.
 class Mailbox extends ChangeNotifier {
   Mailbox(this.session, this.prefs, this._active)
-    : _marks = Map<String, dynamic>.from(prefs.own('inbox') ?? const {}) {
+    : _marks = switch (prefs.own('inbox')) {
+        final Json marks => {
+          for (final e in marks.entries)
+            if (e.value is int) e.key: e.value,
+        },
+        _ => {},
+      } {
     if (_active) _watch();
   }
   final Session session;

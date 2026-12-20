@@ -69,7 +69,8 @@ class RoomPickerState extends State<RoomPicker> {
     quick = const [];
     final recent = await w.session.recent().catchError((_) => const <Json>[]);
     if (!mounted) return;
-    final history = prefs.mergedRecent(recent);
+    // Only service tracks can be added to a room.
+    final history = prefs.plays.merge(recent, const []).songs;
     final daily = await w.daily
         ?.read()
         .then((d) => d.songs)

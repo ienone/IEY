@@ -320,7 +320,9 @@ class _History extends StatelessWidget {
   Widget build(BuildContext context) => FutureBuilder(
     future: Workspace.of(context).session.recent(),
     builder: (context, snap) {
-      final songs = Prefs.of(context).mergedRecent(snap.data ?? const []);
+      final songs = Prefs.of(context).plays
+          .merge(snap.data ?? const [], Workspace.of(context).local)
+          .songs;
       if (songs.isEmpty) {
         return snap.connectionState == ConnectionState.done
             ? const Notice('暂无播放记录')

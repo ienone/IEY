@@ -48,7 +48,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
     final light = scheme(style, Brightness.light),
         dark = scheme(style, Brightness.dark);
     Widget mode(int index, String label) {
-      final active = (p.get('mode') ?? 0) == index;
+      final active = p.themeMode.index == index;
       final radius = BorderRadius.circular(16);
       return Expanded(
         child: Semantics(
@@ -100,7 +100,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
       final title = item?.label ?? '自定义颜色';
       final active = item == preset;
       final colors = custom ? null : scheme(style, t.brightness, item);
-      final background = Color(p.get('customSeed') ?? seed);
+      final background = Color(p.option('customSeed', seed));
       return SizedBox(
         width: width,
         height: 52,
@@ -114,8 +114,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
               onTap: () {
                 setState(() => picking = custom && !picking);
                 if (!custom) {
-                  p.data['useCustom'] = false;
-                  p.set('seed', item.seed);
+                  p.update({'useCustom': false, 'seed': item.seed});
                 }
               },
               child: Center(
@@ -321,7 +320,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
               ExpandingContent(
                 child: picking
                     ? _CustomPicker(
-                        start: Color(p.get('customSeed') ?? seed),
+                        start: Color(p.option('customSeed', seed)),
                         close: () => setState(() => picking = false),
                       )
                     : const SizedBox.shrink(),
@@ -540,9 +539,11 @@ class _PickerState extends State<_CustomPicker> {
               ? null
               : () {
                   final seed = hsv.toColor().toARGB32();
-                  prefs.data['customSeed'] = seed;
-                  prefs.data['useCustom'] = true;
-                  prefs.set('seed', seed);
+                  prefs.update({
+                    'customSeed': seed,
+                    'useCustom': true,
+                    'seed': seed,
+                  });
                   widget.close();
                 },
           child: const Text('应用'),

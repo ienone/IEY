@@ -37,12 +37,12 @@ void main() {
       ..adjust(track, -100)
       ..pin(33);
     expect(p.terms, ['a', 'b']);
-    expect(p.recent.single['count'], 2);
+    expect(p.plays.stats(track.id)?.count, 2);
     p.owner = 2;
     expect(p.offset(track), 0);
     expect(p.pins, isEmpty);
     expect(p.terms, isEmpty);
-    expect(p.recent, isEmpty);
+    expect(p.plays.recent, isEmpty);
     p.owner = 1;
     expect(p.pins, [33]);
     expect(p.offset(track), -100);

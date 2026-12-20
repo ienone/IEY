@@ -330,13 +330,10 @@ class _WeekState extends State<ListeningWeek> {
       state.date = date;
       state.selected = null;
     }
-    final stored = (prefs.own('days') as Map?)?.keys
-        .whereType<String>()
-        .map(DateTime.tryParse)
-        .whereType<DateTime>();
-    final earliest =
-        stored?.fold(monday, (a, b) => b.isBefore(a) ? _monday(b) : a) ??
-        monday;
+    final earliest = prefs.listeningDays.fold(
+      monday,
+      (a, b) => b.isBefore(a) ? _monday(b) : a,
+    );
     final older = earliest.isBefore(monday);
     final start = _after(monday, -state.ago * 7), end = _after(start, 6);
     final current = state.ago == 0;

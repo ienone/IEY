@@ -128,11 +128,9 @@ class _SongDetailsState extends State<SongDetails> {
         .where((a) => a['id'] != song.albumId)
         .take(4)
         .toList();
-    final recent = Prefs.of(context).recent
-        .where((e) => e['id'] == song.id)
-        .firstOrNull;
-    final heard = (recent?['heardMs'] as int? ?? 0) ~/ 1000;
-    final localTime = recent?['at'] as int? ?? 0;
+    final recent = Prefs.of(context).plays.stats(song.historyId);
+    final heard = (recent?.heardMs ?? 0) ~/ 1000;
+    final localTime = recent?.at ?? 0;
     final latest = localTime > (lastPlayed ?? 0) ? localTime : lastPlayed;
     final c = t.colorScheme;
     final quality = qualities.entries
@@ -280,8 +278,8 @@ class _SongDetailsState extends State<SongDetails> {
           }, lead: quality == null ? null : QualityLabel(quality)),
         ...group('我的播放统计', {
           if (plays != null) '云端播放': '$plays 次',
-          if (recent?['count'] case final int n) '本机播放': '$n 次',
-          if (recent?['firstAt'] case final int ms) '本机首次': date(ms),
+          if (recent?.count case final int n) '本机播放': '$n 次',
+          if (recent?.firstAt case final int ms) '本机首次': date(ms),
           if (heard > 0)
             '本机时长': heard < 60
                 ? '$heard 秒'

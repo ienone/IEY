@@ -210,11 +210,24 @@ void main() {
   });
   test('Invalid stored indices fall back to the existing defaults', () {
     final prefs = Preferences(false)
-      ..data = {'mode': 7, 'startup': -1, 'align': '1', 'size': false};
+      ..update({
+        'mode': 7,
+        'startup': -1,
+        'align': '1',
+        'size': false,
+        'tools': ['favorite', 4, 'unknown', 'favorite'],
+        'storeSearch': 'true',
+        'user.guest.days': 'wrong',
+        'user.guest.pins': [1, '2'],
+      });
     addTearDown(prefs.dispose);
     expect(prefs.themeMode, ThemeMode.system);
     expect(prefs.startup, 0);
     expect(prefs.alignment, 1);
     expect(prefs.lyricScale, 1);
+    expect(prefs.playerTools, ['favorite']);
+    expect(prefs.option('storeSearch', false), isFalse);
+    expect(prefs.pins, [1]);
+    expect(prefs.seconds(DateTime(2026)), 0);
   });
 }

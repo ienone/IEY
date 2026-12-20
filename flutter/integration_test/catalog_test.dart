@@ -274,6 +274,7 @@ void main() {
     expect(result.skipped, 1);
     final track = result.tracks.single;
     expect(track.id, isNull);
+    expect(track.historyId, greaterThanOrEqualTo(1 << 62));
     expect(track.title, '歌曲一');
     expect(track.artist, '测试歌手');
     expect(track.album, '本地专辑');
@@ -299,6 +300,7 @@ void main() {
     await restored.pick(folder: true);
     final next = restored.tracks.single;
     expect(next.title, '歌曲二');
+    expect(next.historyId, track.historyId);
     final nextImage = await indexedCover(artworkSource(next.cover)!, disk);
     expect(nextImage.path, isNot(image.path));
     expect(await nextImage.readAsBytes(), replacement);

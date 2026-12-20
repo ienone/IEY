@@ -16,41 +16,50 @@ class HistorySettings extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Prefs.of(context);
     final error = Theme.of(context).colorScheme.error;
-    Widget clear(String name, String detail, String description, String key) =>
-        SettingsRow(
-          name,
-          detail: detail,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              Icon(Glyph.discard, size: 18, color: error),
-              Text('清空', style: TextStyle(color: error)),
-            ],
-          ),
-          onTap: () async {
-            if (await confirm(context, '清空$name？', description) &&
-                context.mounted) {
-              p.save(key, []);
-            }
-          },
-        );
+    Widget clear(
+      String name,
+      String detail,
+      String description,
+      VoidCallback clearRecords,
+    ) => SettingsRow(
+      name,
+      detail: detail,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Icon(Glyph.discard, size: 18, color: error),
+          Text('清空', style: TextStyle(color: error)),
+        ],
+      ),
+      onTap: () async {
+        if (await confirm(context, '清空$name？', description) &&
+            context.mounted) {
+          clearRecords();
+        }
+      },
+    );
     return Column(
       children: [
         SettingsGroup('播放记录', [
           if (p.owner != null)
             p.toggle('sync', '同步到网易云', false, detail: '歌曲自然播完后同步实际收听时长'),
-          p.toggle('record', '记录本机播放', true, detail: '按账号保存最近 100 首歌和播放次数'),
-          if (p.recent.isNotEmpty)
+          p.toggle(
+            'record',
+            '记录本机播放',
+            true,
+            detail: '按账号保存最近 100 首歌和每首歌的累计播放统计',
+          ),
+          if (p.plays.length > 0)
             clear(
               '本机播放记录',
-              '本机已记录 ${p.recent.length} 首歌曲',
-              '将清除当前账号在本机保存的最近播放记录。',
-              'recent',
+              '本机已记录 ${p.plays.length} 首歌曲',
+              '将清除本机保存的最近播放记录和单曲统计，保留每日总时长。',
+              p.clearHistory,
             ),
         ]),
         SettingsGroup('搜索记录', [
-          SettingSwitch('保存最近搜索', p.get('storeSearch') ?? true, (v) async {
+          SettingSwitch('保存最近搜索', p.option('storeSearch', true), (v) async {
             if (!v && p.terms.isNotEmpty) {
               if (!await confirm(context, '关闭搜索记录？', '将清除本机保存的搜索词。') ||
                   !context.mounted) {
@@ -65,7 +74,7 @@ class HistorySettings extends StatelessWidget {
               '搜索记录',
               '已保存 ${p.terms.length} 条搜索记录',
               '将清除本机保存的搜索词。',
-              'terms',
+              () => p.save('terms', []),
             ),
         ]),
       ],

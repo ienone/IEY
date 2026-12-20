@@ -42,7 +42,9 @@ impl HeardTime {
     }
 }
 
-#[derive(Debug, PartialEq)]
+pub const RECENT_LIMIT: usize = 100;
+
+#[derive(Debug, PartialEq, serde::Serialize)]
 pub struct RecentOrder {
     pub current: Vec<u32>,
     pub archived: Vec<u32>,
@@ -55,7 +57,7 @@ pub fn recent_order(ids: &[u64], times: &[i64]) -> RecentOrder {
     order.sort_by_key(|&i| std::cmp::Reverse(times[i as usize]));
     let mut seen = std::collections::HashSet::new();
     order.retain(|&i| seen.insert(ids[i as usize]));
-    let archived = order.split_off(order.len().min(100));
+    let archived = order.split_off(order.len().min(RECENT_LIMIT));
     RecentOrder {
         current: order,
         archived,

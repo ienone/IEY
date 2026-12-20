@@ -72,16 +72,16 @@ void main() {
         {...a.toJson(), 'at': 30},
         {...b.toJson(), 'at': 20},
       ]);
-      final rows = prefs.mergedRecent([
+      final rows = prefs.plays.merge([
         {...b.toJson(), 'title': 'newer', 'at': 40},
         {...a.toJson(), 'title': 'duplicate', 'at': 30},
         {...a.toJson(), 'id': 4},
         {...a.toJson(), 'id': 3},
-      ]);
+      ], const []).songs;
       expect(rows.map((s) => s.id), [2, 1, 4, 3]);
       expect(rows.first.title, 'newer');
       expect(rows[1].title, a.title);
-      expect(prefs.mergedRecent([]).map((s) => s.id), [1, 2]);
+      expect(prefs.plays.merge([], const []).songs.map((s) => s.id), [1, 2]);
     },
   );
   test('A restored queue can scrub before the decoder starts', () async {

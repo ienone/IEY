@@ -4,6 +4,7 @@ mod account;
 mod checkpoint;
 mod device;
 mod error;
+mod history;
 mod library;
 mod local_lyrics;
 mod multi;
@@ -40,6 +41,9 @@ static PLAYER: OnceCell<DesktopAudioEngine> = OnceCell::new();
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     DesktopInfo,
+    History {
+        action: history::Action,
+    },
     LocalLyrics {
         path: std::path::PathBuf,
     },
@@ -149,6 +153,7 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
         } => return checkpoint::execute(directory, &owner, action),
         LocalLyrics { path } => return local_lyrics::read(&path),
         DeviceLibrary { directory, action } => return device::execute(&directory, action),
+        History { action } => Ok(history::execute(action)),
         DesktopInfo => {
             let dir = storage::directory()?;
             storage::prepare(&dir).map_err(|e| BridgeError::io(&e, "无法创建应用数据目录"))?;

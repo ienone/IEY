@@ -75,8 +75,7 @@ class _EditorState extends State<PlayerToolEditor> {
     return DetailOptions(
       '编辑快捷按钮',
       confirm: () {
-        prefs.data['showTools'] = !minimal;
-        prefs.set('tools', draft);
+        prefs.update({'showTools': !minimal, 'tools': draft});
         Navigator.pop(context);
       },
       child: Column(

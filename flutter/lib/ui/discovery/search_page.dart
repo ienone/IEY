@@ -137,7 +137,9 @@ class _RecentSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final prefs = Prefs.of(context);
-    final recent = prefs.mergedRecent(const []);
+    final recent = prefs.plays
+        .merge(const [], Workspace.of(context).local)
+        .songs;
     final artists = <int, Json>{}, albums = <int, Json>{};
     for (final song in recent) {
       if (facet == 'all' || facet == 'artist') {

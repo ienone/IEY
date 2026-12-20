@@ -314,8 +314,9 @@ class _Empty extends StatelessWidget {
           FutureBuilder(
             future: w.session.recent(),
             builder: (context, snap) {
-              final recent = Prefs.of(context)
-                  .mergedRecent(snap.data ?? const []);
+              final recent = Prefs.of(context).plays
+                  .merge(snap.data ?? const [], w.local)
+                  .songs;
               final ids = <int?>{};
               final heard = <Json>[];
               for (final song in recent) {

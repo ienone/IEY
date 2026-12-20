@@ -40,7 +40,7 @@ enum PaletteStyle {
 }
 
 extension ThemePreferences on Preferences {
-  int get themeSeed => get('seed') ?? AppPalette.ocean.seed;
+  int get themeSeed => option('seed', AppPalette.ocean.seed);
 
   // A custom RGB can equal a preset's first seed without including the
   // preset's companion color. Keep the choice separate as in AppearanceSettings.kt.
