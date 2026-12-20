@@ -21,7 +21,7 @@ target/
 /scripts/*
 !/scripts/package-trial.sh
 !/scripts/package-flutter-macos.sh
-!/scripts/package-flutter-windows.sh
+!/scripts/package-flutter-windows.ps1
 !/scripts/package-flutter-linux.sh
 !/scripts/check-linux-package.sh
 /.amp/

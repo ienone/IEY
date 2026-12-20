@@ -23,7 +23,9 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 | --- | --- | --- |
 | macOS arm64 | Xcode | `./scripts/package-trial.sh --macos` |
 | Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 和 libsecret 开发包、dpkg | `./scripts/package-trial.sh --linux` |
-| Windows x64 | Git Bash、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
+| Windows x64 | Git Bash、PowerShell 7、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
+
+Windows 试包从本机已安装的 IEY 和 `dist/` 下的 MSI 读取升级编号。切换测试渠道时，安装器版本 `1.1.x` 继续递增。打包脚本用 WiX 解包，逐项核对安装路径、内容和版本。CI 还会用解出的文件启动游客窗口并正常关闭。
 
 在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
 

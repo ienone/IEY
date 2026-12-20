@@ -66,7 +66,10 @@ case "$target" in
         test "$(uname -sm)" = "Darwin arm64" || { echo 'Build macOS on Apple Silicon.' >&2; exit 1; } ;;
     windows|linux)
         test "$target" = "$host" || { echo "Build $target on a $target host" >&2; exit 1; }
-        exec "$root/scripts/package-flutter-$target.sh" "$version" "$dest" ;;
+        if [ "$target" = windows ]; then
+            exec pwsh.exe -NoProfile -NonInteractive -File scripts/package-flutter-windows.ps1 "$version"
+        fi
+        exec "$root/scripts/package-flutter-linux.sh" "$version" "$dest" ;;
 esac
 
 android_output="$root/android/app/build"

@@ -1,5 +1,5 @@
-# Package the entire Flutter bundle, including native assets and plugins.
-get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+# The packaging script stages only the files required at runtime.
+file(TO_CMAKE_PATH "$ENV{IEY_WINDOWS_BUNDLE}" BUNDLE)
 set(CPACK_PACKAGE_NAME "IEY")
 set(CPACK_PACKAGE_VENDOR "IEY")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "IEY music player")
@@ -8,8 +8,8 @@ set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_LIST_DIR}/NOTICE.txt")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "IEY")
 set(CPACK_PACKAGE_EXECUTABLES "IEY" "IEY")
 set(CPACK_PACKAGE_FILE_NAME "IEY-$ENV{IEY_PRODUCT_VERSION}-Windows-x64")
-set(CPACK_INSTALLED_DIRECTORIES "${ROOT}/build/windows/x64/runner/Release;/")
-set(CPACK_WIX_UPGRADE_GUID "CB1D7F05-31FE-45DA-AD16-B6331F4E607A")
+set(CPACK_INSTALLED_DIRECTORIES "${BUNDLE};/")
+set(CPACK_WIX_UPGRADE_GUID "$ENV{IEY_UPGRADE_GUID}")
 set(CPACK_WIX_PRODUCT_ICON "${ROOT}/windows/runner/resources/app_icon.ico")
 set(CPACK_WIX_ARCHITECTURE x64)
 set(CPACK_WIX_SIZEOF_VOID_P 8)
