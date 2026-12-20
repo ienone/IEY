@@ -1,4 +1,4 @@
-use super::{AudioError, Result};
+use super::{decoder::audio_track, Result};
 use symphonia::core::{io::MediaSourceStream, meta::StandardTagKey, probe::Hint};
 
 pub struct LocalTags {
@@ -18,24 +18,12 @@ pub fn local_tags(path: &str) -> Result<LocalTags> {
         &Default::default(),
         &Default::default(),
     )?;
-    let track = probe
-        .format
-        .default_track()
-        .ok_or_else(|| AudioError::Media("no audio track".into()))?;
-    let params = &track.codec_params;
-    let duration_ms = params
-        .n_frames
-        .zip(params.time_base)
-        .map(|(frames, base)| {
-            let time = base.calc_time(frames);
-            time.seconds * 1000 + (time.frac * 1000.0) as u64
-        })
-        .unwrap_or_default();
+    let (_, _, duration) = audio_track(probe.format.as_ref())?;
     let mut result = LocalTags {
         title: String::new(),
         artist: String::new(),
         album: String::new(),
-        duration_ms,
+        duration_ms: duration.unwrap_or_default(),
         artwork: None,
     };
     let mut read = |revision: &symphonia::core::meta::MetadataRevision| {

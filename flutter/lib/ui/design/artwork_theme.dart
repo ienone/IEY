@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/artwork.dart';
 import '../../core/cover_cache.dart';
 import '../../core/preferences.dart';
 import '../shell/page_deck.dart' show ArtworkPageSurface;
@@ -125,16 +126,6 @@ class _Palettes {
     return const [];
   }
 
-  static Uri? sourceUri(String? cover) {
-    final parsed = cover == null ? null : Uri.tryParse(cover);
-    if (parsed == null ||
-        !parsed.hasAuthority ||
-        !['https', 'http'].contains(parsed.scheme)) {
-      return null;
-    }
-    return parsed.replace(scheme: 'https');
-  }
-
   static Future<List<int>> seedsFor(Uri source, [CoverCache? disk]) {
     if (samples.length >= 48 && !samples.containsKey(source)) {
       samples.remove(samples.keys.first);
@@ -149,7 +140,7 @@ class _Palettes {
     bool photo = false,
   }) {
     final disk = photo ? null : CoverScope.of(context);
-    final source = sourceUri(cover);
+    final source = artworkSource(cover);
     if (source == null) return null;
     final prefs = context.dependOnInheritedWidgetOfExactType<Prefs>()?.notifier;
     final settings = (
@@ -164,7 +155,7 @@ class _Palettes {
     return colors.putIfAbsent(key, () async {
       var seeds = await seedsFor(source, disk);
       if (seeds.isEmpty && fallback != null && fallback != cover) {
-        final alt = sourceUri(fallback);
+        final alt = artworkSource(fallback);
         if (alt != null) seeds = await seedsFor(alt, disk);
       }
       return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
@@ -173,7 +164,7 @@ class _Palettes {
 }
 
 Future<List<int>>? artworkSeeds(String? cover) {
-  final source = _Palettes.sourceUri(cover);
+  final source = artworkSource(cover);
   return source == null ? null : _Palettes.seedsFor(source);
 }
 
@@ -200,7 +191,7 @@ class TrackTone extends StatelessWidget {
   Widget build(BuildContext context) {
     final base = Theme.of(context).colorScheme;
     final future =
-        cachedOnly && !_Palettes.samples.containsKey(_Palettes.sourceUri(url))
+        cachedOnly && !_Palettes.samples.containsKey(artworkSource(url))
         ? null
         : _Palettes.from(context, url);
     return FutureBuilder(

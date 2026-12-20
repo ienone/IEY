@@ -70,13 +70,7 @@ class Artwork extends StatelessWidget {
           640,
         ].firstWhere((n) => n >= requested, orElse: () => 640);
     final disk = memoryOnly ? null : CoverScope.of(context);
-    final safe = Uri.tryParse(url ?? '');
-    final src =
-        safe != null &&
-            safe.hasAuthority &&
-            ['https', 'http'].contains(safe.scheme)
-        ? safe.replace(scheme: 'https')
-        : null;
+    final src = artworkSource(url);
     final thumb =
         src != null &&
             src.host.endsWith('.music.126.net') &&

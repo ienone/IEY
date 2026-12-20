@@ -194,13 +194,25 @@ fn read<T: DeserializeOwned>(path: &Path) -> io::Result<Option<T>> {
     Ok(serde_json::from_slice(&data).ok())
 }
 pub(crate) fn atomic<T: Serialize>(path: &Path, data: &T) -> io::Result<()> {
+    write_atomic(path, |writer| {
+        serde_json::to_writer(writer, data)?;
+        Ok(())
+    })
+}
+pub(crate) fn atomic_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_atomic(path, |writer| writer.write_all(bytes))
+}
+fn write_atomic(
+    path: &Path,
+    write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
+) -> io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(dir)?;
     let temp = path.with_extension(format!("{:032x}.tmp", fastrand::u128(..)));
     let file = fs::File::create_new(&temp)?;
     let result = (|| {
         let mut w = io::BufWriter::new(file);
-        serde_json::to_writer(&mut w, data)?;
+        write(&mut w)?;
         w.flush()?;
         drop(w);
         fs::rename(&temp, path)

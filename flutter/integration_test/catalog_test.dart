@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/account.dart';
+import 'package:iey_flutter/core/artwork.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
+import 'package:iey_flutter/core/local_library.dart';
+import 'package:iey_flutter/core/media/controls.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
 import 'package:iey_flutter/core/resume.dart';
@@ -39,7 +43,57 @@ Future<Track> fixture() async {
 
 class FixtureCatalog extends Catalog {
   @override
-  Future<List<Track>> open() async => [await fixture()];
+  Future<List<String>> open() async => [(await fixture()).path!];
+}
+
+class _PickedDirectory extends Catalog {
+  _PickedDirectory(this.path);
+  final String path;
+  @override
+  Future<String?> folder() async => path;
+}
+
+class _LibraryFiles extends FileDesktop {
+  _LibraryFiles(this.path);
+  final String path;
+  List<String> grants = [];
+  @override
+  Future<String> get directory async => path;
+  @override
+  Future<List<String>> musicAccess([List<String>? paths]) async {
+    if (paths != null) grants = List.of(paths);
+    return grants;
+  }
+}
+
+// Prefix the silent fixture with ID3v2.4 text frames and a one-pixel PNG.
+// Frame lengths use seven bits per byte.
+List<int> _withTags(Uint8List audio, String title, Uint8List cover) {
+  List<int> size(int n) => [
+    for (final shift in [21, 14, 7, 0]) (n >> shift) & 127,
+  ];
+  List<int> frame(String key, List<int> value) => [
+    ...ascii.encode(key),
+    ...size(value.length),
+    0,
+    0,
+    ...value,
+  ];
+  final frames = [
+    ...frame('TIT2', [3, ...utf8.encode(title)]),
+    ...frame('TPE1', [3, ...utf8.encode('测试歌手')]),
+    ...frame('TALB', [3, ...utf8.encode('本地专辑')]),
+    ...frame('APIC', [3, ...ascii.encode('image/png'), 0, 3, 0, ...cover]),
+  ];
+  return [
+    ...ascii.encode('ID3'),
+    4,
+    0,
+    0,
+    ...size(frames.length),
+    ...frames,
+    ...audio,
+  ];
 }
 
 void main() {
@@ -104,7 +158,7 @@ void main() {
           .writeAsString('fixture');
       final file = await File.fromUri(dir.uri.resolve('silence.lrc'))
           .writeAsString('[00:00.20]first\n[00:01.80]second');
-      expect((await Catalog().scan(dir.path)).single.path, song.path);
+      expect((await Catalog().scan(dir.path)).single, song.path);
       final lines =
           await library('lrc', {'source': await file.readAsString()}) as List;
       expect(lines.last['ms'], 1800);
@@ -174,6 +228,60 @@ void main() {
     player.setRemember(false);
     await store.flush();
     expect(await desktopPlatform.resume(owner), isNull);
+  });
+  test('Folder import restores tags and private artwork without touching the source', () async {
+    final song = await fixture();
+    final file = File(song.path!);
+    final audio = await file.readAsBytes();
+    final art = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    await file.writeAsBytes(_withTags(audio, '歌曲一', art));
+    final data = await Directory.systemTemp.createTemp('iey-index-');
+    addTearDown(() => data.delete(recursive: true));
+    final disk = _LibraryFiles(data.path);
+    LocalLibrary open() => LocalLibrary(
+      _PickedDirectory(file.parent.path),
+      disk,
+      persistent: true,
+    );
+    final library = open();
+    final damaged = File.fromUri(file.parent.uri.resolve('bad.MP3'));
+    await damaged.writeAsString('not audio');
+    final result = (await library.pick(folder: true))!;
+    expect(result.skipped, 1);
+    final track = result.tracks.single;
+    expect(track.id, isNull);
+    expect(track.title, '歌曲一');
+    expect(track.artist, '测试歌手');
+    expect(track.album, '本地专辑');
+    expect(track.duration, 4000);
+    expect(await library.saveAccess(), isTrue);
+    expect(disk.grants, [file.parent.path]);
+    final uri = artworkSource(track.cover)!;
+    expect(uri.scheme, 'iey-cover');
+    expect(mediaArtwork(track.cover), isNull);
+    final image = await indexedCover(uri, disk);
+    expect(await image.readAsBytes(), art);
+    final restored = open();
+    await restored.restore();
+    expect(restored.tracks.single.toJson(), track.toJson());
+    await file.writeAsString('truncated');
+    final retry = (await restored.pick(folder: true))!;
+    expect(retry.skipped, 2);
+    expect(retry.tracks, isEmpty);
+    expect(restored.tracks.single.toJson(), track.toJson());
+    final updated = _withTags(audio, '歌曲二', art);
+    await file.writeAsBytes(updated);
+    await restored.pick(folder: true);
+    expect(restored.tracks.single.title, '歌曲二');
+    await restored.forget(restored.tracks.single);
+    await restored.saveAccess();
+    expect(disk.grants, isEmpty);
+    expect(await image.exists(), isFalse);
+    expect(await file.readAsBytes(), updated);
+    await restored.restore();
+    expect(restored.tracks, isEmpty);
   });
   testWidgets('The player bar controls the running decoder', (tester) async {
     await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));

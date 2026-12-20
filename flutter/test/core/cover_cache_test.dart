@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/core/artwork.dart';
 import 'package:iey_flutter/core/cover_cache.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/ui/design/cover_image.dart';
@@ -47,6 +48,22 @@ class _SettingsCache extends CoverCache {
 }
 
 void main() {
+  test('Indexed artwork only accepts local track IDs and never file paths', () {
+    for (final value in [
+      'file:///example/item',
+      'iey-cover:../file',
+      'iey-cover://host/4611686018427387904',
+      'iey-cover:4611686018427387904%2F..',
+      'iey-cover:42',
+    ]) {
+      expect(artworkSource(value), isNull);
+    }
+    expect(
+      artworkSource('iey-cover:4611686018427387904?v=1')?.scheme,
+      'iey-cover',
+    );
+    expect(artworkSource('http://p1.music.126.net/art.jpg')?.scheme, 'https');
+  });
   group('Cover files', () {
     late Directory root;
     late CoverCache disk;

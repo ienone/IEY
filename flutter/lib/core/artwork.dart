@@ -5,6 +5,33 @@ import 'package:flutter/foundation.dart'
 
 import 'account.dart';
 import 'cover_cache.dart';
+import 'desktop_platform.dart';
+
+// Only numeric IDs in the private index may address a local cover. Never
+// accept file paths from the network, history or a restored queue.
+Uri? artworkSource(String? value) {
+  if (value == null || value.isEmpty) return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null) return null;
+  if (uri.scheme == 'iey-cover') {
+    return _indexedId(uri) != null ? uri : null;
+  }
+  if (!uri.hasAuthority || !{'https', 'http'}.contains(uri.scheme)) return null;
+  return uri.replace(scheme: 'https');
+}
+
+int? _indexedId(Uri uri) {
+  if (uri.scheme != 'iey-cover' || uri.hasAuthority) return null;
+  final id = int.tryParse(uri.path, radix: 10);
+  return id != null && id >= 1 << 62 ? id : null;
+}
+
+Future<File> indexedCover(Uri source, DesktopPlatform platform) async {
+  final id = _indexedId(source);
+  if (id == null) throw const FormatException('Invalid local cover');
+  final root = Directory(await platform.libraryDirectory);
+  return File.fromUri(root.uri.resolve('$id.cover'));
+}
 
 final _covers = HttpClient()..connectionTimeout = const Duration(seconds: 10);
 

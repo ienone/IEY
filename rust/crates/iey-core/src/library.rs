@@ -1,5 +1,4 @@
-//! Device library index. Keep the original JVM file shape and location-derived IDs
-//! so old playlists and histories survive switching clients.
+//! A local track has the same ID in the library, playback queue and listening history.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -16,16 +15,19 @@ pub struct ImportSlot {
     pub location: String,
     pub id: u64,
 }
+pub fn device_id(location: &str) -> u64 {
+    let bytes = Sha256::digest(location.as_bytes());
+    DEVICE_BASE | (u64::from_be_bytes(bytes[..8].try_into().unwrap()) & (DEVICE_BASE - 1))
+}
+
 pub fn import_slots(locations: Vec<String>) -> Vec<ImportSlot> {
     let mut seen = HashSet::new();
     locations
         .into_iter()
         .filter(|s| seen.insert(s.clone()))
-        .map(|location| {
-            let bytes = Sha256::digest(location.as_bytes());
-            let id = DEVICE_BASE
-                | (u64::from_be_bytes(bytes[..8].try_into().unwrap()) & (DEVICE_BASE - 1));
-            ImportSlot { location, id }
+        .map(|location| ImportSlot {
+            id: device_id(&location),
+            location,
         })
         .collect()
 }
@@ -56,6 +58,17 @@ pub struct LocalEntry {
     pub song: LocalSong,
 }
 
+/// Artwork belongs to the indexed track, never to the source audio file.
+/// The revision changes when the embedded cover changes on reimport.
+pub fn save_cover(dir: &Path, id: u64, bytes: &[u8]) -> io::Result<String> {
+    let revision = Sha256::digest(bytes);
+    crate::storage::atomic_bytes(&dir.join(format!("{id}.cover")), bytes)?;
+    Ok(format!(
+        "{:016x}",
+        u64::from_be_bytes(revision[..8].try_into().unwrap())
+    ))
+}
+
 pub fn read(dir: &Path) -> io::Result<Vec<LocalEntry>> {
     let index = dir.join("library.json");
     let bytes = match fs::read(&index) {
@@ -84,6 +97,7 @@ pub fn edit(
     fs::create_dir_all(dir)?;
     let mut entries = read(dir)?;
     entries.retain(|e| Some(e.song.id) != remove);
+    let mut stale_covers: Vec<_> = remove.into_iter().collect();
     let mut slots: HashMap<_, _> = entries
         .iter()
         .enumerate()
@@ -98,6 +112,9 @@ pub fn edit(
                     "conflicting local song IDs",
                 ));
             }
+            if entries[slot].song.cover_url.is_some() && entry.song.cover_url.is_none() {
+                stale_covers.push(id);
+            }
             entries[slot] = entry;
         } else {
             slots.insert(id, entries.len());
@@ -105,7 +122,7 @@ pub fn edit(
         }
     }
     crate::storage::atomic(&dir.join("library.json"), &entries)?;
-    if let Some(id) = remove {
+    for id in stale_covers {
         let _ = fs::remove_file(dir.join(format!("{id}.cover")));
     }
     Ok(entries)
@@ -124,5 +141,36 @@ fn keeps_existing_ids_and_order_across_reimport() {
     assert_eq!(edit(&dir, original.clone(), None).unwrap(), original);
     assert_eq!(read(&dir).unwrap(), original);
     assert!(edit(&dir, vec![], Some(slots[0].id)).unwrap().is_empty());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cover_replacement_and_removal_follow_the_library_entry() {
+    let dir = std::env::temp_dir().join(format!("iey-{}", fastrand::u64(..)));
+    let id = device_id("song");
+    let file = dir.join(format!("{id}.cover"));
+    let revision = save_cover(&dir, id, b"old").unwrap();
+    assert_ne!(save_cover(&dir, id, b"new").unwrap(), revision);
+    assert_eq!(fs::read(&file).unwrap(), b"new");
+    let mut entry = LocalEntry {
+        location: "song".into(),
+        song: LocalSong {
+            id,
+            name: "title".into(),
+            artists: vec![],
+            album: String::new(),
+            duration_ms: 123,
+            cover_url: Some("art".into()),
+            artist_refs: vec![],
+            album_id: None,
+        },
+    };
+    edit(&dir, vec![entry.clone()], None).unwrap();
+    entry.song.cover_url = None;
+    edit(&dir, vec![entry], None).unwrap();
+    assert!(!file.exists());
+    save_cover(&dir, id, b"again").unwrap();
+    edit(&dir, vec![], Some(id)).unwrap();
+    assert!(!file.exists());
     fs::remove_dir_all(dir).unwrap();
 }

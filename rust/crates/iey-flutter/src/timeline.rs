@@ -1,5 +1,5 @@
-//! Each player owns one core timeline. Only occurrence keys and song IDs cross
-//! this boundary. In particular, a drag returns a move, not a new playlist.
+//! Each player owns one core timeline. Only occurrence keys and track identifiers
+//! cross this boundary. A drag returns a single move.
 use crate::JsonResult;
 use iey_core::{
     playback::PlaybackMode,
@@ -16,21 +16,21 @@ static SESSIONS: LazyLock<Mutex<HashMap<i64, Timeline>>> = LazyLock::new(Default
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Action {
     Replace {
-        rows: Vec<(i64, i64)>,
+        rows: Vec<(i64, Song)>,
         slot: i32,
         mode: i32,
         radio: bool,
         original: Option<Vec<i32>>,
-        manual: Vec<i64>,
+        manual: Vec<Song>,
     },
     Mode {
         mode: i32,
     },
     Append {
-        rows: Vec<(i64, i64)>,
+        rows: Vec<(i64, Song)>,
     },
     Enqueue {
-        row: (i64, i64),
+        row: (i64, Song),
         next: bool,
     },
     Select {
@@ -63,19 +63,25 @@ fn mode(value: i32) -> Result<PlaybackMode, &'static str> {
     }
 }
 
-fn song_id(id: i64) -> u64 {
-    if id < 0 {
-        iey_core::library::DEVICE_BASE + id.unsigned_abs() - 1
-    } else {
-        id as u64
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Song {
+    Online(u64),
+    File(String),
+}
+impl Song {
+    fn id(self) -> u64 {
+        match self {
+            Self::Online(id) => id,
+            Self::File(path) => iey_core::library::device_id(&path),
+        }
     }
 }
 
-fn entry((key, song): (i64, i64)) -> Entry {
-    // Negative IDs are local files, keyed by path in this playback session.
+fn entry((key, song): (i64, Song)) -> Entry {
     Entry {
         key,
-        song: song_id(song),
+        song: song.id(),
     }
 }
 fn order(o: Order) -> Value {
@@ -104,7 +110,7 @@ pub fn execute(session: i64, action: Action) -> JsonResult {
             mode(m)?,
             radio,
             original,
-            manual.into_iter().map(song_id).collect(),
+            manual.into_iter().map(Song::id).collect(),
         )),
         Mode { mode: m } => order(q.change_mode(mode(m)?)),
         Append { rows } => order(q.append(rows.into_iter().map(entry).collect())),
@@ -123,26 +129,31 @@ pub fn execute(session: i64, action: Action) -> JsonResult {
 
 #[test]
 fn local_ids_are_distinct_and_restored_manual_entries_stay_unique() {
-    use iey_core::library::is_device;
-    assert!(is_device(entry((1, -1)).song));
-    assert_ne!(entry((1, -1)).song, entry((2, -2)).song);
-    assert_eq!(entry((1, 123)).song, 123);
+    use iey_core::library::{import_slots, is_device};
+    let path = "/music/第一首.flac";
+    let file = || Song::File(path.into());
+    let other = || Song::File("/music/第二首.mp3".into());
+    let slot = import_slots(vec![path.into()]).pop().unwrap();
+    assert!(is_device(slot.id));
+    assert_eq!(entry((1, file())).song, slot.id);
+    assert_ne!(entry((1, file())).song, entry((2, other())).song);
+    assert_eq!(entry((1, Song::Online(123))).song, 123);
     execute(
         1,
         Action::Replace {
-            rows: vec![(1, 123), (2, -1)],
+            rows: vec![(1, Song::Online(123)), (2, file())],
             slot: 0,
             mode: 0,
             radio: false,
             original: None,
-            manual: vec![-1],
+            manual: vec![file()],
         },
     )
     .unwrap();
     let result = execute(
         1,
         Action::Append {
-            rows: vec![(3, -1), (4, -2)],
+            rows: vec![(3, file()), (4, other())],
         },
     )
     .unwrap();

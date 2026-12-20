@@ -3,7 +3,7 @@ use symphonia::core::{
     audio::SampleBuffer,
     codecs::Decoder,
     errors::Error,
-    formats::{FormatReader, SeekMode, SeekTo},
+    formats::{FormatReader, SeekMode, SeekTo, Track as AudioTrack},
     io::{MediaSource, MediaSourceStream},
     probe::Hint,
     units::TimeBase,
@@ -20,6 +20,38 @@ pub(crate) struct Track {
     pub duration_ms: Option<u64>,
 }
 
+// Containers may list a video stream first. Use the same playable audio
+// track and time base for the library index and the decoder.
+pub(super) fn audio_track(
+    format: &dyn FormatReader,
+) -> Result<(&AudioTrack, TimeBase, Option<u64>)> {
+    let codecs = symphonia::default::get_codecs();
+    let supported = |t: &&AudioTrack| codecs.get_codec(t.codec_params.codec).is_some();
+    let track = format
+        .default_track()
+        .filter(supported)
+        .or_else(|| format.tracks().iter().find(supported))
+        .ok_or_else(|| AudioError::Media("no audio track".into()))?;
+    let params = &track.codec_params;
+    let clock = params
+        .time_base
+        .or_else(|| {
+            params
+                .sample_rate
+                .filter(|rate| *rate != 0)
+                .map(|rate| TimeBase::new(1, rate))
+        })
+        .ok_or_else(|| AudioError::Media("missing track time base".into()))?;
+    if clock.numer == 0 || clock.denom == 0 {
+        return Err(AudioError::Media("invalid track time base".into()));
+    }
+    let duration_ms = params.n_frames.map(|ts| {
+        (u128::from(ts) * u128::from(clock.numer) * 1000 / u128::from(clock.denom))
+            .min(u64::MAX.into()) as u64
+    });
+    Ok((track, clock, duration_ms))
+}
+
 impl Track {
     pub fn open(source: Box<dyn MediaSource>) -> Result<Self> {
         let stream = MediaSourceStream::new(source, Default::default());
@@ -31,27 +63,9 @@ impl Track {
                 &Default::default(),
             )?
             .format;
-        let track = format
-            .default_track()
-            .ok_or_else(|| AudioError::Media("no audio track".into()))?;
+        let (track, clock, duration_ms) = audio_track(format.as_ref())?;
         let params = &track.codec_params;
         let decoder = symphonia::default::get_codecs().make(params, &Default::default())?;
-        let clock = params
-            .time_base
-            .or_else(|| {
-                params
-                    .sample_rate
-                    .filter(|rate| *rate != 0)
-                    .map(|rate| TimeBase::new(1, rate))
-            })
-            .ok_or_else(|| AudioError::Media("missing track time base".into()))?;
-        if clock.numer == 0 || clock.denom == 0 {
-            return Err(AudioError::Media("invalid track time base".into()));
-        }
-        let duration_ms = params.n_frames.map(|ts| {
-            (u128::from(ts) * u128::from(clock.numer) * 1000 / u128::from(clock.denom))
-                .min(u64::MAX.into()) as u64
-        });
         Ok(Self {
             id: track.id,
             start: params.start_ts,

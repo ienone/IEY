@@ -33,6 +33,8 @@ abstract class DesktopPlatform {
   }
 
   Future<String> get directory async => (await _info)['directory'];
+  Future<String> get libraryDirectory async =>
+      Directory.fromUri(Directory(await directory).uri.resolve('music')).path;
   Future<Directory?> get artworkDirectory async {
     final path = (await _info)['artwork'] as String?;
     return path == null ? null : Directory(path);

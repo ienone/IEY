@@ -56,11 +56,18 @@ class Track {
     id: song['id'],
     duration: song['duration'],
   );
-  factory Track.fromPath(String path) => Track.local(XFile(path));
-  factory Track.local(XFile file) => Track(
-    title: file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+  factory Track.indexed(Json data) => Track(
+    title: data['title'] as String,
+    artist: data['artist'] as String? ?? '本地音乐',
+    album: data['album'] as String,
+    cover: data['cover'] as String?,
+    duration: data['duration'] as int,
+    path: data['path'] as String,
+  );
+  factory Track.fromPath(String path) => Track(
+    title: XFile(path).name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
     artist: '本地音乐',
-    path: file.path,
+    path: path,
   );
 }
 
@@ -103,26 +110,36 @@ class Catalog {
     return rows.cast<Json>().map(Track.online).toList(growable: false);
   }
 
-  static const extensions = ['mp3', 'flac', 'm4a', 'wav', 'ogg', 'aac'];
+  static const extensions = ['mp3', 'flac', 'm4a', 'wav', 'ogg', 'aac', 'mp4'];
   Future<String?> folder() => getDirectoryPath();
-  Future<List<Track>> scan(String root) async {
+  Future<List<String>> scan(String root, {void Function()? onSkipped}) async {
     final paths = <String>[];
-    await for (final f in Directory(
-      root,
-    ).list(recursive: true, followLinks: false)) {
-      if (f is File &&
-          extensions.contains(f.path.split('.').last.toLowerCase())) {
-        paths.add(f.path);
+    final folder = Directory(root);
+    final pending = [folder];
+    while (pending.isNotEmpty) {
+      final next = pending.removeLast();
+      try {
+        await for (final entry in next.list(followLinks: false)) {
+          if (entry is Directory) {
+            pending.add(entry);
+          } else if (entry is File &&
+              extensions.contains(entry.path.split('.').last.toLowerCase())) {
+            paths.add(entry.path);
+          }
+        }
+      } on FileSystemException {
+        if (next == folder) rethrow;
+        onSkipped?.call();
       }
     }
     paths.sort();
-    return paths.map(Track.fromPath).toList();
+    return paths;
   }
 
-  Future<List<Track>> open() async {
+  Future<List<String>> open() async {
     const music = XTypeGroup(label: '音频', extensions: extensions);
     return (await openFiles(acceptedTypeGroups: [music]))
-        .map(Track.local)
+        .map((file) => file.path)
         .toList(growable: false);
   }
 }

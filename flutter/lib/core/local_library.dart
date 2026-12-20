@@ -2,54 +2,98 @@ import 'dart:io';
 
 import 'catalog.dart';
 import 'desktop_platform.dart';
-import 'preferences.dart';
+import 'native.dart';
 
-/// Keep access grants for selected folders while any of their tracks remain.
-/// A grant can also represent a single file selected in the picker.
+/// The same folder grant may cover several imported files. Keep it until the
+/// final track under it is removed. The original audio is never modified.
 class LocalLibrary {
-  LocalLibrary(this.catalog, this.prefs, this.platform);
+  LocalLibrary(this.catalog, this.platform, {required this.persistent});
+
   final Catalog catalog;
-  final Preferences prefs;
   final DesktopPlatform platform;
+  final bool persistent;
   final _grants = <String>{};
   List<Track> _tracks = const [];
   List<Track> get tracks => _tracks;
+  Future<void> _pending = Future.value();
 
-  Future<void> restore() async {
+  // Order edits across file pickers, startup restoration and removal. The
+  // next action can still run after a failed read or a cancelled picker.
+  Future<T> _edit<T>(Future<T> Function() action) {
+    final result = _pending.then((_) => action());
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
+  Future<List<String>> _index(Json action) async {
+    final result = await send({
+      'op': 'device_library',
+      'directory': await platform.libraryDirectory,
+      'action': action,
+    }) as Json;
+    final rows = (result['tracks'] as List).cast<Json>();
+    _tracks = rows.map(Track.indexed).toList(growable: false);
+    return (result['skipped'] as List).cast<String>();
+  }
+
+  Future<void> restore() => _edit(() async {
+    if (!persistent) return;
     _grants.addAll(await platform.musicAccess());
-    final paths = prefs.get('files');
-    if (paths is List) {
-      _merge(paths.whereType<String>().map(Track.fromPath));
-    }
-  }
-
-  void _merge(Iterable<Track> batch) {
-    _tracks = {
-      for (final track in batch.followedBy(_tracks)) track.path!: track,
-    }.values.toList(growable: false);
-  }
+    await _index({'kind': 'read'});
+  });
 
   // null means the picker was cancelled. An empty folder is a distinct result.
-  Future<List<Track>?> pick({required bool folder}) async {
+  Future<({List<Track> tracks, int skipped})?> pick({
+    required bool folder,
+  }) async {
     final root = folder ? await catalog.folder() : null;
     if (folder && root == null) return null;
-    final files = root == null
+    var skipped = 0;
+    final paths = root == null
         ? await catalog.open()
-        : await catalog.scan(root);
-    if (files.isEmpty) return folder ? const [] : null;
-    if (root == null) {
-      _grants.addAll(files.map((s) => s.path!));
-    } else {
-      _grants.add(root);
+        : await catalog.scan(root, onSkipped: () => skipped++);
+    if (paths.isEmpty) {
+      return folder ? (tracks: const <Track>[], skipped: skipped) : null;
     }
-    _merge(files);
-    return files;
+    final selected = paths.toSet();
+    return _edit(() async {
+      if (persistent) {
+        final unreadable = await _index({
+          'kind': 'import',
+          'paths': selected.toList(),
+        });
+        skipped += unreadable.length;
+        selected.removeAll(unreadable);
+        if (selected.isEmpty) {
+          return (tracks: const <Track>[], skipped: skipped);
+        }
+        if (root == null) {
+          _grants.addAll(selected);
+        } else {
+          _grants.add(root);
+        }
+      } else {
+        _tracks = {
+          ..._tracks.map((t) => t.path!),
+          ...selected,
+        }.map(Track.fromPath).toList(growable: false);
+      }
+      final byPath = {for (final t in _tracks) t.path!: t};
+      return (
+        tracks: [for (final path in selected) ?byPath[path]],
+        skipped: skipped,
+      );
+    });
   }
 
-  void forget(Track song) {
-    _tracks = _tracks.where((e) => song.path != e.path).toList(growable: false);
-    // Index surviving paths once instead of scanning the collection for every
-    // grant. File.parent handles Windows drives, UNC paths and Unix roots.
+  Future<void> forget(Track song) => _edit(() async {
+    if (persistent) {
+      await _index({'kind': 'forget', 'path': song.path!});
+    } else {
+      _tracks = _tracks
+          .where((e) => song.path != e.path)
+          .toList(growable: false);
+    }
     final live = <String>{};
     for (final t in _tracks) {
       live.add(t.path!);
@@ -59,13 +103,12 @@ class LocalLibrary {
       }
     }
     _grants.retainAll(live);
-  }
+  });
 
-  Future<bool> persist() async {
-    if (!prefs.persistent) return true;
-    prefs.set('files', [for (final track in _tracks) track.path!]);
+  Future<bool> saveAccess() => _edit(() async {
+    if (!persistent) return true;
     final requested = _grants.toList();
     final saved = await platform.musicAccess(requested);
     return saved.toSet().containsAll(requested);
-  }
+  });
 }

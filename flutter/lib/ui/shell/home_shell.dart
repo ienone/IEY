@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/account.dart';
@@ -14,6 +16,7 @@ import '../../core/discussion.dart';
 import '../../core/inbox.dart';
 import '../../core/local_library.dart';
 import '../../core/multi.dart';
+import '../../core/native.dart';
 import '../../core/pair.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
@@ -126,8 +129,8 @@ class _HomeState extends State<Home> {
   Destination get page => navigation.entry.page;
   late final local = LocalLibrary(
     widget.catalog,
-    widget.prefs,
     desktopPlatform,
+    persistent: widget.prefs.persistent,
   );
   int? displayedUser;
   late DiscoverFeed feed = DiscoverFeed(widget.catalog);
@@ -154,7 +157,7 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(editingChanged);
-    if (widget.resume) restoreLocal();
+    final localReady = widget.resume ? restoreLocal() : Future<void>.value();
     player.addListener(trackChanged);
     player.onPlayed = widget.prefs.record;
     player.listened = (delta) =>
@@ -207,7 +210,8 @@ class _HomeState extends State<Home> {
       desktop.enabled = widget.prefs.get('media') != false;
       widget.prefs.addListener(mediaSettings);
       if (widget.resume) {
-        resume = Resume(player, settingsReady: desktop.attach());
+        final audio = desktop.attach();
+        resume = Resume(player, settingsReady: localReady.then((_) => audio));
       }
       session.restore();
     }
@@ -356,31 +360,56 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> restoreLocal() async {
-    await local.restore();
-    if (mounted) setState(() {});
+    try {
+      await local.restore();
+      if (mounted) setState(() {});
+    } on MusicError catch (error) {
+      if (mounted) message(context, error.message);
+    } on PlatformException {
+      if (mounted) message(context, '无法恢复本地音乐的文件访问权限');
+    }
   }
 
-  Future<void> persistLocal() async {
-    final authorized = await local.persist();
-    if (mounted && !authorized) message(context, '部分路径重启后需要重新授权');
+  Future<void> saveAccess() async {
+    try {
+      if (!await local.saveAccess() && mounted) {
+        message(context, '部分路径重启后需要重新授权');
+      }
+    } on PlatformException {
+      if (mounted) message(context, '无法保存本地音乐的文件访问权限');
+    }
   }
 
-  void forget(Track song) {
-    setState(() => local.forget(song));
-    persistLocal();
+  Future<void> forget(Track song) async {
+    try {
+      await local.forget(song);
+      if (mounted) setState(() {});
+      await saveAccess();
+    } on MusicError catch (error) {
+      if (mounted) message(context, error.message);
+    } on PlatformException {
+      if (mounted) message(context, '无法打开本地音乐库');
+    }
   }
 
   Future<void> openFiles() => importMusic(false);
   Future<void> importMusic(bool directory) async {
     try {
-      final files = await local.pick(folder: directory);
-      if (!mounted || files == null) return;
+      final result = await local.pick(folder: directory);
+      if (!mounted || result == null) return;
+      final files = result.tracks;
       if (files.isEmpty) {
-        message(context, '文件夹中没有支持的音乐');
+        message(
+          context,
+          result.skipped > 0 ? '无法读取所选音乐，请检查文件格式和访问权限' : '文件夹中没有支持的音乐',
+        );
         return;
       }
+      if (result.skipped > 0) {
+        message(context, '已跳过 ${result.skipped} 个无法读取的文件或文件夹');
+      }
       setState(() {});
-      await persistLocal();
+      await saveAccess();
       if (!mounted) return;
       if (directory) {
         if (page.kind != 'local') visit(const Destination('local', '本地音乐'));
@@ -388,7 +417,11 @@ class _HomeState extends State<Home> {
       }
       visit(roots.last);
       await player.fromSource(const PlaySource('local', '本地音乐'), files, at: 0);
-    } catch (_) {
+    } on MusicError catch (error) {
+      if (mounted) message(context, error.message);
+    } on FileSystemException {
+      if (mounted) message(context, '无法读取所选文件夹');
+    } on PlatformException {
       if (mounted) message(context, '无法打开所选文件');
     }
   }

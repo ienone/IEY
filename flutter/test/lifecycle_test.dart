@@ -42,15 +42,22 @@ void main() {
     () async {
       final dir = await Directory.systemTemp.createTemp('iey-library-');
       addTearDown(() => dir.delete(recursive: true));
+      final absent = Directory.fromUri(dir.uri.resolve('missing'));
+      await expectLater(
+        Catalog().scan(absent.path),
+        throwsA(isA<FileSystemException>()),
+      );
       final sub = await Directory.fromUri(dir.uri.resolve('音乐/')).create();
       final file = await File.fromUri(sub.uri.resolve('试听.MP3')).create();
-      final prefs = Preferences(false);
-      addTearDown(prefs.dispose);
-      final local = LocalLibrary(_Files(dir.path), prefs, _Disk(dir.path));
+      final local = LocalLibrary(
+        _Files(dir.path),
+        _Disk(dir.path),
+        persistent: false,
+      );
       await local.pick(folder: true);
       await local.pick(folder: true);
       expect(local.tracks.single.path, file.path);
-      local.forget(local.tracks.single);
+      await local.forget(local.tracks.single);
       expect(local.tracks, isEmpty);
       expect(await file.exists(), isTrue);
     },

@@ -53,7 +53,6 @@ class PlaybackQueue {
   static int _nextSession = 0;
   final int _session = ++_nextSession;
   int _nextKey = 0;
-  final _files = <String, int>{};
   List<_Row> _rows = const [];
   List<_Row>? _original;
   List<Track> songs = const [];
@@ -64,9 +63,9 @@ class PlaybackQueue {
   int version = 0;
   int key(int i) => _rows[i].key;
   int position(int i) => _rows[i].sourceIndex;
-  int _id(Track song) =>
-      song.id ?? _files.putIfAbsent(song.path!, () => -1 - _files.length);
-  List<int> _entry(_Row row) => [row.key, _id(row.track)];
+  // Rust resolves a file path with the same ID function as the device library.
+  Object _identity(Track song) => song.path ?? song.id!;
+  List<Object> _entry(_Row row) => [row.key, _identity(row.track)];
   Object? _call(String kind, [Json values = const {}]) {
     if (!_attached) {
       _cleanup.attach(this, _session, detach: this);
@@ -110,7 +109,6 @@ class PlaybackQueue {
     int? loaded,
   }) {
     version++;
-    _files.clear();
     source = origin;
     fetched = loaded ?? tracks.length;
     final rows = [
@@ -132,7 +130,7 @@ class PlaybackQueue {
       'original': original,
       'manual': [
         for (final r in rows)
-          if (r.sourceIndex < 0) _id(r.track),
+          if (r.sourceIndex < 0) _identity(r.track),
       ],
     }) as Json;
     _rows = const [];
@@ -237,6 +235,5 @@ class PlaybackQueue {
     _rows = const [];
     _original = null;
     songs = const [];
-    _files.clear();
   }
 }
