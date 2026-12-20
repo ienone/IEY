@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'account.dart';
 import 'catalog.dart';
 import 'native.dart';
 
 // One document per playing track. Both desktop panes consume the same request,
 // including the user's choice of a replacement LRC for a local file.
 class LyricSource {
+  LyricSource([this._load = library]);
+  final SessionRequest _load;
   (int?, String?, bool)? _key;
   Future<List<Json>>? _request;
 
@@ -24,7 +25,7 @@ class LyricSource {
 
   Future<List<Json>> _read(Track song, String? path) async {
     if (song.id != null) {
-      final result = await library(song.cloud ? 'cloud_lyrics' : 'lyrics', {
+      final result = await _load(song.cloud ? 'cloud_lyrics' : 'lyrics', {
         'id': song.id,
       });
       return (result as List).cast<Json>();

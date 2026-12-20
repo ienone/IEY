@@ -50,11 +50,7 @@ class RequestCache<K extends Object, T> {
 
   bool contains(K? key) => _entries[key]?._request != null;
 
-  Future<T> read(
-    K key,
-    Future<T> Function() load, {
-    required bool Function(T) keep,
-  }) {
+  Future<T> read(K key, Future<T> Function() load, {bool Function(T)? keep}) {
     final request = _entries.remove(key) ?? CachedRequest<T>();
     if (_entries.length >= capacity) _entries.remove(_entries.keys.first);
     _entries[key] = request;

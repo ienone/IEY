@@ -9,11 +9,6 @@ Future<Object?> account(String method, [Json fields = const {}]) => send({
   'op': 'account',
   'action': {'method': method, ...fields},
 });
-Future<Object?> library(String section, [Json fields = const {}]) => send({
-  'op': 'library',
-  'action': {'section': section, ...fields},
-});
-
 List<Track> tracks(Object? data) =>
     (data as List).cast<Json>().map(Track.online).toList(growable: false);
 
@@ -28,8 +23,6 @@ class ArtistInfo {
   final String? portrait, cover, biography;
   final List<Track> songs;
 }
-
-typedef SessionRequest = Future<Object?> Function(String, Json);
 
 class Session extends ChangeNotifier {
   Session({this.request = library, this.authenticate = account})

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
 import '../design/glyph.dart';
 import '../shell/workspace.dart';
 
@@ -30,11 +29,12 @@ class _BookmarkState extends State<BookmarkAction> {
   Future<void> check() async {
     if (failed) setState(() => failed = false);
     try {
-      final result = await library('saved', {
-        'id': widget.id,
-        'kind': widget.kind,
-      });
-      if (mounted) setState(() => saved = result as bool);
+      final workspace = context.getInheritedWidgetOfExactType<Workspace>()!;
+      final result = await workspace.session.music.isSaved(
+        widget.kind,
+        widget.id,
+      );
+      if (mounted) setState(() => saved = result);
     } catch (_) {
       if (mounted) setState(() => failed = true);
     }

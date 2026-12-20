@@ -339,7 +339,7 @@ class _ProfileState extends State<UserProfilePage> {
       try {
         visit.facts = me
             ? await session.music.profile(refresh: retry)
-            : ListenerFacts(await library('listener', {'id': user}) as Json);
+            : await session.music.listener(user);
       } on MusicError {
         visit.facts = null;
       }
@@ -348,8 +348,7 @@ class _ProfileState extends State<UserProfilePage> {
 
     Future<void> lists() async {
       try {
-        visit.lists = (await library('listener_lists', {'id': user}) as List)
-            .cast<Json>();
+        visit.lists = await session.music.listenerLists(user);
       } on MusicError {
         visit.lists = null;
       }

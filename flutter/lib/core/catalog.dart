@@ -81,7 +81,28 @@ class Track {
 
 typedef Chart = ({int id, String title, String? cover});
 
+typedef SessionRequest = Future<Object?> Function(String, Json);
+
+Future<Object?> library(String section, [Json fields = const {}]) => send({
+  'op': 'library',
+  'action': {'section': section, ...fields},
+});
+
 class Catalog {
+  Catalog({this.request = library});
+  final SessionRequest request;
+
+  Future<List<String>> suggestions(String query) async {
+    final rows = await request('terms', {'query': query}) as List;
+    return rows
+        .cast<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty && s != query)
+        .toSet()
+        .take(6)
+        .toList();
+  }
+
   Future<List<Chart>> charts() async {
     final rows = await send({'op': 'charts'}) as List;
     return [
@@ -95,14 +116,10 @@ class Catalog {
   }
 
   Future<List<Json>> search(String query, String kind, int offset) async {
-    final rows = await send({
-      'op': 'library',
-      'action': {
-        'section': 'search',
-        'query': query,
-        'kind': kind,
-        'offset': offset,
-      },
+    final rows = await request('search', {
+      'query': query,
+      'kind': kind,
+      'offset': offset,
     }) as List;
     return rows.cast<Json>();
   }

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
 import '../../core/catalog.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
@@ -184,7 +183,11 @@ class _Comments extends StatefulWidget {
 }
 
 class _CommentsState extends State<_Comments> {
-  late final count = library('comment_count', {'id': widget.id});
+  late final count = context
+      .getInheritedWidgetOfExactType<Workspace>()!
+      .session
+      .music
+      .commentCount(widget.id);
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: count,
@@ -192,7 +195,7 @@ class _CommentsState extends State<_Comments> {
       label: widget.label,
       onTap: widget.onTap,
       player: true,
-      count: snap.data as int?,
+      count: snap.data,
     ),
   );
 }
@@ -220,7 +223,7 @@ class _MoreState extends State<_More> {
   late final song = widget.song;
   late final levels = song.id == null ? null : w.session.qualitiesFor(song.id!);
   late final lyrics = w.player.lyrics.load(song);
-  late final comments = library('comment_count', {'id': song.id});
+  late final comments = w.session.music.commentCount(song.id!);
   @override
   Widget build(BuildContext context) {
     final p = w.player;
@@ -250,7 +253,7 @@ class _MoreState extends State<_More> {
                 : FutureBuilder(
                     future: count,
                     builder: (_, snap) => snap.data is int
-                        ? Text(compactCount(snap.data! as int))
+                        ? Text(compactCount(snap.data!))
                         : const SizedBox.shrink(),
                   ),
             run: () {

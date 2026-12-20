@@ -59,8 +59,11 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  late final session = Session(authenticate: widget.authenticate);
-  final player = Player();
+  late final session = Session(
+    request: widget.catalog.request,
+    authenticate: widget.authenticate,
+  );
+  late final player = Player(request: widget.catalog.request);
   Resume? resume;
   late final pair = PairSession(player, session);
   late final multi = MultiSession(pair);

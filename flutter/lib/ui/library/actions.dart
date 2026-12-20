@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
 import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../../core/player.dart' show PersonalRadio;
@@ -169,7 +168,7 @@ class _MenuState extends State<_Menu> {
   bool get current => song.id != null
       ? w.player.track?.id == song.id
       : w.player.track?.path == song.path;
-  late final comments = library('comment_count', {'id': song.id});
+  late final comments = w.session.music.commentCount(song.id!);
   Set<String>? levels;
   bool waiting = false;
 

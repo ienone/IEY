@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
 import '../../core/catalog_search.dart';
 import '../../core/native.dart';
 import '../design/glyph.dart';
@@ -174,17 +173,11 @@ class _SearchInputState extends State<SearchInput> {
     if (text.isEmpty || text.contains('://') || musicLink(text) != null) return;
     timer = Timer(const Duration(milliseconds: 250), () async {
       try {
-        final rows = await library('terms', {'query': text}) as List;
+        final rows = await widget.visit.results.catalog.suggestions(text);
         if (!mounted || !widget.focus.hasFocus || text != query || dismissed) {
           return;
         }
-        terms = rows
-            .cast<String>()
-            .map((s) => s.trim())
-            .where((s) => s.isNotEmpty && s != query)
-            .toSet()
-            .take(6)
-            .toList();
+        terms = rows;
         sync();
       } on MusicError {
         // Suggestions are optional. The active result page handles its errors.

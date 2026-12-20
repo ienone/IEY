@@ -3,7 +3,7 @@ import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
-import 'account.dart' show library, tracks;
+import 'account.dart' show tracks;
 import 'audio_output.dart';
 import 'catalog.dart';
 import 'lyrics.dart';
@@ -21,7 +21,9 @@ class Player extends ChangeNotifier {
   final clock = ValueNotifier<Clock>((position: 0, duration: 0));
   final order = PlaybackQueue();
   final AudioOutput _output;
-  Player({AudioOutput? output}) : _output = output ?? AudioOutput() {
+  final SessionRequest request;
+  Player({AudioOutput? output, this.request = library})
+    : _output = output ?? AudioOutput() {
     radio = PersonalRadio(this);
   }
   late final PersonalRadio radio;
@@ -51,7 +53,7 @@ class Player extends ChangeNotifier {
   DateTime? stopAt;
 
   bool remember = true;
-  final lyrics = LyricSource();
+  late final lyrics = LyricSource(request);
   String subtitle = 'translation';
   bool get translations => subtitle == 'translation' || subtitle == 'both';
   bool get romanization => subtitle == 'romanization' || subtitle == 'both';
@@ -251,7 +253,7 @@ class Player extends ChangeNotifier {
         i += 500
       ) {
         final ids = remaining.skip(i).take(500).toList();
-        final page = tracks(await library('playlist_songs', {'ids': ids}));
+        final page = tracks(await request('playlist_songs', {'ids': ids}));
         if (ticket != order.version) return;
         order.append(page);
         _edited();

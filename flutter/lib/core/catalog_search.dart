@@ -60,7 +60,8 @@ class CatalogSearch {
     return _samples.putIfAbsent(
       id,
       () async => sample(
-        await library('playlist', {'id': id, 'offset': 0, 'limit': 3}) as Json,
+        await catalog.request('playlist', {'id': id, 'offset': 0, 'limit': 3})
+            as Json,
       ),
     );
   }

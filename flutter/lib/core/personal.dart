@@ -109,6 +109,26 @@ class PersonalLibrary {
     }
   }
 
+  Future<bool> isSaved(String kind, int id) async =>
+      await _request('saved', {'id': id, 'kind': kind}) as bool;
+
+  Future<ListenerFacts> listener(int id) async =>
+      ListenerFacts(await _request('listener', {'id': id}) as Json);
+
+  Future<List<Json>> listenerLists(int id) async =>
+      (await _request('listener_lists', {'id': id}) as List).cast<Json>();
+
+  Future<int> commentCount(int id) async =>
+      await _request('comment_count', {'id': id}) as int;
+
+  Future<Object?> songSection(String kind, Track song) {
+    final albums = kind == 'artist_albums';
+    return _request(kind, {
+      'id': albums ? song.artistId : song.id,
+      if (albums) 'offset': 0,
+    });
+  }
+
   final _profile = CachedRequest<ListenerFacts>();
   Future<ListenerFacts> profile({bool refresh = false}) => _profile.read(
     () => _request(
@@ -153,13 +173,9 @@ class PersonalLibrary {
     return sections;
   }
 
-  final _portraits = <int, CachedRequest<String?>>{};
-  Future<String?> portrait(int id) {
-    if (_portraits.length >= 12 && !_portraits.containsKey(id)) {
-      _portraits.remove(_portraits.keys.first);
-    }
-    return _portraits
-        .putIfAbsent(id, CachedRequest<String?>.new)
-        .read(() async => await _request('portrait', {'id': id}) as String?);
-  }
+  final _portraits = RequestCache<int, String?>(64);
+  Future<String?> portrait(int id) => _portraits.read(
+    id,
+    () async => await _request('portrait', {'id': id}) as String?,
+  );
 }

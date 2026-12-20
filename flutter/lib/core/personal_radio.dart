@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'account.dart' show Session, library, tracks;
+import 'account.dart' show Session, tracks;
 import 'catalog.dart';
 import 'player.dart';
 
@@ -47,7 +47,7 @@ class PersonalRadio extends ChangeNotifier {
     List<Track> played = const [],
     bool fallback = false,
   }) async => tracks(
-    await library('radio_more', {
+    await player.request('radio_more', {
       'mode': mode,
       'current_id': current,
       'discarded': discarded.toList(),

@@ -234,7 +234,7 @@ class _Controls extends StatelessWidget {
               spacing: 6,
               children: [
                 if (artist && id != null)
-                  ArtistPortrait(id)
+                  ArtistPortrait(w.session.music.portrait(id))
                 else if (!artist && song.cover != null)
                   Artwork(song.cover, size: 26, radius: 5, decodePixels: 96)
                 else

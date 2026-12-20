@@ -1,6 +1,5 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/preferences.dart';
@@ -16,6 +15,7 @@ import 'package:iey_flutter/ui/messages/comments.dart';
 import 'package:iey_flutter/ui/player/stage.dart';
 import 'package:iey_flutter/ui/shell/workspace.dart';
 
+import '../test/support/desktop_finders.dart';
 import 'desktop_binding.dart';
 
 // Opt-in. Only reads the logged-in user's collections. Never print account data.
@@ -37,21 +37,23 @@ void main() {
 
     Future<void> tap(Finder target) async {
       await visible(target);
-      await tester.ensureVisible(target.first);
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(target.first);
+      if (target.hitTestable().evaluate().isEmpty) {
+        await tester.ensureVisible(target.first);
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.tap(target.hitTestable().first);
       await tester.pump(const Duration(milliseconds: 400));
     }
 
-    Future<void> back() => tap(find.byTooltip('返回'));
+    Future<void> back() => tap(tooltip('返回'));
     final playCollection = find.byType(CollectionPlayback);
     await tester.pumpWidget(IeyApp(catalog: Catalog(), restore: true));
     await visible(find.text('今日推荐'));
-    await visible(find.byTooltip('播放私人 FM'));
-    await visible(find.byTooltip('播放最近播放'));
+    await visible(tooltip('播放私人 FM'));
+    await visible(tooltip('播放最近播放'));
     final radio = workspace().player.radio;
     expect(radio.mode, 'default');
-    await tap(find.byTooltip('调频'));
+    await tap(tooltip('调频'));
     await tap(find.text('探索'));
     for (var i = 0; i < 150 && radio.loading; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -69,15 +71,10 @@ void main() {
     await tap(find.text('我的'));
     await visible(find.byType(Collection));
     await visible(find.text('我喜欢的音乐'));
-    await visible(find.byTooltip('上一周'));
-    await tester.tap(find.byTooltip('上一周'));
-    await tester.pump();
-    await tester.tap(find.byTooltip('下一周'));
-    await tester.pump();
     await tap(find.text('本地音乐'));
     await visible(find.text('添加音乐'));
     await tap(find.text('云盘'));
-    await visible(find.byTooltip('打开云盘'));
+    await visible(tooltip('打开云盘'));
     await workspace().session.music.cloud();
     await tester.pump();
     expect(find.text('云盘读取失败'), findsNothing);
@@ -88,10 +85,11 @@ void main() {
     await tester.drag(find.byType(TrackList), const Offset(0, -380));
     await tester.pump(const Duration(milliseconds: 500));
     await back();
-    await visible(find.text('最近播放'));
+    await visible(tooltip('账户选项'));
+    await openAccountMenu(tester);
     await tap(find.text('最近播放'));
     await visible(playCollection);
-    await tester.tap(find.byTooltip('播放队列'));
+    await tester.tap(tooltip('播放队列'));
     await visible(find.text('队列还是空的'));
     await back();
     await visible(playCollection);
@@ -110,13 +108,18 @@ void main() {
       shell.go('playlist', owned['title'], {'id': owned['id'], 'item': owned});
       await tester.pump();
       await visible(playCollection);
-      await tester.tap(find.byTooltip('歌单内查找和排序'));
-      await visible(find.byTooltip('退出歌单查找'));
-      await tester.tap(find.byTooltip('退出歌单查找'));
+      await tester.tap(tooltip('歌单内查找和排序'));
+      await visible(tooltip('退出歌单查找'));
+      await tester.tap(tooltip('退出歌单查找'));
       await tester.pump();
       await tap(find.text('管理'));
       await visible(find.byType(PlaylistManager));
-      await tap(find.text('曲目'));
+      await tap(
+        find.descendant(
+          of: find.byType(PlaylistManager),
+          matching: find.text('曲目'),
+        ),
+      );
       await visible(find.text('全选'));
       await tap(find.text('全选'));
       await visible(find.text('取消全选'));
@@ -148,10 +151,10 @@ void main() {
       expect(player.clock.value.position, greaterThanOrEqualTo(2400));
       final lines = await library('lyrics', {'id': player.track!.id}) as List;
       expect(lines.isNotEmpty, isTrue);
-      await tester.tap(find.byTooltip('打开播放器'));
+      await tester.tap(tooltip('打开播放器'));
       await visible(find.byType(Stage));
       await tester.pump(const Duration(milliseconds: 900));
-      await tester.tap(find.byTooltip('更多播放操作'));
+      await tester.tap(tooltip('更多播放操作'));
       await visible(find.text('校准歌词'));
       await tap(find.text('校准歌词'));
       await visible(find.text('原始时间'));
@@ -161,18 +164,18 @@ void main() {
       expect(find.text('原始时间'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(find.byTooltip('收起舞台'));
-      await visible(find.byTooltip('打开播放器'));
-      await tap(find.byTooltip('待播队列'));
-      await visible(find.byTooltip('关闭队列'));
-      await tester.tap(find.byTooltip('歌词'));
+      await tester.tap(tooltip('收起舞台'));
+      await visible(tooltip('打开播放器'));
+      await tap(tooltip('待播队列'));
+      await visible(tooltip('关闭队列'));
+      await tester.tap(tooltip('歌词'));
       await visible(find.byType(Lyrics));
-      await tester.tap(find.byTooltip('评论'));
+      await tester.tap(tooltip('评论'));
       await visible(find.byType(CommentsPanel));
-      await visible(find.byTooltip('写评论'));
+      await visible(tooltip('写评论'));
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('重试'), findsNothing);
-      await tester.tap(find.byTooltip('关闭侧栏'));
+      await tester.tap(tooltip('关闭侧栏'));
       await tester.pump(const Duration(milliseconds: 350));
       await tap(find.text('设置'));
       await visible(find.text('外观与动效'));

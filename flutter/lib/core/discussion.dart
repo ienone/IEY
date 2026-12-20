@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'account.dart';
+import 'catalog.dart' show SessionRequest;
 import 'native.dart';
 
 class SongComment {

@@ -88,14 +88,14 @@ class _SongDetailsState extends State<SongDetails> {
 
   Future<void> fetch(String kind) async {
     final song = widget.song;
-    final albums = kind == 'artist_albums';
+    final music = context
+        .getInheritedWidgetOfExactType<Workspace>()!
+        .session
+        .music;
     pending.add(kind);
     failed.remove(kind);
     try {
-      sections[kind] = await library(kind, {
-        'id': albums ? song.artistId : song.id,
-        if (albums) 'offset': 0,
-      });
+      sections[kind] = await music.songSection(kind, song);
     } catch (_) {
       failed.add(kind);
     } finally {
@@ -258,7 +258,10 @@ class _SongDetailsState extends State<SongDetails> {
             key: ValueKey(artist['id']),
             index: i + (hasAlbum ? 1 : 0),
             length: count,
-            leading: ArtistPortrait(artist['id'], size: 40),
+            leading: ArtistPortrait(
+              w.session.music.portrait(artist['id']),
+              size: 40,
+            ),
             title: artist['name'],
             subtitle: '艺人',
             onTap: () => w.go('artist', artist['name'], {'id': artist['id']}),

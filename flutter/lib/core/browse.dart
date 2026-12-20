@@ -84,20 +84,22 @@ class DiscoverFeed {
       .putIfAbsent(id, CachedRequest<PlaylistSample>.new)
       .read(
         () async => sample(
-          await library('playlist', {'id': id, 'offset': 0, 'limit': 3})
+          await catalog.request('playlist', {'id': id, 'offset': 0, 'limit': 3})
               as Json,
         ),
         refresh: refresh,
       );
 
   Future<List<Json>> recommended({bool refresh = false}) => _lists.read(
-    () => library('recommended').then((r) => (r as List).cast<Json>()),
+    () => catalog
+        .request('recommended', const {})
+        .then((r) => (r as List).cast<Json>()),
     refresh: refresh,
   );
 
   Future<List<Json>> categories({bool refresh = false}) {
     return _tags.read(
-      () => library('categories').then((result) {
+      () => catalog.request('categories', const {}).then((result) {
         final seen = <String>{};
         return (result as List)
             .cast<Json>()
@@ -109,10 +111,28 @@ class DiscoverFeed {
   }
 }
 
+class SongCollection {
+  SongCollection(this._request, this.kind, Json filters)
+    : args = Json.of(filters)..remove('item') {
+    if (kind == 'fm') args['mode'] ??= 'default';
+    if (kind == 'releases') args['region'] ??= 0;
+    load();
+  }
+  final SessionRequest _request;
+  final String kind;
+  final Json args;
+  late Future<List<Track>> songs;
+
+  void load() {
+    songs = _request(kind == 'releases' ? 'new' : kind, args).then(tracks);
+  }
+}
+
 enum PlaylistTab { recommended, popular, featured }
 
 class PlaylistDiscovery {
-  PlaylistDiscovery({required this.tab, required this.category});
+  PlaylistDiscovery(this.catalog, {required this.tab, required this.category});
+  final Catalog catalog;
   PlaylistTab tab;
   String category;
   String? group;
@@ -143,7 +163,7 @@ class PlaylistDiscovery {
     final selected = category, highQuality = featured;
     int before = 0;
     return CatalogPage((p) => p['id'], (offset) async {
-      final data = await library('discover', {
+      final data = await catalog.request('discover', {
         'category': selected,
         'offset': offset,
         'featured': highQuality,

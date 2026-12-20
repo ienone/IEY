@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart'
     show consolidateHttpClientResponseBytes;
 
-import 'account.dart';
 import 'artwork_uri.dart';
 import 'cached_request.dart';
+import 'catalog.dart';
 import 'cover_cache.dart';
 import 'desktop_platform.dart';
 import 'native.dart' show MusicError;

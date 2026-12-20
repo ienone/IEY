@@ -1,8 +1,13 @@
 import 'dart:async';
 
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/native.dart';
+
+Future<Object?> _offline(String section, Json fields) async =>
+    throw const MusicError('Offline test catalog');
 
 class TestCatalog extends Catalog {
+  TestCatalog({super.request = _offline});
   final result = Completer<List<Track>>();
   @override
   Future<List<Chart>> charts() async => [];

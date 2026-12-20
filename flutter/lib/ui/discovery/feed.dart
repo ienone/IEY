@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
+import '../../core/browse.dart';
 import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../design/glyph.dart';
@@ -22,30 +22,18 @@ class Feed extends StatefulWidget {
   State<Feed> createState() => _FeedState();
 }
 
-class _Visit {
-  _Visit(Destination page)
-    : kind = page.kind,
-      args = Json.of(page.args)..remove('item') {
-    if (kind == 'fm') args['mode'] ??= 'default';
-    if (kind == 'releases') args['region'] ??= 0;
-    load();
-  }
-  final String kind;
-  final Json args;
-  late Future<List<Track>> songs;
-
-  void load() {
-    songs = library(kind == 'releases' ? 'new' : kind, args).then(tracks);
-  }
-}
-
 class _FeedState extends State<Feed> {
-  late final _Visit visit;
+  late final SongCollection visit;
   @override
   void initState() {
     super.initState();
-    final entry = context.getInheritedWidgetOfExactType<Workspace>()!.entry;
-    visit = entry?.remember(() => _Visit(widget.page)) ?? _Visit(widget.page);
+    final workspace = context.getInheritedWidgetOfExactType<Workspace>()!;
+    SongCollection create() => SongCollection(
+      workspace.session.request,
+      widget.page.kind,
+      widget.page.args,
+    );
+    visit = workspace.entry?.remember(create) ?? create();
   }
 
   void refresh() => setState(visit.load);

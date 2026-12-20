@@ -26,12 +26,12 @@ class ArtistBrowse {
   Future<ArtistInfo> detail;
   late final songs = CatalogPage<Track>((t) => t.id!, (offset) async {
     final items = tracks(
-      await library('artist_songs', {'id': id, 'offset': offset}),
+      await session.request('artist_songs', {'id': id, 'offset': offset}),
     );
     return (items: items, more: items.length == 24, total: null);
   });
   late final releases = CatalogPage<Json>((t) => t['id'], (offset) async {
-    final items = (await library('artist_albums', {
+    final items = (await session.request('artist_albums', {
       'id': id,
       'offset': offset,
     }) as List).cast<Json>();

@@ -61,6 +61,7 @@ class WorkspacePage extends StatelessWidget {
           feed,
           entry.remember(
             () => PlaylistDiscovery(
+              feed.catalog,
               tab: page.kind == 'recommended'
                   ? PlaylistTab.recommended
                   : PlaylistTab.popular,

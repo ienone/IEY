@@ -36,24 +36,30 @@ class DailySelections {
       .putIfAbsent(day, CachedRequest<DailyEdition>.new)
       .read(() async {
         if (day != null) {
-          final data = await library('past', {'date': dateKey(day)});
+          final data = await feed.catalog.request('past', {
+            'date': dateKey(day),
+          });
           return DailyEdition.decode(data as Json);
         }
         return guest
             ? DailyEdition(await feed.songs())
-            : DailyEdition.decode(await library('daily') as Json);
+            : DailyEdition.decode(
+                await feed.catalog.request('daily', const {}) as Json,
+              );
       });
 
   Future<List<DateTime>> dates({bool refresh = false}) {
     return _dates.read(
-      () => library('dates').then(
-        (data) => [
-          for (final text in (data as List).cast<String>())
-            if (DateTime.tryParse(text) case final day?
-                when day.isBefore(today))
-              day,
-        ],
-      ),
+      () => feed.catalog
+          .request('dates', const {})
+          .then(
+            (data) => [
+              for (final text in (data as List).cast<String>())
+                if (DateTime.tryParse(text) case final day?
+                    when day.isBefore(today))
+                  day,
+            ],
+          ),
       refresh: refresh,
     );
   }

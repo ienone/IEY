@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/account.dart';
 import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../design/glyph.dart';
@@ -8,28 +7,15 @@ import '../design/theme.dart';
 import '../shell/workspace.dart';
 
 class ArtistPortrait extends StatelessWidget {
-  const ArtistPortrait(this.id, {super.key, this.size = 26});
-  final int id;
+  const ArtistPortrait(this.portrait, {super.key, this.size = 26});
+  final Future<String?> portrait;
   final double size;
-  static final _cache = <int, Future<Object?>>{};
-  static Future<Object?> _load(int id) async {
-    try {
-      return await library('portrait', {'id': id});
-    } catch (_) {
-      _cache.remove(id);
-      return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (!_cache.containsKey(id) && _cache.length >= 64) {
-      _cache.remove(_cache.keys.first);
-    }
     return FutureBuilder(
-      future: _cache.putIfAbsent(id, () => _load(id)),
+      future: portrait,
       builder: (_, snap) {
-        final url = snap.data as String?;
+        final url = snap.data;
         return url == null
             ? SizedBox.square(
                 dimension: size,
@@ -63,7 +49,7 @@ Future<void> openArtist(BuildContext context, Track song) async {
             child: Row(
               spacing: 10,
               children: [
-                ArtistPortrait(a['id'], size: 32),
+                ArtistPortrait(w.session.music.portrait(a['id']), size: 32),
                 Flexible(child: Text(a['name'])),
               ],
             ),
