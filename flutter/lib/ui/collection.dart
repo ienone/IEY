@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'iey_menu.dart';
 
 import '../core/catalog.dart';
@@ -10,6 +11,7 @@ import '../core/personal.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'art_ink.dart';
+import 'scrolling_bars.dart';
 import 'action_button.dart';
 import 'iey_ink.dart';
 import 'track_tools.dart';
@@ -50,6 +52,7 @@ class Collection extends StatefulWidget {
 
 class _CollectionState extends State<Collection> {
   final scroll = ScrollController();
+  late final guestHeader = HeaderProgress(scroll);
   bool overAccount = false, focusAccount = false;
   late final visit = context
       .getInheritedWidgetOfExactType<Workspace>()!
@@ -58,6 +61,7 @@ class _CollectionState extends State<Collection> {
 
   @override
   void dispose() {
+    guestHeader.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -107,7 +111,7 @@ class _CollectionState extends State<Collection> {
       ],
       builder: (_, menu, _) => ActionButton(
         tooltip: '账户选项',
-        icon: const Icon(Icons.more_horiz_rounded),
+        icon: const Icon(Glyph.more),
         ink: colors.onSurface,
         fill: colors.surfaceContainerHighest.withValues(alpha: .84),
         onPressed: menu.isOpen ? menu.close : menu.open,
@@ -125,7 +129,12 @@ class _CollectionState extends State<Collection> {
     return LayoutBuilder(
       builder: (context, box) {
         final gap = box.maxWidth >= 930 ? 16.0 : 24.0;
-        Widget content(GlobalKey? slot, double gutter) {
+        Widget content(
+          GlobalKey? slot,
+          double gutter, {
+          ListenerFacts? facts,
+          Color? tint,
+        }) {
           final spacing = EdgeInsets.symmetric(horizontal: gutter);
           return CustomScrollView(
             controller: scroll,
@@ -140,40 +149,37 @@ class _CollectionState extends State<Collection> {
                     padding: spacing,
                     child: Column(
                       children: [
-                        FutureBuilder(
-                          future: s.music.profile(),
-                          builder: (_, snap) => MouseRegion(
-                            onEnter: (_) => setState(() => overAccount = true),
-                            onExit: (_) => setState(() => overAccount = false),
-                            child: Focus(
-                              canRequestFocus: false,
-                              onFocusChange: (v) {
-                                if (mounted) setState(() => focusAccount = v);
-                              },
-                              child: Stack(
-                                children: [
-                                  ProfileCover(slot!, snap.data, scroll),
-                                  Positioned(
-                                    top: 10,
-                                    right: 10,
-                                    child: IgnorePointer(
-                                      ignoring: !overAccount && !focusAccount,
-                                      child: AnimatedOpacity(
-                                        opacity: overAccount || focusAccount
-                                            ? 1
-                                            : 0,
-                                        duration:
-                                            MediaQuery.disableAnimationsOf(
-                                              context,
-                                            )
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 140),
-                                        child: accountMenu(w),
-                                      ),
+                        MouseRegion(
+                          onEnter: (_) => setState(() => overAccount = true),
+                          onExit: (_) => setState(() => overAccount = false),
+                          child: Focus(
+                            canRequestFocus: false,
+                            onFocusChange: (v) {
+                              if (mounted) setState(() => focusAccount = v);
+                            },
+                            child: Stack(
+                              children: [
+                                ProfileCover(slot!, facts, scroll, tint: tint),
+                                Positioned(
+                                  top: 10,
+                                  right: 10,
+                                  child: IgnorePointer(
+                                    ignoring: !overAccount && !focusAccount,
+                                    child: AnimatedOpacity(
+                                      opacity: overAccount || focusAccount
+                                          ? 1
+                                          : 0,
+                                      duration:
+                                          MediaQuery.disableAnimationsOf(
+                                            context,
+                                          )
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 140),
+                                      child: accountMenu(w),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -185,7 +191,11 @@ class _CollectionState extends State<Collection> {
                   ),
                 ),
               SliverToBoxAdapter(
-                child: Padding(padding: spacing, child: _Collections(visit)),
+                child: Padding(
+                  key: guest ? guestHeader.first : null,
+                  padding: spacing,
+                  child: _Collections(visit),
+                ),
               ),
               if (guest && recent.isNotEmpty)
                 SliverToBoxAdapter(
@@ -228,47 +238,57 @@ class _CollectionState extends State<Collection> {
         }
 
         if (guest) {
+          final gutter = PageInsets.gutter(context, box.maxWidth);
           return Stack(
             fit: StackFit.expand,
             children: [
-              content(null, PageInsets.gutter(context, box.maxWidth)),
+              guestHeader.track(content(null, gutter)),
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
-                  child: ListenableBuilder(
-                    listenable: scroll,
-                    builder: (_, child) {
-                      final p = scroll.hasClients
-                          ? ((scroll.offset - 40) / 90).clamp(0.0, 1.0)
-                          : 0.0;
-                      return Opacity(opacity: p, child: child);
-                    },
-                    child: Container(
+                  child: ValueListenableBuilder(
+                    valueListenable: guestHeader,
+                    builder: (_, p, child) => Container(
                       height: 56,
-                      color: c.surfaceContainer,
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      color: scrollTint(
+                        c,
+                        .32,
+                      ).withValues(alpha: scrollEase(p * 2)),
+                      padding: EdgeInsets.symmetric(horizontal: gutter),
                       alignment: Alignment.centerLeft,
-                      child: Text('我的', style: t.textTheme.titleMedium),
+                      child: ArrivingTitle(
+                        scrollEase((p - .16) / .72),
+                        child: child!,
+                      ),
                     ),
+                    child: Text('我的', style: t.textTheme.titleMedium),
                   ),
                 ),
               ),
             ],
           );
         }
-        return CollectionFrame(
-          controller: scroll,
-          overlay: true,
-          cover: null,
-          title: profile['name'],
-          emblem: AccountAvatar(
-            profile['avatar'],
-            size: 164,
-            border: c.onSurface.withValues(alpha: .72),
+        return FutureBuilder(
+          future: s.music.profile(),
+          builder: (_, snap) => CoverTheme.photo(
+            url: snap.data?.background,
+            photoBuilder: (_, photo) => CollectionFrame(
+              controller: scroll,
+              overlay: true,
+              cover: null,
+              title: profile['name'],
+              barColor: photo?.toolbar,
+              emblem: AccountAvatar(
+                profile['avatar'],
+                size: 164,
+                border: c.onSurface.withValues(alpha: .72),
+              ),
+              content: (slot, gutter) =>
+                  content(slot, gutter, facts: snap.data, tint: photo?.seed),
+            ),
           ),
-          content: content,
         );
       },
     );
@@ -397,7 +417,7 @@ class _SourceState extends State<_Sources> {
                   size: 44,
                   iconSize: 21,
                   tooltip: '打开${source.label}',
-                  icon: const Icon(Icons.arrow_forward_rounded),
+                  icon: const Icon(Glyph.forward),
                   onPressed: () => w.go(
                     source.route,
                     source.title,
@@ -570,11 +590,7 @@ class _FavoriteState extends State<_Favorites> {
                 Row(
                   spacing: 6,
                   children: [
-                    Icon(
-                      Icons.favorite_rounded,
-                      size: compact ? 14 : 18,
-                      color: ink,
-                    ),
+                    Icon(Glyph.heart, size: compact ? 14 : 18, color: ink),
                     if (s.liked.isNotEmpty)
                       Text(
                         '${s.liked.length} 首',
@@ -662,11 +678,7 @@ class _FavoriteState extends State<_Favorites> {
                   right: 26,
                   width: art,
                   child: covers.isEmpty
-                      ? Icon(
-                          Icons.favorite_rounded,
-                          size: art * .48,
-                          color: ink,
-                        )
+                      ? Icon(Glyph.heart, size: art * .48, color: ink)
                       : _FavoriteStrip(
                           covers,
                           art,
@@ -704,7 +716,7 @@ class _Clover extends StatelessWidget {
   Widget build(BuildContext context) {
     if (covers.isEmpty) {
       return Icon(
-        Icons.favorite_rounded,
+        Glyph.heart,
         size: size * .42,
         color: Theme.of(context).colorScheme.onPrimaryContainer,
       );

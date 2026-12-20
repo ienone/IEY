@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
+import 'color_mix.dart';
+import 'glyph.dart';
 import 'iey_menu.dart';
-
-import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 
 import '../core/account.dart';
 import '../core/artist.dart';
@@ -24,10 +24,6 @@ import 'track_scroll.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
 import 'iey_ink.dart';
-
-Color _tone(Color source, int level) => Color(
-  mcu.TonalPalette.fromHct(mcu.Hct.fromInt(source.toARGB32())).get(level),
-);
 
 class ArtistPage extends StatefulWidget {
   const ArtistPage({super.key});
@@ -136,103 +132,96 @@ class _ArtistState extends State<ArtistPage> {
               artist.portrait;
           final gutter = PageInsets.gutter(context, box.maxWidth);
           final source = PlaySource('artist', artist.title, {'id': browser.id});
-          return CoverTheme(
+          return CoverTheme.photo(
             surface: true,
             url: url,
-            child: Builder(
-              builder: (context) {
-                final t = Theme.of(context), c = t.colorScheme;
-                final dark = c.brightness == Brightness.dark;
-                final panel = _tone(c.primary, dark ? 19 : 92);
-                final bar = Color.lerp(
-                  _tone(c.surface, dark ? 10 : 94),
-                  panel,
-                  .60,
-                )!;
-                return NestedScrollView(
-                  key: nested,
-                  controller: outer,
-                  headerSliverBuilder: (context, scrolled) => [
-                    SliverToBoxAdapter(
-                      child: GestureDetector(
-                        onHorizontalDragStart: (_) => drag = 0,
-                        onHorizontalDragUpdate: (e) => drag += e.delta.dx,
-                        onHorizontalDragEnd: (e) {
-                          final velocity = e.primaryVelocity ?? 0;
-                          if (velocity.abs() < 460 &&
-                              drag.abs() < box.maxWidth * .16) {
-                            return;
-                          }
-                          final direction = velocity.abs() >= 460
-                              ? velocity
-                              : drag;
-                          final next =
-                              browser.active.index + (direction < 0 ? 1 : -1);
-                          if (next >= 0 && next < ArtistSection.values.length) {
-                            select(ArtistSection.values[next]);
-                          }
-                        },
-                        child: ArtistPicture(
-                          feather: !compact,
-                          url: url,
-                          preview: url == artist.portrait
-                              ? artist.cover
-                              : artist.portrait,
-                          builder: (aspect, picture) => _Header(
-                            artist: artist,
-                            source: source,
-                            panel: panel,
-                            picture: picture,
-                            aspect: aspect,
-                            gutter: gutter,
-                            compact: compact,
-                            height: box.maxHeight,
-                          ),
+            photoBuilder: (context, photo) {
+              final t = Theme.of(context), c = t.colorScheme;
+              final panel = photo?.panel ?? c.surfaceContainer;
+              final bar = photo?.toolbar ?? c.surfaceContainer;
+              return NestedScrollView(
+                key: nested,
+                controller: outer,
+                headerSliverBuilder: (context, scrolled) => [
+                  SliverToBoxAdapter(
+                    child: GestureDetector(
+                      onHorizontalDragStart: (_) => drag = 0,
+                      onHorizontalDragUpdate: (e) => drag += e.delta.dx,
+                      onHorizontalDragEnd: (e) {
+                        final velocity = e.primaryVelocity ?? 0;
+                        if (velocity.abs() < 460 &&
+                            drag.abs() < box.maxWidth * .16) {
+                          return;
+                        }
+                        final direction = velocity.abs() >= 460
+                            ? velocity
+                            : drag;
+                        final next =
+                            browser.active.index + (direction < 0 ? 1 : -1);
+                        if (next >= 0 && next < ArtistSection.values.length) {
+                          select(ArtistSection.values[next]);
+                        }
+                      },
+                      child: ArtistPicture(
+                        feather: !compact,
+                        url: url,
+                        preview: url == artist.portrait
+                            ? artist.cover
+                            : artist.portrait,
+                        builder: (aspect, picture) => _Header(
+                          artist: artist,
+                          source: source,
+                          panel: panel,
+                          seed: photo?.seed ?? panel,
+                          picture: picture,
+                          aspect: aspect,
+                          gutter: gutter,
+                          compact: compact,
+                          height: box.maxHeight,
                         ),
                       ),
-                    ),
-                    SliverOverlapAbsorber(
-                      handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
-                        context,
-                      ),
-                      sliver: SliverPersistentHeader(
-                        pinned: true,
-                        delegate: _ArtistTabs(
-                          artist,
-                          browser.active,
-                          select,
-                          top,
-                          panel,
-                          bar,
-                          gutter,
-                          scale,
-                          reduced,
-                        ),
-                      ),
-                    ),
-                  ],
-                  body: PageView.builder(
-                    controller: pager,
-                    itemCount: ArtistSection.values.length,
-                    scrollBehavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-                    onPageChanged: (index) => setState(
-                      () => browser.active = ArtistSection.values[index],
-                    ),
-                    itemBuilder: (_, i) => _Section(
-                      key: ValueKey(i),
-                      browser: browser,
-                      artist: artist,
-                      gutter: gutter,
-                      section: ArtistSection.values[i],
-                      source: source,
-                      outer: outer,
                     ),
                   ),
-                );
-              },
-            ),
+                  SliverOverlapAbsorber(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      context,
+                    ),
+                    sliver: SliverPersistentHeader(
+                      pinned: true,
+                      delegate: _ArtistTabs(
+                        artist,
+                        browser.active,
+                        select,
+                        top,
+                        panel,
+                        bar,
+                        gutter,
+                        scale,
+                        reduced,
+                      ),
+                    ),
+                  ),
+                ],
+                body: PageView.builder(
+                  controller: pager,
+                  itemCount: ArtistSection.values.length,
+                  scrollBehavior: ScrollConfiguration.of(context)
+                      .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                  onPageChanged: (index) => setState(
+                    () => browser.active = ArtistSection.values[index],
+                  ),
+                  itemBuilder: (_, i) => _Section(
+                    key: ValueKey(i),
+                    browser: browser,
+                    artist: artist,
+                    gutter: gutter,
+                    section: ArtistSection.values[i],
+                    source: source,
+                    outer: outer,
+                  ),
+                ),
+              );
+            },
           );
         },
       );
@@ -245,6 +234,7 @@ class _Header extends StatelessWidget {
     required this.artist,
     required this.source,
     required this.panel,
+    required this.seed,
     required this.picture,
     required this.aspect,
     required this.gutter,
@@ -253,7 +243,7 @@ class _Header extends StatelessWidget {
   });
   final ArtistInfo artist;
   final PlaySource source;
-  final Color panel;
+  final Color panel, seed;
   final Widget? picture;
   final double aspect, gutter, height;
   final bool compact;
@@ -265,11 +255,11 @@ class _Header extends StatelessWidget {
     final saved = w.session.id != null;
     final resume = p.owns(source);
     final bio = artist.biography?.trim() ?? '';
-    final bridge = Color.lerp(
+    final bridge = mixColor(
       panel,
-      _tone(c.primary, 55),
+      seed,
       c.brightness == Brightness.dark ? .36 : .24,
-    )!;
+    );
     double smooth(double t) => t * t * (3 - 2 * t);
     final wash = LinearGradient(
       begin: Alignment.topCenter,
@@ -325,7 +315,7 @@ class _Header extends StatelessWidget {
                   child: Center(
                     child: CircleAvatar(
                       radius: 34,
-                      child: Icon(Icons.person, size: 46),
+                      child: Icon(Glyph.profile, size: 46),
                     ),
                   ),
                 ),
@@ -427,7 +417,7 @@ class _Header extends StatelessWidget {
                           QuietIconButton(
                             tooltip: '复制歌手链接',
                             onPressed: () => copyLink(context, 'artist', id),
-                            icon: const Icon(Icons.copy_rounded, size: 20),
+                            icon: const Icon(Glyph.copy, size: 20),
                           ),
                         ],
                       ),
@@ -555,10 +545,7 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                                   children: [
                                     if (showLabel)
                                       Text(active.label, maxLines: 1),
-                                    Icon(
-                                      Icons.expand_more_rounded,
-                                      size: showLabel ? 16 : 24,
-                                    ),
+                                    Icon(Glyph.down, size: showLabel ? 16 : 24),
                                   ],
                                 ),
                               ),

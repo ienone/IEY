@@ -3,14 +3,16 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'color_mix.dart';
 import 'design.dart';
 import 'page_deck.dart';
 import 'moving_label.dart';
+import 'scrolling_bars.dart';
 
 LinearGradient collectionBrush(ColorScheme colors) => LinearGradient(
   colors: [
     colors.secondaryContainer,
-    Color.lerp(colors.surfaceContainer, colors.secondaryContainer, .38)!,
+    mixColor(colors.surfaceContainer, colors.secondaryContainer, .38),
     colors.surfaceContainer,
   ],
 );
@@ -98,6 +100,8 @@ class CollectionFrame extends StatefulWidget {
     required this.cover,
     required this.content,
     this.subtitle = '',
+    this.count,
+    this.banner,
     this.playlistId,
     this.albumId,
     this.filter,
@@ -110,7 +114,8 @@ class CollectionFrame extends StatefulWidget {
   });
   final ScrollController controller;
   final String title, subtitle;
-  final String? cover;
+  final String? cover, count;
+  final HeaderProgress? banner;
   final int? playlistId, albumId;
   final Widget? filter, emblem, collapsedAction;
   final bool dock, overlay;
@@ -122,7 +127,33 @@ class CollectionFrame extends StatefulWidget {
 }
 
 class _FrameState extends State<CollectionFrame> {
-  final origin = GlobalKey(), target = GlobalKey();
+  final target = GlobalKey();
+  late HeaderProgress dock = _progress();
+  final scrolling = ValueNotifier(false);
+
+  HeaderProgress _progress() => widget.filter == null
+      ? DockProgress(widget.controller, overlay: widget.overlay)
+      : HeaderProgress(widget.controller);
+
+  @override
+  void didUpdateWidget(CollectionFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.controller != oldWidget.controller ||
+        widget.overlay != oldWidget.overlay ||
+        (widget.filter == null) != (oldWidget.filter == null)) {
+      dock.dispose();
+      dock = _progress();
+      scrolling.value = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    dock.dispose();
+    scrolling.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context), colors = theme.colorScheme;
@@ -140,7 +171,7 @@ class _FrameState extends State<CollectionFrame> {
         : SharedArt(
             widget.albumId == null ? 'playlist' : 'album',
             record,
-            bounds: origin,
+            bounds: dock.first,
             child: art,
           );
     final reduced = MediaQuery.disableAnimationsOf(context);
@@ -152,12 +183,38 @@ class _FrameState extends State<CollectionFrame> {
             : !widget.dock && widget.actions.isEmpty
             ? 8.0
             : 56.0;
+        final banner = widget.banner;
+        final tint =
+            widget.barColor ??
+            scrollTint(
+              colors,
+              widget.overlay
+                  ? .32
+                  : banner != null
+                  ? .25
+                  : .48,
+            );
+        final body = widget.content(dock.first, gutter);
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final count = box.maxWidth >= 420 * scale ? widget.count : null;
         return Stack(
           fit: StackFit.expand,
           children: [
             Padding(
               padding: EdgeInsets.only(top: widget.overlay ? 0 : height),
-              child: widget.content(origin, gutter),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (event) {
+                  if (event.depth == 0) {
+                    if (event is ScrollStartNotification) {
+                      scrolling.value = true;
+                    } else if (event is ScrollEndNotification) {
+                      scrolling.value = false;
+                    }
+                  }
+                  return false;
+                },
+                child: dock.track(banner?.track(body) ?? body),
+              ),
             ),
             Positioned(
               left: 0,
@@ -167,103 +224,88 @@ class _FrameState extends State<CollectionFrame> {
               child: IgnorePointer(
                 ignoring: widget.overlay,
                 child: ListenableBuilder(
-                  listenable: widget.controller,
+                  listenable: Listenable.merge([dock, banner]),
                   builder: (_, child) {
-                    final controller = widget.controller;
-                    final p =
-                        widget.dock && filter == null && controller.hasClients
-                        ? (controller.offset / (widget.overlay ? 50 : 160))
-                              .clamp(0.0, 1.0)
-                        : 0.0;
+                    final p = dock.value;
+                    final opacity = widget.overlay
+                        ? scrollEase(2 * p)
+                        : banner?.value ?? p;
                     return ColoredBox(
-                      color: Color.lerp(
-                        Colors.transparent,
-                        widget.barColor ??
-                            Color.lerp(
-                              colors.surfaceContainer,
-                              colors.secondaryContainer,
-                              .48,
-                            ),
-                        p,
-                      )!,
-                      child: child,
-                    );
-                  },
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: gutter),
-                    child:
-                        filter ??
-                        Row(
-                          children: [
-                            if (!widget.dock)
-                              const Spacer()
-                            else
-                              Expanded(
-                                child: IgnorePointer(
-                                  child: Flow(
-                                    key: target,
-                                    clipBehavior: Clip.none,
-                                    delegate: _DockedArt(
-                                      origin,
-                                      target,
-                                      widget.controller,
-                                      reduced,
-                                    ),
-                                    children: [
-                                      widget.emblem ?? shared,
-                                      Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
+                      color: tint.withValues(alpha: opacity),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(horizontal: gutter),
+                        child:
+                            filter ??
+                            Row(
+                              children: [
+                                if (!widget.dock)
+                                  const Spacer()
+                                else
+                                  Expanded(
+                                    child: IgnorePointer(
+                                      child: Flow(
+                                        key: target,
+                                        clipBehavior: Clip.none,
+                                        delegate: _DockedArt(
+                                          dock.first,
+                                          target,
+                                          widget.controller,
+                                          reduced,
+                                          p,
+                                          overlay: widget.overlay,
+                                          banner: banner != null,
+                                        ),
                                         children: [
-                                          MovingLabel(
-                                            widget.title,
-                                            style: theme.textTheme.titleMedium,
-                                            hoverOnly: true,
-                                          ),
-                                          if (widget.subtitle.isNotEmpty &&
-                                              MediaQuery.textScalerOf(context)
-                                                      .scale(14) <
-                                                  17)
-                                            MovingLabel(
-                                              widget.subtitle,
-                                              style: theme.textTheme.bodySmall,
-                                              hoverOnly: true,
-                                            ),
+                                          widget.emblem ?? shared,
+                                          if (p > 0) child!,
                                         ],
                                       ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ),
-                            if (widget.collapsedAction case final action?)
-                              ListenableBuilder(
-                                listenable: widget.controller,
-                                child: action,
-                                builder: (_, child) {
-                                  final controller = widget.controller;
-                                  final p = controller.hasClients
-                                      ? (controller.offset / 170).clamp(
-                                          0.0,
-                                          1.0,
-                                        )
-                                      : 0.0;
-                                  final reveal = Curves.easeInOut.transform(
-                                    ((p - .78) / .2).clamp(0, 1),
-                                  );
-                                  if (reveal == 0) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Opacity(
-                                    opacity: reduced ? 1 : reveal,
-                                    child: child,
-                                  );
-                                },
-                              ),
-                            ...widget.actions,
-                          ],
+                                if (banner != null &&
+                                    widget.collapsedAction != null)
+                                  ArrivingTitle(
+                                    scrollEase((opacity - .78) / .20),
+                                    child: widget.collapsedAction!,
+                                  ),
+                                if (count != null && p > .8)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 10),
+                                    child: Text(
+                                      count,
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ...widget.actions,
+                              ],
+                            ),
+                      ),
+                    );
+                  },
+                  child: ValueListenableBuilder(
+                    valueListenable: scrolling,
+                    builder: (_, moving, _) => Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MovingLabel(
+                          widget.title,
+                          style: theme.textTheme.titleMedium,
+                          enabled: widget.emblem == null && !moving,
                         ),
+                        if (widget.subtitle.isNotEmpty && scale <= 1.15)
+                          MovingLabel(
+                            widget.subtitle,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                            enabled: !moving,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -276,43 +318,62 @@ class _FrameState extends State<CollectionFrame> {
 }
 
 class _DockedArt extends FlowDelegate {
-  _DockedArt(this.origin, this.target, this.scroll, this.reduced)
-    : super(repaint: scroll);
+  _DockedArt(
+    this.origin,
+    this.target,
+    this.scroll,
+    this.reduced,
+    this.progress, {
+    required this.overlay,
+    required this.banner,
+  }) : super(repaint: progress < 1 ? scroll : null);
   final GlobalKey origin, target;
   final ScrollController scroll;
-  final bool reduced;
+  final bool reduced, overlay, banner;
+  final double progress;
 
   @override
   BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
       i == 0
       ? const BoxConstraints.tightFor(width: 164, height: 164)
       : BoxConstraints.tightFor(
-          width: math.max(0, constraints.maxWidth - 52),
-          height: 56,
+          width: math.max(0, constraints.maxWidth - (banner ? 44 : 54)),
+          height: DockProgress.bar,
         );
+
   @override
   void paintChildren(FlowPaintingContext context) {
     final art = origin.currentContext?.findRenderObject() as RenderBox?;
     final bar = target.currentContext?.findRenderObject() as RenderBox?;
-    if (art == null || bar == null || !art.hasSize || art.size.isEmpty) return;
+    if (bar == null || art == null || !art.hasSize || art.size.isEmpty) return;
     final topLeft =
         art.localToGlobal(Offset.zero) - bar.localToGlobal(Offset.zero);
-    final crossing = math.min(
-      11 + 34 * 1.35,
-      topLeft.dy + (scroll.hasClients ? scroll.offset : 0.0),
-    );
     final side = art.size.width;
-    final p = ((crossing - topLeft.dy) / side).clamp(0.0, 1.0);
-    final docked = reduced ? (p == 1 ? 1.0 : 0.0) : p;
-    final x = topLeft.dx * (1 - docked);
-    final y = docked == 0 ? topLeft.dy : lerpDouble(crossing, 11, docked)!;
-    final scale = lerpDouble(side, 34, docked)! / 164;
-    final reveal = ((docked - .22) / .68).clamp(0.0, 1.0);
+    // DockedImage follows the scroll position directly, even with motion
+    // reduced. Snapping at 1 lets the source paint above the toolbar.
+    final p = progress;
+    final x = topLeft.dx * (1 - p);
+    final y = p == 0
+        ? topLeft.dy
+        : lerpDouble(DockProgress.crossing, DockProgress.slotTop, p)!;
+    final scale = lerpDouble(side, DockProgress.slot, p)! / 164;
+    final reveal = scrollEase(
+      overlay
+          ? (p - .16) / .72
+          : banner
+          ? (p - .2) / .8
+          : (p - .22) / .68,
+    );
     if (reveal > 0) {
-      final inset = (topLeft.dx + side - 34) * (1 - docked);
+      final inset =
+          math.max(0.0, topLeft.dx + side - DockProgress.slot) * (1 - p);
       context.paintChild(
         1,
-        transform: Matrix4.translationValues(44 + inset, 10 * (1 - reveal), 0),
+        transform: Matrix4.translationValues(
+          DockProgress.slot + (banner ? 6 : 10) + inset,
+          reduced ? 0 : 10 * (1 - reveal),
+          0,
+        ),
         opacity: reveal,
       );
     }
@@ -324,5 +385,11 @@ class _DockedArt extends FlowDelegate {
   }
 
   @override
-  bool shouldRepaint(_DockedArt old) => true;
+  bool shouldRepaint(_DockedArt old) =>
+      progress != old.progress ||
+      reduced != old.reduced ||
+      scroll != old.scroll ||
+      overlay != old.overlay ||
+      banner != old.banner ||
+      origin != old.origin;
 }

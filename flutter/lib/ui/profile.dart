@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import '../core/native.dart';
 import '../core/personal.dart';
+import 'color_mix.dart';
 import 'avatar.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'login.dart';
 import 'result_row.dart';
 import 'shelf.dart';
@@ -14,8 +16,15 @@ import 'workspace.dart';
 import 'iey_ink.dart';
 
 class ProfileCover extends StatefulWidget {
-  const ProfileCover(this.slot, this.details, this.controller, {super.key});
+  const ProfileCover(
+    this.slot,
+    this.details,
+    this.controller, {
+    super.key,
+    this.tint,
+  });
   final GlobalKey slot;
+  final Color? tint;
   final ListenerFacts? details;
   final ScrollController controller;
   @override
@@ -64,6 +73,7 @@ class _CoverState extends State<ProfileCover> {
                     facts!.background!,
                     side: compact ? null : photoWidth,
                     panel: panel,
+                    tint: widget.tint,
                     unavailable: (url) {
                       if (mounted) setState(() => failedBackground = url);
                     },
@@ -135,11 +145,7 @@ class _CoverState extends State<ProfileCover> {
                                 ),
                               ),
                             ),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: ink,
-                            ),
+                            Icon(Glyph.forward, size: 18, color: ink),
                           ],
                         ),
                       ),
@@ -182,13 +188,14 @@ class _Backdrop extends StatelessWidget {
     this.photo, {
     this.side,
     this.panel,
+    this.tint,
     this.full = false,
     required this.unavailable,
   });
   final ValueChanged<String> unavailable;
   final String photo;
   final double? side;
-  final Color? panel;
+  final Color? panel, tint;
   final bool full;
   @override
   Widget build(BuildContext context) {
@@ -232,49 +239,37 @@ class _Backdrop extends StatelessWidget {
       );
     }
     if (width == 0) return const SizedBox.shrink();
-    return CoverTheme(
-      url: photo,
-      child: Builder(
-        builder: (context) {
-          final c = Theme.of(context).colorScheme;
-          final bridge = Color.lerp(
-            panel,
-            c.primary,
-            c.brightness == Brightness.dark ? 0.35 : .38,
-          )!;
-          return Stack(
-            children: [
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: width,
-                child: image,
+    final c = Theme.of(context).colorScheme;
+    final base = panel!;
+    final bridge = mixColor(
+      base,
+      tint ?? base,
+      c.brightness == Brightness.dark ? 0.35 : .38,
+    );
+    return Stack(
+      children: [
+        Positioned(right: 0, top: 0, bottom: 0, width: width, child: image),
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: width * 1.38,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                stops: const [0, .22, .31, .5, .75],
+                colors: [
+                  base,
+                  bridge,
+                  bridge.withValues(alpha: .95),
+                  bridge.withValues(alpha: .55),
+                  bridge.withValues(alpha: 0),
+                ],
               ),
-              Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: width * 1.38,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      stops: const [0, .22, .31, .5, .75],
-                      colors: [
-                        panel!,
-                        bridge,
-                        bridge.withValues(alpha: .95),
-                        bridge.withValues(alpha: .55),
-                        bridge.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -408,10 +403,7 @@ class _ProfileState extends State<UserProfilePage> {
                     onPressed: () => session.id == null
                         ? login(context, session)
                         : w.go('inbox', name, {'peer': user, 'avatar': avatar}),
-                    icon: const Icon(
-                      Icons.chat_bubble_outline_rounded,
-                      size: 18,
-                    ),
+                    icon: const Icon(Glyph.comment, size: 18),
                     label: const Text('私信'),
                   ),
               ],

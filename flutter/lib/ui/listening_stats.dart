@@ -8,10 +8,12 @@ import '../core/player.dart';
 import '../core/preferences.dart';
 import 'avatar.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'login_cover.dart';
 import 'moving_label.dart';
 import 'motion.dart';
 import 'shelf.dart';
+import 'scrolling_bars.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
 import 'workspace.dart';
@@ -34,7 +36,8 @@ class ListeningStatsPage extends StatefulWidget {
 
 class _StatsState extends State<ListeningStatsPage> {
   final weekly = TrackScroll(), lifetime = TrackScroll();
-  final summaryKey = GlobalKey();
+  late final weekHeader = HeaderProgress(weekly);
+  late final allHeader = HeaderProgress(lifetime);
   late final _StatsVisit visit;
   @override
   void initState() {
@@ -45,6 +48,8 @@ class _StatsState extends State<ListeningStatsPage> {
 
   @override
   void dispose() {
+    weekHeader.dispose();
+    allHeader.dispose();
     weekly.dispose();
     lifetime.dispose();
     super.dispose();
@@ -72,22 +77,8 @@ class _StatsState extends State<ListeningStatsPage> {
     return LayoutBuilder(
       builder: (context, box) {
         final side = PageInsets.gutter(context, box.maxWidth);
-        double progress() {
-          if (!scroll.hasClients) return 0;
-          final summary = summaryKey.currentContext?.findRenderObject();
-          if (summary is! RenderBox ||
-              !summary.hasSize ||
-              summary.size.height == 0) {
-            return 0;
-          }
-          final fraction = (scroll.offset / summary.size.height).clamp(
-            0.0,
-            1.0,
-          );
-          return fraction * fraction * (3 - 2 * fraction);
-        }
-
-        final bar = Color.lerp(c.surfaceContainer, c.secondaryContainer, .25)!;
+        final collapse = week ? weekHeader : allHeader;
+        final bar = scrollTint(c);
         final wide = box.maxWidth - 2 * side >= 780 * scale;
         final padding = EdgeInsets.symmetric(horizontal: side);
         return FutureBuilder(
@@ -183,9 +174,9 @@ class _StatsState extends State<ListeningStatsPage> {
             return Column(
               children: [
                 ListenableBuilder(
-                  listenable: scroll,
+                  listenable: collapse,
                   builder: (context, _) {
-                    final p = progress();
+                    final p = collapse.value;
                     return Container(
                       width: double.infinity,
                       alignment: Alignment.centerLeft,
@@ -207,81 +198,87 @@ class _StatsState extends State<ListeningStatsPage> {
                   },
                 ),
                 Expanded(
-                  child: CustomScrollView(
-                    key: PageStorageKey(('ranking', week)),
-                    controller: scroll,
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          key: summaryKey,
-                          padding: EdgeInsets.fromLTRB(side, 0, side, 8),
-                          child: summary,
-                        ),
-                      ),
-                      if (!guest) ...[
-                        PinnedHeaderSliver(
-                          child: ListenableBuilder(
-                            listenable: scroll,
-                            builder: (_, child) => ColoredBox(
-                              color: Color.lerp(c.surface, bar, progress())!,
-                              child: child!,
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: side,
-                                vertical: 6,
-                              ),
-                              child: wide
-                                  ? Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        title,
-                                        SizedBox(width: 280, child: period),
-                                      ],
-                                    )
-                                  : period,
-                            ),
+                  child: collapse.track(
+                    CustomScrollView(
+                      key: PageStorageKey(('ranking', week)),
+                      controller: scroll,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            key: collapse.first,
+                            padding: EdgeInsets.fromLTRB(side, 0, side, 8),
+                            child: summary,
                           ),
                         ),
-                        if (songs == null || songs.isEmpty)
-                          SliverToBoxAdapter(
-                            child: snap.hasError
-                                ? Notice(
-                                    '听歌排行加载失败',
-                                    action: '重试',
-                                    onTap: () => setState(
-                                      () => session.music.ranking(
-                                        day,
-                                        week,
-                                        refresh: true,
+                        if (!guest) ...[
+                          PinnedHeaderSliver(
+                            child: ListenableBuilder(
+                              listenable: collapse,
+                              builder: (_, child) => ColoredBox(
+                                color: Color.lerp(
+                                  c.surface,
+                                  bar,
+                                  collapse.value,
+                                )!,
+                                child: child!,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: side,
+                                  vertical: 6,
+                                ),
+                                child: wide
+                                    ? Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          title,
+                                          SizedBox(width: 280, child: period),
+                                        ],
+                                      )
+                                    : period,
+                              ),
+                            ),
+                          ),
+                          if (songs == null || songs.isEmpty)
+                            SliverToBoxAdapter(
+                              child: snap.hasError
+                                  ? Notice(
+                                      '听歌排行加载失败',
+                                      action: '重试',
+                                      onTap: () => setState(
+                                        () => session.music.ranking(
+                                          day,
+                                          week,
+                                          refresh: true,
+                                        ),
                                       ),
-                                    ),
-                                  )
-                                : songs == null
-                                ? Padding(
-                                    padding: padding,
-                                    child: const LoadingTracks('正在读取听歌排行'),
-                                  )
-                                : const Notice('这个时段还没有上榜歌曲'),
-                          )
-                        else
-                          SliverPadding(
-                            padding: padding,
-                            sliver: SliverList.builder(
-                              key: scroll.rowsKey,
-                              itemCount: songs.length,
-                              itemBuilder: (_, i) => TrackRow(
-                                songs,
-                                i,
-                                source,
-                                plays: ranking!.counts[i],
+                                    )
+                                  : songs == null
+                                  ? Padding(
+                                      padding: padding,
+                                      child: const LoadingTracks('正在读取听歌排行'),
+                                    )
+                                  : const Notice('这个时段还没有上榜歌曲'),
+                            )
+                          else
+                            SliverPadding(
+                              padding: padding,
+                              sliver: SliverList.builder(
+                                key: scroll.rowsKey,
+                                itemCount: songs.length,
+                                itemBuilder: (_, i) => TrackRow(
+                                  songs,
+                                  i,
+                                  source,
+                                  plays: ranking!.counts[i],
+                                ),
                               ),
                             ),
-                          ),
+                        ],
+                        const PageEndSpace(),
                       ],
-                      const PageEndSpace(),
-                    ],
+                    ),
                   ),
                 ),
               ],
@@ -358,10 +355,7 @@ class _WeekState extends State<ListeningWeek> {
       iconSize: 18,
       tooltip: delta > 0 ? '上一周' : '下一周',
       onPressed: enabled ? () => move(delta) : null,
-      icon: Icon(
-        delta > 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-        size: 18,
-      ),
+      icon: Icon(delta > 0 ? Glyph.back : Glyph.forward, size: 18),
     );
     Widget bar(int i) {
       final chosen = selected == i, now = current && i == today;

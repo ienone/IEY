@@ -3,6 +3,7 @@ import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'design.dart';
+import 'now_playing.dart' show DockShade;
 import 'workspace.dart';
 
 part 'shared_art.dart';
@@ -147,6 +148,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
     final underDock = const {
       'home',
       'mine',
+      'settings',
       'daily',
       'dates',
       'past',
@@ -254,28 +256,6 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
                 fit: StackFit.expand,
                 children: [
                   child!,
-                  if (inset > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: inset + 12,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                surface.withValues(alpha: 0),
-                                surface.withValues(alpha: .52),
-                                surface.withValues(alpha: .9),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   if (veil > 0)
                     IgnorePointer(
                       child: ColoredBox(color: surface.withValues(alpha: veil)),
@@ -303,6 +283,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
           if (previous case final page?) layer(page, w, color, exiting: true),
           layer(widget, w, color, exiting: false),
           for (final f in flights) _FlyingArt(f, clock),
+          if (widget.inset > 0) DockShade(reserved: widget.inset),
         ],
       ),
     );

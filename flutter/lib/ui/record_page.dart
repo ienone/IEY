@@ -10,6 +10,7 @@ import 'bookmark.dart';
 import 'catalog_tiles.dart';
 import 'collection_frame.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'page_deck.dart';
 import 'manager.dart';
 import 'search.dart';
@@ -168,12 +169,12 @@ class _RecordState extends State<RecordPage> {
               QuietIconButton(
                 tooltip: pin ? '取消固定到首页' : '固定到首页',
                 onPressed: () => pinned.pin(id),
-                icon: Icon(pin ? Icons.push_pin : Icons.push_pin_outlined),
+                icon: Icon(pin ? Glyph.unpin : Glyph.pin),
               ),
             QuietIconButton(
               tooltip: '复制链接',
               onPressed: () => copyLink(context, page.kind, id),
-              icon: const Icon(Icons.content_copy_rounded),
+              icon: const Icon(Glyph.copy),
             ),
           ],
         );
@@ -204,22 +205,9 @@ class _RecordState extends State<RecordPage> {
                         exitLabel: '退出歌单查找',
                       )
                     : null,
+                count: !album && detail != null && !filtered ? count : null,
                 actions: [
                   if (!album && detail != null) ...[
-                    if (MediaQuery.sizeOf(context).width > 420 * scale)
-                      ListenableBuilder(
-                        listenable: scroll,
-                        child: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Text(count, style: theme.textTheme.labelLarge),
-                        ),
-                        builder: (_, child) => Opacity(
-                          opacity: scroll.hasClients && scroll.offset >= 160
-                              ? 1
-                              : 0,
-                          child: child,
-                        ),
-                      ),
                     if (editable)
                       TextButton(
                         onPressed: () => manage(true, entry!),
@@ -234,7 +222,7 @@ class _RecordState extends State<RecordPage> {
                     QuietIconButton(
                       tooltip: '歌单内查找和排序',
                       onPressed: () => view.set(open: true),
-                      icon: const Icon(Icons.search_rounded),
+                      icon: const Icon(Glyph.search),
                     ),
                   ],
                 ],
@@ -297,6 +285,7 @@ class _RecordState extends State<RecordPage> {
                       if (detail != null && (!album || songs.isNotEmpty))
                         SliverToBoxAdapter(
                           child: Container(
+                            key: filtering ? slot : null,
                             height: 56,
                             padding: EdgeInsets.symmetric(horizontal: gutter),
                             child: Row(
@@ -608,7 +597,7 @@ class DescriptionPreview extends StatelessWidget {
                                   QuietIconButton(
                                     tooltip: '关闭',
                                     onPressed: () => Navigator.pop(ctx),
-                                    icon: const Icon(Icons.close_rounded),
+                                    icon: const Icon(Glyph.close),
                                   ),
                                 ],
                               ),

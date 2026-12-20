@@ -11,9 +11,11 @@ import '../core/track_view.dart';
 import 'collection_accents.dart';
 import 'collection_frame.dart';
 import 'design.dart';
+import 'glyph.dart';
 import 'login_cover.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
+import 'scrolling_bars.dart';
 import 'track_tools.dart';
 import 'workspace.dart';
 import 'iey_ink.dart';
@@ -58,6 +60,7 @@ String _historyDay(DateTime? day, DateTime today) {
 
 class _TrackListState extends State<TrackList> {
   final scroll = TrackScroll();
+  late final collapse = HeaderProgress(scroll);
   late final TrackView view;
   List<Track>? last;
   int duration = 0;
@@ -86,6 +89,7 @@ class _TrackListState extends State<TrackList> {
 
   @override
   void dispose() {
+    collapse.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -187,7 +191,7 @@ class _TrackListState extends State<TrackList> {
                   Builder(
                     builder: (context) {
                       void start() => w.go('smart', '心动模式', heart);
-                      const icon = Icon(Icons.favorite_rounded, size: 18);
+                      const icon = Icon(Glyph.heart, size: 18);
                       if (limited) {
                         return IconButton.filledTonal(
                           tooltip: '心动模式',
@@ -230,6 +234,7 @@ class _TrackListState extends State<TrackList> {
               title: widget.title,
               cover: null,
               dock: banner,
+              banner: banner && ready ? collapse : null,
               emblem: banner ? _Emblem(recent) : null,
               collapsedAction: banner && ready ? play(small: true) : null,
               filter: editing
@@ -247,7 +252,7 @@ class _TrackListState extends State<TrackList> {
                   QuietIconButton(
                     tooltip: '在列表中查找',
                     onPressed: () => edit(true),
-                    icon: const Icon(Icons.search_rounded),
+                    icon: const Icon(Glyph.search),
                   ),
                   TrackSortMenu(view, original: original, changed: top),
                 ],
@@ -282,6 +287,7 @@ class _TrackListState extends State<TrackList> {
                   ],
                 );
                 Widget hero() => Column(
+                  key: collapse.first,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
@@ -437,7 +443,7 @@ class _Emblem extends StatelessWidget {
       ),
       child: Center(
         child: Icon(
-          recent ? Icons.history_rounded : Icons.favorite_rounded,
+          recent ? Glyph.history : Glyph.heart,
           size: 164 * .52,
           color: c.onPrimary,
         ),

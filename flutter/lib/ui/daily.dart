@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'glyph.dart';
 import 'iey_menu.dart';
 
 import '../core/catalog.dart';
@@ -10,6 +11,7 @@ import '../core/player.dart';
 import 'collection_accents.dart';
 import 'design.dart';
 import 'login.dart';
+import 'scrolling_bars.dart';
 import 'track_row.dart';
 import 'track_scroll.dart';
 import 'track_tools.dart';
@@ -78,51 +80,49 @@ class _DailyState extends State<DailyPage> {
         final width =
             (box.maxWidth - gutter * 2) /
             math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: gutter),
-          child: _Edition(
-            key: ValueKey(date),
-            date: date,
-            source: source,
-            width: width,
-            data: feed.read(selected),
-            retry: () => setState(() => feed.retry(selected)),
-            action: feed.guest
-                ? TextButton(
-                    onPressed: () => login(context, w.session),
-                    child: const Text('登录看每日推荐'),
-                  )
-                : IeyMenuAnchor(
-                    controller: archive,
-                    style: MenuStyle(
-                      maximumSize: const WidgetStatePropertyAll(Size(310, 360)),
-                      shape: WidgetStatePropertyAll(
-                        RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
+        return _Edition(
+          gutter: gutter,
+          key: ValueKey(date),
+          date: date,
+          source: source,
+          width: width,
+          data: feed.read(selected),
+          retry: () => setState(() => feed.retry(selected)),
+          action: feed.guest
+              ? TextButton(
+                  onPressed: () => login(context, w.session),
+                  child: const Text('登录看每日推荐'),
+                )
+              : IeyMenuAnchor(
+                  controller: archive,
+                  style: MenuStyle(
+                    maximumSize: const WidgetStatePropertyAll(Size(310, 360)),
+                    shape: WidgetStatePropertyAll(
+                      RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                    ),
-                    menuChildren: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minWidth: 190),
-                        child: _Dates(feed, selected, (value) {
-                          archive.close();
-                          if (selected != value) {
-                            setState(() => visit.selected = value);
-                          }
-                        }),
-                      ),
-                    ],
-                    builder: (_, menu, _) => TextButton.icon(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(48, 48),
-                      ),
-                      onPressed: menu.isOpen ? menu.close : menu.open,
-                      icon: const Icon(Icons.history_rounded, size: 18),
-                      label: Text(selected == null ? '往期推荐' : '选择日期'),
                     ),
                   ),
-          ),
+                  menuChildren: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 190),
+                      child: _Dates(feed, selected, (value) {
+                        archive.close();
+                        if (selected != value) {
+                          setState(() => visit.selected = value);
+                        }
+                      }),
+                    ),
+                  ],
+                  builder: (_, menu, _) => TextButton.icon(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    onPressed: menu.isOpen ? menu.close : menu.open,
+                    icon: const Icon(Glyph.history, size: 18),
+                    label: Text(selected == null ? '往期推荐' : '选择日期'),
+                  ),
+                ),
         );
       },
     );
@@ -184,13 +184,14 @@ class _Edition extends StatefulWidget {
     required this.source,
     required this.action,
     required this.width,
+    required this.gutter,
     required this.retry,
   });
   final DateTime? date;
   final Future<DailyEdition> data;
   final PlaySource source;
   final Widget action;
-  final double width;
+  final double width, gutter;
   final VoidCallback retry;
   @override
   State<_Edition> createState() => _EditionState();
@@ -198,46 +199,28 @@ class _Edition extends StatefulWidget {
 
 class _EditionState extends State<_Edition> {
   final scroll = TrackScroll();
-  final cover = GlobalKey();
+  late final collapse = HeaderProgress(scroll);
   @override
   void dispose() {
+    collapse.dispose();
     scroll.dispose();
     super.dispose();
   }
 
   Widget bar(BuildContext context, Widget? labels) {
-    final theme = Theme.of(context);
-    final box = cover.currentContext?.findRenderObject() as RenderBox?;
-    final height = box != null && box.hasSize ? box.size.height : 180;
-    final progress = scroll.hasClients && height > 0
-        ? (scroll.offset / height).clamp(0.0, 1.0)
-        : 0.0;
-    final reveal = Curves.easeInOut.transform(
-      ((progress - .24) / .66).clamp(0, 1),
-    );
-    return ColoredBox(
-      color: Color.lerp(
-        Colors.transparent,
-        theme.colorScheme.surfaceContainer,
-        progress,
-      )!,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Row(
-          spacing: 6,
-          children: [
-            Expanded(
-              child: Opacity(
-                opacity: reveal,
-                child: Transform.translate(
-                  offset: Offset(0, 6 * (1 - reveal)),
-                  child: labels,
-                ),
-              ),
-            ),
-            widget.action,
-          ],
-        ),
+    final progress = collapse.value;
+    final reveal = scrollEase((progress - .24) / .66);
+    return Container(
+      color: scrollTint(Theme.of(context).colorScheme)
+          .withValues(alpha: progress),
+      constraints: const BoxConstraints(minHeight: 56),
+      padding: EdgeInsets.symmetric(horizontal: widget.gutter, vertical: 4),
+      child: Row(
+        spacing: 6,
+        children: [
+          Expanded(child: ArrivingTitle(reveal, child: labels!)),
+          widget.action,
+        ],
       ),
     );
   }
@@ -251,7 +234,7 @@ class _EditionState extends State<_Edition> {
     return Column(
       children: [
         ListenableBuilder(
-          listenable: scroll,
+          listenable: collapse,
           builder: bar,
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -274,58 +257,70 @@ class _EditionState extends State<_Edition> {
           ),
         ),
         Expanded(
-          child: FutureBuilder(
-            future: widget.data,
-            builder: (context, snap) {
-              final edition = snap.data;
-              final songs = edition?.songs ?? const <Track>[];
-              if (edition != null) scroll.locate(w.entry, songs);
-              return CustomScrollView(
-                controller: scroll,
-                key: PageStorageKey(('daily', widget.date)),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      key: cover,
-                      padding: EdgeInsets.only(bottom: wide ? 18 : 10),
-                      child: _Cover(edition, source, widget.date, widget.width),
-                    ),
-                  ),
-                  if (songs.isNotEmpty)
-                    SliverList.builder(
-                      key: scroll.rowsKey,
-                      itemCount: songs.length,
-                      itemBuilder: (_, i) => TrackRow(
-                        songs,
-                        i,
-                        source,
-                        reason: edition!.reasons[songs[i].id],
-                        titleFlex: 56,
-                        wideAt: 760,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: widget.gutter),
+            child: FutureBuilder(
+              future: widget.data,
+              builder: (context, snap) {
+                final edition = snap.data;
+                final songs = edition?.songs ?? const <Track>[];
+                if (edition != null) scroll.locate(w.entry, songs);
+                return collapse.track(
+                  CustomScrollView(
+                    controller: scroll,
+                    key: PageStorageKey(('daily', widget.date)),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          key: collapse.first,
+                          padding: EdgeInsets.only(bottom: wide ? 18 : 10),
+                          child: _Cover(
+                            edition,
+                            source,
+                            widget.date,
+                            widget.width,
+                          ),
+                        ),
                       ),
-                    )
-                  else
-                    SliverToBoxAdapter(
-                      child: snap.hasError
-                          ? Notice(
-                              source.kind == 'past' ? '往期推荐加载失败' : '暂时无法加载推荐',
-                              action: '重试',
-                              onTap: widget.retry,
-                            )
-                          : edition == null
-                          ? const Busy()
-                          : const Notice('当天没有推荐曲目'),
-                    ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height:
-                          PageInsets.gutter(context) +
-                          PageInsets.bottom(context),
-                    ),
+                      if (songs.isNotEmpty)
+                        SliverList.builder(
+                          key: scroll.rowsKey,
+                          itemCount: songs.length,
+                          itemBuilder: (_, i) => TrackRow(
+                            songs,
+                            i,
+                            source,
+                            reason: edition!.reasons[songs[i].id],
+                            titleFlex: 56,
+                            wideAt: 760,
+                          ),
+                        )
+                      else
+                        SliverToBoxAdapter(
+                          child: snap.hasError
+                              ? Notice(
+                                  source.kind == 'past'
+                                      ? '往期推荐加载失败'
+                                      : '暂时无法加载推荐',
+                                  action: '重试',
+                                  onTap: widget.retry,
+                                )
+                              : edition == null
+                              ? const Busy()
+                              : const Notice('当天没有推荐曲目'),
+                        ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(
+                          height:
+                              PageInsets.gutter(context) +
+                              PageInsets.bottom(context),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],
