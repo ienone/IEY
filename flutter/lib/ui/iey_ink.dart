@@ -34,6 +34,11 @@ class IeyInk extends StatefulWidget {
     this.inset = EdgeInsets.zero,
   });
 
+  /// A nested Material control has its own recognizer and state layer.
+  static void claimPointer(PointerDownEvent event) {
+    _IeyInkState._handled[event.original ?? event] = true;
+  }
+
   final Widget child;
   final VoidCallback? onTap, onLongPress, onSecondaryTap;
   final GestureTapUpCallback? onSecondaryTapUp;
@@ -90,8 +95,14 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
       return;
     }
     final original = event.original ?? event;
-    if (_handled[original] == true) return;
-    _handled[original] = true;
+    if (_handled[original] == true) {
+      // Even a disabled child owns this part of the row. If a parent
+      // recognizer wins, it must not interpret the tap as a semantics action.
+      pointer = event.pointer;
+      cancelled = true;
+      return;
+    }
+    IeyInk.claimPointer(event);
     if (!enabled) return;
     pointer = event.pointer;
     start = event.position;
@@ -459,12 +470,11 @@ class _InkLayer extends CustomPainter {
           RRect.fromRectAndRadius(area, const Radius.circular(18)),
         );
       case InkRegion.menu:
-        final clip = const EdgeInsets.symmetric(
-          horizontal: 6,
-          vertical: 2,
-        ).deflateRect(bounds);
-        canvas.clipRRect(
-          RRect.fromRectAndRadius(clip, const Radius.circular(12)),
+        canvas.clipPath(
+          const MenuFeedbackShape().getOuterPath(
+            bounds,
+            textDirection: direction,
+          ),
         );
       case InkRegion.inline:
         canvas.clipRRect(
@@ -530,7 +540,9 @@ class QuietIconButton extends StatelessWidget {
         : foreground ?? (active ? c.primary : c.onSurface);
     return Tooltip(
       message: tooltip,
+      excludeFromSemantics: true,
       child: Semantics(
+        label: tooltip,
         button: true,
         enabled: onPressed != null,
         selected: isSelected,

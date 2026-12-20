@@ -27,6 +27,7 @@ class _BookmarkState extends State<BookmarkAction> {
   }
 
   Future<void> check() async {
+    if (failed) setState(() => failed = false);
     try {
       final result = await library('saved', {
         'id': widget.id,
@@ -48,26 +49,25 @@ class _BookmarkState extends State<BookmarkAction> {
   @override
   Widget build(BuildContext context) {
     final session = Workspace.of(context).session;
-    if (saved == null) {
-      return failed
-          ? IconButton(
-              onPressed: check,
-              tooltip: '重查收藏状态',
-              icon: const Icon(Icons.refresh_rounded),
-            )
-          : const SizedBox.square(dimension: 48);
-    }
+    final retry = saved == null && failed;
+    final waiting = busy || (saved == null && !failed);
     final name = switch (widget.kind) {
       'artist' => '歌手',
       'album' => '专辑',
       _ => '歌单',
     };
     return IconButton.outlined(
-      isSelected: saved!,
+      isSelected: saved == true,
       style: IconButton.styleFrom(fixedSize: const Size.square(48)),
-      tooltip: saved! ? '取消收藏$name' : '收藏$name',
-      onPressed: busy
+      tooltip: retry
+          ? '重新读取收藏状态'
+          : saved == true
+          ? '取消收藏$name'
+          : '收藏$name',
+      onPressed: waiting
           ? null
+          : retry
+          ? check
           : () async {
               if (saved! &&
                   !await confirm(context, '取消收藏？', '将从个人音乐库中移除这项收藏。')) {
@@ -86,9 +86,17 @@ class _BookmarkState extends State<BookmarkAction> {
               });
               if (mounted) setState(() => busy = false);
             },
-      icon: Icon(
-        saved! ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
-      ),
+      icon: waiting
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              saved == true
+                  ? Icons.bookmark_rounded
+                  : Icons.bookmark_outline_rounded,
+              size: 22,
+            ),
     );
   }
 }

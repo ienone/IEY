@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
 import 'slider_feedback.dart';
 
 import 'motion.dart';
@@ -170,7 +172,7 @@ class VolumeButton extends StatelessWidget {
   const VolumeButton(this.player, {super.key});
   final Player player;
   @override
-  Widget build(BuildContext context) => MenuAnchor(
+  Widget build(BuildContext context) => IeyMenuAnchor(
     builder: (context, controller, child) => QuietIconButton(
       tooltip: '音量',
       icon: Icon(

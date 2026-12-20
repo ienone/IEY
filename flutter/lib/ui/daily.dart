@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
 import '../core/catalog.dart';
 import '../core/daily.dart';
 import '../core/player.dart';
@@ -32,7 +34,7 @@ class DailyPage extends StatefulWidget {
 
 class _DailyState extends State<DailyPage> {
   late final _EditionVisit visit;
-  final archive = MenuController();
+  final archive = IeyMenuController();
   DailySelections get feed => widget.feed;
 
   @override
@@ -90,10 +92,9 @@ class _DailyState extends State<DailyPage> {
                     onPressed: () => login(context, w.session),
                     child: const Text('登录看每日推荐'),
                   )
-                : MenuAnchor(
+                : IeyMenuAnchor(
                     controller: archive,
                     style: MenuStyle(
-                      minimumSize: const WidgetStatePropertyAll(Size(190, 0)),
                       maximumSize: const WidgetStatePropertyAll(Size(310, 360)),
                       shape: WidgetStatePropertyAll(
                         RoundedRectangleBorder(
@@ -102,12 +103,15 @@ class _DailyState extends State<DailyPage> {
                       ),
                     ),
                     menuChildren: [
-                      _Dates(feed, selected, (value) {
-                        archive.close();
-                        if (selected != value) {
-                          setState(() => visit.selected = value);
-                        }
-                      }),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 190),
+                        child: _Dates(feed, selected, (value) {
+                          archive.close();
+                          if (selected != value) {
+                            setState(() => visit.selected = value);
+                          }
+                        }),
+                      ),
                     ],
                     builder: (_, menu, _) => TextButton.icon(
                       style: TextButton.styleFrom(
@@ -137,13 +141,11 @@ class _Dates extends StatefulWidget {
 class _DatesState extends State<_Dates> {
   late Future<List<DateTime>> dates = widget.feed.dates();
 
-  Widget item(DateTime? date) => MenuItemButton(
+  Widget item(DateTime? date) => ChoiceMenuItem(
     closeOnActivate: false,
+    selected: widget.selected == date,
     onPressed: () => widget.choose(date),
-    leadingIcon: widget.selected == date
-        ? const Icon(Icons.check_rounded)
-        : const SizedBox.square(dimension: 24),
-    child: Text(date == null ? '今天' : '${_date(date)}  ${_weekday(date)}'),
+    label: date == null ? '今天' : '${_date(date)}  ${_weekday(date)}',
   );
   @override
   Widget build(BuildContext context) => FutureBuilder(

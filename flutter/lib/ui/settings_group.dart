@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
 import '../core/preferences.dart';
 import 'iey_ink.dart';
 
@@ -180,7 +182,7 @@ class SettingMenu<T> extends StatelessWidget {
     builder: (context, box) {
       final narrow = box.maxWidth < MediaQuery.textScalerOf(context).scale(256);
       final value = items[selected] ?? items.values.first;
-      return MenuAnchor(
+      return IeyMenuAnchor(
         alignmentOffset: const Offset(0, 2),
         style: const MenuStyle(alignment: Alignment.bottomRight),
         menuChildren: [

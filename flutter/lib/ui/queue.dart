@@ -12,6 +12,7 @@ import 'row_swipe.dart';
 import 'song_cover.dart';
 import 'transport.dart';
 import 'workspace.dart';
+import 'iey_menu.dart';
 import 'iey_ink.dart';
 
 class QueuePanel extends StatefulWidget {
@@ -448,14 +449,14 @@ class _QueueMode extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final selected = player.mode;
-    return MenuAnchor(
+    return IeyMenuAnchor(
       menuChildren: [
         for (final i in [0, 3, 1, 2])
-          MenuItemButton(
-            leadingIcon: Icon(icons[i]),
-            trailingIcon: selected == i ? const Icon(Icons.check) : null,
+          ChoiceMenuItem(
+            selected: selected == i,
+            leading: Icon(icons[i]),
+            label: labels[i],
             onPressed: () => player.changeMode(i),
-            child: Text(labels[i]),
           ),
       ],
       builder: (_, controller, _) => TextButton.icon(

@@ -5,6 +5,7 @@ import '../core/inbox.dart';
 import '../core/lyrics.dart';
 import '../core/multi.dart';
 import '../core/native.dart';
+import 'action_button.dart';
 import 'avatar.dart';
 import 'chat.dart';
 import 'design.dart';
@@ -26,7 +27,7 @@ class RoomButton extends StatelessWidget {
     builder: (context, _) {
       final c = Theme.of(context).colorScheme;
       if (!room.live) {
-        return IconButton(
+        return QuietIconButton(
           tooltip: room.problem ?? '一起听',
           onPressed: open,
           icon: const Icon(Icons.headphones_outlined),
@@ -347,8 +348,12 @@ class _LobbyState extends State<_Lobby> {
             label: '允许陌生人匹配加入',
             toggled: public,
             child: IeyInk(
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(14),
+              ),
               onTap: available ? () => setState(() => public = !public) : null,
-              child: Padding(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 56),
                 padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
                 child: Row(
                   spacing: 6,
@@ -359,11 +364,15 @@ class _LobbyState extends State<_Lobby> {
                         color: c.onSurfaceVariant,
                       ),
                     ),
-                    Switch(
-                      value: public,
-                      onChanged: available
-                          ? (v) => setState(() => public = v)
-                          : null,
+                    ExcludeFocus(
+                      child: IgnorePointer(
+                        child: Switch(
+                          value: public,
+                          onChanged: available
+                              ? (v) => setState(() => public = v)
+                              : null,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -434,7 +443,7 @@ class _LobbyState extends State<_Lobby> {
                             child: const Text('加入'),
                           )
                         else if (value.text.isNotEmpty)
-                          IconButton(
+                          QuietIconButton(
                             tooltip: '清空邀请链接',
                             onPressed: input.clear,
                             icon: const Icon(Icons.close_rounded),
@@ -537,7 +546,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
               if (!m.active)
-                IconButton(
+                QuietIconButton(
                   tooltip: '点歌',
                   onPressed: m.busy ? null : pick,
                   icon: const Icon(Icons.add_rounded),
@@ -545,7 +554,7 @@ class _Header extends StatelessWidget {
               else if (m.current case final item?)
                 RoomVote(m, item, queue: false),
               if (m.invite case final link?)
-                IconButton(
+                QuietIconButton(
                   tooltip: '复制邀请',
                   onPressed: () async {
                     await Clipboard.setData(ClipboardData(text: link));
@@ -553,7 +562,7 @@ class _Header extends StatelessWidget {
                   },
                   icon: const Icon(Icons.link_rounded),
                 ),
-              IconButton(
+              QuietIconButton(
                 tooltip: '退出房间',
                 onPressed: m.busy ? null : leave,
                 icon: const Icon(Icons.logout_rounded),
@@ -578,7 +587,7 @@ class _Members extends StatelessWidget {
       children: [
         Row(
           children: [
-            IconButton(
+            QuietIconButton(
               tooltip: '返回一起听',
               onPressed: back,
               icon: const Icon(Icons.arrow_back_rounded),
@@ -683,7 +692,9 @@ class _Live extends StatelessWidget {
                             onSelect: select,
                           ),
                         ),
-                        IconButton.filled(
+                        ActionButton(
+                          fill: Theme.of(context).colorScheme.primaryContainer,
+                          ink: Theme.of(context).colorScheme.onPrimaryContainer,
                           onPressed: pick,
                           tooltip: '点歌',
                           icon: const Icon(Icons.add_rounded),
@@ -882,7 +893,9 @@ class _PlaybackBar extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton.filled(
+              ActionButton(
+                fill: c.primaryContainer,
+                ink: c.onPrimaryContainer,
                 onPressed: p.toggle,
                 tooltip: p.playing ? '暂停' : '播放',
                 icon: Icon(
@@ -890,7 +903,7 @@ class _PlaybackBar extends StatelessWidget {
                 ),
               ),
               if (!m.active || m.current != null)
-                IconButton(
+                QuietIconButton(
                   onPressed: () => p.step(1),
                   tooltip: m.active ? '请求切歌' : '下一首',
                   icon: const Icon(Icons.skip_next_rounded),

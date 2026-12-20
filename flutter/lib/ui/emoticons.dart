@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
+import 'iey_ink.dart';
+
 // CommentEmoticons.kt keeps the NetEase tokens in drafts and on the wire.
 const emoticons = <String, String>{
   '大笑': '😄',
@@ -86,13 +90,13 @@ class EmoticonButton extends StatefulWidget {
 }
 
 class _EmoticonState extends State<EmoticonButton> {
-  final menu = MenuController();
+  final menu = IeyMenuController();
   @override
   Widget build(BuildContext context) {
     final EmoticonButton(:input, :focus, :change, :enabled) = widget;
-    return MenuAnchor(
+    return IeyMenuAnchor(
       controller: menu,
-      builder: (context, controller, _) => IconButton(
+      builder: (context, controller, _) => QuietIconButton(
         tooltip: '表情',
         onPressed: enabled
             ? (controller.isOpen ? controller.close : controller.open)
@@ -102,7 +106,7 @@ class _EmoticonState extends State<EmoticonButton> {
       menuChildren: [
         SizedBox(
           width: 264,
-          height: 220,
+          height: 232,
           child: SingleChildScrollView(
             child: Wrap(
               children: [
@@ -110,9 +114,9 @@ class _EmoticonState extends State<EmoticonButton> {
                   Builder(
                     builder: (context) => SizedBox.square(
                       dimension: 44,
-                      child: IconButton(
+                      child: QuietIconButton(
                         tooltip: item.key,
-                        padding: EdgeInsets.zero,
+                        size: 44,
                         onPressed: () {
                           final token = '[${item.key}]';
                           final selection = input.selection;

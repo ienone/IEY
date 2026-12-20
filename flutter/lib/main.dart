@@ -4,6 +4,8 @@ import 'dart:io' show HttpClient, HttpOverrides, SecurityContext;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'ui/iey_menu.dart';
+
 import 'core/account.dart';
 import 'core/native.dart';
 import 'core/preferences.dart';
@@ -845,7 +847,7 @@ class _HomeState extends State<Home> {
           title: page.title,
           rows: local,
           actions: [
-            MenuAnchor(
+            IeyMenuAnchor(
               menuChildren: [
                 MenuItemButton(
                   onPressed: () => importMusic(false),

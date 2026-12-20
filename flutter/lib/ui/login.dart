@@ -3,6 +3,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'iey_menu.dart';
+
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/account.dart';
@@ -510,7 +513,7 @@ class _RegionPicker extends StatelessWidget {
   final ValueChanged<Json> choose;
   @override
   Widget build(BuildContext context) {
-    return MenuAnchor(
+    return IeyMenuAnchor(
       style: MenuStyle(
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

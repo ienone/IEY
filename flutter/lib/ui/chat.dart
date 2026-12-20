@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,6 +8,7 @@ import '../core/native.dart';
 import 'avatar.dart';
 import 'design.dart';
 import 'emoticons.dart';
+import 'motion.dart';
 import 'search.dart';
 import 'workspace.dart';
 import 'iey_ink.dart';
@@ -331,6 +334,7 @@ class _ComposerState extends State<Composer> {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final border = OutlineInputBorder(
       borderSide: BorderSide.none,
       borderRadius: BorderRadius.circular(24),
@@ -359,7 +363,7 @@ class _ComposerState extends State<Composer> {
                   child: TextField(
                     controller: field,
                     focusNode: focus,
-                    maxLines: 4,
+                    maxLines: expanded && typing ? 2 : 4,
                     minLines: 1,
                     inputFormatters: [
                       TextInputFormatter.withFunction(
@@ -401,33 +405,54 @@ class _ComposerState extends State<Composer> {
               ],
             ),
           ),
-          AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: expanded
-                ? SizedBox(
-                    height: 160,
-                    child: SingleChildScrollView(
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        children: [
-                          for (final e in emoticons.entries)
-                            IconButton(
-                              tooltip: e.key,
-                              onPressed: () => insert(e.key),
-                              icon: Text(
-                                e.value,
-                                style: const TextStyle(fontSize: 22),
+          SpringProgress(
+            active: expanded,
+            builder: (context, amount, child) => amount == 0
+                ? const SizedBox(width: double.infinity)
+                : ClipRect(
+                    child: Align(
+                      heightFactor: amount,
+                      alignment: Alignment.topCenter,
+                      child: Opacity(opacity: amount, child: child),
+                    ),
+                  ),
+            child: IgnorePointer(
+              ignoring: !expanded,
+              child: Container(
+                height: typing ? 104 : 200,
+                decoration: BoxDecoration(
+                  color: c.surfaceContainer,
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                clipBehavior: Clip.antiAlias,
+                padding: const EdgeInsets.all(4),
+                child: LayoutBuilder(
+                  builder: (context, box) => GridView(
+                    padding: EdgeInsets.zero,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: math.max(1, box.maxWidth ~/ 44),
+                      mainAxisExtent: 48,
+                    ),
+                    children: [
+                      for (final e in emoticons.entries)
+                        Center(
+                          child: QuietIconButton(
+                            tooltip: e.key,
+                            onPressed: widget.busy ? null : () => insert(e.key),
+                            icon: Text(
+                              e.value,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                height: 1.25,
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                  )
-                : const SizedBox(width: double.infinity),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

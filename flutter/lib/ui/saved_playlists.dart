@@ -7,6 +7,8 @@ import 'playlist_editor.dart';
 import 'design.dart';
 import 'login_cover.dart';
 import 'workspace.dart';
+import 'action_button.dart';
+import 'iey_menu.dart';
 import 'iey_ink.dart';
 
 class SavedPlaylists extends StatefulWidget {
@@ -179,28 +181,48 @@ class _SavedState extends State<SavedPlaylists> {
                         ),
                   ],
                   if (lists.length > 1)
-                    PopupMenuButton<_Order>(
-                      tooltip: '排序方式，${filters.order.title}',
-                      initialValue: filters.order,
-                      onSelected: (v) => setState(() => filters.order = v),
-                      itemBuilder: (_) => [
+                    IeyMenuAnchor(
+                      menuChildren: [
                         for (final o in _Order.values)
-                          CheckedPopupMenuItem(
-                            value: o,
-                            checked: filters.order == o,
-                            child: Text(o.title),
+                          ChoiceMenuItem(
+                            selected: filters.order == o,
+                            label: o.title,
+                            onPressed: () => setState(() => filters.order = o),
                           ),
                       ],
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          spacing: 6,
-                          children: [
-                            const Icon(Icons.sort_rounded),
-                            if (!narrow && !filters.editing) const Text('排序'),
-                          ],
-                        ),
-                      ),
+                      builder: (context, menu, _) {
+                        final hint = '排序方式，${filters.order.title}';
+                        final toggle = menu.isOpen ? menu.close : menu.open;
+                        final colors = Theme.of(context).colorScheme;
+                        if (narrow || filters.editing) {
+                          return ActionButton(
+                            tooltip: hint,
+                            fill: colors.surfaceContainerHighest.withValues(
+                              alpha: .84,
+                            ),
+                            ink: colors.onSurface,
+                            onPressed: toggle,
+                            icon: const Icon(Icons.sort_rounded),
+                          );
+                        }
+                        return Semantics(
+                          label: hint,
+                          child: TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: toggle,
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 6,
+                              children: [
+                                Icon(Icons.sort_rounded, size: 18),
+                                Text('排序'),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                 ],
               ),

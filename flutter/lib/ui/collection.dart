@@ -3,11 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
 import '../core/catalog.dart';
 import '../core/personal.dart';
 import '../core/player.dart';
 import '../core/preferences.dart';
 import 'art_ink.dart';
+import 'action_button.dart';
+import 'iey_ink.dart';
+import 'track_tools.dart';
 import 'motion.dart';
 import 'transport.dart';
 import 'avatar.dart';
@@ -59,46 +64,54 @@ class _CollectionState extends State<Collection> {
 
   Widget accountMenu(Workspace w) {
     final s = w.session;
-    return PopupMenuButton<String>(
-      tooltip: '账户选项',
-      icon: const Icon(Icons.more_horiz_rounded),
-      style: IconButton.styleFrom(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh
-            .withValues(alpha: .86),
-      ),
-      itemBuilder: (_) => [
-        const PopupMenuItem(value: 'recent', child: Text('最近播放')),
-        const PopupMenuItem(value: 'local_history', child: Text('本机播放记录')),
-        const PopupMenuItem(value: 'dates', child: Text('往期推荐')),
-        PopupMenuItem(
-          value: 'refresh',
-          enabled: !s.syncing,
-          child: const Text('刷新音乐库'),
-        ),
-        const PopupMenuItem(value: 'logout', child: Text('退出登录')),
+    Future<void> choose(String value) async {
+      switch (value) {
+        case 'logout':
+          if (await confirm(
+                context,
+                '退出登录？',
+                '仅退出 IEY Flutter，保留 CMP 版的登录状态。',
+              ) &&
+              mounted) {
+            await perform(context, s.logout);
+          }
+        case 'refresh':
+          s.music = PersonalLibrary();
+          s.refresh();
+        case 'recent':
+          w.go('recent', '最近播放');
+        case 'local_history':
+          w.go('local_history', '本机播放记录');
+        case 'dates':
+          w.go('dates', '往期推荐');
+      }
+    }
+
+    const entries = {
+      'recent': '最近播放',
+      'local_history': '本机播放记录',
+      'dates': '往期推荐',
+      'refresh': '刷新音乐库',
+      'logout': '退出登录',
+    };
+    final colors = Theme.of(context).colorScheme;
+    return IeyMenuAnchor(
+      menuChildren: [
+        for (final entry in entries.entries)
+          MenuItemButton(
+            onPressed: entry.key == 'refresh' && s.syncing
+                ? null
+                : () => choose(entry.key),
+            child: Text(entry.value),
+          ),
       ],
-      onSelected: (value) async {
-        switch (value) {
-          case 'logout':
-            if (await confirm(
-                  context,
-                  '退出登录？',
-                  '仅退出 IEY Flutter，保留 CMP 版的登录状态。',
-                ) &&
-                mounted) {
-              await perform(context, s.logout);
-            }
-          case 'refresh':
-            s.music = PersonalLibrary();
-            s.refresh();
-          case 'recent':
-            w.go('recent', '最近播放');
-          case 'local_history':
-            w.go('local_history', '本机播放记录');
-          case 'dates':
-            w.go('dates', '往期推荐');
-        }
-      },
+      builder: (_, menu, _) => ActionButton(
+        tooltip: '账户选项',
+        icon: const Icon(Icons.more_horiz_rounded),
+        ink: colors.onSurface,
+        fill: colors.surfaceContainerHighest.withValues(alpha: .84),
+        onPressed: menu.isOpen ? menu.close : menu.open,
+      ),
     );
   }
 
@@ -380,7 +393,9 @@ class _SourceState extends State<_Sources> {
                     },
                   ),
                 ),
-                IconButton(
+                QuietIconButton(
+                  size: 44,
+                  iconSize: 21,
                   tooltip: '打开${source.label}',
                   icon: const Icon(Icons.arrow_forward_rounded),
                   onPressed: () => w.go(
@@ -584,21 +599,13 @@ class _FavoriteState extends State<_Favorites> {
                     overflow: TextOverflow.ellipsis,
                   )
                 else if (compact)
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: c.tertiaryContainer,
-                      foregroundColor: c.onTertiaryContainer,
-                    ),
-                    onPressed: play,
-                    icon: Icon(
-                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    ),
-                    label: Text(
-                      playing
-                          ? '暂停'
-                          : resume
-                          ? '继续播放'
-                          : '播放全部',
+                  Listener(
+                    onPointerDown: IeyInk.claimPointer,
+                    child: CollectionPlayback(
+                      play: play,
+                      resume: resume,
+                      playing: playing,
+                      tonal: true,
                     ),
                   )
                 else

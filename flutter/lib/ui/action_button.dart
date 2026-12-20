@@ -105,7 +105,9 @@ class _ActionState extends State<ActionButton> {
     );
     return Tooltip(
       message: widget.tooltip,
+      excludeFromSemantics: true,
       child: Semantics(
+        label: widget.tooltip,
         button: true,
         enabled: enabled,
         selected: checked ? true : null,

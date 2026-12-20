@@ -62,6 +62,29 @@ ThemeData ieyTheme(
     filledButtonTheme: const FilledButtonThemeData(
       variant: StyleVariant.material3Expressive,
     ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        visualDensity: VisualDensity.standard,
+        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+        elevation: const WidgetStatePropertyAll(8),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+          ),
+        ),
+      ),
+    ),
+    menuButtonTheme: const MenuButtonThemeData(
+      style: ButtonStyle(
+        visualDensity: VisualDensity.standard,
+        minimumSize: WidgetStatePropertyAll(Size(112, 48)),
+        shape: WidgetStatePropertyAll(MenuFeedbackShape()),
+        padding: WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        ),
+      ),
+    ),
     tooltipTheme: const TooltipThemeData(
       waitDuration: Duration(milliseconds: 550),
       preferBelow: false,

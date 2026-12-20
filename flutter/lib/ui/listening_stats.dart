@@ -353,11 +353,9 @@ class _WeekState extends State<ListeningWeek> {
     final labels = t.textTheme.titleSmall?.copyWith(color: c.onSurfaceVariant);
     final height = widget.compact ? 76.0 : 72.0;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    Widget step(int delta, bool enabled) => IconButton(
-      style: IconButton.styleFrom(
-        minimumSize: const Size.square(36),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
+    Widget step(int delta, bool enabled) => QuietIconButton(
+      size: 36,
+      iconSize: 18,
       tooltip: delta > 0 ? '上一周' : '下一周',
       onPressed: enabled ? () => move(delta) : null,
       icon: Icon(

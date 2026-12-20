@@ -438,8 +438,15 @@ class _Podium extends StatelessWidget {
     bool playing(int i) => current(i) && player.playing && player.owns(source);
     void select(int i) =>
         player.fromSource(source, rows, at: i, remaining: data.remaining);
-    Widget song(int i, Widget child) =>
-        SongMenuRegion(song: rows[i], onTap: () => select(i), child: child);
+    Widget song(int i, Widget child) => Semantics(
+      button: true,
+      onTapHint: playing(i) ? '暂停' : '播放',
+      child: SongMenuRegion(
+        song: rows[i],
+        onTap: () => select(i),
+        child: child,
+      ),
+    );
     Widget cover(int i, double side, {bool compact = false}) => SizedBox.square(
       dimension: side,
       child: Stack(
@@ -546,13 +553,22 @@ class _Podium extends StatelessWidget {
                         Wrap(
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            IconButton.filled(
-                              tooltip: playing(0) ? '暂停榜首歌曲' : '播放榜首歌曲',
-                              onPressed: () => select(0),
-                              icon: Icon(
+                            // ChartLead's play symbol belongs to the card.
+                            // An extra button here starts a second, circular ripple.
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: colors.primary,
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
                                 playing(0)
                                     ? Icons.pause_rounded
                                     : Icons.play_arrow_rounded,
+                                size: 22,
+                                color: colors.onPrimary,
                               ),
                             ),
                             Heart(first, withCount: true),

@@ -2,6 +2,29 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+/// Only the menu's state layer is inset. Its pointer target stays full width.
+class MenuFeedbackShape extends RoundedRectangleBorder {
+  const MenuFeedbackShape({
+    super.side,
+    super.borderRadius = const BorderRadius.all(Radius.circular(12)),
+  });
+
+  static const inset = EdgeInsets.symmetric(horizontal: 6, vertical: 2);
+
+  @override
+  MenuFeedbackShape copyWith({
+    BorderSide? side,
+    BorderRadiusGeometry? borderRadius,
+  }) => MenuFeedbackShape(
+    side: side ?? this.side,
+    borderRadius: borderRadius ?? this.borderRadius,
+  );
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      super.getOuterPath(inset.deflateRect(rect), textDirection: textDirection);
+}
+
 /// The desktop Material3 RippleAnimation runs its expansion to completion,
 /// even for a very short tap. It waits at full size while the pointer is down.
 class PressWave {

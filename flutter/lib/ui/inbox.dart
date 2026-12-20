@@ -2,6 +2,8 @@ import 'shelf.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'iey_menu.dart';
+
 import '../core/daily.dart';
 import '../core/inbox.dart';
 import 'avatar.dart';
@@ -288,7 +290,7 @@ class _MailRow extends StatelessWidget {
     if (!contacts || person == null) return row;
     void hide() => mail.mark(letter, hide: true);
     void read() => mail.mark(letter);
-    return MenuAnchor(
+    return IeyMenuAnchor(
       menuChildren: [
         if (unread > 0)
           MenuItemButton(

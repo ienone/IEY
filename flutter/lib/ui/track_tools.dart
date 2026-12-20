@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/track_view.dart';
 import 'workspace.dart';
+import 'action_button.dart';
+import 'iey_menu.dart';
 import 'iey_ink.dart';
 
 class TrackTools extends StatefulWidget {
@@ -109,35 +111,33 @@ class TrackSortMenu extends StatelessWidget {
       order == TrackOrder.original ? original ?? order.label : order.label;
 
   @override
-  Widget build(BuildContext context) => PopupMenuButton<TrackOrder>(
-    tooltip: label(view.order),
-    icon: Icon(
-      Icons.sort_rounded,
-      color: view.order == TrackOrder.original
-          ? null
-          : Theme.of(context).colorScheme.primary,
-    ),
-    onSelected: (o) {
-      if (o == view.order) return;
-      view.set(sort: o);
-      changed();
-    },
-    itemBuilder: (_) => [
-      for (final item
-          in original == null
-              ? TrackOrder.values
-              : const [
-                  TrackOrder.original,
-                  TrackOrder.title,
-                  TrackOrder.artist,
-                ])
-        CheckedPopupMenuItem(
-          checked: item == view.order,
-          value: item,
-          child: Text(label(item)),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final options = original == null
+        ? TrackOrder.values
+        : const [TrackOrder.original, TrackOrder.title, TrackOrder.artist];
+    return IeyMenuAnchor(
+      menuChildren: [
+        for (final item in options)
+          ChoiceMenuItem(
+            selected: item == view.order,
+            label: label(item),
+            onPressed: () {
+              if (item == view.order) return;
+              view.set(sort: item);
+              changed();
+            },
+          ),
+      ],
+      builder: (_, menu, _) {
+        final toggle = menu.isOpen ? menu.close : menu.open;
+        final hint = label(view.order);
+        const icon = Icon(Icons.sort_rounded);
+        return original == null && view.order != TrackOrder.original
+            ? ActionButton(tooltip: hint, icon: icon, onPressed: toggle)
+            : QuietIconButton(tooltip: hint, icon: icon, onPressed: toggle);
+      },
+    );
+  }
 }
 
 class CollectionPlayback extends StatelessWidget {
@@ -151,9 +151,10 @@ class CollectionPlayback extends StatelessWidget {
     this.filtered = false,
     this.available = double.infinity,
     this.startLabel = '播放全部',
+    this.tonal = false,
   });
   final VoidCallback? play, shuffle;
-  final bool resume, playing, busy, filtered;
+  final bool resume, playing, busy, filtered, tonal;
   final double available;
   final String startLabel;
 
@@ -186,14 +187,20 @@ class CollectionPlayback extends StatelessWidget {
             icon: icon,
           )
         else
-          FilledButton.icon(
+          FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: Size(textWidth + 76, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              visualDensity: VisualDensity.standard,
+              backgroundColor: tonal ? colors.tertiaryContainer : null,
+              foregroundColor: tonal ? colors.onTertiaryContainer : null,
+              padding: const EdgeInsets.symmetric(horizontal: 24),
             ),
             onPressed: play,
-            icon: icon,
-            label: Text(label, maxLines: 1, softWrap: false),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 6,
+              children: [icon, Text(label, maxLines: 1, softWrap: false)],
+            ),
           ),
         if (shuffle != null)
           IconButton.filledTonal(
@@ -206,10 +213,10 @@ class CollectionPlayback extends StatelessWidget {
             onPressed: busy ? null : shuffle,
             icon: busy
                 ? const SizedBox.square(
-                    dimension: 20,
+                    dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.shuffle_rounded),
+                : const Icon(Icons.shuffle_rounded, size: 22),
           ),
       ],
     );

@@ -131,11 +131,13 @@ class _CreatePlaylistState extends State<_CreatePlaylist> {
                           ),
                         ),
                         ExcludeFocus(
-                          child: Switch(
-                            value: hidden,
-                            onChanged: saving
-                                ? null
-                                : (v) => setState(() => hidden = v),
+                          child: IgnorePointer(
+                            child: Switch(
+                              value: hidden,
+                              onChanged: saving
+                                  ? null
+                                  : (v) => setState(() => hidden = v),
+                            ),
                           ),
                         ),
                       ],

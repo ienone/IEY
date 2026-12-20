@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
+
+import 'iey_menu.dart';
+
 import 'package:material_color_utilities/material_color_utilities.dart' as mcu;
 
 import '../core/account.dart';
@@ -526,28 +529,41 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                             ),
                           ),
                         ),
-                        PopupMenuButton<ArtistSection>(
-                          tooltip: '切换分区',
-                          onSelected: select,
-                          itemBuilder: (_) => [
+                        IeyMenuAnchor(
+                          menuChildren: [
                             for (final item in ArtistSection.values)
-                              CheckedPopupMenuItem(
-                                checked: active == item,
-                                value: item,
+                              MenuItemButton(
+                                onPressed: () => select(item),
                                 child: Text(item.label),
                               ),
                           ],
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: Row(
-                              children: [
-                                if (MediaQuery.sizeOf(context).width >=
-                                    400 * scale)
-                                  Text(active.label),
-                                const Icon(Icons.expand_more_rounded),
-                              ],
-                            ),
-                          ),
+                          builder: (context, menu, _) {
+                            final showLabel =
+                                MediaQuery.sizeOf(context).width >= 400 * scale;
+                            return Tooltip(
+                              message: '切换分区',
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                ),
+                                onPressed: menu.isOpen ? menu.close : menu.open,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (showLabel)
+                                      Text(active.label, maxLines: 1),
+                                    Icon(
+                                      Icons.expand_more_rounded,
+                                      size: showLabel ? 16 : 24,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ],
                     )
