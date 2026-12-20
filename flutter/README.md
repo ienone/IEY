@@ -27,7 +27,7 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 
 在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
 
-[平台适配](lib/core/desktop_platform.dart) 在各系统的应用数据目录保存偏好和本地曲库。三端共用 Rust 播放检查点，队列和进度按账号分开存储，恢复时校验修订号。Windows 登录凭据使用当前用户的 DPAPI，Unix 系统使用仅当前用户可读写的文件。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。
+[平台适配](lib/core/desktop_platform.dart) 在各系统的应用数据目录保存偏好和本地曲库。三端共用 Rust 播放检查点，队列和进度按账号分开存储，恢复时校验修订号。macOS 把登录凭据保存在钥匙串，应用目录只保存随机引用。钥匙串锁定时可解锁后重试，或继续以游客身份使用。Windows 使用当前用户的 DPAPI，Linux 使用仅当前用户可读写的文件。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。
 
 「设置 → 关于」会按当前系统和 CPU 架构匹配正式版安装包。缺少匹配包时可从对应的 GitHub 发布页查看其他下载。
 

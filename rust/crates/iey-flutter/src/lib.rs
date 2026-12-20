@@ -12,6 +12,7 @@ mod pair;
 mod playback;
 mod receipts;
 mod room_state;
+mod session_store;
 mod storage;
 mod telemetry;
 mod timeline;

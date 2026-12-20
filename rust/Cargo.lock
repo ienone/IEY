@@ -982,10 +982,13 @@ name = "iey-flutter"
 version = "0.1.0"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.4.3",
  "iey-audio",
  "iey-core",
  "libc",
  "once_cell",
+ "security-framework",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "tempfile",

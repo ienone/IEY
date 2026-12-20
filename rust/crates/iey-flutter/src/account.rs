@@ -1,15 +1,27 @@
 //! Keep session serialization, verification and file access inside Rust.
 //! The Dart client receives display fields only.
 use super::{BridgeError, CORE, RUNTIME};
-use crate::storage::{directory, read, stage};
+use crate::session_store::{read, remove, stage};
+use crate::storage::directory;
 use iey_core::IeyCore;
 use iey_core::{Credentials, QrChallenge, QrLoginState, UserProfile};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::io;
 use std::sync::{Arc, Mutex};
-use std::{fs, io};
 
 const STORAGE: &str = "无法读写本机登录信息";
+fn storage_error(error: io::Error) -> BridgeError {
+    let hint = if error.kind() == io::ErrorKind::InvalidData {
+        "本机登录信息不可用，请重新登录"
+    } else if cfg!(target_os = "macos") && error.raw_os_error().is_some_and(|code| code < 0) {
+        "无法访问钥匙串，请解锁或允许 IEY 访问后重试"
+    } else {
+        STORAGE
+    };
+    BridgeError::io(&error, hint)
+}
+
 const LOGIN: &str = "未能登录，请检查网络和登录信息";
 struct Scan {
     ticket: u64,
@@ -96,7 +108,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             if let Some(p) = CORE.profile().map_err(|e| BridgeError::core(&e, LOGIN))? {
                 return Ok(profile(p));
             }
-            let Some(data) = read(&dir).map_err(|e| BridgeError::io(&e, STORAGE))? else {
+            let Some(data) = read(&dir).map_err(storage_error)? else {
                 return Ok(Value::Null);
             };
             let stored = Credentials::deserialize(&data)
@@ -106,20 +118,17 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
                 .map_err(|e| BridgeError::core(&e, "恢复登录失败，请重试或重新登录"))?;
         }
         Logout => {
+            let retired;
             {
                 let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
-                match fs::remove_file(dir.join("session")) {
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                        return Err(BridgeError::io(&e, STORAGE))
-                    }
-                    _ => {}
-                }
+                retired = remove(&dir).map_err(storage_error)?;
                 scan.take();
                 CORE.logout().map_err(|e| BridgeError::core(&e, LOGIN))?;
             }
             if let Some(player) = super::PLAYER.get() {
                 let _ = player.pause();
             }
+            drop(retired);
             return Ok(Value::Null);
         }
         Code { phone, country } => {
@@ -191,7 +200,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             }
         }
     }
-    let pending = if restore {
+    let mut pending = if restore {
         None
     } else {
         let stored = client
@@ -200,7 +209,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             .ok_or(LOGIN)?
             .serialize()
             .map_err(|e| BridgeError::core(&e, LOGIN))?;
-        Some(stage(&dir, &stored).map_err(|e| BridgeError::io(&e, STORAGE))?)
+        Some(stage(&dir, &stored).map_err(storage_error)?)
     };
     let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
     if let Some(ticket) = scan_ticket {
@@ -213,9 +222,8 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
     {
         return Err("账号已切换".into());
     }
-    if let Some(file) = pending {
-        file.persist(dir.join("session"))
-            .map_err(|e| BridgeError::io(&e.error, STORAGE))?;
+    if let Some(file) = &mut pending {
+        file.publish(&dir).map_err(storage_error)?;
     }
     let user = CORE
         .adopt_login(epoch, &client)
@@ -244,16 +252,13 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         assert!(read(dir).unwrap().is_none());
-        stage(dir, "first")
-            .unwrap()
-            .persist(dir.join("session"))
-            .unwrap();
-        stage(dir, "second")
-            .unwrap()
-            .persist(dir.join("session"))
-            .unwrap();
+        stage(dir, "first").unwrap().publish(dir).unwrap();
+        drop(stage(dir, "cancelled").unwrap());
+        assert_eq!(read(dir).unwrap().as_deref(), Some("first"));
+        stage(dir, "second").unwrap().publish(dir).unwrap();
         assert_eq!(read(dir).unwrap().as_deref(), Some("second"));
-        fs::remove_file(dir.join("session")).unwrap();
+        drop(remove(dir).unwrap());
+        assert_eq!(read(dir).unwrap(), None);
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink("other", dir.join("session")).unwrap();
