@@ -48,7 +48,11 @@ jobs:
       - name: Verify Flutter
         working-directory: flutter
         run: |
-          flutter pub get --enforce-lockfile
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            pwsh.exe -NoProfile -NonInteractive -File windows/prepare.ps1
+          else
+            flutter pub get --enforce-lockfile
+          fi
           flutter analyze --no-pub
           flutter test --no-pub
       - name: Verify macOS menus, release links and Now Playing

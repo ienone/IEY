@@ -25,6 +25,8 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 | Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 和 libsecret 开发包、dpkg | `./scripts/package-trial.sh --linux` |
 | Windows x64 | Git Bash、PowerShell 7、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
 
+Windows 上在 `flutter/` 下执行 `pwsh -File windows/prepare.ps1` 准备依赖。系统未授予符号链接权限时，脚本用本地目录联接指向 Flutter 解析出的插件。试包和 CI 会自动执行这一步。
+
 Windows 试包从本机已安装的 IEY 和 `dist/` 下的 MSI 读取升级编号。切换测试渠道时，安装器版本 `1.1.x` 继续递增。打包脚本用 WiX 解包，逐项核对安装路径、内容和版本。CI 还会用解出的文件启动游客窗口并正常关闭。
 
 在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
@@ -51,7 +53,7 @@ flutter build macos --release
 
 Linux 的系统密钥环测试使用临时用户目录与独立 D-Bus 会话，见 [test-linux-keyring.sh](../rust/test-linux-keyring.sh)。Linux 的系统媒体测试需要 `playerctl`、会话 D-Bus 和可用的音频输出。可在隔离会话中运行 `dbus-run-session -- flutter test -d linux integration_test/media_test.dart`。
 
-Linux 的图片测试还会用桌面主题绘制汉字，需安装 `fonts-noto-cjk`。生成 DEB 后，在仓库根目录运行 `./scripts/check-linux-package.sh <DEB 路径>`，用 Docker 在干净的 Ubuntu 24.04 中安装同架构的包，检查证书、字体、首帧和窗口缩放。
+Linux 的图片测试还会用桌面主题绘制汉字，需安装 `fonts-noto-cjk`。生成 DEB 后，在仓库根目录运行 `./scripts/check-linux-package.sh <DEB 路径>`，用 Docker 在干净的 Ubuntu 24.04 中安装同架构的包，检查证书、字体、首帧、窗口缩放和关窗前的音量保存。
 
 公开曲库测试使用播放器内部静音验证在线播放，以临时 WAV 测试本地解码、定位与切歌，并验证二维码生成和取消。以下测试需要本机已有登录态、非空的收藏和播放记录。它检查首页、调频、歌单广场、个人音乐库与歌单批量选择，静音播放收藏歌曲并验证侧栏、校时、主题及搜索，不提交收藏、歌单、评论或私信修改。
 

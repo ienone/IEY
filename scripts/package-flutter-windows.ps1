@@ -117,7 +117,8 @@ if (!$env:IEY_BUILD_NUMBER) {
 if ($build -lt 1 -or $build -gt 65535) { throw "MSI build number out of range: $build" }
 $env:IEY_INSTALLER_BUILD = $build
 $buildName = $ProductVersion.Split('-')[0]
-flutter.bat build windows --release "--build-name=$buildName" "--build-number=$build" "--dart-define=IEY_PRODUCT_VERSION=$ProductVersion"
+& ./windows/prepare.ps1
+flutter.bat build windows --no-pub --release "--build-name=$buildName" "--build-number=$build" "--dart-define=IEY_PRODUCT_VERSION=$ProductVersion"
 if ($LASTEXITCODE) { throw 'Flutter Windows build failed' }
 
 $stage = Join-Path $dist ('.trial.' + [IO.Path]::GetRandomFileName())
@@ -137,7 +138,11 @@ try {
     Copy-Item -LiteralPath "$release/data/flutter_assets" -Recurse -Destination "$bundle/data"
     $env:IEY_WINDOWS_BUNDLE = $bundle
     cpack --config windows/Installer.cmake -B $stage -G WIX
-    if ($LASTEXITCODE) { throw 'CPack Windows packaging failed' }
+    if ($LASTEXITCODE) {
+        Get-ChildItem -LiteralPath $stage -Recurse -Filter wix.log |
+            ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 30 }
+        throw 'CPack Windows packaging failed'
+    }
     $msi = Join-Path $stage "IEY-$ProductVersion-Windows-x64.msi"
     Test-Installer $msi $bundle $stage
     Move-Item -LiteralPath $msi -Destination $dist -PassThru | Select-Object -ExpandProperty FullName
