@@ -164,12 +164,17 @@ List<String> searchHistory(List<String> terms, [String? query]) => (_invoke({
 
 typedef SongStats = ({int count, int? firstAt, int heardMs, int? at});
 
-({int count, int firstAt}) recordStats(int at, SongStats? previous) {
+({int count, int firstAt}) recordStats(
+  int at,
+  SongStats? previous, {
+  required bool resumed,
+}) {
   final result = _invoke({
     'op': 'history',
     'action': {
       'kind': 'record',
       'at': at,
+      'resumed': resumed,
       if (previous != null)
         'previous': {
           'firstLocalPlayMs': previous.firstAt ?? previous.at ?? at,

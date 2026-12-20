@@ -179,9 +179,13 @@ class Preferences extends ChangeNotifier {
   ListeningHistory get plays =>
       _history ??= ListeningHistory(own('recent'), own('older'));
 
-  void record(Track song) {
+  void record(Track song, {int? selection}) {
     if (get('record') == false || song.historyId == null) return;
-    plays.record(song, DateTime.now().millisecondsSinceEpoch);
+    plays.record(
+      song,
+      DateTime.now().millisecondsSinceEpoch,
+      selection: selection,
+    );
     _data['${_prefix}older'] = plays.archive;
     save('recent', plays.recent);
   }

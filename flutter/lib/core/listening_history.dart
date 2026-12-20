@@ -83,10 +83,18 @@ class ListeningHistory {
   static ({List<int> current, List<int> archived}) _order(List<Json> rows) =>
       recentOrder(rows.map(_key).toList(), rows.map(_time).toList());
 
-  void record(Track song, int at) {
+  // As on Android, a pause and resume moves this selection to the top
+  // without crediting an extra play. A new selection may name the same song.
+  (int, int)? _lastSelection;
+  void record(Track song, int at, {int? selection}) {
     final id = song.historyId!;
     final previous = stats(id);
-    final updated = recordStats(at, previous);
+    final key = selection == null ? null : (id, selection);
+    final updated = recordStats(
+      at,
+      previous,
+      resumed: key != null && key == _lastSelection,
+    );
     final entry = <String, dynamic>{
       if (song.deviceId != null) 'deviceId': id else ...song.toJson(),
       'at': at,
@@ -106,6 +114,7 @@ class ListeningHistory {
       };
     }
     _recent = [for (final index in order.current) rows[index]];
+    _lastSelection = key;
     _last = null;
   }
 

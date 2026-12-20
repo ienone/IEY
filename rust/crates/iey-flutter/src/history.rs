@@ -17,6 +17,7 @@ pub enum Action {
     },
     Record {
         at: i64,
+        resumed: bool,
         previous: Option<PlayStats>,
     },
 }
@@ -25,6 +26,10 @@ pub fn execute(action: Action) -> Value {
     match action {
         Action::Search { terms, query } => json!(search_history(terms, query)),
         Action::Order { ids, times } => json!(recent_order(&ids, &times)),
-        Action::Record { at, previous } => json!(PlayStats::after_play(previous, at, false)),
+        Action::Record {
+            at,
+            resumed,
+            previous,
+        } => json!(PlayStats::after_play(previous, at, resumed)),
     }
 }

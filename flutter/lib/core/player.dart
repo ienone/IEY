@@ -349,13 +349,12 @@ class Player extends ChangeNotifier {
   Future<void> _pending = Future.value();
   int _revision = 0;
   int selection = 0;
-  ValueChanged<Track>? onPlayed;
+  void Function(Track song, {required int selection})? onPlayed;
   ValueChanged<int>? listened;
   int? listenerId;
   bool Function()? syncListening;
   ValueChanged<ListenReport>? onReport;
   bool _jumped = false;
-  bool _recorded = false;
   Track? _stopAfter;
   TransportAction? _stopped;
   bool get sleepAfterSong => _stopAfter != null;
@@ -448,6 +447,7 @@ class Player extends ChangeNotifier {
     final state = snapshot ?? _output.sample;
     if (state == null) return false;
     if (state.failed) throw const MusicError('音频解码失败，请重新播放');
+    final started = state.playing && !_playing;
     _playing = state.playing;
     final current = state.position + format.origin;
     final delta = order.sample(
@@ -459,10 +459,7 @@ class Player extends ChangeNotifier {
     );
     _jumped = false;
     if (delta > 0) listened?.call(delta);
-    if (_playing && !_recorded) {
-      _recorded = true;
-      onPlayed?.call(track!);
-    }
+    if (started) onPlayed?.call(track!, selection: selection);
     clock.value = (
       position: trial ? current.clamp(0, format.end!).toInt() : current,
       duration: trial
@@ -510,7 +507,6 @@ class Player extends ChangeNotifier {
     bool play = true,
   }) {
     if (!remote && roomSelect != null) return roomSelect!(rows[slot]);
-    _recorded = false;
     _jumped = false;
     _stopped = null;
     selection++;

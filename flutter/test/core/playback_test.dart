@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/audio_output.dart';
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/listening_history.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/player.dart';
 
@@ -89,6 +90,32 @@ class _Decoder extends AudioOutput {
 }
 
 void main() {
+  test(
+    'Resuming a selection refreshes its time but replaying the row adds a play',
+    () async {
+      final history = ListeningHistory(null, null);
+      final player = Player(output: _Decoder());
+      addTearDown(player.dispose);
+      var now = 1000;
+      player.onPlayed = (song, {required selection}) =>
+          history.record(song, now, selection: selection);
+      await player.select(songs, 0);
+      now = 2000;
+      await player.seek(500);
+      await player.toggle();
+      expect(history.stats(101)?.at, 1000);
+      now = 3000;
+      await player.toggle();
+      expect(history.stats(101)?.at, 3000);
+      expect(history.stats(101)?.firstAt, 1000);
+      expect(history.stats(101)?.count, 1);
+      now = 4000;
+      await player.select(player.queue, 0);
+      expect(history.stats(101)?.at, 4000);
+      expect(history.stats(101)?.count, 2);
+    },
+  );
+
   test(
     'Preview timestamps are clipped against the actual decoder duration',
     () {
