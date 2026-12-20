@@ -1,10 +1,13 @@
-# Resolve the same locked dependencies for a checkout, CI or a trial build.
+# CI checks the lockfile against the pinned SDK. Local builds use flutter pub get.
+param([switch]$EnforceLockfile)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot)
 try {
-    $log = flutter.bat pub get --enforce-lockfile 2>&1
-    if (!$LASTEXITCODE) { $log; return }
-    if (!($log -match 'Building with plugins requires symlink support')) {
+    $arguments = @('pub', 'get')
+    if ($EnforceLockfile) { $arguments += '--enforce-lockfile' }
+    $log = flutter.bat @arguments 2>&1
+    $retry = $LASTEXITCODE -ne 0
+    if ($retry -and !($log -match 'Building with plugins requires symlink support')) {
         $log
         throw 'Flutter dependency resolution failed'
     }
@@ -16,13 +19,25 @@ try {
     [void][IO.Directory]::CreateDirectory($links)
     foreach ($plugin in $plugins.plugins.windows) {
         $link = Join-Path $links $plugin.name
-        if (!(Test-Path -LiteralPath $link)) {
-            New-Item -ItemType Junction -Path $link -Target $plugin.path | Out-Null
+        $target = [IO.Path]::TrimEndingDirectorySeparator($plugin.path)
+        $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+        # pub get can leave the dependency list unchanged when only the
+        # generated plugin directory was cleaned or its junction went stale.
+        if ($item.LinkType -eq 'Junction' -and $item.LinkTarget -ne $target) {
+            $item.Delete() # Only the junction, never the package cache.
+            $item = $null
+        }
+        if (!$item) {
+            New-Item -ItemType Junction -Path $link -Target $target | Out-Null
             Write-Host "Linked Windows plugin: $($plugin.name)"
         }
     }
-    flutter.bat pub get --enforce-lockfile
-    if ($LASTEXITCODE) { throw 'Flutter could not use the resolved Windows plugins' }
+    if ($retry) {
+        flutter.bat @arguments
+        if ($LASTEXITCODE) { throw 'Flutter could not use the resolved Windows plugins' }
+    } else {
+        $log
+    }
 } finally {
     Pop-Location
 }

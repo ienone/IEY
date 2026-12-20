@@ -74,35 +74,8 @@ function Test-Installer([string]$Path, [string]$Bundle, [string]$Stage) {
         throw 'Incorrect IEY.exe product version'
     }
     Write-Host "Verified $total files in MSI $($product.Version) for IEY $ProductVersion"
-    if ($env:GITHUB_ACTIONS -eq 'true') { Test-Launch $exe $Stage }
-}
-
-function Test-Launch([string]$Exe, [string]$Stage) {
-    # The runner shows its window after Flutter renders. Use only the
-    # extracted payload and a fresh account directory on the CI host.
-    $start = [Diagnostics.ProcessStartInfo]::new($Exe)
-    $start.UseShellExecute = $false
-    $start.WorkingDirectory = Split-Path $Exe
-    $start.Environment['LOCALAPPDATA'] = Join-Path $Stage 'guest'
-    $app = [Diagnostics.Process]::Start($start)
-    try {
-        $deadline = [DateTime]::UtcNow.AddSeconds(30)
-        do {
-            Start-Sleep -Milliseconds 200
-            $app.Refresh()
-            if ($app.HasExited) { throw "IEY exited early: $($app.ExitCode)" }
-            if ($app.MainWindowTitle -eq 'IEY') {
-                Write-Host 'The extracted MSI rendered its first frame'
-                if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode) {
-                    throw 'IEY did not close normally'
-                }
-                return
-            }
-        } while ([DateTime]::UtcNow -lt $deadline)
-        throw 'IEY did not show its window'
-    } finally {
-        if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
-        $app.Dispose()
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        & ./windows/test-package.ps1 -Exe $exe -Guest (Join-Path $Stage 'guest')
     }
 }
 
