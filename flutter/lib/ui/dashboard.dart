@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'drawer_links.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/browse.dart';
@@ -109,281 +110,252 @@ class _Sidebar extends StatelessWidget {
     final theme = Theme.of(context), c = theme.colorScheme;
     final selected = w.page.kind;
     final folder = nav.playlistOwner;
-    final showLists = progress >= .5;
-    final listId = showLists && folder?.kind == 'playlist'
+    final listId = selected != 'settings' && folder?.kind == 'playlist'
         ? folder?.args['id']
         : null;
-    final onList =
-        selected != 'settings' &&
-        folder != null &&
-        (!showLists || listId != null && lists.any((e) => e['id'] == listId));
     final scale = math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
     final scrollAll =
         MediaQuery.sizeOf(context).height - railHeader < 560 * scale;
-    Widget link(
-      String text,
-      IconData icon,
-      IconData filled,
-      bool active,
-      VoidCallback choose,
-    ) => _RailLink(text, icon, filled, active, choose, progress);
-    Widget items() => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, icon) in const [
-          (Glyph.homeOutline, Glyph.home),
-          (Glyph.discoverOutline, Glyph.discover),
-          (Glyph.profileOutline, Glyph.profile),
-        ].indexed)
-          link(
-            roots[i].title,
-            icon.$1,
-            icon.$2,
-            !onList && selected != 'settings' && nav.owner == roots[i].kind,
-            () => w.visit(roots[i]),
-          ),
-        if (guest)
-          link(
-            roots.last.title,
-            Glyph.queue,
-            Glyph.queue,
-            selected == 'queue',
-            () => w.visit(roots.last),
-          ),
-        if (!showLists)
-          Opacity(
-            opacity: 1 - 2 * progress,
-            child: link(
-              '歌单',
-              Glyph.playlistOutline,
-              Glyph.playlist,
-              onList,
-              () => guest
-                  ? w.go('recommended', '推荐歌单')
-                  : w.go('userplaylists', '我的歌单'),
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 24, 0, 8),
-            child: Opacity(
-              opacity: 2 * progress - 1,
-              child: Text(
-                guest ? '推荐歌单' : '我的歌单',
-                maxLines: 1,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: c.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-      ],
+    final destinations = [
+      for (final (i, icon) in const [
+        (Glyph.homeOutline, Glyph.home),
+        (Glyph.discoverOutline, Glyph.discover),
+        (Glyph.profileOutline, Glyph.profile),
+      ].indexed)
+        _Target(roots[i].title, icon.$1, icon.$2, () => w.visit(roots[i])),
+      if (guest)
+        _Target(
+          roots.last.title,
+          Glyph.queue,
+          Glyph.queue,
+          () => w.visit(roots.last),
+        ),
+    ];
+    final settings = _Target(
+      '设置',
+      Glyph.settingsOutline,
+      Glyph.settings,
+      () => w.go('settings', '设置'),
     );
-    Widget playlist(Json item) {
-      final active = selected != 'settings' && listId == item['id'];
-      final radius = BorderRadius.circular(10);
-      return ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.centerLeft,
-          minWidth: _expanded - 34,
-          maxWidth: _expanded - 34,
-          fit: OverflowBoxFit.deferToChild,
-          child: Opacity(
-            opacity: 2 * progress - 1,
-            child: Material(
-              animationDuration: Duration.zero,
-              borderRadius: radius,
-              color: active
-                  ? selectionSurface(c.surfaceContainerLow, c.primary)
-                  : Colors.transparent,
-              child: ArtInk(
-                artworkUrl: item['cover'],
-                borderRadius: radius,
-                onTap: () => w.go('playlist', item['title'], {
-                  'id': item['id'],
-                  'item': item,
-                }),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Artwork(
-                        item['cover'],
-                        size: 32,
-                        radius: 6,
-                        playlistId: item['id'],
-                      ),
-                      Expanded(
-                        child: MovingLabel(
-                          item['title'],
-                          maxLines: 2,
-                          hoverOnly: true,
-                          style: theme.textTheme.labelLarge,
-                        ),
-                      ),
-                    ],
-                  ),
+    final root = selected == 'settings'
+        ? -1
+        : roots.indexWhere(
+            (r) =>
+                r.kind == (guest && selected == 'queue' ? 'queue' : nav.owner),
+          );
+    final rootIndex = root >= 0 && root < destinations.length ? root : null;
+
+    Widget compact() {
+      final links = [
+        ...destinations,
+        _Target(
+          '歌单',
+          Glyph.playlistOutline,
+          Glyph.playlist,
+          () => guest
+              ? w.go('recommended', '推荐歌单')
+              : w.go('userplaylists', '我的歌单'),
+        ),
+      ];
+      final current = selected != 'settings' && folder != null
+          ? links.length - 1
+          : rootIndex;
+      Widget rail(List<_Target> items, int? index, {Widget? footer}) =>
+          NavigationRail(
+            key: MediaQuery.disableAnimationsOf(context)
+                ? ValueKey(index)
+                : null,
+            minWidth: _collapsed,
+            backgroundColor: Colors.transparent,
+            labelType: NavigationRailLabelType.all,
+            useIndicator: true,
+            indicatorShape: const StadiumBorder(),
+            groupAlignment: -1,
+            selectedIndex: index,
+            onDestinationSelected: (i) => items[i].open(),
+            destinations: [
+              for (final item in items)
+                NavigationRailDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.filled),
+                  label: Text(item.label, maxLines: 1),
                 ),
-              ),
-            ),
-          ),
+            ],
+            scrollable: footer != null,
+            trailingAtBottom: true,
+            trailing: footer,
+          );
+      return rail(
+        links,
+        current,
+        footer: IntrinsicHeight(
+          child: rail([settings], selected == 'settings' ? 0 : null),
         ),
       );
     }
 
-    return ClipRect(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          14,
-          railHeader,
-          14 + 6 * progress,
-          outerEdge,
-        ),
+    Widget expanded() {
+      final selectedList =
+          listId != null && lists.any((e) => e['id'] == listId);
+      Widget menu(List<_Target> items, int? index) => DrawerLinks(
+        selected: index,
+        onSelect: (i) => items[i].open(),
+        destinations: [
+          for (final item in items)
+            NavigationDrawerDestination(
+              icon: Icon(item.icon),
+              selectedIcon: Icon(item.filled),
+              label: Text(item.label),
+            ),
+        ],
+      );
+      final header = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          menu(destinations, selectedList ? null : rootIndex),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 24, 0, 8),
+            child: Text(
+              guest ? '推荐歌单' : '我的歌单',
+              maxLines: 1,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: c.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      );
+      Widget playlist(Json item) {
+        final active = listId == item['id'];
+        final radius = BorderRadius.circular(10);
+        return Material(
+          animationDuration: Duration.zero,
+          borderRadius: radius,
+          color: active
+              ? selectionSurface(c.surfaceContainerLow, c.primary)
+              : Colors.transparent,
+          child: ArtInk(
+            artworkUrl: item['cover'],
+            borderRadius: radius,
+            onTap: () => w.go('playlist', item['title'], {
+              'id': item['id'],
+              'item': item,
+            }),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Artwork(
+                    item['cover'],
+                    size: 32,
+                    radius: 6,
+                    playlistId: item['id'],
+                  ),
+                  Expanded(
+                    child: MovingLabel(
+                      item['title'],
+                      maxLines: 2,
+                      hoverOnly: true,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 20, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SpringProgress(
-              active: wide,
-              spring: Springs.expressiveFastSpatial,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: QuietIconButton(
-                      tooltip: open ? '收起导航' : '展开导航',
-                      onPressed: () => p.set('compactRail', open),
-                      icon: CustomPaint(
-                        size: const Size.square(20),
-                        painter: _SidebarGlyph(progress, c.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              builder: (_, v, child) => ClipRect(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  heightFactor: v,
-                  child: IgnorePointer(
-                    ignoring: !wide,
-                    child: Opacity(opacity: v, child: child),
-                  ),
-                ),
-              ),
-            ),
-            if (!scrollAll) items(),
+            if (!scrollAll) header,
             Expanded(
               child: ListView.builder(
-                key: PageStorageKey((
-                  'rail',
-                  w.session.id,
-                  scrollAll,
-                  showLists,
-                )),
+                key: PageStorageKey(('rail', w.session.id, scrollAll)),
                 primary: false,
                 padding: EdgeInsets.zero,
-                itemCount: (scrollAll ? 1 : 0) + (showLists ? lists.length : 0),
+                itemCount: (scrollAll ? 1 : 0) + lists.length,
                 itemBuilder: (_, i) => scrollAll && i == 0
-                    ? items()
+                    ? header
                     : playlist(lists[i - (scrollAll ? 1 : 0)]),
               ),
             ),
             const SizedBox(height: 8),
-            link(
-              '设置',
-              Glyph.settingsOutline,
-              Glyph.settings,
-              selected == 'settings',
-              () => w.go('settings', '设置'),
-            ),
+            menu([settings], selected == 'settings' ? 0 : null),
           ],
         ),
+      );
+    }
+
+    // Swap label layouts while faded out, so an interrupted resize never
+    // paints the vertical and horizontal captions on top of each other.
+    final drawer = progress >= .5;
+    final width = drawer ? _expanded : _collapsed;
+    return Padding(
+      padding: const EdgeInsets.only(top: railHeader, bottom: outerEdge),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SpringProgress(
+            active: wide,
+            spring: Springs.expressiveFastSpatial,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 18, bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: QuietIconButton(
+                    tooltip: open ? '收起导航' : '展开导航',
+                    onPressed: () => p.set('compactRail', open),
+                    icon: CustomPaint(
+                      size: const Size.square(20),
+                      painter: _SidebarGlyph(progress, c.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            builder: (_, v, child) => ClipRect(
+              child: Align(
+                alignment: Alignment.topLeft,
+                heightFactor: v,
+                child: IgnorePointer(
+                  ignoring: !wide,
+                  child: Opacity(opacity: v, child: child),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: width,
+                maxWidth: width,
+                child: Opacity(
+                  opacity: Curves.easeOut.transform((2 * progress - 1).abs()),
+                  child: drawer ? expanded() : compact(),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _RailLink extends StatelessWidget {
-  const _RailLink(
-    this.label,
-    this.icon,
-    this.filled,
-    this.active,
-    this.onTap,
-    this.progress,
-  );
+class _Target {
+  const _Target(this.label, this.icon, this.filled, this.open);
   final String label;
   final IconData icon, filled;
-  final bool active;
-  final VoidCallback onTap;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context), c = t.colorScheme;
-    final color = active ? c.onSecondaryContainer : c.onSurfaceVariant;
-    final line = TextStyle.lerp(
-      t.textTheme.labelMedium,
-      t.textTheme.labelLarge,
-      progress,
-    )!.copyWith(color: color);
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(line.fontSize!) *
-        (line.height ?? 1.4);
-    final height = lerpDouble(
-      math.max(60.0, lineHeight + 38),
-      math.max(56.0, lineHeight + 16),
-      progress,
-    )!;
-    // Shell.kt moves the caption clear of the icon before lifting it.
-    final across = math.min(1.0, progress * 2),
-        lift = math.max(0.0, progress * 2 - 1);
-    final radius = BorderRadius.circular(28);
-    return Semantics(
-      selected: active,
-      inMutuallyExclusiveGroup: true,
-      child: Material(
-        color: active ? c.secondaryContainer : Colors.transparent,
-        // Shell.kt applies selection immediately. Only the rail's width
-        // and pointer indication animate.
-        animationDuration: Duration.zero,
-        borderRadius: radius,
-        child: IeyInk(
-          onTap: onTap,
-          borderRadius: radius,
-          child: SizedBox(
-            height: height,
-            child: Stack(
-              children: [
-                Positioned(
-                  left: 16,
-                  top: lerpDouble(6, (height - 24) / 2, lift),
-                  width: 24,
-                  height: 24,
-                  child: Icon(active ? filled : icon, size: 24, color: color),
-                ),
-                Positioned(
-                  left: lerpDouble(28, 52, across),
-                  top: lerpDouble(32, height / 2, lift),
-                  child: FractionalTranslation(
-                    translation: Offset((across - 1) * .5, -lift * .5),
-                    child: Text(label, style: line, maxLines: 1),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  final VoidCallback open;
 }
 
 class _SidebarGlyph extends CustomPainter {

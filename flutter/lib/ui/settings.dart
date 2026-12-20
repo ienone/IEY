@@ -16,7 +16,7 @@ import 'avatar.dart';
 import 'palette.dart';
 import 'design.dart' show PageInsets;
 import 'scrolling_bars.dart';
-import 'iey_ink.dart';
+import 'drawer_links.dart';
 
 export 'listening_settings.dart' show PlayerOptions;
 
@@ -107,54 +107,17 @@ class _SettingsPageState extends State<SettingsPage> {
           const SizedBox(height: 16),
           const _AccountRow(),
           const SizedBox(height: 16),
-          for (final pane in _Pane.values)
-            Material(
-              color: current == pane
-                  ? c.secondaryContainer
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(28),
-              animationDuration: reduced
-                  ? Duration.zero
-                  : const Duration(milliseconds: 160),
-              child: IeyInk(
-                borderRadius: BorderRadius.circular(28),
-                onTap: () => choose(pane),
-                child: Semantics(
-                  selected: current == pane,
-                  inMutuallyExclusiveGroup: true,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      spacing: 12,
-                      children: [
-                        Icon(
-                          pane.icon,
-                          size: 24,
-                          color: current == pane
-                              ? c.onSecondaryContainer
-                              : c.onSurfaceVariant,
-                        ),
-                        Expanded(
-                          child: Text(
-                            pane.title,
-                            style: theme.textTheme.bodyLarge!.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: current == pane
-                                  ? c.onSecondaryContainer
-                                  : c.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+          DrawerLinks(
+            selected: current.index,
+            onSelect: (i) => choose(_Pane.values[i]),
+            destinations: [
+              for (final pane in _Pane.values)
+                NavigationDrawerDestination(
+                  icon: Icon(pane.icon),
+                  label: Text(pane.title),
                 ),
-              ),
-            ),
+            ],
+          ),
         ] else ...[
           if (Workspace.of(context).session.id == null)
             const LoginCover()
@@ -242,43 +205,31 @@ class _AccountRow extends StatelessWidget {
     final profile = user.profile;
     if (profile == null) return const LoginCover();
     final name = profile['name'] as String;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 68),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        spacing: 12,
-        children: [
-          AccountAvatar(profile['avatar'], size: 40, name: name),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: t.textTheme.titleMedium,
-                ),
-                Text(
-                  '网易云音乐账号',
-                  style: t.textTheme.bodySmall?.copyWith(
-                    color: t.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () async {
-              if (await confirm(context, '退出登录？', '将在这台设备上退出「$name」并停止播放。') &&
-                  context.mounted) {
-                await perform(context, user.logout);
-              }
-            },
-            child: const Text('退出登录'),
-          ),
-        ],
+    return ListTile(
+      minTileHeight: 68,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      horizontalTitleGap: 12,
+      leading: AccountAvatar(profile['avatar'], size: 40, name: name),
+      title: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: t.textTheme.titleMedium,
+      ),
+      subtitle: Text(
+        '网易云音乐账号',
+        style: t.textTheme.bodySmall?.copyWith(
+          color: t.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      trailing: TextButton(
+        onPressed: () async {
+          if (await confirm(context, '退出登录？', '将在这台设备上退出「$name」并停止播放。') &&
+              context.mounted) {
+            await perform(context, user.logout);
+          }
+        },
+        child: const Text('退出登录'),
       ),
     );
   }

@@ -715,29 +715,15 @@ private fun RailToggle(expanded: Boolean, progress: Float, modifier: Modifier, t
 @Composable
 private fun RailLink(title: String, icon: Glyph, selected: Boolean, progress: Float,
     modifier: Modifier = Modifier, action: () -> Unit) {
-    val colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent)
-    val type = MaterialTheme.typography
-    val style = androidx.compose.ui.text.lerp(type.labelMedium, type.labelLarge, progress)
-    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
-    val height = lerp(maxOf(60.dp, line + 38.dp), maxOf(56.dp, line + 16.dp), progress)
-    // The label clears the icon horizontally before both settle on the same baseline.
-    val across = (progress * 2f).coerceAtMost(1f)
-    val lift = (progress * 2f - 1f).coerceAtLeast(0f)
-    Surface(selected, action, modifier.fillMaxWidth().height(height).semantics { role = Role.Tab },
-        shape = MaterialTheme.shapes.extraLarge, color = colors.containerColor(selected).value) {
-        Box {
-            Symbol(icon, Modifier.offset(x = 16.dp, y = lerp(6.dp, (height - 24.dp) / 2, lift))
-                .size(24.dp).testTag("rail-icon-$title"), colors.iconColor(selected).value, filled = selected)
-            Text(title, style = style, color = colors.textColor(selected).value, maxLines = 1,
-                modifier = Modifier.layout { child, constraints ->
-                    val label = child.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                    val start = (56.dp.roundToPx() - label.width) / 2
-                    val x = androidx.compose.ui.util.lerp(start, 52.dp.roundToPx(), across)
-                    val y = androidx.compose.ui.util.lerp(32.dp.roundToPx(), (height.roundToPx() - label.height) / 2, lift)
-                    layout(constraints.maxWidth, constraints.maxHeight) { label.placeRelative(x, y) }
-                })
-        }
-    }
+    // WideNavigationRailItem owns its indicator, ripple and icon/label transition.
+    // Our column already supplies the side inset shared with the playlist covers.
+    WideNavigationRailItem(
+        selected = selected, onClick = action, railExpanded = progress >= .5f,
+        icon = { Symbol(icon, Modifier.size(24.dp).testTag("rail-icon-$title"), filled = selected) },
+        label = { Text(title, Modifier.padding(start = 4.dp * progress), maxLines = 1) },
+        modifier = modifier.fillMaxWidth().heightIn(min = lerp(68.dp, 56.dp, progress))
+            .wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = -20.dp),
+    )
 }
 
 @Composable
