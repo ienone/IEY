@@ -72,6 +72,21 @@ endif()
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
+# Copy just the Release CRT imports used by IEY, Rust and file_selector.
+# CMake resolves the matching Visual Studio toolset and target architecture.
+if(MSVC)
+  set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
+  include(InstallRequiredSystemLibraries)
+  foreach(LIBRARY IN LISTS CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS)
+    get_filename_component(NAME "${LIBRARY}" NAME)
+    string(TOLOWER "${NAME}" NAME)
+    if(NAME MATCHES "^(msvcp140|vcruntime140|vcruntime140_1)[.]dll$")
+      install(FILES "${LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+        CONFIGURATIONS Profile Release COMPONENT Runtime)
+    endif()
+  endforeach()
+endif()
+
 install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 

@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
+#include <optional>
 #include <string>
 #include <variant>
 
@@ -22,12 +24,23 @@ using std::chrono::milliseconds;
 constexpr UINT kButton = WM_APP + 0x149;
 constexpr UINT kSeek = WM_APP + 0x14a;
 
+// StandardMessageCodec encodes small Dart ints as int32, large ones as int64.
+// Guard type and presence before accessing the STL variant in no-exceptions builds.
+template <class T>
+const T* Field(const EncodableMap& fields, const char* key) {
+  const auto it = fields.find(EncodableValue(key));
+  return it == fields.end() ? nullptr : std::get_if<T>(&it->second);
+}
+
+std::optional<int64_t> Integer(const EncodableMap& fields, const char* key) {
+  if (auto value = Field<int32_t>(fields, key)) return *value;
+  if (auto value = Field<int64_t>(fields, key)) return *value;
+  return std::nullopt;
+}
+
 winrt::hstring Text(const EncodableMap& fields, const char* key) {
-  auto entry = fields.find(EncodableValue(key));
-  if (entry != fields.end()) {
-    if (auto value = std::get_if<std::string>(&entry->second)) {
-      return winrt::to_hstring(*value);
-    }
+  if (auto value = Field<std::string>(fields, key)) {
+    return winrt::to_hstring(*value);
   }
   return {};
 }
@@ -72,18 +85,20 @@ struct MediaControls::Impl {
             return;
           }
           try {
-            const auto* fields = std::get_if<EncodableMap>(call.arguments());
-            if (fields) {
-              Update(*fields);
-            } else {
+            const auto* args = call.arguments();
+            if (!args || std::holds_alternative<std::monostate>(*args)) {
               Clear();
+            } else {
+              const auto* fields = std::get_if<EncodableMap>(args);
+              if (!fields || !Update(*fields)) {
+                result->Error("invalid_media_state");
+                return;
+              }
             }
             result->Success();
           } catch (const winrt::hresult_error&) {
             Clear();
             result->Error("system_media_unavailable");
-          } catch (const std::exception&) {
-            result->Error("invalid_media_state");
           }
         });
   }
@@ -138,10 +153,20 @@ struct MediaControls::Impl {
     controls.IsEnabled(true);
   }
 
-  void Update(const EncodableMap& fields) {
+  bool Update(const EncodableMap& fields) {
+    const auto key = Integer(fields, "key");
+    const auto duration = Integer(fields, "duration");
+    const auto position = Integer(fields, "position");
+    const auto seek = Field<bool>(fields, "canSeek");
+    const auto playing = Field<bool>(fields, "playing");
+    // WinRT converts milliseconds to 100 ns ticks.
+    constexpr auto max_ms = std::numeric_limits<int64_t>::max() / 10000;
+    if (!key || !duration || *duration < 0 || *duration > max_ms ||
+        !position || !seek || !playing || !Field<std::string>(fields, "title")) {
+      return false;
+    }
     if (!controls) Attach();
-    const auto key = fields.at(EncodableValue("key")).LongValue();
-    if (track != key) {
+    if (track != *key) {
       auto display = controls.DisplayUpdater();
       display.ClearAll();
       display.Type(MediaPlaybackType::Music);
@@ -158,21 +183,19 @@ struct MediaControls::Impl {
         }
       }
       display.Update();
-      track = key;
+      track = *key;
     }
-    can_seek = std::get<bool>(fields.at(EncodableValue("canSeek")));
-    const auto duration = fields.at(EncodableValue("duration")).LongValue();
-    const auto position = fields.at(EncodableValue("position")).LongValue();
+    can_seek = *seek;
     SystemMediaTransportControlsTimelineProperties timeline;
     timeline.StartTime(milliseconds(0));
     timeline.MinSeekTime(milliseconds(0));
-    timeline.EndTime(milliseconds(duration));
-    timeline.MaxSeekTime(milliseconds(can_seek ? duration : 0));
-    timeline.Position(milliseconds(std::clamp<int64_t>(position, 0, duration)));
+    timeline.EndTime(milliseconds(*duration));
+    timeline.MaxSeekTime(milliseconds(can_seek ? *duration : 0));
+    timeline.Position(milliseconds(std::clamp<int64_t>(*position, 0, *duration)));
     controls.UpdateTimelineProperties(timeline);
-    controls.PlaybackStatus(std::get<bool>(fields.at(EncodableValue("playing")))
-                                ? MediaPlaybackStatus::Playing
-                                : MediaPlaybackStatus::Paused);
+    controls.PlaybackStatus(*playing ? MediaPlaybackStatus::Playing
+                                     : MediaPlaybackStatus::Paused);
+    return true;
   }
 };
 
