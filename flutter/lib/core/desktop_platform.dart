@@ -15,6 +15,9 @@ final DesktopPlatform desktopPlatform = Platform.isMacOS
 class DesktopPlatform {
   MediaControls mediaControls() => systemMediaControls();
 
+  // Windows and Linux already use native window decorations.
+  Future<void> titleBarPressed(Duration timeStamp) async {}
+
   Future<Json>? _pendingInfo;
   Future<Json> get _info => _pendingInfo ??= _loadInfo();
 
@@ -151,6 +154,9 @@ class DesktopPlatform {
 
 class MacDesktop extends DesktopPlatform {
   static const _channel = MethodChannel('studio.iey.music/player');
+  @override
+  Future<void> titleBarPressed(Duration timeStamp) =>
+      _channel.invokeMethod<void>('titleBarPressed', timeStamp.inMicroseconds);
   @override
   Future<String?> version() => _channel.invokeMethod<String>('version');
   @override

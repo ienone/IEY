@@ -24,6 +24,19 @@ final class RunnerTests: XCTestCase {
   }
 
   @MainActor
+  func testTitleBarOnlyConsumesTheMatchingMouseDownOnce() throws {
+    let window = try XCTUnwrap(NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first)
+    let event = try XCTUnwrap(NSEvent.mouseEvent(
+      with: .leftMouseDown, location: NSPoint(x: 80, y: 180), modifierFlags: [],
+      timestamp: 123.125, windowNumber: window.windowNumber, context: nil,
+      eventNumber: 1, clickCount: 2, pressure: 1))
+    window.sendEvent(event)
+    XCTAssertNil(window.takeTitleBarPress(123_124_999))
+    XCTAssertEqual(window.takeTitleBarPress(123_125_000)?.clickCount, 2)
+    XCTAssertNil(window.takeTitleBarPress(123_125_000))
+  }
+
+  @MainActor
   func testSearchAndSettingsCanReopenHiddenWindow() throws {
     let window = try XCTUnwrap(NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first)
     let items = try XCTUnwrap(NSApp.mainMenu).items.flatMap { $0.submenu?.items ?? [] }

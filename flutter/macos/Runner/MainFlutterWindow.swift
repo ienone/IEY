@@ -6,6 +6,22 @@ class MainFlutterWindow: NSWindow {
   private var channel: FlutterMethodChannel!
   private var fileAccess = [String: URL]()
 
+  // Match Flutter's hit test to the original AppKit event. A delayed channel
+  // callback must never start a drag for a newer press on another control.
+  private var lastMouseDown: NSEvent?
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { lastMouseDown = event }
+    super.sendEvent(event)
+  }
+
+  func takeTitleBarPress(_ microseconds: Int64) -> NSEvent? {
+    guard let event = lastMouseDown,
+          Int64(event.timestamp * 1_000_000) == microseconds else { return nil }
+    lastMouseDown = nil
+    return event
+  }
+
   // Keep read-only access to files and folders explicitly chosen in the picker.
   private func libraryAccess(_ paths: [String]?) -> [String] {
     let defaults = UserDefaults.standard
@@ -65,6 +81,16 @@ class MainFlutterWindow: NSWindow {
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
       switch call.method {
+      case "titleBarPressed":
+        if let stamp = call.arguments as? NSNumber,
+           let event = self.takeTitleBarPress(stamp.int64Value) {
+          if event.clickCount == 2 {
+            if !self.styleMask.contains(.fullScreen) { self.performZoom(nil) }
+          } else if NSEvent.pressedMouseButtons & 1 != 0 {
+            self.performDrag(with: event)
+          }
+        }
+        result(nil)
       case "project":
         guard let raw = call.arguments as? String,
               let url = Self.projectURL(raw)

@@ -30,6 +30,7 @@ import 'listening_pane.dart';
 import 'page_deck.dart';
 import 'shortcuts.dart';
 import 'sidebar.dart';
+import 'window_header.dart';
 import 'workspace.dart';
 import 'workspace_page.dart';
 import 'workspace_toolbar.dart';
@@ -622,7 +623,28 @@ class _HomeState extends State<Home> {
       feed: feed,
       builder: (rail, content) => ListenableBuilder(
         listenable: player,
-        child: WorkspaceFlow(enabled: flow, moving: !expanded, child: content),
+        child: WorkspaceFlow(
+          enabled: flow,
+          moving: !expanded,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Hit-test the controls first. Only empty header space reaches the window.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: railHeader,
+                child: WindowHeader(
+                  platform: widget.prefs.platform,
+                  back: back,
+                  forward: forward,
+                ),
+              ),
+              content,
+            ],
+          ),
+        ),
         builder: (_, child) => NowPlaying(
           player: player,
           expanded: expanded,
