@@ -99,7 +99,9 @@ class _RoomSongsState extends State<RoomSongs> {
       final m = widget.m, t = Theme.of(context), c = t.colorScheme;
       final rows = history ? m.played : m.waiting;
       return Padding(
-        padding: EdgeInsets.symmetric(horizontal: widget.standalone ? 12 : 0),
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.standalone ? listeningInset : 0,
+        ),
         child: Column(
           children: [
             if (widget.standalone)

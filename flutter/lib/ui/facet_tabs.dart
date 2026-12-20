@@ -10,11 +10,12 @@ class FacetTabs<T> extends StatefulWidget {
     super.key,
     this.fill = false,
     this.labelStyle,
-    this.unselectedLabelStyle,
+    this.colors,
     this.labelPadding,
   });
   final bool fill;
-  final TextStyle? labelStyle, unselectedLabelStyle;
+  final TextStyle? labelStyle;
+  final ColorScheme? colors;
   final double? labelPadding;
   final Map<T, String> labels;
   final T active;
@@ -77,14 +78,20 @@ class _TabsState<T> extends State<FacetTabs<T>> with TickerProviderStateMixin {
                   widget.labels.length *
                   MediaQuery.textScalerOf(context).scale(14) /
                   14;
+      final theme = Theme.of(context);
+      final colors = widget.colors ?? theme.colorScheme;
+      final style = widget.labelStyle ?? theme.textTheme.titleSmall!;
       return TabBar(
         controller: controller,
         isScrollable: !fill,
         tabAlignment: fill ? TabAlignment.fill : TabAlignment.start,
         dividerHeight: 0,
         dividerColor: Colors.transparent,
-        labelStyle: widget.labelStyle,
-        unselectedLabelStyle: widget.unselectedLabelStyle ?? widget.labelStyle,
+        labelColor: colors.onSurface,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        indicatorColor: colors.primary,
+        labelStyle: style.copyWith(fontWeight: FontWeight.w600),
+        unselectedLabelStyle: style.copyWith(fontWeight: FontWeight.w400),
         labelPadding: EdgeInsets.symmetric(
           horizontal: widget.labelPadding ?? (fill ? 6 : 18),
         ),

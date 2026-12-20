@@ -76,7 +76,7 @@ class ListeningPane extends StatelessWidget {
       child: Padding(
         padding: inbox || pinned
             ? const EdgeInsets.symmetric(horizontal: 4)
-            : const EdgeInsets.only(left: 16, right: 8),
+            : const EdgeInsets.only(left: listeningInset, right: 8),
         child: Row(
           children: [
             Expanded(
@@ -103,7 +103,7 @@ class ListeningPane extends StatelessWidget {
                 QuietIconButton(
                   size: inbox ? 48 : 44,
                   tooltip: '固定侧栏',
-                  icon: const Icon(Glyph.pin),
+                  icon: const Icon(Glyph.pinOutline),
                   onPressed: () => settings.set('pinPanel', true),
                 ),
             QuietIconButton(
@@ -297,7 +297,10 @@ class _QueueState extends State<_Queue> {
   Widget build(BuildContext context) => Column(
     children: [
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: listeningInset,
+          vertical: 8,
+        ),
         child: ConnectedChoices<bool>(
           choices: const {false: '待播', true: '历史'},
           selected: history,
@@ -326,7 +329,7 @@ class _History extends StatelessWidget {
       return ListView.builder(
         itemCount: songs.length,
         key: const PageStorageKey('listening-history'),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: listeningInset),
         itemBuilder: (_, i) =>
             TrackRow(songs, i, const PlaySource('recent', '最近播放')),
       );

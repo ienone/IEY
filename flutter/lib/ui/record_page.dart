@@ -169,7 +169,7 @@ class _RecordState extends State<RecordPage> {
               QuietIconButton(
                 tooltip: pin ? '取消固定到首页' : '固定到首页',
                 onPressed: () => pinned.pin(id),
-                icon: Icon(pin ? Glyph.unpin : Glyph.pin),
+                icon: Icon(pin ? Glyph.unpin : Glyph.pinOutline),
               ),
             QuietIconButton(
               tooltip: '复制链接',

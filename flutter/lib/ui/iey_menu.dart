@@ -1,5 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
+MenuThemeData ieyMenuTheme(ColorScheme colors) => MenuThemeData(
+  style: MenuStyle(
+    visualDensity: VisualDensity.standard,
+    backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+    elevation: const WidgetStatePropertyAll(8),
+    surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+    shape: const WidgetStatePropertyAll(
+      RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      ),
+    ),
+  ),
+);
+
 /// Desktop DropdownMenu owns the dismissal click. Passing it through can
 /// start a track or toggle a heart underneath the disappearing popup.
 class IeyMenuAnchor extends StatefulWidget {
@@ -105,9 +119,10 @@ class ChoiceMenuItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(selected ? 12 : 4),
           ),
         ),
-        leadingIcon: selected
-            ? const Icon(Icons.check_rounded, size: 20)
-            : leading ?? const SizedBox.square(dimension: 20),
+        leadingIcon: SizedBox.square(
+          dimension: 20,
+          child: selected ? const Icon(Icons.check_rounded, size: 20) : leading,
+        ),
         child: Text(label),
       ),
     );

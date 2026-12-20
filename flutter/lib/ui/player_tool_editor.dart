@@ -16,7 +16,7 @@ const _tiles = {
   'together': (Glyph.together, '一起听'),
   'timer': (Glyph.timer, '定时'),
   'quality': (Glyph.quality, '音质'),
-  'comments': (Glyph.comment, '评论'),
+  'comments': (Glyph.commentOutline, '评论'),
   'favorite': (Glyph.heartOutline, '喜欢'),
   'queue': (Glyph.queue, '队列'),
   'volume': (Glyph.volume, '音量'),

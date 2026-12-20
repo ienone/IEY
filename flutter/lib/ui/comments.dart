@@ -113,9 +113,9 @@ class _CommentsState extends State<CommentsPanel> {
             label: '歌曲评论',
             container: true,
             child: Material(
-              color: c.surfaceContainer,
+              color: c.surfaceContainerLow,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
+                padding: const EdgeInsets.symmetric(horizontal: listeningInset),
                 child: Column(
                   children: [
                     Padding(
@@ -170,7 +170,7 @@ class _CommentsState extends State<CommentsPanel> {
                     Expanded(
                       child: PaneStack(
                         main: list,
-                        color: c.surfaceContainer,
+                        color: c.surfaceContainerLow,
                         reveal: reveal,
                         detail: replies == null || root == null
                             ? null

@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/preferences.dart';
 
 import 'color_mix.dart';
+import 'iey_menu.dart' show ieyMenuTheme;
+import 'page_deck.dart' show ArtworkPageSurface;
 import 'palette.dart';
 
 // ArtworkPalette.kt quantizes 32x32 samples, each averaged from 4x4 pixels.
@@ -259,6 +261,7 @@ class CoverTheme extends StatelessWidget {
               ? base
               : base.copyWith(
                   colorScheme: scheme,
+                  menuTheme: ieyMenuTheme(scheme),
                   textTheme: base.textTheme.apply(
                     bodyColor: scheme.onSurface,
                     displayColor: scheme.onSurface,
@@ -267,15 +270,7 @@ class CoverTheme extends StatelessWidget {
                 ),
           duration: reduced ? Duration.zero : const Duration(milliseconds: 320),
           curve: Curves.easeOutCubic,
-          child: surface
-              ? Material(
-                  color: (scheme ?? base.colorScheme).surface,
-                  animationDuration: reduced
-                      ? Duration.zero
-                      : const Duration(milliseconds: 320),
-                  child: content,
-                )
-              : content,
+          child: surface ? ArtworkPageSurface(child: content) : content,
         );
       },
     );

@@ -210,7 +210,12 @@ class RoomPanelState extends State<RoomPanel> {
         fit: StackFit.expand,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            padding: const EdgeInsets.fromLTRB(
+              listeningInset,
+              4,
+              listeningInset,
+              12,
+            ),
             child: PaneStack(
               main: main,
               detail: switch (_page) {

@@ -580,14 +580,8 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                             },
                             active,
                             select,
-                            labelStyle: style.copyWith(
-                              color: colors.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            unselectedLabelStyle: style.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontWeight: FontWeight.w400,
-                            ),
+                            colors: colors,
+                            labelStyle: style,
                             labelPadding: tight ? 5 : 12,
                           );
                         },

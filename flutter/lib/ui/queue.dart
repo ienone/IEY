@@ -353,7 +353,7 @@ class _QueuePanelState extends State<QueuePanel> {
       ],
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: listeningInset),
       child: LayoutBuilder(
         builder: (_, box) {
           if (searching) return list;

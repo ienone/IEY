@@ -196,7 +196,7 @@ class _SongDetailsState extends State<SongDetails> {
     final origin = PlaySource('similar', '相似歌曲', {'id': song.id});
     return ListView(
       controller: scroll,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(listeningInset),
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 16),

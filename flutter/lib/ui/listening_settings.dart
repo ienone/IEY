@@ -132,7 +132,8 @@ class _EqState extends State<EqualizerControls> {
             spacing: 8,
             children: [
               for (final e in presets.entries)
-                FilterChip(
+                ChoiceChip(
+                  showCheckmark: false,
                   label: Text(e.key),
                   selected: listEquals(player.bands, e.value),
                   onSelected: (_) => apply(e.value),

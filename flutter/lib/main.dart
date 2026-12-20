@@ -951,7 +951,9 @@ class _HomeState extends State<Home> {
               icon: Badge.count(
                 count: box.total,
                 isLabelVisible: box.total > 0,
-                child: const Icon(Glyph.comment),
+                child: Icon(
+                  dock == 'inbox' ? Glyph.comment : Glyph.commentOutline,
+                ),
               ),
             ),
           ),

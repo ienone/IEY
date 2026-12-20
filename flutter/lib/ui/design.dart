@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/account.dart';
 import 'cover_blur.dart';
 import 'iey_ink.dart';
+import 'iey_menu.dart' show ieyMenuTheme;
 import 'ripple.dart';
 import 'palette.dart';
 export 'artwork_theme.dart' show ArtworkSurface, CoverTheme, WorkspaceFlow;
@@ -72,19 +73,7 @@ ThemeData ieyTheme(
     ),
     textButtonTheme: TextButtonThemeData(style: buttonFeedback),
     outlinedButtonTheme: OutlinedButtonThemeData(style: buttonFeedback),
-    menuTheme: MenuThemeData(
-      style: MenuStyle(
-        visualDensity: VisualDensity.standard,
-        backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
-        elevation: const WidgetStatePropertyAll(8),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        shape: const WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
-          ),
-        ),
-      ),
-    ),
+    menuTheme: ieyMenuTheme(colors),
     menuButtonTheme: MenuButtonThemeData(
       style: const ButtonStyle(
         visualDensity: VisualDensity.standard,
@@ -283,6 +272,9 @@ String listeningDuration(int seconds) {
   final hours = minutes ~/ 60;
   return minutes % 60 == 0 ? '$hours 小时' : '$hours 小时 ${minutes % 60} 分钟';
 }
+
+/// Common leading edge for the listening panel toolbar and its pages.
+const listeningInset = 16.0;
 
 /// The desktop dock floats above the viewport. Reserve space only after the
 /// final scroll item, so the rest of the list continues behind the controls.

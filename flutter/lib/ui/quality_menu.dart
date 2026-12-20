@@ -222,14 +222,19 @@ class _QualityChoice extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               children: [
-                Expanded(child: QualityLabel(quality)),
-                if (busy)
-                  const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else if (selected)
-                  const Icon(Icons.check_rounded, size: 20),
+                Expanded(child: QualityLabel(quality, selected: selected)),
+                SizedBox.square(
+                  dimension: 20,
+                  child: busy
+                      ? const CircularProgressIndicator(strokeWidth: 2)
+                      : selected
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: 20,
+                          color: c.onSecondaryContainer,
+                        )
+                      : null,
+                ),
               ],
             ),
           ),
@@ -240,7 +245,8 @@ class _QualityChoice extends StatelessWidget {
 }
 
 class QualityLabel extends StatelessWidget {
-  const QualityLabel(this.quality, {super.key});
+  const QualityLabel(this.quality, {super.key, this.selected = false});
+  final bool selected;
   final MapEntry<String, String> quality;
   @override
   Widget build(BuildContext context) {
@@ -255,7 +261,12 @@ class QualityLabel extends StatelessWidget {
       spacing: 8,
       runSpacing: 2,
       children: [
-        Text(quality.value, style: t.textTheme.bodyLarge),
+        Text(
+          quality.value,
+          style: t.textTheme.bodyLarge?.copyWith(
+            color: selected ? c.onSecondaryContainer : c.onSurface,
+          ),
+        ),
         if (membership != null)
           Container(
             decoration: BoxDecoration(

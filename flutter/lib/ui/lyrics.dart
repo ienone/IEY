@@ -302,7 +302,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                     : panel.compact
                     ? 6
                     : 10,
-                horizontal: panel.pinned ? 18 : 2,
+                horizontal: panel.pinned ? listeningInset : 2,
               ),
               child: _Line(
                 cue: cue,

@@ -46,7 +46,7 @@ class PlayerTools extends StatelessWidget {
       'queue': (Glyph.queue, '待播队列', w.queue),
       if (song.id != null)
         'comments': (
-          Glyph.comment,
+          Glyph.commentOutline,
           '歌曲评论',
           () => w.go('comments', song.title, {'id': song.id, 'song': song}),
         ),

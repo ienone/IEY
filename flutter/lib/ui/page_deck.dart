@@ -8,6 +8,35 @@ import 'workspace.dart';
 
 part 'shared_art.dart';
 
+/// The page and its dock fade must resolve the same animated artwork theme.
+class ArtworkPageSurface extends StatelessWidget {
+  const ArtworkPageSurface({super.key, required this.child});
+  final Widget child;
+  static const pages = {
+    'artist',
+    'artist_albums',
+    'artist_songs',
+    'album',
+    'playlist',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = PageInsets.bottom(context);
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      animationDuration: Duration.zero,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          if (inset > 0) DockShade(reserved: inset),
+        ],
+      ),
+    );
+  }
+}
+
 /// PageNavigation.kt. Fade through the opaque surface, without compositing
 /// two full-window textures. Only keep the old subtree for the 80 ms exit.
 class PageDeck extends StatefulWidget {
@@ -156,12 +185,8 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
       'discover',
       'recommended',
       'search',
-      'artist',
-      'artist_albums',
-      'artist_songs',
+      ...ArtworkPageSurface.pages,
       'new',
-      'album',
-      'playlist',
       'recent',
       'userplaylists',
       'artists',
@@ -283,7 +308,9 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
           if (previous case final page?) layer(page, w, color, exiting: true),
           layer(widget, w, color, exiting: false),
           for (final f in flights) _FlyingArt(f, clock),
-          if (widget.inset > 0) DockShade(reserved: widget.inset),
+          if (widget.inset > 0 &&
+              !ArtworkPageSurface.pages.contains(widget.visit.page.kind))
+            DockShade(reserved: widget.inset),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'glyph.dart';
+import 'design.dart' show listeningInset;
 import 'shelf.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -26,7 +27,7 @@ class InboxHeader extends StatelessWidget {
       final style = Theme.of(context).textTheme.titleMedium;
       if (peer == null) {
         return Padding(
-          padding: const EdgeInsets.only(left: 12),
+          padding: const EdgeInsets.only(left: listeningInset - 4),
           child: Text('消息', style: style),
         );
       }
@@ -109,7 +110,7 @@ class _MailIndex extends StatelessWidget {
         ? page.letters.where((e) => !mail.hidden(e)).toList()
         : page.letters;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: listeningInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -222,6 +223,10 @@ class _MailRow extends StatelessWidget {
     final preview = shared != null && shared.isNotEmpty
         ? '分享了《$shared》'
         : displayMessage(letter.text);
+    final ink = unread > 0 ? c.onSecondaryContainer : c.onSurface;
+    final secondary = unread > 0
+        ? ink.withValues(alpha: .8)
+        : c.onSurfaceVariant;
     final row = Material(
       color: unread > 0 ? c.secondaryContainer : c.surfaceContainer,
       borderRadius: shape,
@@ -254,7 +259,7 @@ class _MailRow extends StatelessWidget {
                           child: MovingLabel(
                             person?.name ?? mail.tab.label,
                             hoverOnly: true,
-                            style: t.textTheme.titleSmall,
+                            style: t.textTheme.titleSmall?.copyWith(color: ink),
                           ),
                         ),
                         if (letter.time > 0)
@@ -263,7 +268,7 @@ class _MailRow extends StatelessWidget {
                               DateTime.fromMillisecondsSinceEpoch(letter.time),
                             ),
                             style: t.textTheme.labelSmall?.copyWith(
-                              color: c.onSurfaceVariant,
+                              color: secondary,
                             ),
                           ),
                         if (unread > 0) Badge.count(count: unread),
@@ -275,7 +280,7 @@ class _MailRow extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: t.textTheme.bodyMedium?.copyWith(
-                          color: c.onSurfaceVariant,
+                          color: secondary,
                         ),
                       )
                     else
@@ -328,7 +333,7 @@ class _Conversation extends StatelessWidget {
   Widget build(BuildContext context) {
     final page = mail.page(peer.id);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: listeningInset),
       child: Column(
         children: [
           if (page.loading && page.letters.isEmpty)
