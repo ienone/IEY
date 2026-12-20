@@ -82,9 +82,7 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, visit: Pa
         is PageVisit.Similar -> "相似歌曲"
     }
     if ((cloud || visit is PageVisit.Heart) && owner == null) {
-        if (s.isGuest) return GuestCollectionPage(s, title, t, inset)
-        return TrackCollection(s, t, inset, route, title, emptyList(), s.feedStatus[Feed.Account],
-            "账号读取失败") { s.retryFeed(Feed.Account) }
+        return GuestCollectionPage(s, title, t, inset)
     }
     key(route, owner) {
         var contents by remember { mutableStateOf<studio.iey.data.CloudContents?>(null) }

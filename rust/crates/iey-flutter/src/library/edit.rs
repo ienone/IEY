@@ -94,13 +94,10 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             api.dislike_daily(owner, id).await.map_err(failure)?;
             Value::Null
         }
-        Trash {
-            owner: uid,
-            id,
-            seconds,
-        } => {
-            owner(uid)?;
-            api.discard_fm_track(id, seconds).await.map_err(failure)?;
+        Trash { owner, id, seconds } => {
+            api.discard_fm_track(owner, id, seconds)
+                .await
+                .map_err(failure)?;
             Value::Null
         }
         Report {
@@ -125,32 +122,29 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 .map_err(failure)?;
             Value::Null
         }
-        Heart {
-            owner: id_owner,
-            id,
-            liked,
-        } => {
-            owner(id_owner)?;
-            api.like_track(id, liked).await.map_err(failure)?;
+        Heart { owner, id, liked } => {
+            api.like_track(owner, id, liked).await.map_err(failure)?;
             Value::Null
         }
         Save {
-            owner: uid,
+            owner,
             kind,
             id,
             saved,
         } => {
-            owner(uid)?;
             match kind.as_str() {
                 "artist" => api
-                    .set_catalog_saved(uid, CatalogKind::Artist, id, saved)
+                    .set_catalog_saved(owner, CatalogKind::Artist, id, saved)
                     .await
                     .map_err(failure)?,
                 "album" => api
-                    .set_catalog_saved(uid, CatalogKind::Album, id, saved)
+                    .set_catalog_saved(owner, CatalogKind::Album, id, saved)
                     .await
                     .map_err(failure)?,
-                "playlist" => api.set_playlist_saved(id, saved).await.map_err(failure)?,
+                "playlist" => api
+                    .set_playlist_saved(owner, id, saved)
+                    .await
+                    .map_err(failure)?,
                 _ => return Err("收藏类型错误".into()),
             }
             Value::Null

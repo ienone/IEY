@@ -18,6 +18,7 @@ import studio.iey.bindings.QrChallenge
 import studio.iey.bindings.QrLoginState
 import studio.iey.bindings.Quality as RustQuality
 import studio.iey.bindings.TrackSummary as RustTrack
+import studio.iey.bindings.UserProfile
 
 class RustIeyRepository(
     private val core: IeyCore,
@@ -145,13 +146,8 @@ class RustIeyRepository(
     override suspend fun personalFm() =
         withContext(Dispatchers.IO) { core.personalFm().map { it.toTrack() } }
 
-    override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) =
-        withContext(Dispatchers.IO) { core.discardFmTrack(id, listenedSeconds) }
-
-    override suspend fun listener() =
-        withContext(Dispatchers.IO) {
-            core.profile()?.let { Listener(it.userId, it.nickname, cover(it.avatarUrl)) }
-        }
+    override suspend fun discardFmTrack(owner: ULong, id: ULong, listenedSeconds: UInt) =
+        withContext(Dispatchers.IO) { core.discardFmTrack(owner, id, listenedSeconds) }
 
     override suspend fun listenerDetails(owner: ULong) = withContext(Dispatchers.IO) {
         val details = core.listenerDetails(owner)
@@ -189,11 +185,11 @@ class RustIeyRepository(
         LikedSongs(favorites.ids.toSet(), favorites.tracks.map { it.toTrack() })
     }
 
-    override suspend fun setLiked(id: ULong, liked: Boolean) =
-        withContext(Dispatchers.IO) { core.likeTrack(id, liked) }
+    override suspend fun setLiked(owner: ULong, id: ULong, liked: Boolean) =
+        withContext(Dispatchers.IO) { core.likeTrack(owner, id, liked) }
 
-    override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) =
-        withContext(Dispatchers.IO) { core.setPlaylistSaved(id, saved) }
+    override suspend fun setPlaylistSaved(owner: ULong, id: ULong, saved: Boolean) =
+        withContext(Dispatchers.IO) { core.setPlaylistSaved(owner, id, saved) }
 
     override suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong) = withContext(Dispatchers.IO) {
         val result = core.addPlaylistSong(owner, playlist, song)
@@ -384,8 +380,8 @@ class RustIeyRepository(
                 stream.format.sizeBytes?.toLong()),
         )
 
-    internal suspend fun restoreSession(stored: String): String =
-        withContext(Dispatchers.IO) { core.restore(stored).nickname }
+    internal suspend fun restoreSession(stored: String): Listener =
+        withContext(Dispatchers.IO) { core.restore(stored).toListener() }
 
     internal suspend fun abandonRestoration() = withContext(Dispatchers.IO) { core.logout() }
 
@@ -398,7 +394,7 @@ class RustIeyRepository(
         }
     }
 
-    private fun authorized(nickname: String): LoginStatus.Authorized {
+    private fun authorized(profile: UserProfile): LoginStatus.Authorized {
         val failed =
             try {
                 saveSession?.invoke(checkNotNull(core.exportCredentials()))
@@ -406,7 +402,7 @@ class RustIeyRepository(
             } catch (_: Exception) {
                 true
             }
-        return LoginStatus.Authorized(nickname, failed)
+        return LoginStatus.Authorized(profile.toListener(), failed)
     }
 
     private suspend fun <T> loginRequest(block: suspend () -> T): T =
@@ -447,16 +443,16 @@ class RustIeyRepository(
 
     override suspend fun loginPhoneCode(phone: String, country: String, code: String) =
         loginRequest {
-            authorized(core.loginPhoneCode(phone, country, code).nickname)
+            authorized(core.loginPhoneCode(phone, country, code))
         }
 
     override suspend fun loginPhonePassword(phone: String, country: String, password: String) =
         loginRequest {
-            authorized(core.loginPhonePassword(phone, country, password).nickname)
+            authorized(core.loginPhonePassword(phone, country, password))
         }
 
     override suspend fun loginEmail(email: String, password: String) = loginRequest {
-        authorized(core.loginEmail(email, password).nickname)
+        authorized(core.loginEmail(email, password))
     }
 
     override suspend fun startQrLogin(): LoginQrCode =
@@ -483,7 +479,7 @@ class RustIeyRepository(
                         QrLoginState.WaitingScan -> LoginStatus.WaitingScan
                         QrLoginState.WaitingConfirm -> LoginStatus.WaitingConfirm
                         QrLoginState.Expired -> LoginStatus.Expired
-                        is QrLoginState.Authorized -> authorized(result.profile.nickname)
+                        is QrLoginState.Authorized -> authorized(result.profile)
                     }
                 if (status is LoginStatus.Authorized || status == LoginStatus.Expired) {
                     current.close()
@@ -498,6 +494,8 @@ class RustIeyRepository(
         core.close()
     }
 }
+
+private fun UserProfile.toListener() = Listener(userId, nickname, cover(avatarUrl))
 
 private fun cover(url: String?) =
     url?.secureArtwork()

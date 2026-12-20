@@ -247,6 +247,22 @@ pub unsafe extern "C" fn iey_free(reply: *mut c_char) {
 }
 
 #[test]
+fn guest_actions_report_a_login_error_without_issuing_mutations() {
+    for payload in [
+        json!({"op":"library", "action":{"section":"heart", "owner":7, "id":3, "liked":true}}),
+        json!({"op":"library", "action":{"section":"trash", "owner":7, "id":3, "seconds":4}}),
+        json!({"op":"library", "action":{"section":"save", "owner":7, "kind":"playlist", "id":3, "saved":true}}),
+        json!({"op":"pair", "owner":7, "action":{"method":"status"}}),
+    ] {
+        let request = serde_json::from_value(payload).unwrap();
+        let error = dispatch(request).unwrap_err();
+        let data = serde_json::to_value(error).unwrap();
+        assert_eq!(data["kind"], "login");
+        assert_eq!(data["message"], "请先登录");
+    }
+}
+
+#[test]
 fn invalid_requests_have_an_owned_error_reply() {
     unsafe {
         iey_free(std::ptr::null_mut());

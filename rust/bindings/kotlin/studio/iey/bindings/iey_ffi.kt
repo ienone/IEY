@@ -1075,7 +1075,7 @@ external fun uniffi_iey_ffi_fn_method_ieycore_delete_playlist(`ptr`: Long,`owner
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_dialing_regions(`ptr`: Long,
 ): Long
-external fun uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(`ptr`: Long,`songId`: Long,`listenedSeconds`: Int,
+external fun uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(`ptr`: Long,`owner`: Long,`songId`: Long,`listenedSeconds`: Int,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_dislike_daily(`ptr`: Long,`owner`: Long,`song`: Long,
 ): Long
@@ -1089,7 +1089,7 @@ external fun uniffi_iey_ffi_fn_method_ieycore_heart_tracks(`ptr`: Long,`owner`: 
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_inbox(`ptr`: Long,`owner`: Long,`section`: RustBuffer.ByValue,`peer`: Long,`cursor`: Long,`message`: RustBuffer.ByValue,
 ): Long
-external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`songId`: Long,`like`: Byte,
+external fun uniffi_iey_ffi_fn_method_ieycore_like_track(`ptr`: Long,`owner`: Long,`songId`: Long,`like`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_liked(`ptr`: Long,`id`: Long,uniffi_out_err: UniffiRustCallStatus,
 ): RustBuffer.ByValue
@@ -1171,7 +1171,7 @@ external fun uniffi_iey_ffi_fn_method_ieycore_session_epoch(`ptr`: Long,uniffi_o
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_set_catalog_saved(`ptr`: Long,`owner`: Long,`kind`: RustBuffer.ByValue,`id`: Long,`saved`: Byte,
 ): Long
-external fun uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(`ptr`: Long,`playlistId`: Long,`saved`: Byte,
+external fun uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(`ptr`: Long,`owner`: Long,`playlistId`: Long,`saved`: Byte,
 ): Long
 external fun uniffi_iey_ffi_fn_method_ieycore_similar_tracks(`ptr`: Long,`song`: Long,
 ): Long
@@ -1710,7 +1710,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_dialing_regions() != 44611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track() != 13328) {
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_discard_fm_track() != 11399) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_dislike_daily() != 42384) {
@@ -1731,7 +1731,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_inbox() != 9925) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_iey_ffi_checksum_method_ieycore_like_track() != 5162) {
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_like_track() != 17039) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_liked() != 6039) {
@@ -1854,7 +1854,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_catalog_saved() != 31582) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved() != 27011) {
+    if (lib.uniffi_iey_ffi_checksum_method_ieycore_set_playlist_saved() != 50989) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_iey_ffi_checksum_method_ieycore_similar_tracks() != 979) {
@@ -2640,7 +2640,7 @@ public interface IeyCoreInterface {
 
     suspend fun `dialingRegions`(): List<DialingRegion>
 
-    suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
+    suspend fun `discardFmTrack`(`owner`: kotlin.ULong, `songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt)
 
     suspend fun `dislikeDaily`(`owner`: kotlin.ULong, `song`: kotlin.ULong)
 
@@ -2654,7 +2654,7 @@ public interface IeyCoreInterface {
 
     suspend fun `inbox`(`owner`: kotlin.ULong, `section`: kotlin.String, `peer`: kotlin.ULong, `cursor`: kotlin.Long, `message`: kotlin.String): InboxPage
 
-    suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean)
+    suspend fun `likeTrack`(`owner`: kotlin.ULong, `songId`: kotlin.ULong, `like`: kotlin.Boolean)
 
     fun `liked`(`id`: kotlin.ULong): kotlin.Boolean?
 
@@ -2736,7 +2736,7 @@ public interface IeyCoreInterface {
 
     suspend fun `setCatalogSaved`(`owner`: kotlin.ULong, `kind`: CatalogKind, `id`: kotlin.ULong, `saved`: kotlin.Boolean)
 
-    suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
+    suspend fun `setPlaylistSaved`(`owner`: kotlin.ULong, `playlistId`: kotlin.ULong, `saved`: kotlin.Boolean)
 
     suspend fun `similarTracks`(`song`: kotlin.ULong): List<TrackSummary>
 
@@ -3272,12 +3272,12 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
 
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `discardFmTrack`(`songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt) {
+    override suspend fun `discardFmTrack`(`owner`: kotlin.ULong, `songId`: kotlin.ULong, `listenedSeconds`: kotlin.UInt) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_iey_ffi_fn_method_ieycore_discard_fm_track(
                 uniffiHandle,
-                FfiConverterULong.lower(`songId`),FfiConverterUInt.lower(`listenedSeconds`),
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`songId`),FfiConverterUInt.lower(`listenedSeconds`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -3415,12 +3415,12 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
 
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `likeTrack`(`songId`: kotlin.ULong, `like`: kotlin.Boolean) {
+    override suspend fun `likeTrack`(`owner`: kotlin.ULong, `songId`: kotlin.ULong, `like`: kotlin.Boolean) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_iey_ffi_fn_method_ieycore_like_track(
                 uniffiHandle,
-                FfiConverterULong.lower(`songId`),FfiConverterBoolean.lower(`like`),
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`songId`),FfiConverterBoolean.lower(`like`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -4253,12 +4253,12 @@ open class IeyCore: Disposable, AutoCloseable, IeyCoreInterface
 
     @Throws(BridgeException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `setPlaylistSaved`(`playlistId`: kotlin.ULong, `saved`: kotlin.Boolean) {
+    override suspend fun `setPlaylistSaved`(`owner`: kotlin.ULong, `playlistId`: kotlin.ULong, `saved`: kotlin.Boolean) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_iey_ffi_fn_method_ieycore_set_playlist_saved(
                 uniffiHandle,
-                FfiConverterULong.lower(`playlistId`),FfiConverterBoolean.lower(`saved`),
+                FfiConverterULong.lower(`owner`),FfiConverterULong.lower(`playlistId`),FfiConverterBoolean.lower(`saved`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_iey_ffi_rust_future_poll_void(future, callback, continuation) },

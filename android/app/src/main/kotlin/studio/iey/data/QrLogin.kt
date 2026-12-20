@@ -9,7 +9,7 @@ sealed interface LoginStatus {
 
     data object Expired : LoginStatus
 
-    data class Authorized(val nickname: String, val storageFailed: Boolean = false) : LoginStatus
+    data class Authorized(val listener: Listener, val storageFailed: Boolean = false) : LoginStatus
 }
 
 interface QrLoginRepository {

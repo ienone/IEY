@@ -98,6 +98,14 @@ struct Session {
 }
 
 impl Session {
+    fn snapshot(&self) -> (u64, Query) {
+        let mut query = Query::new();
+        if let Some((credentials, _)) = &self.account {
+            query = query.cookie(&credentials.cookie);
+        }
+        (self.epoch, query)
+    }
+
     fn advance(&mut self) -> Result<()> {
         self.epoch = self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?;
         self.qr = None;
@@ -136,12 +144,7 @@ impl IeyCore {
         Ok(state)
     }
     fn snapshot(&self) -> Result<(u64, Query)> {
-        let state = self.state()?;
-        let mut q = Query::new();
-        if let Some((credentials, _)) = &state.account {
-            q = q.cookie(&credentials.cookie);
-        }
-        Ok((state.epoch, q))
+        Ok(self.state()?.snapshot())
     }
     fn authenticated_snapshot(&self) -> Result<(u64, Query)> {
         let (epoch, query) = self.snapshot()?;
@@ -151,17 +154,12 @@ impl IeyCore {
         Ok((epoch, query))
     }
     fn owned_snapshot(&self, owner: u64) -> Result<(u64, Query)> {
-        let (epoch, query) = self.authenticated_snapshot()?;
-        if self
-            .current(epoch)?
-            .account
-            .as_ref()
-            .map(|(_, profile)| profile.user_id)
-            != Some(owner)
-        {
+        let state = self.state()?;
+        let (_, profile) = state.account.as_ref().ok_or(IeyError::LoginRequired)?;
+        if profile.user_id != owner {
             return Err(IeyError::StaleSession);
         }
-        Ok((epoch, query))
+        Ok(state.snapshot())
     }
     fn response(&self, epoch: u64, res: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
         let _state = self.current(epoch)?;

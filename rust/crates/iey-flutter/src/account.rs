@@ -82,12 +82,11 @@ fn profile(p: UserProfile) -> Value {
     json!({"id":p.user_id,"name":p.nickname,"avatar":p.avatar_url})
 }
 
-pub fn current() -> Result<u64, &'static str> {
+pub fn current() -> Result<u64, BridgeError> {
     CORE.profile()
-        .ok()
-        .flatten()
-        .map(|p| p.user_id)
-        .ok_or("请先登录")
+        .map_err(|error| BridgeError::core(&error, "无法读取当前账号"))?
+        .map(|profile| profile.user_id)
+        .ok_or_else(|| BridgeError::core(&IeyError::LoginRequired, "请先登录"))
 }
 
 pub fn execute(action: Account) -> Result<Value, BridgeError> {

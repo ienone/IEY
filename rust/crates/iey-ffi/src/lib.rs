@@ -115,11 +115,11 @@ forward_core! {
     fn delete_cloud_song(owner: u64, song: u64) -> ();
     fn delete_playlist(owner: u64, id: u64) -> ();
     fn dialing_regions() -> Vec<DialingRegion>;
-    fn discard_fm_track(song_id: u64, listened_seconds: u32) -> ();
+    fn discard_fm_track(owner: u64, song_id: u64, listened_seconds: u32) -> ();
     fn dislike_daily(owner: u64, song: u64) -> ();
     fn edit_playlist_info(owner: u64, id: u64, name: String, description: String) -> ();
     fn heart_tracks(owner: u64, playlist: u64, song: u64) -> Vec<TrackSummary>;
-    fn like_track(song_id: u64, like: bool) -> ();
+    fn like_track(owner: u64, song_id: u64, like: bool) -> ();
     fn likelist(user_id: u64) -> Vec<u64>;
     fn listener_details(owner: u64) -> ListenerDetails;
     fn lyrics(id: u64) -> LyricDocument;
@@ -137,7 +137,7 @@ forward_core! {
     fn saved_catalog(kind: CatalogKind, offset: u32, limit: u32) -> SavedCatalogPage;
     fn search_terms(keywords: String) -> Vec<String>;
     fn set_catalog_saved(owner: u64, kind: CatalogKind, id: u64, saved: bool) -> ();
-    fn set_playlist_saved(playlist_id: u64, saved: bool) -> ();
+    fn set_playlist_saved(owner: u64, playlist_id: u64, saved: bool) -> ();
     fn similar_tracks(song: u64) -> Vec<TrackSummary>;
     fn song_hearts(id: u64) -> u64;
     fn song_comment_count(id: u64) -> u64;

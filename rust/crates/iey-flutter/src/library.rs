@@ -19,20 +19,23 @@ pub enum Library {
 }
 
 pub(crate) fn lyrics(doc: iey_core::LyricDocument) -> Value {
-    Value::Array(doc.lines
-                .into_iter()
-                .map(|l| {
-                    json!({
-                        "ms": l.start_ms,
-                        "text": l.text,
-                        "translation": l.translation,
-                        "romanization": l.romanization,
-                        "words": l.words.iter().map(|w|json!([w.start_ms,w.duration_ms,w.text])).collect::<Vec<_>>()
-                    })
-                })
-                .collect(),
-        )
+    let lines = doc.lines.into_iter().map(|line| {
+        let words = line
+            .words
+            .into_iter()
+            .map(|word| json!([word.start_ms, word.duration_ms, word.text]))
+            .collect::<Vec<_>>();
+        json!({
+            "ms": line.start_ms,
+            "text": line.text,
+            "translation": line.translation,
+            "romanization": line.romanization,
+            "words": words
+        })
+    });
+    Value::Array(lines.collect())
 }
+
 fn list(p: PlaylistSummary) -> Value {
     json!({
         "id": p.id,
@@ -41,7 +44,7 @@ fn list(p: PlaylistSummary) -> Value {
         "size": p.track_count,
         "owner": p.creator_id,
         "by": p.creator_name,
-        "favorites": p.special_type==5,
+        "favorites": p.special_type == 5,
         "saved": p.subscribed
     })
 }
@@ -64,18 +67,10 @@ fn entries(rows: Vec<CatalogEntry>) -> Value {
             .collect(),
     )
 }
-fn owner(id: u64) -> Result<(), &'static str> {
-    if current()? == id {
-        Ok(())
-    } else {
-        Err("账号已切换")
-    }
-}
 fn failure(e: IeyError) -> BridgeError {
     let message = match e {
-        IeyError::LoginRequired | IeyError::InvalidCredentials | IeyError::Upstream(301) => {
-            "请重新登录"
-        }
+        IeyError::LoginRequired => "请先登录",
+        IeyError::InvalidCredentials | IeyError::Upstream(301) => "请重新登录",
         IeyError::StaleSession => "账号或收藏状态已更新，请刷新",
         IeyError::Upstream(403) => "暂无访问权限",
         IeyError::Transport(_) => "请检查网络后重试",

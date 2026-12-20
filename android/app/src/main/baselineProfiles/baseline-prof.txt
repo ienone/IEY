@@ -735,10 +735,6 @@ PLstudio/iey/data/RustIeyRepository$chartTracks$2;->invokeSuspend(Ljava/lang/Obj
 Lstudio/iey/data/RustIeyRepository$likedSongs$2;
 SPLstudio/iey/data/RustIeyRepository$likedSongs$2;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
 SPLstudio/iey/data/RustIeyRepository$likedSongs$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
-Lstudio/iey/data/RustIeyRepository$listener$2;
-SPLstudio/iey/data/RustIeyRepository$listener$2;-><init>(Lstudio/iey/data/RustIeyRepository;Lkotlin/coroutines/Continuation;)V
-SPLstudio/iey/data/RustIeyRepository$listener$2;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
-SPLstudio/iey/data/RustIeyRepository$listener$2;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 Lstudio/iey/data/RustIeyRepository$lyrics$2;
 SPLstudio/iey/data/RustIeyRepository$lyrics$2;-><init>(Lstudio/iey/data/RustIeyRepository;JLkotlin/coroutines/Continuation;)V
 SPLstudio/iey/data/RustIeyRepository$lyrics$2;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
@@ -775,7 +771,6 @@ PLstudio/iey/data/RustIeyRepository;->chartCatalog(Lkotlin/coroutines/Continuati
 PLstudio/iey/data/RustIeyRepository;->chartTracks-4PLdz1A(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->getDefaultQuality()Lstudio/iey/data/Quality;
 SPLstudio/iey/data/RustIeyRepository;->likedSongs(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-SPLstudio/iey/data/RustIeyRepository;->listener(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->lyrics-4PLdz1A(JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->personalFm(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 SPLstudio/iey/data/RustIeyRepository;->personalizedPlaylists(ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1375,10 +1370,8 @@ SPLstudio/iey/navigation/PlayerState;->access$getPlaylistEdits$p(Lstudio/iey/nav
 SPLstudio/iey/navigation/PlayerState;->access$getPlaylistLock$p(Lstudio/iey/navigation/PlayerState;)Lkotlinx/coroutines/sync/Mutex;
 SPLstudio/iey/navigation/PlayerState;->access$getResumeReadyOwner$p(Lstudio/iey/navigation/PlayerState;)Ljava/lang/String;
 SPLstudio/iey/navigation/PlayerState;->access$load(Lstudio/iey/navigation/PlayerState;Lstudio/iey/navigation/Feed;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-SPLstudio/iey/navigation/PlayerState;->access$setAccount(Lstudio/iey/navigation/PlayerState;Lstudio/iey/data/Listener;)V
 SPLstudio/iey/navigation/PlayerState;->access$setLibraryListsReady(Lstudio/iey/navigation/PlayerState;Z)V
 SPLstudio/iey/navigation/PlayerState;->access$setLikedIds(Lstudio/iey/navigation/PlayerState;Ljava/util/Set;)V
-SPLstudio/iey/navigation/PlayerState;->access$setNickname(Lstudio/iey/navigation/PlayerState;Ljava/lang/String;)V
 SPLstudio/iey/navigation/PlayerState;->access$setRecorded(Lstudio/iey/navigation/PlayerState;Ljava/util/List;)V
 SPLstudio/iey/navigation/PlayerState;->access$setUserLists(Lstudio/iey/navigation/PlayerState;Ljava/util/List;)V
 SLstudio/iey/navigation/PlayerState;->artworkPalette$app(Lstudio/iey/feature/Sleeve;)Lstudio/iey/theme/AmbientPalette;
@@ -1483,7 +1476,6 @@ SPLstudio/iey/navigation/PlayerState;->setFmStatus(Ljava/lang/String;)V
 SPLstudio/iey/navigation/PlayerState;->setLibraryListsReady(Z)V
 SPLstudio/iey/navigation/PlayerState;->setLikedIds(Ljava/util/Set;)V
 SPLstudio/iey/navigation/PlayerState;->setLyricsFailed(Z)V
-SPLstudio/iey/navigation/PlayerState;->setNickname(Ljava/lang/String;)V
 SPLstudio/iey/navigation/PlayerState;->setOriginalOrder(Ljava/util/List;)V
 PLstudio/iey/navigation/PlayerState;->setPageMotion(Lstudio/iey/navigation/PageMotion;)V
 PLstudio/iey/navigation/PlayerState;->setPendingFmNext(Ljava/lang/Integer;)V

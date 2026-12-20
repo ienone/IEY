@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.consumeAsFlow
 import studio.iey.bindings.BridgeException
+import studio.iey.data.Listener
 import studio.iey.feature.Glyph
 import studio.iey.feature.Symbol
 import studio.iey.navigation.PlayerState
@@ -31,9 +32,9 @@ private enum class StartupFailure(val title: String) {
 internal fun AccountSessionGate(
     state: PlayerState,
     loginRequested: Boolean,
-    restore: suspend () -> String?,
+    restore: suspend () -> Listener?,
     discardInMemory: suspend () -> Unit,
-    unlock: suspend () -> String? = restore,
+    unlock: suspend () -> Listener? = restore,
     content: @Composable () -> Unit,
 ) {
     if (state.sessionChecked) {
@@ -48,9 +49,9 @@ internal fun AccountSessionGate(
 internal class AccountRestoration(
     private val state: PlayerState,
     private val loginRequested: Boolean,
-    private val restore: suspend () -> String?,
+    private val restore: suspend () -> Listener?,
     private val discardInMemory: suspend () -> Unit,
-    private val unlock: suspend () -> String?,
+    private val unlock: suspend () -> Listener?,
 ) {
     private val actions = Channel<StartupAction>(Channel.CONFLATED).apply { trySend(StartupAction.Restore) }
     private var failure by mutableStateOf<StartupFailure?>(null)
@@ -60,8 +61,8 @@ internal class AccountRestoration(
             failure = null
             try {
                 if (action == StartupAction.Restore || action == StartupAction.Unlock) {
-                    val name = if (action == StartupAction.Unlock) unlock() else restore()
-                    if (name != null) state.signedIn(name) else if (loginRequested) state.requestLogin()
+                    val listener = if (action == StartupAction.Unlock) unlock() else restore()
+                    if (listener != null) state.signedIn(listener) else if (loginRequested) state.requestLogin()
                 } else {
                     // collectLatest has joined the cancelled verification. Invalidate its Rust epoch
                     // without removing locally saved credentials.

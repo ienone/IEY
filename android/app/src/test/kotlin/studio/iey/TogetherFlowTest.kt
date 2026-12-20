@@ -90,7 +90,6 @@ class TogetherFlowTest {
         val snapshot = Json.parseToJsonElement("""{"multiLtRoomSnapshot":{"roomId":"R","roomPlaySongInfo":{
             "playSong":{"songId":"${songs.first().id}","songBizId":"now"},"playingSongZanCnt":11}}}""").jsonObject
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-            override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = when (action) {
                 "status" -> snapshot
                 "heartbeat" -> snapshot.obj("multiLtRoomSnapshot")
@@ -111,6 +110,7 @@ class TogetherFlowTest {
             }
         }
         val state = PlayerState(repository = repo)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         state.play(songs.first(), songs)
         val session = checkNotNull(state.together)
@@ -161,7 +161,6 @@ class TogetherFlowTest {
         val joins = mutableListOf<JsonObject>()
         val rooms = Rooms(LocalIeyRepository.dailySongs())
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
                 assertEquals("join", action)
                 joins += parameters
@@ -173,6 +172,7 @@ class TogetherFlowTest {
             }
         }
         val state = PlayerState(repository = repo)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         val session = checkNotNull(state.together)
         session.invitation = RoomInvitation.parse(invite.url())
@@ -206,7 +206,6 @@ class TogetherFlowTest {
             "roomPlaySongInfo":{"playedTime":100,"version":$entry,"forceSync":true,
             "playSong":{"songId":"${song.id}","songBizId":"$entry"}}}""").jsonObject
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-            override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject =
                 when (action) {
                     "create", "status" -> snapshot(first, 1)
@@ -220,6 +219,7 @@ class TogetherFlowTest {
                 }
         }
         val state = PlayerState(repository = repo)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         state.play(first, songs)
         val session = checkNotNull(state.together)
@@ -256,7 +256,6 @@ class TogetherFlowTest {
                 "roomPlaySongInfo":{"playedTime":30000,"songDuration":180000,
                 "playSong":{"songId":"${song.id}","songBizId":"$key"}}}""").jsonObject
             val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-                override suspend fun listener() = Listener(8u, "我", null)
                 override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject =
                     when (action) {
                         "create" -> reply("A", 1)
@@ -267,6 +266,7 @@ class TogetherFlowTest {
                     }
             }
             val state = PlayerState(repository = repo)
+            state.signedIn(Listener(8u, "我", null))
             state.libraryRequests.values.forEach { it() }
             state.play(song, songs)
             val session = checkNotNull(state.together)
@@ -308,7 +308,6 @@ class TogetherFlowTest {
         var joined = false
         val calls = mutableListOf<Pair<String, JsonObject>>()
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
                 calls += action to parameters
                 return when (action) {
@@ -336,6 +335,7 @@ class TogetherFlowTest {
             }
         }
         val state = PlayerState(repository = repo)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         state.play(songs.first(), songs)
         val session = checkNotNull(state.together)
@@ -438,13 +438,13 @@ class TogetherFlowTest {
         val songs = LocalIeyRepository.dailySongs()
         val rooms = Rooms(songs)
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms {
-            override suspend fun listener() = Listener(8u, "我", null)
         }
         val audio = object : RequestedAudioController() {
             override fun setVolume(volume: Float) = Unit
             override suspend fun synchronize(player: PlayerState) = Unit
         }
         val state = PlayerState(repository = repo, audio = audio)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         state.play(songs.first(), songs)
         state.syncPlayback(48_000, true)
@@ -469,7 +469,6 @@ class TogetherFlowTest {
         val rooms = Rooms(tracks)
         val calls = mutableListOf<String>()
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun listener() = Listener(8u, "我", null)
             override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
                 calls += action
                 if (action == "pairAccess") return buildJsonObject {}
@@ -480,6 +479,7 @@ class TogetherFlowTest {
             }
         }
         val state = PlayerState(repository = repo)
+        state.signedIn(Listener(8u, "我", null))
         state.libraryRequests.values.forEach { it() }
         state.play(tracks[0], tracks.take(2))
         val session = checkNotNull(state.together)

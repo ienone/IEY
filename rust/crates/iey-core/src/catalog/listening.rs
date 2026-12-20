@@ -72,8 +72,13 @@ impl IeyCore {
         decode(body["ids"].take())
     }
 
-    pub async fn discard_fm_track(&self, song_id: u64, listened_seconds: u32) -> Result<()> {
-        let (epoch, query) = self.authenticated_snapshot()?;
+    pub async fn discard_fm_track(
+        &self,
+        owner: u64,
+        song_id: u64,
+        listened_seconds: u32,
+    ) -> Result<()> {
+        let (epoch, query) = self.owned_snapshot(owner)?;
         let query = query
             .param("id", &song_id.to_string())
             .param("time", &listened_seconds.to_string());
@@ -81,8 +86,8 @@ impl IeyCore {
         Ok(())
     }
 
-    pub async fn like_track(&self, song_id: u64, like: bool) -> Result<()> {
-        let (epoch, query) = self.authenticated_snapshot()?;
+    pub async fn like_track(&self, owner: u64, song_id: u64, like: bool) -> Result<()> {
+        let (epoch, query) = self.owned_snapshot(owner)?;
         let query = query
             .param("id", &song_id.to_string())
             .param("like", if like { "true" } else { "false" });
@@ -96,8 +101,13 @@ impl IeyCore {
         Ok(())
     }
 
-    pub async fn set_playlist_saved(&self, playlist_id: u64, saved: bool) -> Result<()> {
-        let (epoch, query) = self.authenticated_snapshot()?;
+    pub async fn set_playlist_saved(
+        &self,
+        owner: u64,
+        playlist_id: u64,
+        saved: bool,
+    ) -> Result<()> {
+        let (epoch, query) = self.owned_snapshot(owner)?;
         let query = query
             .param("id", &playlist_id.to_string())
             .param("t", if saved { "1" } else { "2" });

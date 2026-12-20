@@ -128,11 +128,7 @@ private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, needsLogin
 
 @Composable
 private fun CloudPreview(s: PlayerState) {
-    val owner = s.account?.id
-    if (owner == null) {
-        StatusLine(s.feedStatus[Feed.Account] ?: "账号读取失败") { s.retryFeed(Feed.Account) }
-        return
-    }
+    val owner = s.account?.id ?: return
     var retry by remember(owner) { mutableIntStateOf(0) }
     var cloud by remember(owner, retry) { mutableStateOf<CloudContents?>(null) }
     var failed by remember(owner, retry) { mutableStateOf(false) }

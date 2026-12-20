@@ -147,7 +147,7 @@ object LocalIeyRepository : IeyRepository {
 
     override suspend fun personalFm() = listOf(1, 9, 6, 14, 4, 2).map(songs::get)
 
-    override suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt) = Unit
+    override suspend fun discardFmTrack(owner: ULong, id: ULong, listenedSeconds: UInt) = Unit
 
     override suspend fun likedSongs(): LikedSongs {
         val liked = listOf(3, 11, 7, 13, 4, 2).map(songs::get)
@@ -155,8 +155,8 @@ object LocalIeyRepository : IeyRepository {
     }
 
     // Offline edits belong to the current player, not the shared demo catalog.
-    override suspend fun setLiked(id: ULong, liked: Boolean) = Unit
-    override suspend fun setPlaylistSaved(id: ULong, saved: Boolean) = Unit
+    override suspend fun setLiked(owner: ULong, id: ULong, liked: Boolean) = Unit
+    override suspend fun setPlaylistSaved(owner: ULong, id: ULong, saved: Boolean) = Unit
 
     override suspend fun userPlaylists() = selections.take(6).mapIndexed { index, list ->
         list.summary.copy(libraryKind = if (index < 3) PlaylistKind.Created else PlaylistKind.Saved)

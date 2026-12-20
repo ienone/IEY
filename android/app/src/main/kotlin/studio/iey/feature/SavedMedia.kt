@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.CatalogPage
-import studio.iey.navigation.Feed
 import studio.iey.navigation.PlayerNotice
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.request
@@ -47,8 +46,7 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
             request({ library.readMembership(kind, id) }, {}, { failed = true })
         }
     }
-    val retryAccount = library == null && s.feedStatus[Feed.Account] == "加载失败"
-    val retry = !guest && saved == null && (failed || retryAccount)
+    val retry = !guest && saved == null && failed
     val waiting = editing || (!guest && saved == null && !retry)
     val action = when {
         retry -> "重新读取收藏状态"
@@ -65,7 +63,6 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
     BookmarkAction(action, saved == true, waiting, Modifier.testTag("save-${kind.route}-$id"), status) {
         when {
             guest -> s.requestLogin()
-            retryAccount -> s.retryFeed(Feed.Account)
             retry -> attempt++
             library != null && saved != null -> scope.launch {
                 request({ library.setSaved(kind, id, !saved) }, {
@@ -137,9 +134,8 @@ internal fun ArtistTile(item: CatalogEntry, modifier: Modifier, small: Boolean =
 
 @Composable
 internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMedia, t: IeyDensityTokens, inset: Dp) {
-    if (s.isGuest) return GuestCollectionPage(s, kind.title, t, inset)
-    val library = s.savedCatalog
-    val page = library?.pages?.get(kind)
+    val library = s.savedCatalog ?: return GuestCollectionPage(s, kind.title, t, inset)
+    val page = library.pages.getValue(kind)
     val compact = t.size == SizeClass.Compact
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
@@ -148,11 +144,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
             DetailBack(s)
             Label(kind.title, if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
                 modifier = Modifier.weight(1f, fill = compact), maxLines = 2)
-            page?.total?.takeIf { it > 0 }?.let { Label(kind.count(it), MaterialTheme.typography.labelLarge, muted = true) }
-        }
-        if (library == null || page == null) {
-            StatusLine(s.feedStatus[Feed.Account] ?: "正在读取收藏") { s.retryFeed(Feed.Account) }
-            return@Column
+            page.total?.takeIf { it > 0 }?.let { Label(kind.count(it), MaterialTheme.typography.labelLarge, muted = true) }
         }
         val artists = kind == SavedMedia.Artists
         val empty = page.complete && page.items.isEmpty()

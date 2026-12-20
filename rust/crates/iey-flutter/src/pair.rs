@@ -1,5 +1,5 @@
-use super::{account::current, tracks, BridgeError, CORE};
-use iey_core::room::Invitation;
+use super::{tracks, BridgeError, CORE};
+use iey_core::{room::Invitation, IeyError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -40,17 +40,23 @@ pub enum Pair {
     },
 }
 
+fn failure(error: IeyError, operation: &str) -> BridgeError {
+    let message = match error {
+        IeyError::StaleSession => "账号已切换",
+        IeyError::LoginRequired => "请先登录",
+        _ => operation,
+    };
+    BridgeError::core(&error, message)
+}
+
 pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
-    if current()? != owner {
-        return Err("账号已切换".into());
-    }
     const ERR: &str = "房间同步失败，请检查网络或重新连接";
     match action {
         Pair::Status => {
             let Some(r) = CORE
                 .together_status(owner)
                 .await
-                .map_err(|e| BridgeError::core(&e, ERR))?
+                .map_err(|e| failure(e, ERR))?
             else {
                 return Ok(Value::Null);
             };
@@ -69,7 +75,7 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
         } => {
             CORE.together_queue(owner, &room, song, ids, sequence)
                 .await
-                .map_err(|e| BridgeError::core(&e, ERR))?;
+                .map_err(|e| failure(e, ERR))?;
             Ok(Value::Null)
         }
         Pair::Connect { link } => {
@@ -86,7 +92,7 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
             let result = CORE
                 .connect_pair(owner, room, inviter)
                 .await
-                .map_err(|e| BridgeError::core(&e, "连接房间失败"))?;
+                .map_err(|e| failure(e, "连接房间失败"))?;
             if result.conflict {
                 return Err("请先退出当前的一起听房间".into());
             }
@@ -102,7 +108,7 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
         Pair::Leave { room } => {
             CORE.together_leave(owner, &room)
                 .await
-                .map_err(|e| BridgeError::core(&e, "退出房间失败"))?;
+                .map_err(|e| failure(e, "退出房间失败"))?;
             Ok(Value::Null)
         }
         Pair::Send {
@@ -118,13 +124,13 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
             if let Some(ids) = ids {
                 CORE.together_queue(owner, &room, song, ids, sequence.saturating_sub(1))
                     .await
-                    .map_err(|e| BridgeError::core(&e, ERR))?;
+                    .map_err(|e| failure(e, ERR))?;
             }
             CORE.together_report(
                 owner, &room, former, song, &action, playing, progress, sequence,
             )
             .await
-            .map_err(|e| BridgeError::core(&e, ERR))?;
+            .map_err(|e| failure(e, ERR))?;
             Ok(Value::Null)
         }
         Pair::Poll {
@@ -148,7 +154,7 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
             let Some((snapshot, added)) = CORE
                 .poll_pair(owner, poll)
                 .await
-                .map_err(|e| BridgeError::core(&e, ERR))?
+                .map_err(|e| failure(e, ERR))?
             else {
                 return Ok(json!({"ended":true}));
             };

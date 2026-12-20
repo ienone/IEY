@@ -366,6 +366,44 @@ impl IeyCore {
     }
 }
 
+#[cfg(test)]
+#[tokio::test]
+async fn library_mutations_use_the_listener_who_started_the_action() {
+    let core = IeyCore::new();
+    let previous = 7;
+    assert!(matches!(
+        core.owned_snapshot(previous),
+        Err(IeyError::LoginRequired)
+    ));
+    for user_id in [previous, 8] {
+        core.authorize(
+            core.session_epoch().unwrap(),
+            Credentials {
+                cookie: format!("MUSIC_U=test-{user_id}"),
+            },
+            UserProfile {
+                user_id,
+                nickname: "test".into(),
+                avatar_url: None,
+            },
+        )
+        .unwrap();
+        let (epoch, query) = core.owned_snapshot(user_id).unwrap();
+        assert_eq!(epoch, core.session_epoch().unwrap());
+        assert_eq!(query.cookie, Some(format!("MUSIC_U=test-{user_id}")));
+    }
+
+    // These queued writes must be rejected before making any API call.
+    for result in [
+        core.like_track(previous, 3, true).await,
+        core.discard_fm_track(previous, 3, 10).await,
+        core.set_playlist_saved(previous, 42, false).await,
+    ] {
+        assert!(matches!(result, Err(IeyError::StaleSession)));
+    }
+    assert!(core.liked(3).unwrap().is_none());
+}
+
 #[test]
 fn a_verified_candidate_cannot_restore_a_logged_out_session() {
     let current = IeyCore::new();

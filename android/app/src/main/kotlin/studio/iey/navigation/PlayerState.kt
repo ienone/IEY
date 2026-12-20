@@ -82,7 +82,6 @@ private enum class RecommendationState {
 }
 
 internal enum class Feed {
-    Account,
     Profile,
     Likes,
     Recent,
@@ -365,8 +364,7 @@ class PlayerState(
     var playbackError by mutableStateOf<String?>(null)
         private set
 
-    var nickname by mutableStateOf<String?>(null)
-        private set
+    val nickname: String? get() = account?.nickname
 
     internal val isGuest: Boolean
         get() = nickname == null && repository is QrLoginRepository
@@ -506,6 +504,19 @@ class PlayerState(
         })
     }
 
+    private suspend fun editLibrary(
+        write: suspend (ULong) -> Unit,
+        accept: () -> Unit,
+        failure: () -> Unit,
+    ) {
+        val owner = account?.id
+        when {
+            owner != null -> sessionRequest({ write(owner) }, { accept() }, failure)
+            isGuest -> requestLogin()
+            else -> accept() // The offline demo edits only its in-memory library.
+        }
+    }
+
     private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
         feedStatus[feed] = "正在加载"
         sessionRequest(
@@ -523,24 +534,6 @@ class PlayerState(
     internal fun feedVersion(feed: Feed) = accountGeneration to retries[feed]
 
     internal val libraryRequests = mapOf<Feed, suspend () -> Unit>(
-        Feed.Account to {
-            load(
-                Feed.Account,
-                repository::listener,
-                {
-                    if (repository is QrLoginRepository && it != null &&
-                        (nickname == null || account?.id?.let { old -> old != it.id } == true)) {
-                        history = ListeningHistory(historyStore)
-                    }
-                    account = it
-                    if (savedCatalog?.owner != it?.id) {
-                        savedCatalog = if (it != null && repository is SavedCatalogRepository)
-                            SavedCatalogLibrary(it.id, repository) else null
-                    }
-                    nickname = it?.nickname ?: nickname
-                },
-            )
-        },
         Feed.Recent to { load(Feed.Recent, repository::recentHistory) { recorded = it } },
         Feed.Lists to {
             val generation = accountGeneration
@@ -747,10 +740,6 @@ class PlayerState(
         val generation = accountGeneration
         fmLock.withLock {
             if (version != selectionVersion || generation != accountGeneration || current.id != fmTrack?.id) return
-            if (discard && nickname == null && repository is AccountLoginRepository) {
-                requestLogin()
-                return
-            }
             fmLoading = true
             try {
                 val index = fmSongs.indexOfFirst { it.id == current.id }
@@ -759,7 +748,7 @@ class PlayerState(
                 if (discard) {
                     var accepted = false
                     val listened = if (fmActive) seconds.coerceAtLeast(0).toUInt() else 0u
-                    sessionRequest({ repository.discardFmTrack(current.id, listened) }, { accepted = true }, {
+                    editLibrary({ owner -> repository.discardFmTrack(owner, current.id, listened) }, { accepted = true }, {
                         notice = PlayerNotice("这首歌未能从私人 FM 移除，请重试")
                     })
                     if (!accepted) return
@@ -1964,17 +1953,17 @@ class PlayerState(
     fun dismissLogin() { loginVisible = false }
 
     internal fun completeLogin(result: LoginStatus.Authorized) {
-        signedIn(result.nickname)
+        signedIn(result.listener)
         if (result.storageFailed) notice = PlayerNotice("已登录，但账号未能保存到本机")
     }
 
     // Drop account-owned results before new requests start. A failed refresh must
     // never leave the previous listener's likes or recommendations on screen.
-    private fun changeListener(name: String?) {
-        nickname = name
-        account = null
+    private fun changeListener(listener: Listener?) {
+        account = listener
         listenerDetails = null
-        savedCatalog = null
+        savedCatalog = if (listener != null && repository is SavedCatalogRepository)
+            SavedCatalogLibrary(listener.id, repository) else null
         together?.reset()
         closePane()
         phonePage = 0
@@ -2018,8 +2007,8 @@ class PlayerState(
         accountGeneration++
     }
 
-    fun signedIn(name: String) {
-        changeListener(name)
+    fun signedIn(listener: Listener) {
+        changeListener(listener)
         dismissLogin()
     }
 
@@ -2192,17 +2181,13 @@ class PlayerState(
     }
 
     internal suspend fun savePlaylist(list: PlaylistSummary, saved: Boolean) {
-        if (nickname == null && repository is QrLoginRepository) {
-            requestLogin()
-            return
-        }
         val generation = accountGeneration
         playlistLock.withLock {
             if (generation != accountGeneration || ownsPlaylist(list) || isPlaylistSaved(list) == saved) return
             changingPlaylist = list.id
             try {
                 withContext(NonCancellable) {
-                    sessionRequest({ repository.setPlaylistSaved(list.id, saved) }, {
+                    editLibrary({ owner -> repository.setPlaylistSaved(owner, list.id, saved) }, {
                         val added = list.takeIf { saved }?.copy(libraryKind = PlaylistKind.Saved)
                         playlistEdits[list.id] = added
                         userLists = userLists.filterNot { it.id == list.id } + listOfNotNull(added)
@@ -2218,16 +2203,12 @@ class PlayerState(
     suspend fun favorite(song: TrackSummary? = track) {
         song ?: return
         if (song.id.isDeviceSong) { notice = PlayerNotice("本地歌曲无法加入网易云喜欢列表"); return }
-        if (repository is QrLoginRepository && nickname == null) {
-            requestLogin()
-            return
-        }
         val generation = accountGeneration
         likesLock.withLock {
             if (generation != accountGeneration) return@withLock
             val added = !isLiked(song.id)
-            sessionRequest(
-                { repository.setLiked(song.id, added) },
+            editLibrary(
+                { owner -> repository.setLiked(owner, song.id, added) },
                 {
                     userLists.firstOrNull { it.isLikedPlaylist }?.let { firstPages.remove(it.id) }
                     heartCounts.remove(song.id)

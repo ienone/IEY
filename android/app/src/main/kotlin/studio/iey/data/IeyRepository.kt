@@ -275,7 +275,7 @@ interface IeyRepository {
 
     suspend fun personalFm(): List<TrackSummary>
 
-    suspend fun discardFmTrack(id: ULong, listenedSeconds: UInt)
+    suspend fun discardFmTrack(owner: ULong, id: ULong, listenedSeconds: UInt)
 
     suspend fun chartCatalog(): List<PlaylistSummary>
 
@@ -293,12 +293,11 @@ interface IeyRepository {
 
     suspend fun likedSongs(): LikedSongs
 
-    suspend fun setLiked(id: ULong, liked: Boolean)
-    suspend fun setPlaylistSaved(id: ULong, saved: Boolean)
+    suspend fun setLiked(owner: ULong, id: ULong, liked: Boolean)
+    suspend fun setPlaylistSaved(owner: ULong, id: ULong, saved: Boolean)
 
     suspend fun userPlaylists(): List<PlaylistSummary>
 
-    suspend fun listener(): Listener? = null
     suspend fun listenerDetails(owner: ULong): ListenerDetails? = null
 
     suspend fun searchTracks(keywords: String, offset: Int = 0, limit: Int = 32): List<TrackSummary>
