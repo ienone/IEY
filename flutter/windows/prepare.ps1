@@ -1,7 +1,8 @@
 # CI checks the lockfile against the pinned SDK. Local builds use flutter pub get.
 param([switch]$EnforceLockfile)
 $ErrorActionPreference = 'Stop'
-Push-Location (Split-Path $PSScriptRoot)
+$project = Split-Path $PSScriptRoot
+Push-Location $project
 try {
     $arguments = @('pub', 'get')
     if ($EnforceLockfile) { $arguments += '--enforce-lockfile' }
@@ -15,21 +16,24 @@ try {
     # Flutter has already written the resolved plugin list. A local NTFS
     # junction can point at the same package on non-developer desktops.
     $plugins = Get-Content .flutter-plugins-dependencies -Raw | ConvertFrom-Json
-    $links = Join-Path $PSScriptRoot 'flutter/ephemeral/.plugin_symlinks'
-    [void][IO.Directory]::CreateDirectory($links)
-    foreach ($plugin in $plugins.plugins.windows) {
-        $link = Join-Path $links $plugin.name
-        $target = [IO.Path]::TrimEndingDirectorySeparator($plugin.path)
-        $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
-        # pub get can leave the dependency list unchanged when only the
-        # generated plugin directory was cleaned or its junction went stale.
-        if ($item.LinkType -eq 'Junction' -and $item.LinkTarget -ne $target) {
-            $item.Delete() # Only the junction, never the package cache.
-            $item = $null
-        }
-        if (!$item) {
-            New-Item -ItemType Junction -Path $link -Target $target | Out-Null
-            Write-Host "Linked Windows plugin: $($plugin.name)"
+    # Flutter's Windows build visits both desktop plugin directories.
+    foreach ($platform in 'windows', 'linux') {
+        $links = Join-Path $project "$platform/flutter/ephemeral/.plugin_symlinks"
+        [void][IO.Directory]::CreateDirectory($links)
+        foreach ($plugin in $plugins.plugins.$platform) {
+            $link = Join-Path $links $plugin.name
+            $target = [IO.Path]::TrimEndingDirectorySeparator($plugin.path)
+            $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+            # pub get can leave the dependency list unchanged when only the
+            # generated plugin directory was cleaned or its junction went stale.
+            if ($item.LinkType -eq 'Junction' -and $item.LinkTarget -ne $target) {
+                $item.Delete() # Only the junction, never the package cache.
+                $item = $null
+            }
+            if (!$item) {
+                New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+                Write-Host "Linked $platform plugin: $($plugin.name)"
+            }
         }
     }
     if ($retry) {
