@@ -56,3 +56,21 @@ pub fn local_tags(path: &str) -> Result<LocalTags> {
     }
     Ok(result)
 }
+
+#[test]
+fn raw_aac_is_detected_and_decoded_without_a_container_hint() {
+    use super::decoder::Track;
+    // One 44.1 kHz stereo AAC-LC silence frame with its ADTS header.
+    // Repeat the same frame so this test does not require FFmpeg or a device.
+    const FRAME: [u8; 13] = [
+        0xff, 0xf1, 0x50, 0x80, 0x01, 0xbf, 0xfc, 0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c,
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("sample.aac");
+    std::fs::write(&path, FRAME.repeat(64)).unwrap();
+    let tags = local_tags(path.to_str().unwrap()).unwrap();
+    assert!(tags.duration_ms > 1000);
+    let mut audio = Track::open(Box::new(std::fs::File::open(&path).unwrap())).unwrap();
+    assert_eq!(audio.duration_ms, Some(tags.duration_ms));
+    assert!(!audio.next_pcm().unwrap().unwrap().is_empty());
+}
