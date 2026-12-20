@@ -154,11 +154,17 @@ class _MenuPagesState extends State<SongMenuPages> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = widget.reduced
-        ? Duration.zero
-        : const Duration(milliseconds: 210);
+    const duration = Duration(milliseconds: 210);
     final current = widget.page;
     final parent = widget.back == null;
+    final content = KeyedSubtree(
+      key: ValueKey(current),
+      child: SingleChildScrollView(
+        key: parent ? const PageStorageKey('actions') : null,
+        primary: false,
+        child: widget.child,
+      ),
+    );
     void escape() =>
         widget.back == null ? Navigator.pop(context) : widget.back!();
     return CallbackShortcuts(
@@ -177,66 +183,62 @@ class _MenuPagesState extends State<SongMenuPages> {
         child: PageStorage(
           bucket: bucket,
           child: ClipRect(
-            child: AnimatedSize(
-              duration: duration,
-              curve: Curves.fastOutSlowIn,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: duration,
-                reverseDuration: widget.reduced
-                    ? Duration.zero
-                    : const Duration(milliseconds: 160),
-                layoutBuilder: (visible, leaving) => Stack(
-                  alignment: Alignment.topLeft,
-                  children: [
-                    for (final old in leaving)
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: IgnorePointer(
-                          child: ExcludeFocus(
-                            child: ExcludeSemantics(child: old),
-                          ),
-                        ),
+            child: widget.reduced
+                ? content
+                : AnimatedSize(
+                    duration: duration,
+                    curve: Curves.fastOutSlowIn,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedSwitcher(
+                      duration: duration,
+                      reverseDuration: const Duration(milliseconds: 160),
+                      layoutBuilder: (visible, leaving) => Stack(
+                        alignment: Alignment.topLeft,
+                        children: [
+                          for (final old in leaving)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              child: IgnorePointer(
+                                child: ExcludeFocus(
+                                  child: ExcludeSemantics(child: old),
+                                ),
+                              ),
+                            ),
+                          ?visible,
+                        ],
                       ),
-                    ?visible,
-                  ],
-                ),
-                transitionBuilder: (child, animation) {
-                  return AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, body) {
-                      final entering = child.key == ValueKey(current);
-                      final t = animation.value;
-                      final alpha = entering
-                          ? ((t * 210 - 45) / 150).clamp(0.0, 1.0)
-                          : ((t * 160 - 60) / 100).clamp(0.0, 1.0);
-                      final dir = (parent ? -1.0 : 1.0) * (entering ? 1 : -1);
-                      return FractionalTranslation(
-                        translation: Offset(
-                          dir * .2 * (1 - Curves.fastOutSlowIn.transform(t)),
-                          0,
-                        ),
-                        child: Opacity(
-                          opacity: Curves.fastOutSlowIn.transform(alpha),
-                          child: body,
-                        ),
-                      );
-                    },
-                  );
-                },
-                child: KeyedSubtree(
-                  key: ValueKey(current),
-                  child: SingleChildScrollView(
-                    key: parent ? const PageStorageKey('actions') : null,
-                    primary: false,
-                    child: widget.child,
+                      transitionBuilder: (child, animation) {
+                        return AnimatedBuilder(
+                          animation: animation,
+                          child: child,
+                          builder: (context, body) {
+                            final entering = child.key == ValueKey(current);
+                            final t = animation.value;
+                            final alpha = entering
+                                ? ((t * 210 - 45) / 150).clamp(0.0, 1.0)
+                                : ((t * 160 - 60) / 100).clamp(0.0, 1.0);
+                            final dir =
+                                (parent ? -1.0 : 1.0) * (entering ? 1 : -1);
+                            return FractionalTranslation(
+                              translation: Offset(
+                                dir *
+                                    .2 *
+                                    (1 - Curves.fastOutSlowIn.transform(t)),
+                                0,
+                              ),
+                              child: Opacity(
+                                opacity: Curves.fastOutSlowIn.transform(alpha),
+                                child: body,
+                              ),
+                            );
+                          },
+                        );
+                      },
+                      child: content,
+                    ),
                   ),
-                ),
-              ),
-            ),
           ),
         ),
       ),
