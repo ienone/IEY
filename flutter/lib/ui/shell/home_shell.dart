@@ -596,10 +596,10 @@ class _HomeState extends State<Home> {
                 owner: session.id,
                 pinned: pinned,
                 close: closeDock,
+                forward: forward,
                 main: WorkspaceViewport(
                   navigation: navigation,
                   feed: feed,
-                  forward: forward,
                   expanded: expanded,
                   onExpansion: expand,
                   sidebarLyrics: pinned && selected == 'lyrics',

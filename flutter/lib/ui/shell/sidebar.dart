@@ -15,9 +15,9 @@ import '../design/motion.dart';
 import '../design/moving_label.dart';
 import '../design/theme.dart';
 import 'drawer_links.dart';
+import 'window_header.dart';
 import 'workspace.dart';
 
-const railHeader = 62.0;
 const outerEdge = 14.0;
 const contentRadius = 36.0;
 const _collapsed = 84.0;
@@ -112,7 +112,7 @@ class _Sidebar extends StatelessWidget {
         : null;
     final scale = math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
     final scrollAll =
-        MediaQuery.sizeOf(context).height - railHeader < 560 * scale;
+        MediaQuery.sizeOf(context).height - WindowHeader.height < 560 * scale;
     final destinations = [
       for (final (i, icon) in const [
         (Glyph.homeOutline, Glyph.home),
@@ -294,7 +294,10 @@ class _Sidebar extends StatelessWidget {
     final drawer = progress >= .5;
     final width = drawer ? _expanded : _collapsed;
     return Padding(
-      padding: const EdgeInsets.only(top: railHeader, bottom: outerEdge),
+      padding: const EdgeInsets.only(
+        top: WindowHeader.height,
+        bottom: outerEdge,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

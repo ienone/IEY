@@ -314,8 +314,10 @@ class WorkspaceFlow extends StatelessWidget {
     fit: StackFit.expand,
     children: [
       if (enabled)
-        RepaintBoundary(
-          child: _Mesh(stops: _baseStops(context), playing: moving),
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: _Mesh(stops: _baseStops(context), playing: moving),
+          ),
         ),
       child,
     ],

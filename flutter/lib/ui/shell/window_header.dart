@@ -10,11 +10,13 @@ class WindowHeader extends StatefulWidget {
     super.key,
     required this.platform,
     required this.back,
-    required this.forward,
+    this.forward,
   });
 
   final DesktopPlatform platform;
-  final VoidCallback back, forward;
+  static const height = 62.0;
+  final VoidCallback back;
+  final VoidCallback? forward;
 
   @override
   State<WindowHeader> createState() => _WindowHeaderState();
@@ -36,7 +38,7 @@ class _WindowHeaderState extends State<WindowHeader> {
       return true;
     }
     if (distance.dx.abs() < _threshold) return false;
-    (distance.dx > 0 ? widget.back : widget.forward)();
+    (distance.dx > 0 ? widget.back : widget.forward)?.call();
     return true;
   }
 

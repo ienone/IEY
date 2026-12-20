@@ -247,20 +247,18 @@ class _AppearancePaletteState extends State<AppearancePalette> {
             child: IeyInk(
               borderRadius: BorderRadius.circular(16),
               onTap: () => p.set('style', title),
-              child: width < 42 + 38 * scale
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        spacing: 3,
-                        children: children,
-                      ),
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      spacing: 7,
-                      children: children,
-                    ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Center(
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 7,
+                    runSpacing: 3,
+                    children: children,
+                  ),
+                ),
+              ),
             ),
           ),
         ),

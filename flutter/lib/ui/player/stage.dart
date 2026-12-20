@@ -10,6 +10,7 @@ import '../design/motion.dart';
 import '../design/moving_label.dart';
 import '../design/theme.dart';
 import '../discovery/artist_link.dart';
+import '../shell/window_header.dart';
 import '../shell/workspace.dart';
 import 'lyrics.dart';
 import 'player_tools.dart';
@@ -157,6 +158,16 @@ class Stage extends StatelessWidget {
     final compact = !layout.split;
     return Stack(
       children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: WindowHeader.height,
+          child: WindowHeader(
+            platform: Prefs.of(context).platform,
+            back: close,
+          ),
+        ),
         Positioned.fromRect(
           rect: layout.controls,
           child: _Controls(layout, track, transport),

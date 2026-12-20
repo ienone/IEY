@@ -17,6 +17,7 @@ import '../messages/comments.dart';
 import '../messages/inbox.dart';
 import '../player/lyrics.dart';
 import '../player/queue.dart';
+import 'window_header.dart';
 import 'workspace.dart';
 
 class ListeningPane extends StatelessWidget {
@@ -72,7 +73,7 @@ class ListeningPane extends StatelessWidget {
     };
     final inbox = selected == 'inbox';
     final toolbar = SizedBox(
-      height: 62,
+      height: WindowHeader.height,
       child: Padding(
         padding: inbox || pinned
             ? const EdgeInsets.symmetric(horizontal: 4)
@@ -256,6 +257,9 @@ class _ListeningTabs extends StatelessWidget {
       }
 
       return SingleChildScrollView(
+        hitTestBehavior: width > box.maxWidth
+            ? HitTestBehavior.opaque
+            : HitTestBehavior.deferToChild,
         scrollDirection: Axis.horizontal,
         child: SizedBox(
           width: width,
@@ -346,12 +350,14 @@ class ListeningFrame extends StatefulWidget {
     super.key,
     required this.owner,
     required this.pinned,
+    required this.forward,
     required this.main,
     required this.pane,
     required this.close,
   });
   final int? owner;
   final bool pinned;
+  final VoidCallback forward;
   final Widget main;
   final Widget? pane;
   final VoidCallback close;
@@ -375,6 +381,11 @@ class _ListeningFrameState extends State<ListeningFrame> {
 
   @override
   Widget build(BuildContext context) {
+    final header = WindowHeader(
+      platform: Prefs.of(context).platform,
+      back: Workspace.of(context).back,
+      forward: widget.forward,
+    );
     final open = widget.pane != null;
     final pin = open ? widget.pinned : wasPinned;
     final query = MediaQuery.of(context);
@@ -397,6 +408,14 @@ class _ListeningFrameState extends State<ListeningFrame> {
         return Stack(
           fit: StackFit.expand,
           children: [
+            // Hit-test the toolbar, sidebar and pinned controls before blank space.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: WindowHeader.height,
+              child: header,
+            ),
             Padding(
               padding: EdgeInsets.only(
                 right: pin && pane != null ? width * p : 0,

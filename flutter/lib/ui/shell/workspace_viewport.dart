@@ -16,7 +16,6 @@ class WorkspaceViewport extends StatelessWidget {
     super.key,
     required this.navigation,
     required this.feed,
-    required this.forward,
     required this.expanded,
     required this.onExpansion,
     required this.sidebarLyrics,
@@ -26,7 +25,6 @@ class WorkspaceViewport extends StatelessWidget {
 
   final MusicNavigation navigation;
   final DiscoverFeed feed;
-  final VoidCallback forward;
   final bool expanded, sidebarLyrics;
   final ValueChanged<bool> onExpansion;
   final Widget toolbar, child;
@@ -47,28 +45,7 @@ class WorkspaceViewport extends StatelessWidget {
       feed: feed,
       builder: (rail, content) => ListenableBuilder(
         listenable: player,
-        child: WorkspaceFlow(
-          enabled: flow,
-          moving: !expanded,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              // Hit-test the controls first. Only empty header space reaches the window.
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: railHeader,
-                child: WindowHeader(
-                  platform: prefs.platform,
-                  back: workspace.back,
-                  forward: forward,
-                ),
-              ),
-              content,
-            ],
-          ),
-        ),
+        child: WorkspaceFlow(enabled: flow, moving: !expanded, child: content),
         builder: (_, child) => NowPlaying(
           player: player,
           expanded: expanded,
@@ -83,7 +60,7 @@ class WorkspaceViewport extends StatelessWidget {
         child: Column(
           children: [
             SizedBox(
-              height: railHeader,
+              height: WindowHeader.height,
               child: Padding(
                 padding: const EdgeInsets.only(left: 4),
                 child: toolbar,
