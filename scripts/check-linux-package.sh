@@ -43,11 +43,25 @@ try:
         if audio.exists():
             break
     before = volume()
-    xdo('windowsize', '--sync', handle, '660', '480')
     d = display.Display()
     window = d.create_resource_object('window', int(handle))
+
+    def toolbar():
+        # Compare the same part of the top bar before and after it reflows.
+        return window.get_image(0, 0, 660, 56, X.ZPixmap, 0xffffffff).data
+
+    wide = toolbar()
+    xdo('windowsize', '--sync', handle, '660', '480')
     size = window.get_geometry()
     assert (size.width, size.height) == (660, 480), size
+    # X11 can acknowledge the new geometry before Flutter has repainted.
+    for _ in range(100):
+        frame = toolbar()
+        if frame != wide and len(set(frame)) > 4:  # Exclude a solid background.
+            break
+        time.sleep(.05)
+    else:
+        raise AssertionError('IEY did not render the narrow layout')
 
     # Xvfb has no window manager. Deliver a normal close request right after
     # the shortcut, before the debounced settings write would normally run.
