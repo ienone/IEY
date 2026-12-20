@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+
+import 'cover_blur.dart';
 
 /// ArtistCoverCrop.kt samples 23 columns across the upper seventh. Only trim
 /// a flat strip followed by a pronounced, varied transition into the photo.
@@ -144,62 +145,11 @@ class _PictureState extends State<ArtistPicture> {
     }
     return widget.builder(
       image.width / (image.height - crop),
-      RepaintBoundary(
-        child: CustomPaint(
-          painter: _Portrait(image, crop, widget.feather),
-          size: Size.infinite,
-        ),
+      FadedArtwork(
+        image,
+        widget.feather ? ArtworkFade.portraitLeft : ArtworkFade.portraitBottom,
+        cropTop: crop,
       ),
     );
   }
-}
-
-class _Portrait extends CustomPainter {
-  _Portrait(this.image, this.crop, this.feather);
-  final bool feather;
-  final ui.Image image;
-  final int crop;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final source = Size(
-      image.width.toDouble(),
-      (image.height - crop).toDouble(),
-    );
-    final width = feather ? size.width / 1.38 : size.width;
-    final left = size.width - width;
-    final fit = applyBoxFit(BoxFit.cover, source, Size(width, size.height));
-    final rect = Alignment.topCenter.inscribe(
-      fit.source,
-      Offset(0, crop.toDouble()) & source,
-    );
-    // Extend only the colour of the first interior pixel into the
-    // feather. Keep the face of the portrait unfiltered at its own scale.
-    if (feather) {
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, left + 1, size.height));
-      canvas.drawImageRect(
-        image,
-        Rect.fromLTWH(rect.left + 1, rect.top, 1, rect.height),
-        Rect.fromLTWH(0, 0, left + 1, size.height),
-        Paint()
-          ..filterQuality = FilterQuality.low
-          ..imageFilter = ui.ImageFilter.blur(
-            sigmaX: 0,
-            sigmaY: 8,
-            tileMode: TileMode.clamp,
-          ),
-      );
-      canvas.restore();
-    }
-    canvas.drawImageRect(
-      image,
-      rect,
-      Rect.fromLTWH(left, 0, width, size.height),
-      Paint()..filterQuality = FilterQuality.low,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Portrait old) =>
-      image != old.image || crop != old.crop || feather != old.feather;
 }

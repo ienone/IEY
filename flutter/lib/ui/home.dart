@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +10,10 @@ import '../core/player.dart';
 import '../core/preferences.dart';
 import 'actions.dart';
 import 'art_ink.dart';
+import 'artwork_theme.dart' show artworkSeeds;
+import 'color_mix.dart';
+import 'motion.dart';
+import 'palette.dart';
 import 'design.dart';
 import 'glyph.dart';
 import 'library.dart';
@@ -142,11 +145,12 @@ class _DailyCard extends StatelessWidget {
           Positioned(
             top: 8,
             right: 8,
-            child: AnimatedScale(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 180),
-              scale: active ? 1 : 0,
+            child: SpringProgress(
+              active: active,
+              spring: Springs.expressiveFastSpatial,
+              rebound: true,
+              builder: (_, t, child) =>
+                  Transform.scale(scale: math.max(0, t), child: child),
               child: ClipPath(
                 clipper: ShapeBorderClipper(
                   shape: MaterialShapeBorder(
@@ -156,10 +160,10 @@ class _DailyCard extends StatelessWidget {
                 child: ColoredBox(
                   color: colors.tertiary,
                   child: SizedBox.square(
-                    dimension: 32,
+                    dimension: 30,
                     child: Icon(
                       playing ? Glyph.pause : Glyph.play,
-                      size: 18,
+                      size: 16,
                       color: colors.onTertiary,
                     ),
                   ),
@@ -169,6 +173,51 @@ class _DailyCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+// Effects.kt artworkScrim. Keep the actual artwork seed, not its theme's
+// primary role, so white captions stay readable on very light photographs.
+class _CaptionShade extends StatelessWidget {
+  const _CaptionShade(this.url);
+  final String? url;
+
+  static double _smooth(double t) => t * t * (3 - 2 * t);
+  static LinearGradient gradient(Color tint) => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    stops: [for (var i = 0; i <= 32; i++) .26 + .74 * i / 32],
+    colors: [
+      for (var i = 0; i <= 32; i++)
+        tint.withValues(alpha: tint.a * _smooth(i / 32)),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = Prefs.of(context);
+    final preset = prefs.appPalette;
+    return FutureBuilder(
+      key: ValueKey(url),
+      future: artworkSeeds(url),
+      builder: (_, snap) {
+        final seeds = snap.data;
+        final colors =
+            (seeds == null || seeds.isEmpty
+                    ? [prefs.themeSeed, ?preset?.second, ?preset?.third]
+                    : seeds)
+                .map(Color.new);
+        final light = colors.map((c) => c.computeLuminance()).reduce(math.max);
+        final tint = mixColor(
+          Colors.black,
+          colors.first,
+          .14,
+        ).withValues(alpha: .69 + .16 * light);
+        return DecoratedBox(
+          decoration: BoxDecoration(gradient: gradient(tint)),
+        );
+      },
     );
   }
 }
@@ -188,38 +237,14 @@ class _HeroCover extends StatelessWidget {
         final image = OverflowBox(
           minWidth: fullWidth,
           maxWidth: fullWidth,
-          child: Artwork(song.cover, size: fullWidth, radius: 0),
+          child: Artwork(song.cover, size: fullWidth, radius: 0, caption: true),
         );
         final alpha = ((box.maxWidth - 64) / 44).clamp(0.0, 1.0);
         return Stack(
           fit: StackFit.expand,
           children: [
             image,
-            Positioned.fill(
-              child: ShaderMask(
-                shaderCallback: (bounds) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black],
-                  stops: [.28, .94],
-                ).createShader(bounds),
-                blendMode: BlendMode.dstIn,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                  child: image,
-                ),
-              ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xc8000000)],
-                  stops: [.32, 1],
-                ),
-              ),
-            ),
+            _CaptionShade(song.cover),
             if (alpha > 0)
               Positioned(
                 left: 16,
@@ -282,7 +307,12 @@ class _DashboardState extends State<Dashboard> {
     final pins = w.session.pinned(Prefs.of(context).pins);
     return LayoutBuilder(
       builder: (context, box) {
-        final side = box.maxWidth >= 800 ? 32.0 : 18.0;
+        final viewport = MediaQuery.sizeOf(context).width;
+        final side = viewport >= 840
+            ? 32.0
+            : viewport >= 600
+            ? 24.0
+            : 18.0;
         final top = box.maxHeight < 308 ? 12.0 : 24.0;
         final width = box.maxWidth - side * 2;
         final height = (box.maxHeight - top - 68).clamp(112.0, 216.0);

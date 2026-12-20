@@ -17,6 +17,7 @@ import 'bookmark.dart';
 import 'catalog_tiles.dart';
 import 'design.dart';
 import 'moving_label.dart';
+import 'motion.dart';
 import 'record_page.dart';
 import 'search.dart';
 import 'track_row.dart';
@@ -264,10 +265,15 @@ class _Header extends StatelessWidget {
     final wash = LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      stops: [for (var i = 0; i <= 32; i++) .34 + .66 * (i / 32)],
+      stops: [
+        for (var i = 0; i <= 32; i++)
+          compact ? .42 + .52 * (i / 32) : .34 + .66 * (i / 32),
+      ],
       colors: [
         for (var i = 0; i <= 32; i++)
-          panel.withValues(alpha: smooth(i / 32) * smooth(i / 32)),
+          panel.withValues(
+            alpha: compact ? smooth(i / 32) : smooth(i / 32) * smooth(i / 32),
+          ),
       ],
     );
     return ColoredBox(
@@ -557,60 +563,75 @@ class _ArtistTabs extends SliverPersistentHeaderDelegate {
                   : Align(
                       key: const ValueKey('tabs'),
                       alignment: Alignment.centerLeft,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          spacing: 8,
-                          children: [
-                            for (final tab in ArtistSection.values)
-                              Semantics(
-                                selected: tab == active,
-                                button: true,
-                                child: IeyInk(
-                                  onTap: () => select(tab),
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            minHeight: 44,
-                                          ),
-                                          child: Center(
-                                            child: Text(
-                                              tab.label,
-                                              style: t.textTheme.titleLarge
-                                                  ?.copyWith(
-                                                    color: tab == active
-                                                        ? c.onSurface
-                                                        : c.onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ),
+                      child: LayoutBuilder(
+                        builder: (_, box) {
+                          final tight = box.maxWidth < 290 * scale;
+                          return SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              spacing: tight ? 2 : 8,
+                              children: [
+                                for (final tab in ArtistSection.values)
+                                  Semantics(
+                                    selected: tab == active,
+                                    button: true,
+                                    child: IeyInk(
+                                      onTap: () => select(tab),
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: tight ? 4 : 8,
                                         ),
-                                        AnimatedContainer(
-                                          width: tab == active ? 34 : 0,
-                                          height: 4,
-                                          duration: duration,
-                                          curve: Curves.easeOutCubic,
-                                          decoration: BoxDecoration(
-                                            color: c.primary,
-                                            borderRadius: BorderRadius.circular(
-                                              2,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minHeight: 44,
+                                              ),
+                                              child: Center(
+                                                child: Text(
+                                                  tab.label,
+                                                  style:
+                                                      (tight
+                                                              ? t
+                                                                    .textTheme
+                                                                    .titleMedium
+                                                              : t
+                                                                    .textTheme
+                                                                    .titleLarge)
+                                                          ?.copyWith(
+                                                            color: tab == active
+                                                                ? c.onSurface
+                                                                : c.onSurfaceVariant,
+                                                          ),
+                                                ),
+                                              ),
                                             ),
-                                          ),
+                                            SpringProgress(
+                                              active: tab == active,
+                                              spring:
+                                                  Springs.expressiveFastSpatial,
+                                              rebound: true,
+                                              builder: (_, t, _) => Container(
+                                                width: math.max(0, 34 * t),
+                                                height: 4,
+                                                decoration: BoxDecoration(
+                                                  color: c.primary,
+                                                  borderRadius:
+                                                      BorderRadius.circular(2),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                      ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
-                          ],
-                        ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
             ),

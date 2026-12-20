@@ -35,3 +35,4 @@ flutter:
         - asset: assets/IeySymbols.ttf
   shaders:
     - shaders/ambient.frag
+    - shaders/cover_blur.frag

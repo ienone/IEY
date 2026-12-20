@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/account.dart';
+import 'cover_blur.dart';
 import 'iey_ink.dart';
 import 'ripple.dart';
 import 'palette.dart';
@@ -113,9 +114,11 @@ class Artwork extends StatelessWidget {
     this.radius = 12,
     this.playlistId,
     this.decodePixels,
+    this.caption = false,
     this.placeholder,
   });
   final int? playlistId, decodePixels;
+  final bool caption;
   final Widget? placeholder;
   static final _recovered = <(int, String), Future<String?>>{};
   Widget recover(Widget fallback) {
@@ -192,7 +195,14 @@ class Artwork extends StatelessWidget {
       Widget child,
       int? frame,
       bool synchronous,
-    ) => frame == null ? fallback : child;
+    ) {
+      if (frame == null) return fallback;
+      if (caption && child is RawImage && child.image != null) {
+        return FadedArtwork(child.image!, ArtworkFade.caption);
+      }
+      return child;
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
@@ -205,6 +215,7 @@ class Artwork extends StatelessWidget {
                 fit: BoxFit.cover,
                 cacheWidth: pixels,
                 frameBuilder: frame,
+                excludeFromSemantics: caption,
                 gaplessPlayback: true,
                 errorBuilder: (_, _, _) => thumb == src
                     ? recover(fallback)
@@ -213,6 +224,7 @@ class Artwork extends StatelessWidget {
                         fit: BoxFit.cover,
                         cacheWidth: pixels,
                         frameBuilder: frame,
+                        excludeFromSemantics: caption,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => recover(fallback),
                       ),
