@@ -281,7 +281,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
   WidgetStatesController linkedController(int index) =>
       _linked.putIfAbsent(index, () {
         final states = WidgetStatesController();
-        states.addListener(() {
+        states.listenForMotion(context, () {
           final down = states.value.contains(WidgetState.pressed);
           if (down != (pressed == index)) {
             setState(() => pressed = down ? index : null);

@@ -34,6 +34,17 @@ class ActionButton extends StatefulWidget {
 
 class _ActionState extends State<ActionButton> {
   WidgetStatesController? _local;
+  bool pressed = false;
+
+  WidgetStatesController radioStates() {
+    final states = WidgetStatesController();
+    states.listenForMotion(context, () {
+      final next = states.value.contains(WidgetState.pressed);
+      if (next != pressed) setState(() => pressed = next);
+    });
+    return states;
+  }
+
   @override
   void dispose() {
     _local?.dispose();
@@ -56,56 +67,54 @@ class _ActionState extends State<ActionButton> {
             : c.secondaryContainer.withValues(alpha: .88));
     final normal = widget.corners ?? BorderRadius.circular(widget.size / 2);
     final controller =
-        widget.statesController ??
-        (radio ? (_local ??= WidgetStatesController()) : null);
-    final button = IconButton.filledTonal(
-      statesController: controller,
-      tooltip: widget.tooltip,
-      onPressed: widget.onPressed,
-      isSelected: checked ? true : null,
-      iconSize: radio ? 24 : widget.size * .48,
-      style:
-          IconButton.styleFrom(
-            fixedSize: Size.square(widget.size),
-            minimumSize: Size.square(widget.size),
-            visualDensity: VisualDensity.standard,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            foregroundColor: ink,
-            backgroundColor: fill,
-            disabledForegroundColor:
-                (radio ? c.onSecondaryContainer : c.onSurface).withValues(
-                  alpha: .38,
+        widget.statesController ?? (radio ? (_local ??= radioStates()) : null);
+    final button = Tooltip(
+      message: widget.tooltip,
+      excludeFromSemantics: true,
+      child: IconButton.filledTonal(
+        statesController: controller,
+        onPressed: widget.onPressed,
+        isSelected: checked ? true : null,
+        iconSize: radio ? 24 : widget.size * .48,
+        style:
+            IconButton.styleFrom(
+              fixedSize: Size.square(widget.size),
+              minimumSize: Size.square(widget.size),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              foregroundColor: ink,
+              backgroundColor: fill,
+              disabledForegroundColor:
+                  (radio ? c.onSecondaryContainer : c.onSurface).withValues(
+                    alpha: .38,
+                  ),
+              disabledBackgroundColor: radio
+                  ? fill
+                  : widget.disabledFill ?? c.onSurface.withValues(alpha: .1),
+              padding: EdgeInsets.zero,
+            ).copyWith(
+              shape: WidgetStateProperty.resolveWith(
+                (states) => RoundedRectangleBorder(
+                  borderRadius: checked || states.contains(WidgetState.pressed)
+                      ? BorderRadius.circular(radio ? 14 : 8)
+                      : normal,
                 ),
-            disabledBackgroundColor: radio
-                ? fill
-                : widget.disabledFill ?? c.onSurface.withValues(alpha: .1),
-            padding: EdgeInsets.zero,
-          ).copyWith(
-            shape: WidgetStateProperty.resolveWith(
-              (states) => RoundedRectangleBorder(
-                borderRadius: checked || states.contains(WidgetState.pressed)
-                    ? BorderRadius.circular(radio ? 14 : 8)
-                    : normal,
               ),
             ),
-          ),
-      icon: widget.icon,
+        icon: Semantics(label: widget.tooltip, child: widget.icon),
+      ),
     );
     if (!radio) return button;
-    return ValueListenableBuilder(
-      valueListenable: controller!,
-      child: button,
-      builder: (_, states, child) => SpringProgress(
-        active: states.contains(WidgetState.pressed),
-        spring: Springs.expressiveFastSpatial,
-        rebound: true,
-        builder: (_, amount, button) => Transform.scale(
-          scale: 1 - amount * .10,
-          transformHitTests: false,
-          child: button,
-        ),
-        child: child,
+    return SpringProgress(
+      active: pressed,
+      spring: Springs.expressiveFastSpatial,
+      rebound: true,
+      builder: (_, amount, button) => Transform.scale(
+        scale: 1 - amount * .10,
+        transformHitTests: false,
+        child: button,
       ),
+      child: button,
     );
   }
 }

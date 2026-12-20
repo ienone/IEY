@@ -80,6 +80,12 @@ class _SegmentState extends State<_SegmentSurface> {
   final states = WidgetStatesController();
 
   @override
+  void initState() {
+    super.initState();
+    states.listenForMotion(context, () => setState(() {}));
+  }
+
+  @override
   void dispose() {
     states.dispose();
     super.dispose();
@@ -106,23 +112,19 @@ class _SegmentState extends State<_SegmentSurface> {
   @override
   Widget build(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surfaceContainerHigh;
-    return ValueListenableBuilder(
-      valueListenable: states,
+    return TweenAnimationBuilder<BorderRadius?>(
+      tween: BorderRadiusTween(end: corners(states.value)),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : MotionCurve.fast.duration,
+      curve: MotionCurve.fast,
       child: widget.child,
-      builder: (_, active, row) => TweenAnimationBuilder<BorderRadius?>(
-        tween: BorderRadiusTween(end: corners(active)),
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : MotionCurve.fast.duration,
-        curve: MotionCurve.fast,
-        child: row,
-        builder: (context, radius, child) => Material(
-          color: surface,
-          animationDuration: Duration.zero,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: child,
-        ),
+      builder: (context, radius, child) => Material(
+        color: surface,
+        animationDuration: Duration.zero,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
     );
   }

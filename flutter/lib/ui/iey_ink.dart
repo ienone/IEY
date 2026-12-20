@@ -757,24 +757,29 @@ class QuietIconButton extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: Center(
-        child: IconButton(
-          tooltip: tooltip,
-          onPressed: onPressed,
-          isSelected: isSelected,
-          selectedIcon: selectedIcon,
-          iconSize: iconSize,
-          style: IconButton.styleFrom(
-            backgroundColor: selectedColor ?? Colors.transparent,
-            foregroundColor: color,
-            disabledForegroundColor: c.onSurface.withValues(alpha: .38),
-            fixedSize: Size.square(side),
-            minimumSize: Size.square(side),
-            padding: EdgeInsets.zero,
-            visualDensity: VisualDensity.standard,
-            tapTargetSize: MaterialTapTargetSize.padded,
-            shape: const CircleBorder(),
+        child: Tooltip(
+          message: tooltip,
+          excludeFromSemantics: true,
+          child: IconButton(
+            onPressed: onPressed,
+            isSelected: isSelected,
+            selectedIcon: selectedIcon == null
+                ? null
+                : Semantics(label: tooltip, child: selectedIcon),
+            iconSize: iconSize,
+            style: IconButton.styleFrom(
+              backgroundColor: selectedColor ?? Colors.transparent,
+              foregroundColor: color,
+              disabledForegroundColor: c.onSurface.withValues(alpha: .38),
+              fixedSize: Size.square(side),
+              minimumSize: Size.square(side),
+              padding: EdgeInsets.zero,
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.padded,
+              shape: const CircleBorder(),
+            ),
+            icon: Semantics(label: tooltip, child: icon),
           ),
-          icon: icon,
         ),
       ),
     );

@@ -74,8 +74,8 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    previous.addListener(syncPressure);
-    next.addListener(syncPressure);
+    previous.listenForMotion(context, syncPressure);
+    next.listenForMotion(context, syncPressure);
     // A bounded surface stops at the first contact, before spring rebound
     // can remount the hidden workspace or speech controls.
     progress.addListener(() {

@@ -1,4 +1,5 @@
 import 'package:flutter/physics.dart';
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 
 /// One reversible Material motion value. Changing the target mid-flight keeps
@@ -123,4 +124,21 @@ class ExpandingContent extends StatelessWidget {
           alignment: Alignment.topCenter,
           child: child,
         );
+}
+
+/// A Material child can publish disabled or selected during its own build.
+/// Only defer those notifications. Pointer feedback should start immediately.
+extension ControlMotion on WidgetStatesController {
+  void listenForMotion(BuildContext owner, VoidCallback updateParent) {
+    addListener(() {
+      final binding = WidgetsBinding.instance;
+      if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+        binding.addPostFrameCallback((_) {
+          if (owner.mounted) updateParent();
+        });
+      } else if (owner.mounted) {
+        updateParent();
+      }
+    });
+  }
 }
