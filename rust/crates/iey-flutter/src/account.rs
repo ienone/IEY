@@ -3,8 +3,7 @@
 use super::{BridgeError, CORE, RUNTIME};
 use crate::session_store::{read, remove, stage};
 use crate::storage::directory;
-use iey_core::IeyCore;
-use iey_core::{Credentials, QrChallenge, QrLoginState, UserProfile};
+use iey_core::{Credentials, IeyCore, IeyError, QrChallenge, QrLoginState, UserProfile};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io;
@@ -38,10 +37,14 @@ struct Scan {
 
 static AUTH: Mutex<Option<Scan>> = Mutex::new(None);
 
-fn active(scan: &mut Option<Scan>, ticket: u64) -> Result<&mut Scan, &'static str> {
+fn expired() -> BridgeError {
+    BridgeError::core(&IeyError::NoChallenge, "二维码已失效，请刷新")
+}
+
+fn active(scan: &mut Option<Scan>, ticket: u64) -> Result<&mut Scan, BridgeError> {
     scan.as_mut()
         .filter(|scan| scan.ticket == ticket)
-        .ok_or("二维码已失效")
+        .ok_or_else(expired)
 }
 
 #[derive(Deserialize)]
@@ -194,15 +197,15 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
                 let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
                 let current = active(&mut scan, ticket)?;
                 client = current.client.clone();
-                current.challenge.clone().ok_or("二维码已失效")?
+                current.challenge.clone().ok_or_else(expired)?
             };
             match RUNTIME
                 .block_on(client.poll_qr_login(&qr))
                 .map_err(|e| BridgeError::core(&e, LOGIN))?
             {
-                QrLoginState::WaitingScan => return Ok(json!("请使用网易云音乐扫码")),
-                QrLoginState::WaitingConfirm => return Ok(json!("请在手机上确认登录")),
-                QrLoginState::Expired => return Err("二维码已失效，请刷新".into()),
+                QrLoginState::WaitingScan => return Ok(json!({"phase": "waiting_scan"})),
+                QrLoginState::WaitingConfirm => return Ok(json!({"phase": "waiting_confirm"})),
+                QrLoginState::Expired => return Err(expired()),
                 QrLoginState::Authorized(_) => scan_ticket = Some(ticket),
             }
         }
@@ -236,7 +239,12 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
         .adopt_login(epoch, &client)
         .map_err(|e| BridgeError::core(&e, LOGIN))?;
     scan.take();
-    Ok(profile(user))
+    let profile = profile(user);
+    Ok(if scan_ticket.is_some() {
+        json!({"phase": "authorized", "profile": profile})
+    } else {
+        profile
+    })
 }
 
 #[cfg(test)]
@@ -249,7 +257,8 @@ mod tests {
             client: Arc::new(IeyCore::new()),
             challenge: None,
         });
-        assert!(active(&mut scan, 1).is_err());
+        let error = active(&mut scan, 1).err().unwrap();
+        assert_eq!(serde_json::to_value(error).unwrap()["kind"], "qr_expired");
         assert!(active(&mut scan, 2).is_ok());
         scan.take();
         assert!(active(&mut scan, 2).is_err());

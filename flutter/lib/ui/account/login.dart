@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/account.dart';
+import '../../core/authentication.dart';
 import '../../core/native.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
@@ -16,14 +17,14 @@ import '../design/theme.dart';
 Future<void> login(BuildContext context, Session session) async {
   final result = await showDialog<Json>(
     context: context,
-    builder: (_) => _Login(session.smsSent),
+    builder: (_) => _Login(session.auth),
   );
   if (context.mounted && result != null) session.adopt(result);
 }
 
 class _Login extends StatefulWidget {
-  const _Login(this.smsSent);
-  final Stopwatch smsSent;
+  const _Login(this.auth);
+  final Authentication auth;
   @override
   State<_Login> createState() => _LoginState();
 }
@@ -38,7 +39,7 @@ class _LoginState extends State<_Login> {
       busy = false,
       sending = false;
   int remaining = 0;
-  Timer? countdown;
+  Timer? countdown, nextPoll;
 
   int ticket = 0;
   String? url, scanError;
@@ -62,11 +63,10 @@ class _LoginState extends State<_Login> {
 
   void updateCountdown() {
     countdown?.cancel();
-    if (!widget.smsSent.isRunning) return;
-    remaining = math.max(0, 60 - widget.smsSent.elapsed.inSeconds);
+    remaining = widget.auth.smsRemaining;
     if (remaining == 0) return;
     countdown = Timer.periodic(const Duration(milliseconds: 500), (timer) {
-      final value = math.max(0, 60 - widget.smsSent.elapsed.inSeconds);
+      final value = widget.auth.smsRemaining;
       if (value != remaining) setState(() => remaining = value);
       if (value == 0) timer.cancel();
     });
@@ -84,15 +84,20 @@ class _LoginState extends State<_Login> {
 
   @override
   void dispose() {
-    ticket = 0;
+    stopScan();
     countdown?.cancel();
     name.dispose();
     secret.dispose();
     super.dispose();
   }
 
-  void finish(Json? profile) {
+  void stopScan() {
+    nextPoll?.cancel();
     ticket = 0;
+  }
+
+  void finish(Json? profile) {
+    stopScan();
     Navigator.of(context).pop(profile);
   }
 
@@ -105,50 +110,64 @@ class _LoginState extends State<_Login> {
     }
     setState(() {
       busy = true;
-      ticket = 0;
+      stopScan();
     });
     try {
-      final result = await account('cancel', {'ticket': id});
-      if (mounted) finish(result as Json?);
+      final result = await widget.auth.cancel(id);
+      if (mounted) finish(result);
     } on MusicError {
       if (mounted) finish(null);
     }
   }
 
   Future<void> beginScan() async {
+    nextPoll?.cancel();
     final id = ticket = DateTime.now().microsecondsSinceEpoch;
     url = scanError = null;
     confirming = false;
     try {
-      final link = await account('qr', {'ticket': id});
+      final link = await widget.auth.qr(id);
       if (!mounted || id != ticket) return;
-      setState(() => url = link as String);
-      while (id == ticket) {
-        await Future<void>.delayed(const Duration(seconds: 2));
-        if (!mounted || id != ticket) return;
-        if (busy || !split && !showScan) continue;
-        checking = poll(id);
-        await checking;
-        checking = null;
-      }
+      setState(() => url = link);
+      schedulePoll(id);
     } on MusicError catch (e) {
-      if (mounted && id == ticket) {
-        setState(
-          () => scanError = e.message.contains('失效') ? '二维码已过期' : '获取登录状态失败',
-        );
-      }
+      scanFailed(id, e);
     }
   }
 
-  Future<void> poll(int id) async {
-    final result = await account('poll', {'ticket': id});
-    if (!mounted || id != ticket) return;
-    if (result is Json) {
-      finish(result);
-      return;
+  void scanFailed(int id, MusicError e) {
+    if (mounted && id == ticket) {
+      setState(() => scanError = e.kind == 'qr_expired' ? '二维码已过期' : e.message);
     }
-    final scanned = result == '请在手机上确认登录';
-    if (confirming != scanned) setState(() => confirming = scanned);
+  }
+
+  void schedulePoll(int id) {
+    nextPoll = Timer(const Duration(seconds: 2), () {
+      if (busy || !split && !showScan) {
+        schedulePoll(id);
+      } else {
+        checking = poll(id);
+      }
+    });
+  }
+
+  Future<void> poll(int id) async {
+    try {
+      final result = await widget.auth.poll(id);
+      if (!mounted || id != ticket) return;
+      switch (result) {
+        case QrAuthorized(:final profile):
+          finish(profile);
+        case QrWaiting():
+          final scanned = result == QrWaiting.confirmation;
+          if (confirming != scanned) setState(() => confirming = scanned);
+          schedulePoll(id);
+      }
+    } on MusicError catch (e) {
+      scanFailed(id, e);
+    } finally {
+      if (ticket == id) checking = null;
+    }
   }
 
   void switchMethod(bool useCode) {
@@ -187,28 +206,22 @@ class _LoginState extends State<_Login> {
     try {
       // A phone confirmation already in flight may complete the dialog.
       final id = ticket;
-      await checking?.catchError((Object _) {});
+      await checking;
       if (!mounted || ticket != id) return;
-      final number = {'phone': name.text.trim(), 'country': country};
+      final identifier = name.text.trim();
       if (sendCode) {
-        await account('code', number);
-        if (!mounted) return;
-        widget.smsSent
-          ..reset()
-          ..start();
-        updateCountdown();
+        await widget.auth.sendCode(identifier, country);
+        if (mounted) updateCountdown();
       } else {
         final result = phoneLogin
-            ? await account('phone', {
-                ...number,
-                'secret': secret.text,
-                'sms': code,
-              })
-            : await account('email', {
-                'email': name.text.trim(),
-                'password': secret.text,
-              });
-        if (mounted) finish(result as Json);
+            ? await widget.auth.phone(
+                identifier,
+                country,
+                secret.text,
+                sms: code,
+              )
+            : await widget.auth.email(identifier, secret.text);
+        if (mounted) finish(result);
       }
     } on MusicError catch (e) {
       if (mounted) setState(() => error = e.message);
@@ -287,12 +300,13 @@ class _LoginState extends State<_Login> {
       labelText: code ? '手机号' : '手机号或网易邮箱',
       prefixIcon: phoneLogin
           ? _RegionPicker(
+              auth: widget.auth,
               name: region,
               code: country,
               enabled: !busy,
               choose: (r) => setState(() {
-                region = r['name'];
-                country = r['code'].toString();
+                region = r.name;
+                country = r.code;
                 error = null;
               }),
             )
@@ -497,6 +511,7 @@ class _LoginState extends State<_Login> {
 
 class _RegionPicker extends StatelessWidget {
   const _RegionPicker({
+    required this.auth,
     required this.name,
     required this.code,
     required this.enabled,
@@ -504,7 +519,8 @@ class _RegionPicker extends StatelessWidget {
   });
   final String name, code;
   final bool enabled;
-  final ValueChanged<Json> choose;
+  final Authentication auth;
+  final ValueChanged<DialingRegion> choose;
   @override
   Widget build(BuildContext context) {
     return IeyMenuAnchor(
@@ -535,20 +551,21 @@ class _RegionPicker extends StatelessWidget {
           ],
         ),
       ),
-      menuChildren: [_Regions(choose)],
+      menuChildren: [_Regions(auth, choose)],
     );
   }
 }
 
 class _Regions extends StatefulWidget {
-  const _Regions(this.choose);
-  final ValueChanged<Json> choose;
+  const _Regions(this.auth, this.choose);
+  final Authentication auth;
+  final ValueChanged<DialingRegion> choose;
   @override
   State<_Regions> createState() => _RegionsState();
 }
 
 class _RegionsState extends State<_Regions> {
-  late Future<Object?> data = account('regions');
+  late Future<List<DialingRegion>> data = widget.auth.regions();
   String query = '';
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -575,20 +592,13 @@ class _RegionsState extends State<_Regions> {
           builder: (context, snap) {
             if (snap.hasError) {
               return TextButton(
-                onPressed: () => setState(() => data = account('regions')),
+                onPressed: () => setState(() => data = widget.auth.regions()),
                 child: const Text('区号加载失败，重新加载'),
               );
             }
             if (!snap.hasData) return const SizedBox(height: 80, child: Busy());
-            final rows = (snap.requireData as List)
-                .cast<Json>()
-                .where(
-                  (r) =>
-                      r['name'].toString().contains(query) ||
-                      r['en'].toString().toLowerCase().contains(query) ||
-                      r['locale'].toString().toLowerCase() == query ||
-                      '+${r['code']}'.contains(query),
-                )
+            final rows = snap.requireData
+                .where((r) => r.matches(query))
                 .toList();
             if (rows.isEmpty) {
               return const Padding(
@@ -607,8 +617,8 @@ class _RegionsState extends State<_Regions> {
                   final item = rows[i];
                   return MenuItemButton(
                     onPressed: () => widget.choose(item),
-                    trailingIcon: Text('+${item['code']}'),
-                    child: Text(item['name']),
+                    trailingIcon: Text('+${item.code}'),
+                    child: Text(item.name),
                   );
                 },
               ),

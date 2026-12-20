@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:iey_flutter/core/account.dart' show Session;
 import 'package:iey_flutter/core/artwork.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
@@ -101,6 +102,17 @@ List<int> _withTags(Uint8List audio, String title, Uint8List cover) {
 
 void main() {
   initializeDesktopTests();
+  test(
+    'An inactive QR ticket carries an expiry code across the bridge',
+    () async {
+      final session = Session();
+      addTearDown(session.dispose);
+      await expectLater(
+        session.auth.poll(0),
+        throwsA(isA<MusicError>().having((e) => e.kind, 'kind', 'qr_expired')),
+      );
+    },
+  );
   test(
     'Anonymous catalog and audio output through the bundled Rust library',
     () async {

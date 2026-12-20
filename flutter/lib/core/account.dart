@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'authentication.dart';
 import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
@@ -25,11 +26,12 @@ class ArtistInfo {
 }
 
 class Session extends ChangeNotifier {
-  Session({this.request = library, this.authenticate = account})
-    : _music = PersonalLibrary(request);
-  final SessionRequest request, authenticate;
+  Session({this.request = library, SessionRequest authenticate = account})
+    : auth = Authentication(authenticate),
+      _music = PersonalLibrary(request);
+  final SessionRequest request;
+  final Authentication auth;
 
-  final smsSent = Stopwatch();
   PersonalLibrary _music;
   PersonalLibrary get music => _music;
 
@@ -194,7 +196,7 @@ class Session extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final data = await authenticate('restore', const {}) as Json?;
+      final data = await auth.restore();
       if (ticket == _epoch) adopt(data);
     } catch (e) {
       if (ticket == _epoch) {
@@ -273,7 +275,7 @@ class Session extends ChangeNotifier {
 
   Future<void> logout() async {
     final epoch = _epoch;
-    await authenticate('logout', const {});
+    await auth.logout();
     if (epoch == _epoch) adopt(null);
   }
 
