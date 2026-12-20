@@ -22,7 +22,9 @@ try {
         [void][IO.Directory]::CreateDirectory($links)
         foreach ($plugin in $plugins.plugins.$platform) {
             $link = Join-Path $links $plugin.name
-            $target = [IO.Path]::TrimEndingDirectorySeparator($plugin.path)
+            $target = [IO.Path]::TrimEndingDirectorySeparator(
+                [IO.Path]::GetFullPath($plugin.path)
+            )
             $item = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
             # pub get can leave the dependency list unchanged when only the
             # generated plugin directory was cleaned or its junction went stale.
