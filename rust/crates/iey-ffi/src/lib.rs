@@ -454,7 +454,6 @@ mod room;
 pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
     iey_core::search_history(terms, query)
 }
-mod player;
 mod storage;
 mod sync;
 mod timeline;

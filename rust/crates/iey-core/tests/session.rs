@@ -3,9 +3,11 @@ use iey_core::{
     intent::Command,
     library::LocalSong,
     playback::{PlaybackMode, TrackEnd, TransportAction},
-    player::Player,
-    storage::{Journal, Store},
+    queue::{restore_queue, resume_point},
+    storage::{Cursor, Journal, Store},
     sync::{remote_position, MultiSample, RoomSync},
+    timeline::{Entry, Timeline},
+    transport::Transport,
 };
 use std::{fs, path::PathBuf};
 
@@ -50,75 +52,122 @@ fn resume_edit_play_sync_checkpoint_and_reopen() {
         r#"{"revision":"wrong","head":{"songId":8,"positionMs":765}}"#,
     )
     .unwrap();
-    let mut p = Player::default();
-    let start = p
-        .load(disk.load("1").unwrap().unwrap(), PlaybackMode::Shuffle)
-        .unwrap();
-    assert_eq!(p.order().slot, 2);
+    let snapshot = disk.load("1").unwrap().unwrap();
+    let mut queue = snapshot.queue;
+    let head = snapshot.head;
+    let plan = restore_queue(
+        queue.tracks.iter().map(|t| t.id).collect(),
+        head.song_id,
+        head.queue_index,
+        false,
+        queue.original_slots.take(),
+        queue.original_ids.take(),
+    )
+    .unwrap();
+    assert_eq!(plan.slot, 2);
+    let point = resume_point(
+        head.position_ms,
+        queue.tracks[plan.slot as usize].duration_ms,
+    );
+    let mut transport = Transport::default();
+    let start = transport.send(Command::Seek, head.song_id, Some(point.position), false);
     assert_eq!(start.intent.unwrap().seek_ms, Some(450));
     assert!(!start.intent.unwrap().playing);
-    p.change_mode(PlaybackMode::ListLoop);
-    assert_eq!(p.order().slot, 1);
-    assert!(p.enqueue(track(9), true));
-    assert!(p.append(p.generation(), 3, vec![track(9), track(11)], Some(vec![])));
-    assert!(!p.append(p.generation(), 3, vec![track(9)], None));
-    assert_eq!(p.order().keys.len(), 5);
-    let removed = p.remove(1).unwrap();
-    assert!(p.undo(removed));
-    assert!(p.move_pending(1, 2));
-    let playing = p.command(Command::Toggle, None, false).unwrap();
+
+    let mut list = Timeline::default();
+    let rows = queue
+        .tracks
+        .iter()
+        .enumerate()
+        .map(|(key, t)| Entry {
+            key: key as i64,
+            song: t.id,
+        })
+        .collect();
+    list.replace(
+        rows,
+        plan.slot,
+        PlaybackMode::Shuffle,
+        false,
+        plan.originals,
+        vec![],
+    );
+    assert_eq!(list.change_mode(PlaybackMode::ListLoop).slot, 1);
+    list.enqueue(Entry { key: 3, song: 9 }, true, None).unwrap();
+    let order = list.append(vec![Entry { key: 4, song: 9 }, Entry { key: 5, song: 11 }]);
+    assert_eq!(order.keys, [0, 2, 3, 1, 5]);
+    let removed = list.pending_entry(1).unwrap();
+    list.remove(1).unwrap();
+    list.undo(removed.key).unwrap();
+    list.move_pending(1, 2).unwrap();
+
+    let current = list.current().unwrap();
+    let playing = transport.send(Command::Toggle, current.song, None, false);
     assert!(playing.intent.unwrap().playing);
     let mut history = Journal::default();
-    history.record(p.current().unwrap().clone(), 100, false);
+    history.record(queue.tracks[current.key as usize].clone(), 100, false);
     history.credit(7, 5);
-    let complete = p
-        .finish(
-            playing.selection,
-            TrackEnd {
-                song: 7,
-                owner: Some(1),
-                seconds: 5,
-                sync: true,
-                trial: false,
-                timer_song: None,
-                remaining_ns: None,
-                room: false,
-                radio: false,
-                mode: PlaybackMode::InOrder,
-                source: None,
-                has_next: false,
-            },
-        )
-        .unwrap();
+    let complete = TrackEnd {
+        song: current.song,
+        owner: Some(1),
+        seconds: 5,
+        sync: true,
+        trial: false,
+        timer_song: None,
+        remaining_ns: None,
+        room: false,
+        radio: false,
+        mode: list.mode(),
+        source: queue.source.clone(),
+        has_next: list.has_next(),
+    }
+    .complete();
     assert_eq!(complete.action, TransportAction::Next);
     assert_eq!(complete.report.unwrap().source, Some(123));
-    assert!(!p.sample(playing.selection, 9900));
-    assert_eq!(p.current().unwrap().id, 9);
+    let slot = list.step(1);
+    let song = list.current().unwrap().song;
+    transport.send(Command::Play, song, None, false);
+    assert!(!transport.accepts(playing.selection));
+    assert_eq!(song, 9);
     let mut room = RoomSync::default();
     room.attach(Some(1), Some("room".into()));
     let input = room.ticket();
     let poll = room.poll(input, vec![9, 11], 2, 10_000).unwrap();
     assert!(poll.play && poll.changed);
     let seek = remote_position(10_000, 1700, 10_350, true, 20_000);
-    let follow = p.command(Command::FollowRoom, Some(seek), true).unwrap();
+    let follow = transport.send(Command::FollowRoom, song, Some(seek), true);
     assert!(follow.advance_clock);
     assert_eq!(follow.intent.unwrap().seek_ms, Some(2050));
     room.acknowledge(input, 10_000);
     assert!(!room.poll(input, vec![], 2, 10_000).unwrap().play);
-    let cp = p.checkpoint().unwrap();
-    disk.save("1", Some(cp.queue), cp.head).unwrap();
-    assert!(p.sample(follow.selection, 4800));
-    disk.save("1", None, p.checkpoint().unwrap().head).unwrap();
+    queue.tracks.extend([track(9), track(9), track(11)]);
+    queue.tracks = list
+        .order()
+        .keys
+        .iter()
+        .map(|&k| queue.tracks[k as usize].clone())
+        .collect();
+    queue.manual_ids = vec![9];
+    queue.fetched = 5;
+    queue.playlist_order = Some(vec![]);
+    let cursor = |position_ms| Cursor {
+        song_id: song,
+        queue_index: slot,
+        position_ms,
+    };
+    disk.save("1", Some(queue.clone()), cursor(seek)).unwrap();
+    assert!(transport.accepts(follow.selection));
+    disk.save("1", None, cursor(4800)).unwrap();
     disk.save_history("1", history).unwrap();
     drop(disk);
     let mut disk = Store::new(dir.0.clone());
-    let mut reopened = Player::default();
-    let resume = reopened
-        .load(disk.load("1").unwrap().unwrap(), PlaybackMode::InOrder)
-        .unwrap();
-    assert_eq!(resume.intent.unwrap().seek_ms, Some(4800));
-    assert!(!resume.intent.unwrap().playing);
-    assert_eq!(reopened.current().unwrap().id, 9);
+    let reopened = disk.load("1").unwrap().unwrap();
+    assert_eq!(reopened.head, cursor(4800));
+    assert_eq!(reopened.queue, queue);
+    assert_eq!(
+        reopened.queue.tracks[reopened.head.queue_index as usize].id,
+        9
+    );
     assert_eq!(
         disk.history("1").unwrap().stats(7).unwrap().heard_seconds,
         5
@@ -157,34 +206,16 @@ fn multiplayer_rejects_stale_heartbeats_and_only_skips_one_preview() {
 }
 
 #[test]
-fn new_playlist_rejects_old_pages_and_stale_decoder_callbacks() {
-    let mut p = Player::default();
-    let start = p
-        .start(
-            vec![track(3)],
-            0,
-            Some("playlist/7".into()),
-            PlaybackMode::InOrder,
-            None,
-        )
-        .unwrap();
-    let generation = p.generation();
-    let fresh = p
-        .start(
-            vec![track(3)],
-            0,
-            Some("playlist/8".into()),
-            PlaybackMode::InOrder,
-            None,
-        )
-        .unwrap();
+fn replaying_another_occurrence_rejects_stale_decoder_callbacks() {
+    let mut transport = Transport::default();
+    let start = transport.send(Command::Play, 3, None, false);
+    let fresh = transport.send(Command::Play, 3, None, false);
     assert!(fresh.selection > start.selection);
-    assert!(!p.sample(start.selection, 3000));
-    assert!(!p.append(generation, 1, vec![track(4)], None));
-    assert!(p.append(p.generation(), 1, vec![track(5)], Some(vec![])));
-    assert_eq!(p.select(1).unwrap().intent.unwrap().song, 5);
-    assert!(p.step(1).is_none());
-    assert!(p.stop().intent.is_none());
+    assert!(!transport.accepts(start.selection));
+    assert!(transport.switch_stream(start.selection, 0, 3000).is_none());
+    assert!(transport.accepts(fresh.selection));
+    assert!(transport.stop().intent.is_none());
+    assert!(!transport.accepts(fresh.selection));
 }
 
 #[test]

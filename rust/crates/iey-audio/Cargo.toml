@@ -11,10 +11,6 @@ playback = [
     "dep:tempfile", "dep:thiserror", "dep:tokio", "dep:webpki-roots",
 ]
 
-[[example]]
-name = "playback_host"
-required-features = ["playback"]
-
 [dependencies]
 rtrb = { version = "0.3", optional = true }
 rustfft = "6.4"

@@ -13,7 +13,7 @@ cargo test --locked -p iey-core --test anonymous -- --ignored --nocapture
 ./generate-kotlin.sh
 ```
 
-生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1和 kotlinx-coroutines-core；可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
+生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1 和 kotlinx-coroutines-core。可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
 
 可选的 Kotlin 联网测试验证曲库、音源解析和 Media3 频谱接口。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行以下命令。
 
@@ -48,17 +48,14 @@ Android 和桌面端共用 `iey-core`。Android 通过 `iey-ffi` 和生成的 Ko
 | 一起听 | `connect_pair` 先核对已有房间。`RoomSync` 管理输入顺序、回声过滤、心跳版本、试听结束和重新对齐。`Chat` 合并聊天记录、去重并计算新增未读数 | 调度请求、连接平台聊天 SDK，展示成员、队列、聊天和投票结果 |
 | 持久化 | `Store` 读写各账号的队列、进度、历史和已读标记。`Journal` 记录播放次数、收听时长，保留最近 100 首的完整资料。`library` 管理本地曲库索引 | 选择数据目录、授予平台文件权限、获取歌曲标签和封面 |
 
-### 无界面播放会话
+### 播放会话与恢复
 
-新的客户端可直接使用 `iey_core::player::Player`，对应 UniFFI 对象为 `SessionPlayer`。Android 客户端调用相同的底层 `PlaybackQueue` 和 `PlaybackTransport`，保留已有的列表快照和平台播放器。一个播放会话只需选用一种接入方式。
+- `Timeline` 的行标识对应队列中的一次出现。同一首歌排在多个位置时，恢复、切换顺序和撤销都按行处理。Android 通过 `PlaybackQueue` 接入，Flutter 通过 `timeline` 请求接入。
+- Android 的 `PlaybackTransport` 生成 Media3 播放请求。桌面端的 `AudioOutput` 在选曲时同步取得新标识，撤销旧的音源解析和 HTTP 读取。旧请求晚到时无法控制新歌。
+- `Store` 使用相同的修订号关联队列与进度。曲目结构变化时写入快照，单独的进度文件只在修订号匹配时生效。Flutter 的三个桌面平台都使用 `QueueCheckpoint`，按游客和登录账号分别保存。
+- `RoomSession.attach` 切换房间。发起轮询前取得 `ticket`，异步请求返回后用 `applicable` 判断能否应用。退出房间、更换账号或本地播放操作都会使旧轮询失效。
 
-1. 用 `start` 打开曲目列表，或把 `SessionFiles.load` 读出的检查点传给 `load`。恢复后默认暂停。队列行的 key 对应一次出现，同一首歌可有多个 key。
-2. `command`、`select` 和 `step` 返回播放事件。客户端按 `revision` 区分更新，用 `selection` 标识本次解码。重新选择同一首歌也会更新标识。解码回调带原标识调用 `sample` 或 `finish`，过期结果会被丢弃。
-3. 发起分页请求前记录 `generation` 和偏移，返回后传入 `append`。更换队列或清空待播会使旧请求失效。撤销时将 `remove` 返回的行 key 传给 `undo`。
-4. 结构变动时调用 `checkpoint`，向 `SessionFiles.save` 传队列与进度。仅进度变化时在同一个文件会话内传空队列参数和新的游标。`.position` 只在修订号匹配时生效，否则使用 `.queue` 中的初始进度。
-5. 用 `RoomSession.attach` 切换房间。发起轮询前取得 `ticket`，异步请求返回后用 `applicable` 判断能否应用。退出房间、更换账号或本地播放操作都会使旧轮询失效。
-
-JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入口，使用 `PlaybackQueue.handle()` 取得的标识。它和 UniFFI 操作同一条队列。客户端在使用期间持有 `PlaybackQueue`，释放对象后标识失效。其他客户端可直接使用 UniFFI 方法。
+JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入口，使用 `PlaybackQueue.handle()` 取得的标识。它和 UniFFI 操作同一条队列。客户端在使用期间持有 `PlaybackQueue`，释放对象后标识失效。
 
 磁盘错误通过 `BridgeError.Storage` 返回。Kotlin 文件适配器转换为既有的 `IOException`，业务错误和过期会话仍按 `BridgeError` 类型区分。
 

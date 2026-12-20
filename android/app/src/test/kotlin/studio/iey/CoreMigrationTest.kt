@@ -7,7 +7,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlin.test.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import studio.iey.data.*
 import studio.iey.navigation.*
 
@@ -52,25 +56,32 @@ class CoreMigrationTest {
     }
 
     @Test
-    fun headlessClientCanResumeAndEditTheSameCheckpoint() = runBlocking<Unit> {
+    fun androidPlayerResumesTheDuplicateAndSavesTheNewSelectionOnExit() = runBlocking<Unit> {
         val dir = Files.createTempDirectory("iey-shared")
         try {
             val files = FilePlaybackSessions(dir.toOkioPath())
             val song = TrackSummary(4u, "A", emptyList(), "", 5000)
             val saved = PlaybackSession(SavedQueue(listOf(song, song.copy(id = 8u), song)), Playhead(4u, 500, 2))
             files.save("local", saved)
-            studio.iey.bindings.SessionFiles(dir.toString()).use { disk ->
-                studio.iey.bindings.SessionPlayer().use { player ->
-                    val start = player.load(assertNotNull(disk.load("local")), studio.iey.bindings.PlaybackMode.LIST_LOOP)
-                    assertFalse(assertNotNull(start?.intent).playing)
-                    assertEquals(2, player.order().slot)
-                    val next = assertNotNull(player.step(1))
-                    assertEquals(0, player.order().slot)
-                    assertTrue(player.sample(next.selection, 850))
-                    val data = assertNotNull(player.checkpoint())
-                    disk.save("local", data.queue, data.head)
+            val restored = CompletableDeferred<Playhead>()
+            val store = object : PlaybackSessionStore by files {
+                override suspend fun save(owner: String, value: PlaybackSession) {
+                    files.save(owner, value)
+                    restored.complete(value.head)
                 }
             }
+            val player = PlayerState(sessionStore = store)
+            val observer = launch { player.observePlaybackSession() }
+            try {
+                assertEquals(saved.head, withTimeout(5_000) { restored.await() })
+                assertFalse(player.playing)
+                assertEquals(500L, player.positionMs)
+            } finally {
+                observer.cancelAndJoin()
+            }
+            player.skip(1)
+            player.seekMs(850)
+            player.savePlaybackOnExit()
             assertEquals(Playhead(4u, 850, 0), files.read("local")?.head)
         } finally { dir.toFile().deleteRecursively() }
     }
