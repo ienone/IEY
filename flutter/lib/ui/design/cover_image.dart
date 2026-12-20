@@ -8,6 +8,40 @@ import '../../core/artwork.dart';
 import '../../core/cover_cache.dart';
 import '../../core/desktop_platform.dart';
 
+/// Keep the result for this on-screen cover even when it was a temporary
+/// fallback. Another page or a different cover can immediately try again.
+class ArtworkBuilder<T> extends StatefulWidget {
+  const ArtworkBuilder({
+    super.key,
+    required this.source,
+    required this.load,
+    required this.builder,
+  });
+  final Object? source;
+  final Future<T>? Function() load;
+  final Widget Function(BuildContext, T?) builder;
+
+  @override
+  State<ArtworkBuilder<T>> createState() => _ArtworkBuilderState<T>();
+}
+
+class _ArtworkBuilderState<T> extends State<ArtworkBuilder<T>> {
+  late Future<T>? _request = widget.load();
+
+  @override
+  void didUpdateWidget(ArtworkBuilder<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source) _request = widget.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: _request,
+    builder: (context, snapshot) =>
+        widget.builder(context, _request == null ? null : snapshot.data),
+  );
+}
+
 class CoverScope extends InheritedWidget {
   const CoverScope({super.key, required this.disk, required super.child});
   final CoverCache? disk;

@@ -339,23 +339,17 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                 );
                 final cell = (width - 4 * (columns - 1)) / columns;
                 // AppearancePalette.kt previews the same photo in every style.
-                final sample = artworkSeeds(
-                  Workspace.listening(context).player.track?.cover,
-                );
+                final cover = Workspace.listening(context).player.track?.cover;
                 final grid = SizedBox(
                   width: width,
-                  child: FutureBuilder(
-                    future: sample,
-                    builder: (context, snapshot) => Wrap(
+                  child: artworkSamples(
+                    cover,
+                    (context, seeds) => Wrap(
                       spacing: 4,
                       runSpacing: 4,
                       children: [
                         for (final variant in PaletteStyle.values)
-                          choice(
-                            variant,
-                            cell,
-                            sample == null ? null : snapshot.data,
-                          ),
+                          choice(variant, cell, seeds),
                       ],
                     ),
                   ),

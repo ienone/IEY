@@ -137,43 +137,60 @@ class _Palettes {
     );
   }
 
-  static Future<_Colors?>? from(
+  static Widget themed(
     BuildContext context,
     String? cover, {
+    required Widget Function(BuildContext, _Colors?) builder,
     String? fallback,
     bool photo = false,
+    bool cachedOnly = false,
   }) {
     final disk = photo ? null : CoverScope.of(context);
-    final source = artworkSource(cover);
-    if (source == null) return null;
+    final uri = artworkSource(cover);
+    final source = cachedOnly && !samples.contains(uri) ? null : uri;
     final prefs = context.dependOnInheritedWidgetOfExactType<Prefs>()?.notifier;
     final settings = (
       brightness: Theme.of(context).brightness,
       style: prefs?.paletteStyle ?? PaletteStyle.cmf,
       contrast: prefs?.get('contrast') == true,
     );
-    final key = (source, settings, fallback);
-    var primary = false;
-    return colors.read(key, () async {
-      var seeds = await seedsFor(source, disk);
-      primary = seeds.isNotEmpty;
-      if (seeds.isEmpty && fallback != null && fallback != cover) {
-        final alt = artworkSource(fallback);
-        if (alt != null) seeds = await seedsFor(alt, disk);
-      }
-      return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
-    }, keep: (value) => primary && value != null);
+    return ArtworkBuilder<_Colors?>(
+      source: (source, settings, fallback, disk),
+      builder: builder,
+      load: () {
+        if (source == null) return null;
+        var primary = false;
+        return colors.read((source, settings, fallback), () async {
+          var seeds = await seedsFor(source, disk);
+          primary = seeds.isNotEmpty;
+          if (seeds.isEmpty && fallback != null && fallback != cover) {
+            final alt = artworkSource(fallback);
+            if (alt != null) seeds = await seedsFor(alt, disk);
+          }
+          return seeds.isEmpty ? null : compute(_resolve, (seeds, settings));
+        }, keep: (value) => primary && value != null);
+      },
+    );
   }
 }
 
-Future<List<int>>? artworkSeeds(String? cover) {
+Widget artworkSamples(
+  String? cover,
+  Widget Function(BuildContext, List<int>?) builder,
+) => ArtworkBuilder<List<int>>(
+  source: cover,
+  load: () => _seeds(cover),
+  builder: builder,
+);
+
+Future<List<int>>? _seeds(String? cover) {
   final source = artworkSource(cover);
   return source == null ? null : _Palettes.seedsFor(source);
 }
 
 /// artRipple uses the first quantized seed directly, without building a theme.
 Future<Color?> artworkInkColor(String url) async {
-  final seeds = await artworkSeeds(url);
+  final seeds = await _seeds(url);
   return seeds == null || seeds.isEmpty ? null : Color(seeds.first);
 }
 
@@ -193,13 +210,11 @@ class TrackTone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context).colorScheme;
-    final future = cachedOnly && !_Palettes.samples.contains(artworkSource(url))
-        ? null
-        : _Palettes.from(context, url);
-    return FutureBuilder(
-      future: future,
-      builder: (context, snapshot) {
-        final palette = future == null ? null : snapshot.data;
+    return _Palettes.themed(
+      context,
+      url,
+      cachedOnly: cachedOnly,
+      builder: (context, palette) {
         return builder(
           palette?.scheme ?? base,
           palette?.accent ?? base.primary,
@@ -235,18 +250,14 @@ class CoverTheme extends StatelessWidget {
   final Widget Function(BuildContext, PhotoColors?)? photoBuilder;
   @override
   Widget build(BuildContext context) {
-    final future = _Palettes.from(
+    final base = Theme.of(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return _Palettes.themed(
       context,
       url ?? fallback,
       fallback: fallback,
       photo: photoBuilder != null,
-    );
-    final base = Theme.of(context);
-    final reduced = MediaQuery.disableAnimationsOf(context);
-    return FutureBuilder(
-      future: future,
-      builder: (context, snapshot) {
-        final colors = future == null ? null : snapshot.data;
+      builder: (context, colors) {
         final scheme = colors?.scheme;
         final content =
             child ??
@@ -324,11 +335,10 @@ class ArtworkSurface extends StatelessWidget {
     if (Prefs.of(context).get('ambient') == 0) {
       return ColoredBox(color: surface);
     }
-    final future = _Palettes.from(context, url);
-    return FutureBuilder(
-      future: future,
-      builder: (context, snapshot) {
-        final colors = future == null ? null : snapshot.data;
+    return _Palettes.themed(
+      context,
+      url,
+      builder: (context, colors) {
         return ColoredBox(
           color: surface,
           child: RepaintBoundary(

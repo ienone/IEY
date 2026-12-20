@@ -10,7 +10,7 @@ import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../account/login.dart';
 import '../design/art_ink.dart';
-import '../design/artwork_theme.dart' show artworkSeeds;
+import '../design/artwork_theme.dart' show artworkSamples;
 import '../design/color_mix.dart';
 import '../design/glyph.dart';
 import '../design/motion.dart';
@@ -199,27 +199,20 @@ class _CaptionShade extends StatelessWidget {
   Widget build(BuildContext context) {
     final prefs = Prefs.of(context);
     final preset = prefs.appPalette;
-    return FutureBuilder(
-      key: ValueKey(url),
-      future: artworkSeeds(url),
-      builder: (_, snap) {
-        final seeds = snap.data;
-        final colors =
-            (seeds == null || seeds.isEmpty
-                    ? [prefs.themeSeed, ?preset?.second, ?preset?.third]
-                    : seeds)
-                .map(Color.new);
-        final light = colors.map((c) => c.computeLuminance()).reduce(math.max);
-        final tint = mixColor(
-          Colors.black,
-          colors.first,
-          .14,
-        ).withValues(alpha: .69 + .16 * light);
-        return DecoratedBox(
-          decoration: BoxDecoration(gradient: gradient(tint)),
-        );
-      },
-    );
+    return artworkSamples(url, (_, seeds) {
+      final colors =
+          (seeds == null || seeds.isEmpty
+                  ? [prefs.themeSeed, ?preset?.second, ?preset?.third]
+                  : seeds)
+              .map(Color.new);
+      final light = colors.map((c) => c.computeLuminance()).reduce(math.max);
+      final tint = mixColor(
+        Colors.black,
+        colors.first,
+        .14,
+      ).withValues(alpha: .69 + .16 * light);
+      return DecoratedBox(decoration: BoxDecoration(gradient: gradient(tint)));
+    });
   }
 }
 

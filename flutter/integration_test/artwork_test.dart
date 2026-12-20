@@ -55,7 +55,7 @@ void main() {
     addTearDown(cache.dispose);
     final base = ThemeData(colorSchemeSeed: const Color(0xff008000));
     late Color color;
-    Future<void> showCover() async {
+    Future<void> showCover(int visit) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: base,
@@ -64,7 +64,7 @@ void main() {
             child: CoverScope(
               disk: cache,
               child: CoverTheme(
-                key: UniqueKey(),
+                key: ValueKey(visit),
                 url: 'https://p1.music.126.net/primary.jpg',
                 fallback: 'https://p1.music.126.net/backup.jpg',
                 child: Builder(
@@ -83,14 +83,21 @@ void main() {
       }
     }
 
-    await showCover();
+    await showCover(0);
     expect(color.b, greaterThan(color.r));
     expect(cache.attempts, 2);
+    // The parent can rebuild whenever a volume slider moves. The same
+    // on-screen cover must not hit both failed URLs on every update.
+    for (var i = 0; i < 3; i++) {
+      await showCover(0);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(cache.attempts, 2);
     cache.online = true;
-    await showCover();
+    await showCover(1);
     expect(color.r, greaterThan(color.b));
     expect(cache.attempts, 3);
-    await showCover();
+    await showCover(2);
     expect(color.r, greaterThan(color.b));
     expect(cache.attempts, 3);
   });

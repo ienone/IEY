@@ -15,22 +15,13 @@ class CachedRequest<T> {
     _request = null;
   }
 
-  Future<T> read(
-    Future<T> Function() fetch, {
-    bool refresh = false,
-    bool Function(T)? keep,
-  }) {
+  Future<T> read(Future<T> Function() fetch, {bool refresh = false}) {
     if (refresh) clear();
     if (_request != null) return _request!;
     final pending = _request = Future<T>.sync(fetch);
     pending.then<void>(
       (result) {
-        if (!identical(_request, pending)) return;
-        if (keep == null || keep(result)) {
-          replace(result);
-        } else {
-          clear();
-        }
+        if (identical(_request, pending)) replace(result);
       },
       onError: (Object error) {
         // A refresh may already have replaced this request. Its result wins.
@@ -46,14 +37,27 @@ class CachedRequest<T> {
 class RequestCache<K extends Object, T> {
   RequestCache(this.capacity) : assert(capacity > 0);
   final int capacity;
-  final _entries = <K, CachedRequest<T>>{};
+  final _entries = <K, Future<T>>{};
 
-  bool contains(K? key) => _entries[key]?._request != null;
+  bool contains(K? key) => _entries.containsKey(key);
 
   Future<T> read(K key, Future<T> Function() load, {bool Function(T)? keep}) {
-    final request = _entries.remove(key) ?? CachedRequest<T>();
+    final existing = _entries.remove(key);
+    if (existing != null) return _entries[key] = existing;
     if (_entries.length >= capacity) _entries.remove(_entries.keys.first);
-    _entries[key] = request;
-    return request.read(load, keep: keep);
+    final pending = _entries[key] = Future<T>.sync(load);
+    void discard() {
+      // Eviction and a new lookup may have replaced this request already.
+      if (identical(_entries[key], pending)) _entries.remove(key);
+    }
+
+    pending.then<void>((value) {
+      if (keep != null && !keep(value)) {
+        discard();
+      } else if (identical(_entries[key], pending)) {
+        _entries[key] = SynchronousFuture(value);
+      }
+    }, onError: (Object _) => discard());
+    return pending;
   }
 }

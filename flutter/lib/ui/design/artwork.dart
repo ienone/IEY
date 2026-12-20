@@ -23,11 +23,10 @@ class Artwork extends StatelessWidget {
   Widget recover(Widget fallback) {
     final id = playlistId;
     if (id == null) return fallback;
-    final future = ArtworkRecovery.fallback(id, url ?? '');
-    return FutureBuilder(
-      future: future,
-      builder: (_, snap) {
-        final cover = snap.data;
+    return ArtworkBuilder<String?>(
+      source: (id, url),
+      load: () => ArtworkRecovery.fallback(id, url ?? ''),
+      builder: (_, cover) {
         if (cover == null || cover == url) return fallback;
         return Artwork(
           cover,
