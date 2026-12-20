@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'glyph.dart';
+import 'motion.dart';
 import 'slider_feedback.dart';
 
 import 'detail_options.dart';
@@ -332,12 +333,7 @@ class LyricSettings extends StatelessWidget {
                   );
                 }
 
-                return AnimatedSize(
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 210),
-                  alignment: Alignment.topCenter,
-                  curve: Curves.easeOutCubic,
+                return ExpandingContent(
                   child: Container(
                     color: c.surfaceContainer,
                     padding: EdgeInsets.symmetric(

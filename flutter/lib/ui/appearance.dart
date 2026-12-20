@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'artwork_theme.dart';
 import 'glyph.dart';
+import 'motion.dart';
 import 'workspace.dart';
 import 'slider_feedback.dart';
 
@@ -318,10 +319,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
                   },
                 ),
               ),
-              AnimatedSize(
-                duration: duration,
-                alignment: Alignment.topCenter,
-                curve: Curves.easeOutCubic,
+              ExpandingContent(
                 child: picking
                     ? _CustomPicker(
                         start: Color(p.get('customSeed') ?? seed),

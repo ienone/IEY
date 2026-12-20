@@ -241,9 +241,6 @@ class _CategoryState extends State<_Categories> {
         .where((g) => groups[g]!.any((t) => t['name'] == active))
         .firstOrNull;
     final expanded = browse.group ?? owner ?? groups.keys.firstOrNull;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 220);
     return ListView(
       key: PageStorageKey(('categories', browse.featured)),
       padding: EdgeInsets.only(
@@ -305,7 +302,7 @@ class _CategoryState extends State<_Categories> {
             color: expanded == entry.key
                 ? c.surfaceContainerHighest
                 : c.surfaceContainer,
-            animationDuration: duration,
+            animationDuration: Duration.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -331,9 +328,8 @@ class _CategoryState extends State<_Categories> {
                               ),
                             ),
                           ),
-                          AnimatedRotation(
-                            duration: duration,
-                            turns: entry.key == expanded ? .5 : 0,
+                          RotatedBox(
+                            quarterTurns: entry.key == expanded ? 2 : 0,
                             child: Icon(
                               Glyph.down,
                               size: 16,

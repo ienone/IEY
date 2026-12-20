@@ -42,13 +42,7 @@ class SettingsGroup extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, row) in rows.indexed) ...[
-                  if (i > 0)
-                    Divider(
-                      height: 1,
-                      indent: 16,
-                      endIndent: 16,
-                      color: c.outlineVariant.withValues(alpha: .48),
-                    ),
+                  if (i > 0) Divider(height: 2, thickness: 2, color: c.surface),
                   row,
                 ],
               ],

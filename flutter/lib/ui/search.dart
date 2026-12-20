@@ -42,6 +42,48 @@ Future<void> copyLink(BuildContext context, String kind, int id) async {
   if (context.mounted) message(context, '已复制链接');
 }
 
+/// Pages.kt keeps the shortcut on the launcher, outside the text editor.
+class SearchPill extends StatelessWidget {
+  const SearchPill({super.key, required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ink = colors.onSurfaceVariant;
+    return Material(
+      shape: const StadiumBorder(),
+      color: colors.surfaceContainerHigh,
+      clipBehavior: Clip.antiAlias,
+      child: IeyInk(
+        onTap: onTap,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            spacing: 10,
+            children: [
+              Icon(Glyph.search, size: 20, color: ink),
+              Expanded(
+                child: Text(
+                  '搜索音乐',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(color: ink),
+                ),
+              ),
+              Text(
+                '⌘ K',
+                style: theme.textTheme.labelMedium?.copyWith(color: ink),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Search.kt keeps the editor alive across query and facet changes. In
 /// particular, never write a composing edit back into TextEditingController.
 class SearchInput extends StatefulWidget {
@@ -51,12 +93,12 @@ class SearchInput extends StatefulWidget {
     required this.focus,
     required this.submit,
     required this.changed,
-    this.visit,
+    required this.visit,
   });
   final TextEditingController controller;
   final FocusNode focus;
   final ValueChanged<String> submit, changed;
-  final SearchVisit? visit;
+  final SearchVisit visit;
   @override
   State<SearchInput> createState() => _SearchInputState();
 }
@@ -178,7 +220,7 @@ class _SearchInputState extends State<SearchInput> {
           ? terms.length - 1
           : selected - 1;
       if (scroll.hasClients) {
-        final top = selected * 48.0;
+        final top = 8 + selected * 48.0;
         final position = scroll.position;
         if (top < scroll.offset) scroll.jumpTo(top);
         if (top + 48 > scroll.offset + position.viewportDimension) {
@@ -204,7 +246,9 @@ class _SearchInputState extends State<SearchInput> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final body = theme.textTheme.bodyLarge!;
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: overlay,
       overlayChildBuilder: (context, layout) {
@@ -226,18 +270,22 @@ class _SearchInputState extends State<SearchInput> {
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: (layout.overlaySize.height - position.dy - 16)
-                      .clamp(0.0, 302.0),
+                      .clamp(0.0, 336.0),
                 ),
                 child: ListView.builder(
                   shrinkWrap: true,
                   primary: false,
                   controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 8,
+                  ),
                   itemExtent: 48,
                   itemCount: terms.length,
                   itemBuilder: (context, i) => Semantics(
                     selected: i == selected,
                     child: Material(
+                      animationDuration: Duration.zero,
                       color: i == selected
                           ? colors.secondaryContainer
                           : colors.surfaceContainerHigh,
@@ -246,14 +294,25 @@ class _SearchInputState extends State<SearchInput> {
                       child: IeyInk(
                         onTap: () => commit(terms[i]),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          padding: const EdgeInsets.only(left: 10, right: 16),
                           child: Row(
                             spacing: 10,
                             children: [
-                              const Icon(Glyph.search, size: 20),
+                              Icon(
+                                Glyph.search,
+                                size: 20,
+                                color: i == selected
+                                    ? colors.onSecondaryContainer
+                                    : colors.onSurfaceVariant,
+                              ),
                               Expanded(
                                 child: Text(
                                   terms[i],
+                                  style: body.copyWith(
+                                    color: i == selected
+                                        ? colors.onSecondaryContainer
+                                        : colors.onSurface,
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -273,7 +332,7 @@ class _SearchInputState extends State<SearchInput> {
       child: ListenableBuilder(
         listenable: Listenable.merge([widget.controller, widget.visit]),
         builder: (_, child) {
-          final facet = widget.visit?.facet ?? 'all';
+          final facet = widget.visit.facet;
           return SearchBar(
             controller: widget.controller,
             focusNode: widget.focus,
@@ -290,26 +349,24 @@ class _SearchInputState extends State<SearchInput> {
             backgroundColor: WidgetStatePropertyAll(
               colors.surfaceContainerHigh,
             ),
-            leading: const Padding(
-              padding: EdgeInsets.only(left: 8),
-              child: Icon(Glyph.search, size: 20),
+            textStyle: WidgetStatePropertyAll(
+              body.copyWith(color: colors.onSurface),
+            ),
+            hintStyle: WidgetStatePropertyAll(
+              body.copyWith(color: colors.onSurfaceVariant),
+            ),
+            leading: Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Icon(Glyph.search, size: 20, color: colors.primary),
             ),
             hintText: facet == 'all' ? '搜索音乐' : '搜索${searchFacets[facet]}',
             textInputAction: TextInputAction.search,
             onChanged: widget.changed,
             onSubmitted: commit,
             trailing: [
-              if (widget.controller.text.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Text(
-                    '⌘ K',
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: colors.onSurfaceVariant),
-                  ),
-                )
-              else
+              if (widget.controller.text.isNotEmpty)
                 QuietIconButton(
+                  iconSize: 20,
                   tooltip: '清除搜索词',
                   onPressed: () {
                     widget.controller.clear();

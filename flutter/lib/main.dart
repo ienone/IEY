@@ -274,11 +274,6 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(editingChanged);
-    focus.addListener(() {
-      if (mounted && focus.hasFocus && page.kind != 'search') {
-        queryChanged(search.text);
-      }
-    });
     if (widget.resume) restoreLocal();
     player.addListener(trackChanged);
     player.onPlayed = widget.prefs.record;
@@ -653,6 +648,7 @@ class _HomeState extends State<Home> {
   void openSearch() {
     if (expanded) expand(false);
     if (overlay) closeDock();
+    if (page.kind != 'search') queryChanged('');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       focus.requestFocus();
@@ -907,13 +903,15 @@ class _HomeState extends State<Home> {
             alignment: Alignment.centerLeft,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: SearchInput(
-                controller: search,
-                focus: focus,
-                submit: submit,
-                changed: queryChanged,
-                visit: page.kind == 'search' ? currentSearch : null,
-              ),
+              child: page.kind != 'search'
+                  ? SearchPill(onTap: openSearch)
+                  : SearchInput(
+                      controller: search,
+                      focus: focus,
+                      submit: submit,
+                      changed: queryChanged,
+                      visit: currentSearch,
+                    ),
             ),
           ),
         ),

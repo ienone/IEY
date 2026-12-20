@@ -24,7 +24,7 @@ class HistorySettings extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: 6,
             children: [
-              Icon(Glyph.delete, size: 18, color: error),
+              Icon(Glyph.discard, size: 18, color: error),
               Text('清空', style: TextStyle(color: error)),
             ],
           ),

@@ -15,6 +15,7 @@ import 'catalog_tiles.dart';
 import 'design.dart';
 import 'facet_tabs.dart';
 import 'glyph.dart';
+import 'motion.dart';
 import 'moving_label.dart';
 import 'search.dart';
 import 'track_row.dart';
@@ -845,9 +846,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
     final item = widget.item, results = widget.results;
     final id = item['id'] as int;
     final expanded = results.expanded.contains(id);
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 200);
+
     final source = PlaySource('playlist', item['title'], {
       'id': id,
       'item': item,
@@ -882,22 +881,22 @@ class _PlaylistState extends State<_PlaylistMatch> {
                       results.expanded.add(id);
                     }
                   }),
-                  icon: AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: duration,
-                    curve: Curves.easeOutCubic,
-                    child: Icon(
-                      Glyph.down,
-                      color: expanded ? theme.colorScheme.primary : null,
-                    ),
+                  iconSize: 22,
+                  foreground: expanded
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurfaceVariant,
+                  icon: SpringProgress(
+                    active: expanded,
+                    spring: Springs.expressiveFastSpatial,
+                    rebound: true,
+                    builder: (_, t, child) =>
+                        Transform.rotate(angle: math.pi * t, child: child),
+                    child: const Icon(Glyph.down),
                   ),
                 ),
               ],
             ),
-            AnimatedSize(
-              duration: duration,
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
+            ExpandingContent(
               child: !expanded
                   ? const SizedBox(width: double.infinity)
                   : FutureBuilder(
@@ -926,7 +925,7 @@ class _PlaylistState extends State<_PlaylistMatch> {
                                   sample.rows,
                                   i,
                                   source,
-                                  style: RowStyle.preview,
+                                  style: RowStyle.sample,
                                   key: ValueKey(song),
                                   onChoose: () {
                                     _remember(context, results);

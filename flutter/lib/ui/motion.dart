@@ -107,3 +107,20 @@ class MotionCurve extends Curve {
   double transformInternal(double t) =>
       _spring.x(duration.inMilliseconds * t / 1000);
 }
+
+/// A zero-duration AnimatedSize can request layout during its own layout pass
+/// when the child changes height. Reduced motion needs no size controller.
+class ExpandingContent extends StatelessWidget {
+  const ExpandingContent({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
+      ? child
+      : AnimatedSize(
+          duration: MotionCurve.spatial.duration,
+          curve: MotionCurve.spatial,
+          alignment: Alignment.topCenter,
+          child: child,
+        );
+}
