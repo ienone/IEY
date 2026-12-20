@@ -1,4 +1,4 @@
-// Same mesh and uniform order as shared/kotlin/studio/iey/theme/Ambient.kt.
+// Same mesh and uniform order as android/app/src/main/kotlin/studio/iey/theme/Ambient.kt.
 #include <flutter/runtime_effect.glsl>
 
 uniform vec2 viewport;

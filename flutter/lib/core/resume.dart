@@ -7,7 +7,6 @@ import 'catalog.dart';
 import 'desktop_platform.dart';
 import 'native.dart';
 import 'player.dart';
-import 'preferences.dart';
 
 /// Keep the queue separate from the frequently changing playhead.
 class Resume {
@@ -25,7 +24,7 @@ class Resume {
   int? _position;
   Timer? _pending;
 
-  Future<bool> switchAccount(int? id, {Preferences? prefs}) async {
+  Future<bool> switchAccount(int? id) async {
     final ticket = ++_generation;
     _pending?.cancel();
     _owner = null;
@@ -37,8 +36,6 @@ class Resume {
     if (ticket != _generation || !loaded) return false;
     try {
       if (!player.remember) return false;
-      final imported = await prefs?.importPlayback(id);
-      if (ticket != _generation) return false;
       final data = await _platform.resume(id);
       if (ticket != _generation ||
           !player.remember ||
@@ -60,13 +57,6 @@ class Resume {
               : PlaySource.fromJson(jsonDecode(data['source'])),
         );
         if (player.track != null) _saved = player.queue;
-      } else if (imported != null && (imported['queue'] as List).isNotEmpty) {
-        player.restoreQueue(
-          [for (final t in imported['queue']) Track.online(t)],
-          imported['index'],
-          imported['position'],
-          0,
-        );
       }
       return player.track != null;
     } on PlatformException {

@@ -120,7 +120,7 @@ class _SongAnchor extends SingleChildLayoutDelegate {
       point != old.point || width != old.width;
 }
 
-/// CMP SongMenuPages. The outgoing menu never sets the new page's height.
+/// The outgoing menu never sets the new page's height.
 /// Preserve only the parent offset. Each submenu starts at the top.
 class SongMenuPages extends StatefulWidget {
   const SongMenuPages({

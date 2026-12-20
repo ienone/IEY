@@ -15,7 +15,7 @@ import '../shell/workspace.dart';
 import 'actions.dart';
 import 'song_cover.dart';
 
-/// Shared by CMP's TrackRow, CompactTrackRow and album / artist DetailTrack.
+/// These layouts share track actions and differ in which metadata they show.
 enum RowStyle { track, preview, sample, album, artist }
 
 class TrackRow extends StatefulWidget {

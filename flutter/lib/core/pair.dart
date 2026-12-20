@@ -8,7 +8,7 @@ import 'catalog.dart';
 import 'native.dart';
 import 'player.dart';
 
-/// Queue publication and remote playback use the same input ticket as CMP.
+/// Queue publication and remote playback share one input ticket.
 /// A slow poll cannot overwrite a later local choice or a newly joined room.
 class PairSession extends ChangeNotifier {
   PairSession(this.player, this.session) {

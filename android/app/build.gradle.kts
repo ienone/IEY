@@ -8,10 +8,10 @@ kotlin {
     jvmToolchain(21)
 }
 
-apply(from = rootProject.file("../shared/version.gradle.kts"))
+apply(from = rootProject.file("gradle/version.gradle.kts"))
 val appVersion = extra["ieyProductVersion"] as String
 val revision = extra["ieyRevision"] as String
-val installerBuild = extra["ieyInstallerBuild"] as Int
+val developmentBuild = extra["ieyDevelopmentBuild"] as Int
 
 val rustRoot = rootProject.file("../rust").canonicalFile
 val nativeTargets = mapOf(
@@ -44,7 +44,7 @@ android {
         buildConfigField("String", "REVISION", "\"$revision\"")
         // Signed local and CI packages share a UTC clock so either can upgrade the other.
         versionCode = providers.gradleProperty("ieyAndroidVersionCode").orNull?.toInt()
-            ?: (1_000_000 + installerBuild)
+            ?: (1_000_000 + developmentBuild)
         versionName = appVersion
     }
     buildTypes {
@@ -70,8 +70,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     sourceSets["main"].apply {
-        kotlin.directories.addAll(listOf("../../shared/kotlin", "../../rust/bindings/kotlin"))
-        resources.directories.add("../../shared/resources")
+        kotlin.directories.add("../../rust/bindings/kotlin")
         jniLibs.directories.add(rustJniDir.get().asFile.path)
     }
 }
@@ -84,6 +83,8 @@ dependencies {
     implementation(libs.androidMaterial)
     implementation(libs.activity)
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    testImplementation(kotlin("test-junit"))
+    testRuntimeOnly("net.java.dev.jna:jna:5.18.1@jar")
     implementation(libs.zxing.core)
     implementation(libs.coroutines.core)
     implementation(libs.media3.exoplayer)
@@ -145,4 +146,17 @@ val packageAndroidRust = tasks.register<Sync>("packageAndroidRust") {
 }
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
     dependsOn(packageAndroidRust)
+}
+
+// JVM tests use the host library while the APK continues to use its NDK targets.
+val testRust = tasks.register<Exec>("buildTestRust") {
+    nativeInputs()
+    workingDir(rustRoot)
+    commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
+    environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
+    outputs.file(rustRoot.resolve("target/release").resolve(System.mapLibraryName("iey_ffi")))
+}
+tasks.withType<Test>().configureEach {
+    inputs.files(testRust)
+    systemProperty("jna.library.path", rustRoot.resolve("target/release"))
 }

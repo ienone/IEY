@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const APP_DIRECTORY: &str = "studio.iey.music.flutter";
+const APP_DIRECTORY: &str = "studio.iey.music";
 
 pub fn artwork_directory() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]

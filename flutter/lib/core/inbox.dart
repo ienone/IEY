@@ -78,8 +78,8 @@ class MessagePage {
       (fetched?.elapsed ?? const Duration(seconds: 45));
 }
 
-/// A mailbox belongs to one login. Poll only the visible conversation. Keep
-/// the existing CMP intervals and the 14 most recently used pages.
+/// A mailbox belongs to one login. Poll only the visible conversation and
+/// retain the 14 most recently used pages.
 class Mailbox extends ChangeNotifier {
   Mailbox(this.session, this.prefs, this._active)
     : _marks = Map<String, dynamic>.from(prefs.own('inbox') ?? const {}) {

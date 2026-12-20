@@ -1,4 +1,4 @@
-//! The same per-player queue as CMP. Only occurrence keys and song IDs cross
+//! Each player owns one core timeline. Only occurrence keys and song IDs cross
 //! this boundary. In particular, a drag returns a move, not a new playlist.
 use crate::JsonResult;
 use iey_core::{

@@ -330,7 +330,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
       builder: (context, box) {
         final width = box.hasBoundedWidth ? box.maxWidth : 0.0;
         final tight = width > 0 && width < 60 * options.length * scale;
-        // Only CMP's explicitly linked two-choice rows trade width. Never
+        // Only explicitly linked two-choice rows trade width. Never
         // squeeze a neighbour when large text already needs the extra room.
         final linked =
             widget.linkedPress &&

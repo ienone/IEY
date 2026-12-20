@@ -53,7 +53,7 @@ abstract class DesktopPlatform {
 }
 
 class MacDesktop extends DesktopPlatform {
-  static const _channel = MethodChannel('studio.iey.music.flutter/player');
+  static const _channel = MethodChannel('studio.iey.music/player');
   @override
   Future<String?> version() => _channel.invokeMethod<String>('version');
   @override

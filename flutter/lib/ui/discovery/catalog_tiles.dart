@@ -131,7 +131,7 @@ class CatalogTile extends StatelessWidget {
   }
 }
 
-/// AlbumGalleryRow and BalancedText in CMP use a common title height
+/// Album tiles in the same row use a common title height
 /// inside the row, then share a very short final line across both lines.
 class AlbumGalleryRow extends StatelessWidget {
   const AlbumGalleryRow(

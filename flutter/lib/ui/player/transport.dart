@@ -69,7 +69,7 @@ class PlayerBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [title, artist],
     );
-    // CMP measures both timestamps and the like button first. The remaining
+    // Measure both timestamps and the like button first. The remaining
     // width goes to the labels and wave in a 1 to 1.15 ratio.
     final progress = PlaybackSeekBar(
       key: ValueKey(player.selection),

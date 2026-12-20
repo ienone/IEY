@@ -12,7 +12,7 @@ case "$arch" in
 esac
 flutter build linux --release --dart-define="IEY_PRODUCT_VERSION=$version"
 bundle="build/linux/$cpu/release/bundle"
-test -x "$bundle/iey_flutter"
+test -x "$bundle/iey"
 for lib in libapp.so libflutter_linux_gtk.so libiey_flutter.so; do
     test -s "$bundle/lib/$lib"
 done
@@ -24,22 +24,22 @@ trap 'exit 1' INT TERM
 pkg="$stage/pkg"
 icons="$pkg/usr/share/icons/hicolor/256x256/apps"
 mkdir -p "$pkg/DEBIAN" "$pkg/opt" "$pkg/usr/share/applications" "$icons"
-cp -R "$bundle" "$pkg/opt/iey-flutter"
-chmod -R go-w "$pkg/opt/iey-flutter"
-install -m 644 linux/iey.png "$icons/studio.iey.music.flutter.png"
-cat > "$pkg/usr/share/applications/studio.iey.music.flutter.desktop" <<DESKTOP
+cp -R "$bundle" "$pkg/opt/iey"
+chmod -R go-w "$pkg/opt/iey"
+install -m 644 linux/iey.png "$icons/studio.iey.music.png"
+cat > "$pkg/usr/share/applications/studio.iey.music.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=IEY Flutter
-Icon=studio.iey.music.flutter
-Exec=/opt/iey-flutter/iey_flutter
+Name=IEY
+Icon=studio.iey.music
+Exec=/opt/iey/iey
 Categories=AudioVideo;Audio;Player;
 Terminal=false
 DESKTOP
 # Debian sorts '~alpha' before the stable release.
 debian=$(printf '%s' "$version" | sed 's/-/~/')
 cat > "$pkg/DEBIAN/control" <<CONTROL
-Package: iey-flutter
+Package: iey
 Version: $debian
 Architecture: $arch
 Maintainer: IEY <ienone@users.noreply.github.com>
@@ -48,6 +48,7 @@ Description: IEY music player
 CONTROL
 file="$stage/IEY-$version-Ubuntu-$arch.deb"
 dpkg-deb --build --root-owner-group "$pkg" "$file"
+test "$(dpkg-deb -f "$file" Package)" = iey
 test "$(dpkg-deb -f "$file" Version)" = "$debian"
 test "$(dpkg-deb -f "$file" Architecture)" = "$arch"
 mv "$file" "$dest/"

@@ -61,7 +61,7 @@ struct MediaControls::Impl {
   bool can_seek = false;
 
   Impl(HWND hwnd, flutter::BinaryMessenger* messenger)
-      : channel(messenger, "studio.iey.music.flutter/player",
+      : channel(messenger, "studio.iey.music/player",
                 &flutter::StandardMethodCodec::GetInstance()),
         window(hwnd) {
     channel.SetMethodCallHandler(

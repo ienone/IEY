@@ -1,7 +1,7 @@
 # /// script
 # dependencies = ["fonttools==4.69.1"]
 # ///
-"""Run uv run flutter/tool/generate_symbols.py after changing CMP MaterialSymbols.kt."""
+"""Run uv run flutter/tool/generate_symbols.py after changing Android MaterialSymbols.kt."""
 
 import re
 from pathlib import Path
@@ -13,9 +13,9 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
 
 FLUTTER = Path(__file__).resolve().parents[1]
-SHARED = FLUTTER.parent / "shared"
-SOURCE = SHARED / "kotlin/studio/iey/feature/MaterialSymbols.kt"
-LICENSE = SHARED / "resources/META-INF/MaterialSymbols-LICENSE.txt"
+ANDROID = FLUTTER.parent / "android/app/src/main"
+SOURCE = ANDROID / "kotlin/studio/iey/feature/MaterialSymbols.kt"
+LICENSE = ANDROID / "resources/META-INF/MaterialSymbols-LICENSE.txt"
 FAMILY = "IeySymbols"
 EM = 1920  # 2 units per SVG unit to retain half-unit coordinates.
 
@@ -40,7 +40,7 @@ def symbols():
 def glyph(path):
     pen = TTGlyphPen(None)
     if path:
-        # CMP translates by 960 from the SVG's negative y range. The font
+        # Compose translates by 960 from the SVG's negative y range. The font
         # baseline is at the bottom of that same box, with y increasing up.
         quadratic = Cu2QuPen(pen, max_err=0.5)
         parse_path(path, TransformPen(quadratic, (2, 0, 0, -2, 0, 0)))

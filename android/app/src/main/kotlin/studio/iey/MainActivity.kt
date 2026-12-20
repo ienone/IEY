@@ -38,7 +38,6 @@ import studio.iey.data.RustIeyRepository
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.feature.LocalPhotoStatusBar
-import studio.iey.feature.LocalMobileUi
 import studio.iey.feature.LocalListSampler
 import studio.iey.feature.listSamplePainter
 import studio.iey.feature.LocalMusicLinks
@@ -198,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 studio.iey.theme.LocalSystemColors provides systemColors,
                 studio.iey.feature.LocalBuild provides studio.iey.feature.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.REVISION, "Android-arm64.apk"),
                 studio.iey.data.LocalImportMusic provides importMusic, LocalListSampler provides ::listSamplePainter,
-                LocalMobileUi provides true, LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
+                LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
                 studio.iey.theme.LocalVisualActivity provides windowVisible.value,
                 studio.iey.feature.LocalSystemMediaSettings provides remember {
                     studio.iey.feature.SystemMediaSettings {

@@ -194,9 +194,7 @@ void main() {
     expect(size, 256);
   });
 
-  testWidgets('Storage settings expose the disk limit with the CMP range', (
-    tester,
-  ) async {
+  testWidgets('Storage settings expose the disk cache limits', (tester) async {
     final disk = _SettingsCache();
     final prefs = Preferences(false);
     addTearDown(prefs.dispose);

@@ -1,10 +1,11 @@
 <p align="center"><img src=".github/images/iey.png" width="112" alt="IEY"></p>
 <h1 align="center">IEY</h1>
-<p align="center">一款采用 Material 3 Expressive 设计的跨平台第三方网易云音乐播放器<br>基于 Rust、Jetpack Compose、Compose Multiplatform 和 Flutter 构建</p>
+<p align="center">一款采用 Material 3 Expressive 设计的跨平台第三方网易云音乐播放器<br>基于 Rust、Jetpack Compose 和 Flutter 构建</p>
 <p align="center">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-262626?logo=rust">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Compose Multiplatform" src="https://img.shields.io/badge/Compose_Multiplatform-346BC4?logo=jetpackcompose&logoColor=white">
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack_Compose-346BC4?logo=jetpackcompose&logoColor=white">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-02569B?logo=flutter&logoColor=white">
   <img alt="Material 3 Expressive" src="https://img.shields.io/badge/Material_3_Expressive-6750A4?logo=materialdesign&logoColor=white">
 </p>
 
@@ -51,17 +52,14 @@
 | Windows | x64 | MSI |
 | Ubuntu | AMD64 | DEB |
 
-Ubuntu 版本尚未进行功能实测
-
 ## 本地开发
 
 | 客户端 | 工程 | 从仓库根目录运行 |
 | --- | --- | --- |
 | Android 10 及以上 | [Jetpack Compose](android/) | `(cd android && ./gradlew -PieyAndroidAbis=arm64-v8a :app:assembleDebug)` |
-| 现有桌面端 | [Compose Multiplatform](app/) | `(cd app && ./gradlew :composeApp:run)` |
-| 桌面迁移版 | [Flutter](flutter/) | 在对应系统的 `flutter/` 下运行 `flutter run -d macos`、`flutter run -d windows` 或 `flutter run -d linux` |
+| macOS、Windows、Linux | [Flutter](flutter/) | 在对应系统的 `flutter/` 下运行 `flutter run -d macos`、`flutter run -d windows` 或 `flutter run -d linux` |
 
-两个 Gradle 工程分别管理依赖，迁移期间复用 [Kotlin 源码](shared/kotlin/)。三个客户端共用 [Rust 核心](rust/README.md)。Flutter 版可与现有桌面端并存，功能范围和测试方法见 [Flutter 开发说明](flutter/README.md)。
+两个客户端共用 [Rust 核心](rust/README.md)。[桌面开发说明](flutter/README.md) 包含平台依赖、测试与打包命令。从仓库根目录运行 `./scripts/package-trial.sh --version-only` 可查看下一次试包版本。
 
 ## 参与项目
 
@@ -79,7 +77,8 @@ Ubuntu 版本尚未进行功能实测
 | [Symphonia](https://github.com/pdeljanov/Symphonia) | 桌面端音频解码 |
 | [miniaudio](https://github.com/mackron/miniaudio) | 桌面端音频输出 |
 | [AndroidX Media3](https://github.com/androidx/media) | Android 音频播放 |
-| [Kotlin](https://kotlinlang.org/) 与 [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) | 跨平台界面与交互 |
+| [Kotlin](https://kotlinlang.org/) 与 [Jetpack Compose](https://developer.android.com/compose) | Android 界面与交互 |
+| [Flutter](https://flutter.dev/) | macOS、Windows 和 Linux 界面与交互 |
 | [Coil](https://github.com/coil-kt/coil) | 图片加载与缓存 |
 | [MaterialKolor](https://github.com/jordond/MaterialKolor) | 主题配色 |
 | [Material Symbols](https://fonts.google.com/icons) | 界面图标 |

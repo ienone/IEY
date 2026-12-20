@@ -19,23 +19,18 @@ defaults:
 
 jobs:
   desktop:
-    if: github.ref_type == 'branch'
+    if: github.ref_type == 'branch' || github.event_name == 'push'
     uses: ./.github/workflows/flutter-desktop.yml
     with:
       build_number: ${{ github.run_number }}
 
-  build:
+  android:
     if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && github.ref_type == 'tag')
-    strategy:
-      fail-fast: false
-      matrix:
-        # Stable upgrades still use the installed CMP identifiers.
-        task: ${{ fromJSON(github.ref_type == 'tag' && '["assembleRelease","packageDmg","packageMsi","packageDeb"]' || '["assembleRelease"]') }}
-    runs-on: ${{ matrix.task == 'packageDmg' && 'macos-15' || matrix.task == 'packageMsi' && 'windows-2022' || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
-      ORG_GRADLE_PROJECT_ieyBuildNumber: ${{ github.run_number }}
+      IEY_BUILD_NUMBER: ${{ github.run_number }}
+      IEY_RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -47,7 +42,6 @@ jobs:
       - name: Identify native toolchain
         run: echo "IEY_RUST_TOOLCHAIN=$(rustc -V)-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_ENV"
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        id: compiled
         with:
           path: |
             ~/.gradle/wrapper
@@ -56,77 +50,35 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             rust/target
-          key: build-${{ matrix.task }}-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'app/**/*.gradle.kts', 'app/gradle/**', 'android/**/*.gradle.kts', 'android/gradle/**', 'shared/version.gradle.kts') }}-${{ env.IEY_RUST_TOOLCHAIN }}
+          key: android-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'android/**/*.gradle.kts', 'android/gradle/**') }}-${{ env.IEY_RUST_TOOLCHAIN }}
           restore-keys: |
-            build-${{ matrix.task }}-
+            android-
 
       - name: Select build
         run: |
-          echo "ORG_GRADLE_PROJECT_ieyAndroidVersionCode=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
-          if [[ "$RELEASE" == true ]]; then
-            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-              echo "::error::Use a stable release tag such as v0.1.0" >&2
-              exit 1
-            }
-            echo "ORG_GRADLE_PROJECT_ieyVersion=${GITHUB_REF_NAME#v}"
-          fi >> "$GITHUB_ENV"
+          version=$(./scripts/package-trial.sh --android --version-only)
+          {
+            echo "ORG_GRADLE_PROJECT_ieyVersion=$version"
+            echo "ORG_GRADLE_PROJECT_ieyBuildNumber=$IEY_BUILD_NUMBER"
+            echo "ORG_GRADLE_PROJECT_ieyAndroidVersionCode=$(( $(date +%s) / 60 ))"
+            echo "BUILD_ID=v$version"
+          } >> "$GITHUB_ENV"
 
       - name: Prepare Android and Rust
-        if: matrix.task == 'assembleRelease'
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sdkmanager \
             'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358'
           rustup target add aarch64-linux-android
 
-      - name: Package
-        env:
-          EXACT_CACHE: ${{ steps.compiled.outputs.cache-hit }}
+      - name: Test and build the Android client
+        working-directory: android
         run: |
-          mkdir packages
-          # Cargo treats a fresh checkout as newer than restored objects. Reuse
-          # the linked library only on a full source, target and toolchain match.
-          project=app
-          module=composeApp
-          case "${{ matrix.task }}" in
-            assembleRelease) project=android; module=app; native=buildIeyRustarm64v8a; lib=aarch64-linux-android/release/libiey_ffi.so; package=Android-arm64.apk ;;
-            packageDmg) native=buildDesktopRust; lib=release/libiey_ffi.dylib; package=macOS-arm64.dmg ;;
-            packageDeb) native=buildDesktopRust; lib=release/libiey_ffi.so; package=Ubuntu-amd64.deb ;;
-            packageMsi) native=buildDesktopRust; lib=release/iey_ffi.dll; package=Windows-x64.msi ;;
-          esac
-          args=()
-          if [[ "$EXACT_CACHE" == true && -s "rust/target/$lib" ]]; then
-            echo "Reusing $lib"
-            args+=(-x ":$module:$native")
-          fi
-          cd "$project"
-          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a "${args[@]}" ":$module:writeInstallerVersions" ":$module:${{ matrix.task }}"
-          version=$(head -n 1 "$module"/build/installer-versions.txt)
-          BUILD_ID="v$version"
-          echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
-          echo "PACKAGE=$package" >> "$GITHUB_ENV"
-          if [[ "${{ matrix.task }}" == assembleRelease ]]; then exit 0; fi
-          cmp "../rust/target/$lib" "composeApp/build/trialResources/common/${lib##*/}"
-          cd composeApp/build/compose/binaries/main
-          out="$(git rev-parse --show-toplevel)/packages/IEY-$BUILD_ID-$package"
-          case "${{ matrix.task }}" in
-            packageDmg)
-              test "$(uname -m)" = arm64
-              codesign --verify --deep --strict app/IEY.app
-              cp dmg/*.dmg "$out"
-              hdiutil verify "$out" ;;
-            packageDeb) cp deb/*.deb "$out"; dpkg-deb --info "$out" ;;
-            packageMsi) cp msi/*.msi "$out" ;;
-          esac
-
-      # Windows refuses to archive modules-2.lock while the daemon owns it.
-      - name: Release Gradle cache locks
-        if: runner.os == 'Windows'
-        working-directory: app
-        run: ./gradlew --stop
+          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a \
+            :app:testProfileUnitTest :app:assembleRelease
+          mkdir ../packages
 
       - name: Sign APK
-        if: matrix.task == 'assembleRelease'
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -145,7 +97,6 @@ jobs:
             android/app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Verify APK
-        if: matrix.task == 'assembleRelease'
         working-directory: packages
         run: |
           apk="IEY-$BUILD_ID-Android-arm64.apk"
@@ -156,7 +107,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          path: packages/IEY-${{ env.BUILD_ID }}-${{ env.PACKAGE }}
+          path: packages/IEY-${{ env.BUILD_ID }}-Android-arm64.apk
           archive: false
           if-no-files-found: error
           overwrite: true
@@ -164,9 +115,10 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [android, desktop]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - name: Publish verified installers

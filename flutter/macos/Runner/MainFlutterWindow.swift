@@ -52,7 +52,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     channel = FlutterMethodChannel(
-      name: "studio.iey.music.flutter/player",
+      name: "studio.iey.music/player",
       binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { result(nil); return }
@@ -108,7 +108,7 @@ class MainFlutterWindow: NSWindow {
     makeKeyAndOrderFront(nil)
   }
 
-  private let storage = DispatchQueue(label: "studio.iey.music.flutter.queue", qos: .utility)
+  private let storage = DispatchQueue(label: "studio.iey.music.queue", qos: .utility)
 
   private func playbackSession(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     let data = call.arguments as? [String: Any]

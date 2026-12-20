@@ -21,7 +21,7 @@ void main() => runIey(IeyApp(catalog: Catalog(), restore: true, resume: true));
 class _IeyHttp extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context)..userAgent = 'IEY Flutter';
+      super.createHttpClient(context)..userAgent = 'IEY';
 }
 
 void runIey(Widget app) {
@@ -105,7 +105,7 @@ class _AppState extends State<IeyApp> {
             ),
             child: child!,
           ),
-          title: 'IEY Flutter',
+          title: 'IEY',
           debugShowCheckedModeBanner: false,
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           supportedLocales: const [Locale('zh', 'CN')],

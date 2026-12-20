@@ -256,7 +256,7 @@ class _HomeState extends State<Home> {
       player.radio.reset();
       player.clear();
       final owner = session.id;
-      resume?.switchAccount(owner, prefs: widget.prefs).then((restored) {
+      resume?.switchAccount(owner).then((restored) {
         if (restored &&
             mounted &&
             owner == session.id &&

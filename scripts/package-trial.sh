@@ -1,82 +1,81 @@
 #!/bin/sh
-# Builds Flutter on the current desktop OS. On macOS include Android by default.
-# Use --version-only to inspect the next local version without building.
+# Build for the current desktop. On macOS include Android by default.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 dest="$root/dist"
-target=both
-flutter_macos=true
+target=
 show=false
 channel=
 for arg in "$@"; do
     case "$arg" in
         --android|--macos|--linux|--windows)
-            test "$target" = both || { echo "Choose one platform or omit both flags." >&2; exit 2; }
+            test -z "$target" || { echo "Choose one platform." >&2; exit 2; }
             target=${arg#--} ;;
-        --flutter) flutter_macos=true ;;
-        --cmp) flutter_macos=false ;;
         --version-only) show=true ;;
         alpha|beta|rc) channel=$arg ;;
-        *) echo "Usage: $0 [--android|--macos|--linux|--windows] [--flutter|--cmp] [--version-only] [alpha|beta|rc]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--android|--macos|--linux|--windows] [--version-only] [alpha|beta|rc]" >&2; exit 2 ;;
     esac
 done
 case "$(uname -s)" in
-    Darwin) host=macos ;;
-    Linux) host=linux ;;
-    MINGW*|MSYS*) host=windows ;;
-    *) host=unknown ;;
-esac
-if [ "$target" = both ] && [ "$host" != macos ]; then target=$host; fi
-case "$target" in
-    android|macos|both) ;;
-    windows|linux) "$flutter_macos" || { echo "Use Flutter on $target" >&2; exit 2; } ;;
+    Darwin) host=macos; target=${target:-both} ;;
+    Linux) host=linux; target=${target:-linux} ;;
+    MINGW*|MSYS*) host=windows; target=${target:-windows} ;;
     *) echo 'Unsupported host' >&2; exit 2 ;;
 esac
+
 default=$(sed -n 's/^ieyDevelopmentVersion=//p' version.properties)
 prefix=${default%.*}
 if [ -n "$channel" ]; then prefix="${default%%-*}-$channel"; fi
-next=1
-if [ "$prefix" = "${default%.*}" ]; then next=${default##*.}; fi
-for file in "$dest/IEY-$prefix."*-*-*; do
-    [ -f "$file" ] || continue
-    n=${file#"$dest/IEY-$prefix."}
-    n=${n%%-*}
-    case "$n" in ''|*[!0-9]*) continue ;; esac
-    if [ "$n" -ge "$next" ]; then next=$((n + 1)); fi
-done
-# release.yml passes the same run number to Android's shared/version.gradle.kts.
 if [ -n "${IEY_BUILD_NUMBER:-}" ]; then
+    # A single CI run supplies the same product and installer versions to all jobs.
     case "$IEY_BUILD_NUMBER" in
         0*|*[!0-9]*) echo "Invalid IEY_BUILD_NUMBER" >&2; exit 2 ;;
     esac
-    next=$IEY_BUILD_NUMBER
+    version="$prefix.$IEY_BUILD_NUMBER"
+    IEY_INSTALLER_BUILD=$((IEY_BUILD_NUMBER + 1))
+    if [ -n "${IEY_RELEASE_TAG:-}" ]; then
+        test -z "$channel" || { echo 'Stable tags cannot specify a trial channel' >&2; exit 2; }
+        version=${IEY_RELEASE_TAG#v}
+        test "v$version" = "$IEY_RELEASE_TAG" || { echo 'Expected a v-prefixed tag' >&2; exit 2; }
+        printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}$' || {
+            echo 'Use a stable release tag such as v0.1.0' >&2; exit 2
+        }
+    fi
+else
+    test -z "${IEY_RELEASE_TAG:-}" || { echo 'IEY_RELEASE_TAG requires IEY_BUILD_NUMBER' >&2; exit 2; }
+    next=1
+    if [ "$prefix" = "${default%.*}" ]; then next=${default##*.}; fi
+    for file in "$dest/IEY-$prefix."*-*-*; do
+        [ -f "$file" ] || continue
+        n=${file#"$dest/IEY-$prefix."}
+        n=${n%%-*}
+        case "$n" in ''|*[!0-9]*) continue ;; esac
+        if [ "$n" -ge "$next" ]; then next=$((n + 1)); fi
+    done
+    version="$prefix.$next"
+    IEY_INSTALLER_BUILD=$next
 fi
-version="$prefix.$next"
+export IEY_INSTALLER_BUILD
 echo "$version"
 if "$show"; then exit 0; fi
 
-if [ "$target" = linux ] || [ "$target" = windows ]; then
-    test "$target" = "$host" || { echo "Build $target on a $target host" >&2; exit 1; }
-    exec "$root/scripts/package-flutter-$target.sh" "$version" "$dest"
-fi
+case "$target" in
+    android) ;;
+    both|macos)
+        test "$(uname -sm)" = "Darwin arm64" || { echo 'Build macOS on Apple Silicon.' >&2; exit 1; } ;;
+    windows|linux)
+        test "$target" = "$host" || { echo "Build $target on a $target host" >&2; exit 1; }
+        exec "$root/scripts/package-flutter-$target.sh" "$version" "$dest" ;;
+esac
 
-output="$root/app/composeApp/build"
 android_output="$root/android/app/build"
 if [ "$target" != macos ]; then
     store="$HOME/.android/keystores/iey-release.p12"
     test -f "$store" || { echo "Missing $store" >&2; exit 1; }
     code=$(( $(date +%s) / 60 ))
     (cd "$root/android" && ./gradlew "-PieyVersion=$version" -PieyAndroidAbis=arm64-v8a \
-        "-PieyAndroidVersionCode=$code" :app:writeInstallerVersions :app:assembleRelease)
-    test "$(head -n 1 "$android_output/installer-versions.txt")" = "$version"
-fi
-if [ "$target" != android ]; then
-    test "$(uname -sm)" = "Darwin arm64" || { echo 'Use --android outside Apple Silicon.' >&2; exit 1; }
-    if ! "$flutter_macos"; then
-        (cd "$root/app" && ./gradlew "-PieyVersion=$version" :composeApp:writeInstallerVersions :composeApp:packageDmg)
-        test "$(head -n 1 "$output/installer-versions.txt")" = "$version"
-    fi
+        "-PieyAndroidVersionCode=$code" :app:assembleRelease)
 fi
 mkdir -p "$dest"
 stage=$(mktemp -d "$dest/.trial.XXXXXX")
@@ -89,33 +88,7 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM
 if [ "$target" != android ]; then
     dmg="$stage/IEY-$version-macOS-arm64.dmg"
-    if "$flutter_macos"; then
-        "$root/scripts/package-flutter-macos.sh" "$version" "$stage"
-    else
-        native=$(sed -n '2p' "$output/installer-versions.txt")
-        cp "$output/compose/binaries/main/dmg/IEY-$native.dmg" "$dmg"
-        mkdir "$mount"
-        hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$dmg"
-        bundle="$mount/IEY.app"
-        codesign --verify --deep --strict "$bundle"
-        grep -Fx "java-options=-Diey.version=$version" "$bundle/Contents/app/IEY.cfg"
-        # The installer must carry the same app identity as the local build, including
-        # the pinned certificate when local signing is enabled.
-        expected=$(codesign -dr - "$output/compose/binaries/main/app/IEY.app" 2>/dev/null)
-        actual=$(codesign -dr - "$bundle" 2>/dev/null)
-        case "$expected" in
-            '# designated => cdhash '*) ;; # Unconfigured builds have per-binary ad hoc hashes.
-            'designated => '*) test "$actual" = "$expected" || {
-                echo "The DMG changed IEY's signing identity." >&2
-                exit 1
-            } ;;
-            *) echo "Missing IEY signing identity." >&2; exit 1 ;;
-        esac
-        for binary in "$bundle/Contents/MacOS/IEY" "$bundle/Contents/app/resources/libiey_ffi.dylib" "$bundle/Contents/runtime/Contents/Home/lib/server/libjvm.dylib"; do
-            test "$(lipo -archs "$binary")" = arm64
-        done
-        hdiutil detach -quiet "$mount"
-    fi
+    "$root/scripts/package-flutter-macos.sh" "$version" "$stage"
     if [ "$target" = macos ]; then
         mv "$dmg" "$dest/"
         echo "$dest/${dmg##*/}"

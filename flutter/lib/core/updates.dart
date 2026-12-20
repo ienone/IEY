@@ -3,7 +3,7 @@ import 'dart:io';
 
 Future<String?> latestRelease() async {
   final http = HttpClient()
-    ..userAgent = 'IEY Flutter'
+    ..userAgent = 'IEY'
     ..connectionTimeout = const Duration(seconds: 10);
   try {
     final request = await http.getUrl(

@@ -2,7 +2,7 @@
 
 - [iey-core](crates/iey-core/src/) 维护账号、曲库、音质选择、播放队列、双人房轮询和多人房协议。
 - [iey-audio](crates/iey-audio/src/) 负责桌面解码、音频输出和频谱采样。
-- [iey-ffi](crates/iey-ffi/src/) 为 Android 和 CMP 桌面端提供 UniFFI 绑定。
+- [iey-ffi](crates/iey-ffi/src/) 为 Android 提供 UniFFI 绑定。
 - [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求通过 JSON 返回数据或分类错误。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
 
 从 `rust/` 运行以下命令。
@@ -13,7 +13,7 @@ cargo test --locked -p iey-core --test anonymous -- --ignored --nocapture
 ./generate-kotlin.sh
 ```
 
-生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 依赖 JNA（本机验收 5.17.0）和 kotlinx-coroutines-core；可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
+生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1和 kotlinx-coroutines-core；可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
 
 可选的 Kotlin 端到端烟测需要网络和可用的音频设备，以静音实际播放试听流。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行：
 
@@ -34,13 +34,13 @@ cd android
 ./gradlew :app:assembleDebug
 ```
 
-Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :app:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新两端共用的 Kotlin 绑定。
+Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :app:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新 Android 的 Kotlin 绑定。
 
 ## 客户端与 Rust 的职责
 
-Android 和桌面端共用 `iey-core`，通过 `iey-ffi` 和生成的 Kotlin 绑定调用。修改导出接口后在 `rust/` 运行 `./generate-kotlin.sh`，把绑定和调用端一起提交。
+Android 和桌面端共用 `iey-core`。Android 通过 `iey-ffi` 和生成的 Kotlin 绑定调用，Flutter 通过 `iey-flutter` 和 Dart FFI 调用。修改导出接口后在 `rust/` 运行 `./generate-kotlin.sh`，把绑定和调用端一起提交。
 
-| 业务 | Rust | Compose 与平台 |
+| 业务 | Rust | 界面与平台 |
 | --- | --- | --- |
 | 队列 | `Timeline` 管理播放顺序、重复歌曲、随机播放、分页追加、编辑和撤销 | `PlayerState` 保留只读显示快照。拖动只更新跨过的列表分块 |
 | 播放 | `Transport` 处理播放、暂停、定位、切换音源和请求序号。`playback` 与 `stream` 处理曲终、定时、FM、试听、音质和预取 | 运行协程与时钟，驱动桌面音频引擎或 Media3，接收系统媒体指令 |
@@ -50,7 +50,7 @@ Android 和桌面端共用 `iey-core`，通过 `iey-ffi` 和生成的 Kotlin 绑
 
 ### 无界面播放会话
 
-新的客户端可直接使用 `iey_core::player::Player`，对应 UniFFI 对象为 `SessionPlayer`。现有 Compose 客户端分别调用相同的底层 `PlaybackQueue` 和 `PlaybackTransport`，保留已有的列表快照和平台播放器。一个播放会话只需选用一种接入方式。
+新的客户端可直接使用 `iey_core::player::Player`，对应 UniFFI 对象为 `SessionPlayer`。Android 客户端调用相同的底层 `PlaybackQueue` 和 `PlaybackTransport`，保留已有的列表快照和平台播放器。一个播放会话只需选用一种接入方式。
 
 1. 用 `start` 打开曲目列表，或把 `SessionFiles.load` 读出的检查点传给 `load`。恢复后默认暂停。队列行的 key 对应一次出现，同一首歌可有多个 key。
 2. `command`、`select` 和 `step` 返回播放事件。客户端按 `revision` 区分更新，用 `selection` 标识本次解码。重新选择同一首歌也会更新标识。解码回调带原标识调用 `sample` 或 `finish`，过期结果会被丢弃。
@@ -64,13 +64,13 @@ JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入
 
 ### 离线回归
 
-从仓库根目录运行。第一条命令只用 Rust，在临时目录验证旧文件恢复、队列编辑、曲终切换、一起听校准和重启恢复。桌面端 `CoreMigrationTest` 另测 Kotlin 和 Rust 双向读写以及原生绑定。
+从仓库根目录运行。第一条命令只用 Rust，在临时目录验证旧文件恢复、队列编辑、曲终切换、一起听校准和重启恢复。Android 的 `CoreMigrationTest` 另测 Kotlin 和 Rust 双向读写以及原生绑定。
 
 ```sh
 (cd rust && cargo test --offline --locked -p iey-core --test session)
 (cd rust && cargo test --offline --locked --workspace)
-(cd app && ./gradlew --offline :composeApp:desktopTest)
-(cd android && ./gradlew --offline -PieyAndroidAbis=arm64-v8a :app:compileDebugKotlin)
+(cd android && ./gradlew --offline -PieyAndroidAbis=arm64-v8a :app:testProfileUnitTest :app:compileDebugKotlin)
+(cd flutter && flutter test --no-pub)
 ```
 
 ## Kotlin 接口
@@ -93,13 +93,3 @@ UniFFI 对象用 Kotlin `use` / `close()` 管理。`exportCredentials()` 返回�
 ## miniaudio 来源
 
 `crates/iey-audio/vendor/miniaudio.h` 原样来自 `https://github.com/mackron/miniaudio`，2026-11-30 核对官方 `master` 与标签 `0.11.26` 均为 `877ea4a7c2601c7b0f2a44e83dfac42e6470fea6`。SHA-256：`6b376c7fbb1352ba1e0e432ab66069b335ea9405e45cb6c30b97ef0f3c9c3e0e`。`cc` 静态编译 `ma_shim.c`，不需要分发独立 miniaudio 动态库。
-
-## Phase 2 文件清单
-
-| 目录（相对于 `rust/`） | 新增或修改文件 |
-| --- | --- |
-| 根目录 | `Cargo.toml`、`Cargo.lock`、`.gitignore`、`generate-kotlin.sh`、`README.md` |
-| `crates/iey-core/` | `src/catalog.rs`、`src/session.rs`、`src/lib.rs`、`tests/anonymous.rs` |
-| `crates/iey-audio/`（新增） | `Cargo.toml`、`build.rs`、`ma_shim.c`、`vendor/miniaudio.h`、`src/lib.rs`、`src/source.rs`、`src/decoder.rs`、`src/native.rs`、`src/worker.rs`、`src/render.rs`、`src/tests.rs` |
-| `crates/iey-ffi/`（新增） | `Cargo.toml`、`uniffi.toml`、`src/lib.rs`、`src/models.rs`、`src/bin/uniffi-bindgen.rs`、`tests/kotlin/BindingSmoke.kt` |
-| `bindings/kotlin/`（生成） | `studio/iey/bindings/iey_ffi.kt` |

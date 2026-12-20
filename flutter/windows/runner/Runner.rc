@@ -94,12 +94,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "studio.iey" "\0"
-            VALUE "FileDescription", "IEY Flutter" "\0"
+            VALUE "FileDescription", "IEY" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "iey_flutter" "\0"
+            VALUE "InternalName", "IEY" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 studio.iey. All rights reserved." "\0"
-            VALUE "OriginalFilename", "iey_flutter.exe" "\0"
-            VALUE "ProductName", "IEY Flutter" "\0"
+            VALUE "OriginalFilename", "IEY.exe" "\0"
+            VALUE "ProductName", "IEY" "\0"
             VALUE "ProductVersion", IEY_PRODUCT_VERSION "\0"
         END
     END

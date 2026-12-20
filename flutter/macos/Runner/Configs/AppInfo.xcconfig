@@ -1,5 +1,5 @@
 #include "../../../../version.properties"
 
-PRODUCT_NAME = IEY Flutter
-PRODUCT_BUNDLE_IDENTIFIER = studio.iey.music.flutter
+PRODUCT_NAME = IEY
+PRODUCT_BUNDLE_IDENTIFIER = studio.iey.music
 PRODUCT_COPYRIGHT = Copyright © 2026 studio.iey. All rights reserved.

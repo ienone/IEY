@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
@@ -51,27 +50,6 @@ class Preferences extends ChangeNotifier {
       statistics.value++;
       _persist();
     });
-  }
-
-  Future<Json?> importPlayback(int id) async {
-    if (!persistent || own('imported') == true) return null;
-    final file = File('${await _platform.directory}/import-$id.json');
-    try {
-      if (!await file.exists()) return null;
-      final snapshot = jsonDecode(await file.readAsString()) as Json;
-      if (_closed || id != owner) return null;
-      if (recent.isEmpty) data['${_prefix}recent'] = snapshot['recent'];
-      data['${_prefix}days'] = {
-        ...snapshot['days'] as Json,
-        ...?own('days') as Json?,
-      };
-      save('imported', true);
-      return snapshot;
-    } on FileSystemException {
-      return null;
-    } on FormatException {
-      return null;
-    }
   }
 
   bool _closed = false;
@@ -170,7 +148,7 @@ class Preferences extends ChangeNotifier {
   void pin(int id) =>
       save('pins', pins.contains(id) ? ([...pins]..remove(id)) : [id, ...pins]);
   List<Json> get recent => (own('recent') as List? ?? []).cast<Json>();
-  // CMP orders both sources by time. Prefer local metadata on a tie
+  // Merge both sources by time. Prefer local metadata on a tie
   // and preserve the service's order when timestamps are missing.
   List<Track> mergedRecent(List<Json> remote) => history(remote).songs;
 

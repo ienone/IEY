@@ -10,7 +10,7 @@ MediaControls systemMediaControls() =>
 
 /// macOS MPRemoteCommandCenter and Windows SMTC share this channel.
 class ChannelMediaControls implements MediaControls {
-  static const _channel = MethodChannel('studio.iey.music.flutter/player');
+  static const _channel = MethodChannel('studio.iey.music/player');
 
   @override
   void listen(MediaHandler? handler) {

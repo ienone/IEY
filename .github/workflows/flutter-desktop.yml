@@ -76,10 +76,11 @@ jobs:
             if (!$env:WIX) { throw 'WiX 3 is required to build the MSI' }
             Join-Path $env:WIX 'bin' | Out-File -FilePath $env:GITHUB_PATH -Append
           }
-      - name: Package the Flutter desktop client
+      - name: Package the desktop client
         id: package
         env:
           IEY_BUILD_NUMBER: ${{ inputs.build_number || '' }}
+          IEY_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           version=$(./scripts/package-trial.sh --${{ matrix.target }} --version-only)
           ./scripts/package-trial.sh --${{ matrix.target }}

@@ -98,7 +98,7 @@ class MprisPlayer extends DBusObject {
     'CanRaise': const DBusBoolean(false),
     'HasTrackList': const DBusBoolean(false),
     'Identity': const DBusString('IEY'),
-    'DesktopEntry': const DBusString('studio.iey.music.flutter'),
+    'DesktopEntry': const DBusString('studio.iey.music'),
     'SupportedUriSchemes': DBusArray.string([]),
     'SupportedMimeTypes': DBusArray.string([]),
   };
