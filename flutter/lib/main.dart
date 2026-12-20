@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show HttpClient, HttpOverrides, SecurityContext;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart'
     show LicenseEntryWithLineBreaks, LicenseRegistry;
@@ -303,6 +304,12 @@ class _HomeState extends State<Home> {
     multi.addListener(roomChanged);
     if (widget.restore) {
       lifecycle = AppLifecycleListener(
+        onExitRequested: () async {
+          // As in PlayerState.savePlaybackOnExit, capture the live position
+          // between periodic checkpoints before the engine shuts down.
+          await resume?.flush();
+          return AppExitResponse.exit;
+        },
         onResume: followCalendar,
         onShow: () {
           visible = true;

@@ -95,6 +95,7 @@ class Resume {
   }
 
   Future<void> flush() async {
+    _pending?.cancel();
     final owner = _owner;
     if (owner == null || player.busy) return;
     final queue = player.queue;
