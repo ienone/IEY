@@ -163,22 +163,16 @@ class _HomeState extends State<Home> {
     player.onPlayed = widget.prefs.record;
     player.listened = (delta) =>
         widget.prefs.listened(delta, songId: player.track?.id);
-    player.onFinish = (song, seconds) {
-      if (widget.prefs.get('sync') == true &&
-          session.id != null &&
-          !player.trial &&
-          seconds > 0 &&
-          song.id != null) {
-        session
-            .change('report', {
-              'id': song.id,
-              'seconds': seconds,
-              'source': player.source?.kind == 'playlist'
-                  ? player.source!.args['id']
-                  : null,
-            })
-            .catchError((Object _) => null);
-      }
+    player.syncListening = () => widget.prefs.get('sync') == true;
+    player.onReport = (report) {
+      if (session.id != report.owner) return;
+      session
+          .change('report', {
+            'id': report.song,
+            'seconds': report.seconds,
+            'source': report.source,
+          })
+          .catchError((Object _) => null);
     };
     session.addListener(sessionChanged);
     multi.addListener(roomChanged);
@@ -257,6 +251,7 @@ class _HomeState extends State<Home> {
       discussion?.dispose();
       discussion = null;
       displayedUser = session.id;
+      player.listenerId = session.id;
       widget.prefs.owner = session.id;
       if (session.id != null) {
         mail = Mailbox(session, widget.prefs, visible);

@@ -3,12 +3,16 @@ import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
-import 'account.dart' show Session, library, tracks;
+import 'account.dart' show library, tracks;
+import 'audio_output.dart';
 import 'catalog.dart';
 import 'lyrics.dart';
 import 'native.dart';
+import 'personal_radio.dart';
 import 'timeline.dart';
 
+export 'audio_output.dart' show AudioFormat;
+export 'personal_radio.dart' show PersonalRadio;
 export 'timeline.dart' show PlaySource;
 
 typedef Clock = ({int position, int duration});
@@ -16,7 +20,8 @@ typedef Clock = ({int position, int duration});
 class Player extends ChangeNotifier {
   final clock = ValueNotifier<Clock>((position: 0, duration: 0));
   final order = PlaybackQueue();
-  Player() {
+  final AudioOutput _output;
+  Player({AudioOutput? output}) : _output = output ?? AudioOutput() {
     radio = PersonalRadio(this);
   }
   late final PersonalRadio radio;
@@ -32,14 +37,10 @@ class Player extends ChangeNotifier {
   bool get canScrub =>
       !_busy && track != null && clock.value.duration > 0 && roomSelect == null;
   String? error;
-  Json format = {};
-  bool get trial => format['end'] != null;
-  int get _origin => format['origin'] ?? 0;
-  int _seekTarget(int absolute) =>
-      absolute
-          .clamp(format['start'] ?? 0, format['end'] ?? 0x7fffffffffffffff)
-          .toInt() -
-      _origin;
+  AudioFormat format = const AudioFormat();
+  bool get trial => format.trial;
+  int _seekTarget(int absolute, {bool loading = false}) => format
+      .decoderPosition(absolute, _output.sample?.duration, loading: loading);
 
   double volume = .65;
   String quality = 'standard';
@@ -131,22 +132,15 @@ class Player extends ChangeNotifier {
 
   Future<String?> setQuality(String value) async {
     preferQuality(value);
-    if (busy || !_ready || track?.id == null || format['quality'] == value) {
+    if (busy || !_ready || track?.id == null || format.quality == value) {
       return null;
     }
     final running = playing;
     String? note;
     await _run((revision) async {
-      final response = await send({
-        'op': 'load',
-        'id': track!.id,
-        'quality': value,
-        'previous': format['quality'],
-        'trial': trial,
-      });
+      final next = await _output.changeQuality(track!.id!, value, format);
       if (revision != _revision) return;
-      final next = response as Json;
-      if (next['kept'] case String reason) {
+      if (next.kept case final reason?) {
         note = switch (reason) {
           'network' => '切换音质失败，继续使用当前音质',
           'full' => '该音质仅支持试听，已保留完整版',
@@ -155,26 +149,26 @@ class Player extends ChangeNotifier {
         return;
       }
       final target = clock.value.position;
-      format = next;
-      setOutputVolume(volume);
-      setEqualizer(bands, balance);
-      final ms = _seekTarget(target);
-      if (ms > 0) await send({'op': 'seek', 'ms': ms});
-      if (running && revision == _revision) await send({'op': 'play'});
+      await _start(next.format, revision, target, running);
     });
     return note ?? error;
   }
 
   void sleep(int minutes) {
-    sleepAfterSong = false;
+    _stopAfter = null;
     _sleep?.cancel();
+    _sleep = null;
     stopAt = minutes == 0
         ? null
         : DateTime.now().add(Duration(minutes: minutes));
     if (minutes > 0) {
       _sleep = Timer(Duration(minutes: minutes), () async {
+        final timer = _sleep;
         stopAt = null;
+        notifyListeners();
         await _pending;
+        if (timer != _sleep) return;
+        _sleep = null;
         if (_playing) await toggle();
       });
     }
@@ -183,7 +177,7 @@ class Player extends ChangeNotifier {
 
   Future<void> applyEq() async {
     notifyListeners();
-    if (_ready) setEqualizer(bands, balance);
+    if (_ready) _output.equalizer(bands, balance);
   }
 
   Future<void> cycle() async => changeMode((mode + 1) % 4);
@@ -323,18 +317,20 @@ class Player extends ChangeNotifier {
     ++_revision;
     _ticker?.cancel();
     _sleep?.cancel();
+    _sleep = null;
     stopAt = null;
     lyrics.clear();
     order.clear();
 
     _refill = null;
-    format = {};
-    sleepAfterSong = false;
+    format = const AudioFormat();
+    _stopAfter = null;
+    _stopped = null;
 
     _playing = _ready = _busy = false;
     _pending = _pending
         .then((_) async {
-          if (readClock()?.playing == true) await send({'op': 'pause'});
+          if (_output.sample?.playing == true) await _output.pause();
         })
         .catchError((Object _) {});
     notifyListeners();
@@ -346,14 +342,19 @@ class Player extends ChangeNotifier {
   int selection = 0;
   ValueChanged<Track>? onPlayed;
   ValueChanged<int>? listened;
-  void Function(Track, int)? onFinish;
-  int _heard = 0;
-  int? _previous;
+  int? listenerId;
+  bool Function()? syncListening;
+  ValueChanged<ListenReport>? onReport;
+  bool _jumped = false;
   bool _recorded = false;
-  bool sleepAfterSong = false;
+  Track? _stopAfter;
+  TransportAction? _stopped;
+  bool get sleepAfterSong => _stopAfter != null;
   void afterSong() {
-    sleep(0);
-    sleepAfterSong = true;
+    _sleep?.cancel();
+    _sleep = null;
+    stopAt = null;
+    _stopAfter = track;
     notifyListeners();
   }
 
@@ -364,23 +365,28 @@ class Player extends ChangeNotifier {
   void roomChanged() => notifyListeners();
   void _advance() {
     _ticker?.cancel();
-    if (track case final song?) onFinish?.call(song, _heard ~/ 1000);
-    _heard = 0;
-    if (sleepAfterSong ||
-        (mode == 3 && index == queue.length - 1 && roomEnded == null)) {
-      sleepAfterSong = false;
-      _playing = _ready = false;
-      _ticker?.cancel();
-      clock.value = (position: 0, duration: clock.value.duration);
-      notifyListeners();
-      return;
-    }
-    if (roomEnded != null) {
-      _playing = false;
-      roomEnded!();
-      notifyListeners();
-    } else {
-      unawaited(step(mode == 1 && source?.kind != 'fm' ? 0 : 1));
+    final end = order.finish(
+      selection: selection,
+      owner: listenerId,
+      sync: syncListening?.call() ?? false,
+      trial: trial,
+      afterSong: sleepAfterSong,
+      room: roomEnded != null,
+    );
+    if (end.report case final report?) onReport?.call(report);
+    _playing = _ready = false;
+    switch (end.action) {
+      case TransportAction.stopTimer || TransportAction.stop:
+        _stopped = end.action;
+        _stopAfter = null;
+        notifyListeners();
+      case TransportAction.followRoom:
+        roomEnded?.call();
+        notifyListeners();
+      case TransportAction.replay:
+        unawaited(step(0));
+      case TransportAction.refillRadio || TransportAction.next:
+        unawaited(step(1));
     }
   }
 
@@ -406,7 +412,14 @@ class Player extends ChangeNotifier {
       } catch (e) {
         if (revision != _revision) return;
         error = e is MusicError ? e.message : '播放失败，请重试';
-        _playing = _ready = false;
+        // A rejected seek leaves the decoder running. Recover only the
+        // stream for this selection, never a previous track after load fails.
+        final sample = _ready ? _output.sample : null;
+        if (sample == null || sample.failed) {
+          _playing = _ready = false;
+        } else if (_sample(sample)) {
+          _advance();
+        }
       } finally {
         if (revision == _revision) {
           _busy = false;
@@ -422,31 +435,32 @@ class Player extends ChangeNotifier {
     });
   }
 
-  bool _sample() {
-    final state = readClock();
+  bool _sample([PlaybackSample? snapshot]) {
+    final state = snapshot ?? _output.sample;
     if (state == null) return false;
     if (state.failed) throw const MusicError('音频解码失败，请重新播放');
     _playing = state.playing;
-    final current = state.position + _origin;
-    if (_previous case final last?) {
-      final delta = current - last;
-      if (delta > 0 && delta <= 2000) {
-        _heard += delta;
-        listened?.call(delta);
-      }
-    }
-    _previous = _playing ? current : null;
+    final current = state.position + format.origin;
+    final delta = order.sample(
+      selection,
+      listenerId,
+      current,
+      _playing,
+      _jumped,
+    );
+    _jumped = false;
+    if (delta > 0) listened?.call(delta);
     if (_playing && !_recorded) {
       _recorded = true;
       onPlayed?.call(track!);
     }
     clock.value = (
-      position: trial ? current.clamp(0, format['end']).toInt() : current,
+      position: trial ? current.clamp(0, format.end!).toInt() : current,
       duration: trial
-          ? (track!.duration > format['end'] ? track!.duration : format['end'])
+          ? (track!.duration > format.end! ? track!.duration : format.end!)
           : (state.duration ?? track!.duration),
     );
-    if (trial && current >= format['end']) {
+    if (trial && current >= format.end!) {
       if (_playing) _pendingPause();
       return true;
     }
@@ -458,7 +472,7 @@ class Player extends ChangeNotifier {
     _ticker?.cancel();
     _pending = _pending.then((_) async {
       try {
-        await send({'op': 'pause'});
+        await _output.pause();
       } on MusicError catch (e) {
         error = e.message;
       }
@@ -498,8 +512,8 @@ class Player extends ChangeNotifier {
   }) {
     if (!remote && roomSelect != null) return roomSelect!(rows[slot]);
     _recorded = false;
-    _heard = 0;
-    _previous = null;
+    _jumped = false;
+    _stopped = null;
     selection++;
     if (!identical(rows, queue)) {
       if (remote) order.mode = 0;
@@ -508,27 +522,20 @@ class Player extends ChangeNotifier {
       order.select(slot);
     }
     final song = track!;
-    format = {};
+    if (_stopAfter case final previous? when !_same(previous, song)) {
+      _stopAfter = null;
+    }
+    format = const AudioFormat();
     _ready = _playing = false;
     // Keep the requested position visible until the decoder takes over.
     // A cold resume passes the saved position. New selections start at zero.
     clock.value = (position: start, duration: song.duration);
     return _run((revision) async {
-      if (readClock()?.playing == true) await send({'op': 'pause'});
+      if (_output.sample?.playing == true) await _output.pause();
       if (revision != _revision) return;
-      final response = await send(
-        song.path == null
-            ? {'op': 'load', 'id': song.id, 'quality': quality}
-            : {'op': 'file', 'path': song.path},
-      );
+      final response = await _output.load(song, quality);
       if (revision != _revision) return;
-      format = response as Json? ?? {};
-      setOutputVolume(volume);
-      setEqualizer(bands, balance);
-      _ready = true;
-      final initial = _seekTarget(start);
-      if (initial > 0) await send({'op': 'seek', 'ms': initial});
-      if (play && revision == _revision) await send({'op': 'play'});
+      await _start(response, revision, start, play);
       if (revision == _revision &&
           source?.kind == 'fm' &&
           index >= queue.length - 2 &&
@@ -536,6 +543,22 @@ class Player extends ChangeNotifier {
         _refill = _more(false);
       }
     }, command: remote ? null : 'GOTO');
+  }
+
+  Future<void> _start(
+    AudioFormat next,
+    int revision,
+    int position,
+    bool play,
+  ) async {
+    format = next;
+    _output.volume(volume);
+    _output.equalizer(bands, balance);
+    _ready = true;
+    _jumped = true;
+    final target = _seekTarget(position, loading: true);
+    if (target > 0) await _output.seek(target);
+    if (play && revision == _revision) await _output.play();
   }
 
   Future<void>? _refill;
@@ -605,34 +628,39 @@ class Player extends ChangeNotifier {
   Future<void> toggle({bool localRoomControl = false}) async {
     if (!localRoomControl && roomToggle != null) return roomToggle!();
     if (busy || track == null) return;
+    if (_stopped case final reason?) {
+      final next = order.restart(reason == TransportAction.stopTimer);
+      return next == TransportAction.replay ? select(queue, index) : step(1);
+    }
     if (!_ready) return select(queue, index, start: clock.value.position);
-    await _run((_) async {
-      await send({'op': playing ? 'pause' : 'play'});
-    }, command: playing ? 'PAUSE' : 'PLAY');
+    await _run(
+      (_) => playing ? _output.pause() : _output.play(),
+      command: playing ? 'PAUSE' : 'PLAY',
+    );
   }
 
   Future<void> align(int ms, bool play) => _run((revision) async {
     if ((clock.value.position - ms).abs() > 600) {
-      await send({'op': 'seek', 'ms': _seekTarget(ms)});
+      _jumped = true;
+      await _output.seek(_seekTarget(ms));
     }
     if (revision == _revision && playing != play) {
-      await send({'op': play ? 'play' : 'pause'});
+      await (play ? _output.play() : _output.pause());
     }
   });
 
   Future<void> seek(int ms) async {
     if (roomSelect != null) return;
     if (!_ready && canScrub) {
+      _stopped = null;
       final length = clock.value.duration;
       clock.value = (position: ms.clamp(0, length), duration: length);
       notifyListeners();
       return;
     }
     if (canSeek) {
-      _previous = null;
-      await _run((_) async {
-        await send({'op': 'seek', 'ms': _seekTarget(ms)});
-      }, command: 'PROGRESS');
+      _jumped = true;
+      await _run((_) => _output.seek(_seekTarget(ms)), command: 'PROGRESS');
     }
   }
 
@@ -641,7 +669,7 @@ class Player extends ChangeNotifier {
     notifyListeners();
     if (!_ready) return;
     try {
-      setOutputVolume(level);
+      _output.volume(level);
     } on MusicError catch (e) {
       if (_ready) {
         error = e.message;
@@ -656,185 +684,11 @@ class Player extends ChangeNotifier {
     _ready = false;
     _ticker?.cancel();
     _sleep?.cancel();
+    _sleep = null;
     lyrics.clear();
     order.clear();
     radio.dispose();
     clock.dispose();
-    super.dispose();
-  }
-}
-
-/// Keep the selected station and the pending songs when Home leaves the tree.
-/// Rust owns filtering of repeats and discarded tracks for both entry and refill.
-class PersonalRadio extends ChangeNotifier {
-  PersonalRadio(this.player) {
-    player.addListener(_follow);
-    _follow();
-  }
-  final Player player;
-  final discarded = <int>{};
-  bool loading = false;
-  String? error;
-  String mode = 'default';
-  int _generation = 0;
-  List<Track> _batch = const [];
-  int _index = 0;
-  Track? get song => _batch.elementAtOrNull(_index);
-  bool get active => player.source?.kind == 'fm' && player.track != null;
-  PlaySource get source => PlaySource('fm', '私人 FM', {'mode': mode});
-
-  void _follow() {
-    if (!active) return;
-    mode = player.source!.args['mode'] ?? 'default';
-    _batch = player.queue;
-    _index = player.index;
-    error = null;
-  }
-
-  void reset() {
-    _generation++;
-    discarded.clear();
-    _batch = const [];
-    _index = 0;
-    mode = 'default';
-    loading = false;
-    error = null;
-  }
-
-  Future<List<Track>> next({
-    required String mode,
-    int? current,
-    List<Track> played = const [],
-    bool fallback = false,
-  }) async => tracks(
-    await library('radio_more', {
-      'mode': mode,
-      'current_id': current,
-      'discarded': discarded.toList(),
-      'played': played.map((t) => t.id).whereType<int>().toList(),
-      'fallback': fallback,
-    }),
-  );
-
-  Future<void> prepare({String? station}) async {
-    if (loading || (station == null && song != null) || station == mode) return;
-    final generation = _generation, selection = player.selection;
-    loading = true;
-    error = null;
-    if (hasListeners) notifyListeners();
-    try {
-      final fresh = await next(mode: station ?? mode);
-      if (generation != _generation ||
-          (station != null || active) && selection != player.selection) {
-        return;
-      }
-      if (fresh.isEmpty) {
-        error = station == null ? '暂无 FM 曲目' : '这个模式暂时没有推荐';
-        return;
-      }
-      if (station != null) mode = station;
-      _batch = fresh;
-      _index = 0;
-      if (active && station != null) {
-        await player.fromSource(source, fresh, at: 0);
-      }
-    } catch (_) {
-      if (generation == _generation) {
-        error = station == null ? '私人 FM 加载失败' : '暂时无法切换 FM 模式';
-      }
-    } finally {
-      if (generation == _generation) {
-        loading = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  Future<void> toggle() async {
-    if (active) return player.toggle();
-    final before = player.selection;
-    await prepare();
-    if (player.selection == before && song != null) {
-      await player.fromSource(source, _batch, at: _index);
-    }
-  }
-
-  Future<void> advance(Session session, {bool discard = false}) async {
-    final current = song?.id;
-    if (loading || current == null || player.roomSelect != null) return;
-    final generation = _generation, selection = player.selection;
-    bool valid() => generation == _generation && selection == player.selection;
-    loading = true;
-    error = null;
-    notifyListeners();
-    try {
-      if (discard) {
-        await session.change('trash', {
-          'id': current,
-          'seconds': active ? player.clock.value.position ~/ 1000 : 0,
-        });
-        if (generation != _generation) return;
-        discarded.add(current);
-      }
-      if (!valid()) return;
-      if (active) {
-        if (discard) {
-          await player.discard(current);
-          if (valid() && player.track?.id == current) {
-            player.clear();
-            _batch = const [];
-            error = '暂时没有新的 FM 推荐';
-          }
-        } else {
-          await player.step(1);
-        }
-        return;
-      }
-      final played = _batch
-          .take(_index + 1)
-          .where((s) => !discarded.contains(s.id))
-          .toList();
-      var pending = _batch
-          .skip(_index + 1)
-          .where((s) => !discarded.contains(s.id))
-          .toList();
-      if (discard) {
-        _batch = pending;
-        _index = 0;
-      }
-      if (pending.isEmpty) {
-        pending = await next(
-          mode: mode,
-          current: current,
-          played: played,
-          fallback: true,
-        );
-        if (!valid()) return;
-        if (pending.isEmpty) {
-          error = '暂时没有新的 FM 推荐';
-          return;
-        }
-      }
-      final ids = pending.map((s) => s.id).toSet();
-      played.removeWhere((s) => ids.contains(s.id));
-      final past = played.length <= 30
-          ? played
-          : played.sublist(played.length - 30);
-      _batch = [...past, ...pending];
-      _index = past.length;
-      await player.fromSource(source, _batch, at: _index);
-    } finally {
-      if (generation == _generation) {
-        loading = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _generation++;
-    player.removeListener(_follow);
     super.dispose();
   }
 }

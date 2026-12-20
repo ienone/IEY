@@ -196,6 +196,12 @@ impl Timeline {
         self.radio = false;
         Some(self.order())
     }
+    pub fn mode(&self) -> PlaybackMode {
+        self.mode
+    }
+    pub fn is_radio(&self) -> bool {
+        self.radio
+    }
     pub fn has_next(&self) -> bool {
         if self.radio || self.mode == PlaybackMode::InOrder {
             (self.slot + 1) < self.rows.len() as i32

@@ -15,12 +15,12 @@ String? audioSize(int? bytes) {
   return '$decimal ${mb ? 'MB' : 'kB'}';
 }
 
-Map<String, String> audioDetails(Map<String, dynamic> format) => {
-  if (format['codec'] case final String value when value.trim().isNotEmpty)
+Map<String, String> audioDetails(AudioFormat format) => {
+  if (format.codec case final String value when value.trim().isNotEmpty)
     '编码': value,
-  if (format['hz'] case int n when n > 0)
+  if (format.hz case int n when n > 0)
     '采样率': '${(n / 1000).toString().replaceFirst(RegExp(r'\.0$'), '')} kHz',
-  if (format['bps'] case int n when n > 0) '码率': '${(n / 1000).round()} kbps',
+  if (format.bps case int n when n > 0) '码率': '${(n / 1000).round()} kbps',
 };
 
 class QualityMenu extends StatefulWidget {
@@ -68,9 +68,9 @@ class _QualityState extends State<QualityMenu> {
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
     final p = widget.player, current = widget.current;
-    final format = current ? p.format : const <String, dynamic>{};
-    final active = current ? format['quality'] : p.quality;
-    final size = audioSize(format['bytes']);
+    final format = current ? p.format : const AudioFormat();
+    final active = current ? format.quality : p.quality;
+    final size = audioSize(format.bytes);
     final details = audioDetails(format);
     final small = t.textTheme.bodySmall?.copyWith(color: c.onSurfaceVariant);
     final status = widget.song.path != null

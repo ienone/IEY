@@ -267,10 +267,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
     Widget row(int i) {
       final cue = widget.cues[i];
       final seek = math.max(0, cue.start - offset);
-      final playable =
-          player.canScrub &&
-          (!player.trial ||
-              seek >= (trial['start'] ?? 0) && seek <= trial['end']);
+      final playable = player.canScrub && trial.contains(seek);
       void excerpt() =>
           copyLines(context, panel.track, widget.cues, i, player.translations);
       final canCopy = cue.gap == null;

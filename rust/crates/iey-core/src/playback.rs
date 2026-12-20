@@ -10,7 +10,8 @@ pub enum PlaybackMode {
     Shuffle,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum TransportAction {
     StopTimer,
     FollowRoom,
@@ -33,10 +34,12 @@ pub struct TrackEnd {
     pub mode: PlaybackMode,
     pub has_next: bool,
 }
+#[derive(serde::Serialize)]
 pub struct Completion {
     pub action: TransportAction,
     pub report: Option<Report>,
 }
+#[derive(serde::Serialize)]
 pub struct Report {
     pub owner: u64,
     pub song: u64,

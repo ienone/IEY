@@ -117,6 +117,18 @@ PlaybackSample? readClock() {
   );
 }
 
+@Native<Uint32 Function(Int64, Int32, Uint64, Int64, Bool, Bool)>(
+  symbol: 'iey_heard',
+)
+external int heardSample(
+  int session,
+  int selection,
+  int owner,
+  int position,
+  bool playing,
+  bool jumped,
+);
+
 // Timeline mutations have no I/O. Publish their result before the next UI event.
 Object? timeline(int session, String kind, [Json fields = const {}]) =>
     _invoke({

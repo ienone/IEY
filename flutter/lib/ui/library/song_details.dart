@@ -117,7 +117,7 @@ class _SongDetailsState extends State<SongDetails> {
     final playing =
         current != null &&
         (song.id == null ? song.path == current.path : song.id == current.id);
-    final format = playing ? w.player.format : const <String, dynamic>{};
+    final format = playing ? w.player.format : const AudioFormat();
     final facts = sections['metadata'] as Json?;
     List<Json> list(String kind) =>
         (sections[kind] as List?)?.cast<Json>() ?? const [];
@@ -136,7 +136,7 @@ class _SongDetailsState extends State<SongDetails> {
     final latest = localTime > (lastPlayed ?? 0) ? localTime : lastPlayed;
     final c = t.colorScheme;
     final quality = qualities.entries
-        .where((e) => e.key == format['quality'])
+        .where((e) => e.key == format.quality)
         .firstOrNull;
     String date(int ms) => dateKey(DateTime.fromMillisecondsSinceEpoch(ms));
     Widget heading(String title, [String? more]) {
@@ -273,10 +273,10 @@ class _SongDetailsState extends State<SongDetails> {
             (item['title'] == '发行时间' ? '发行日期' : item['title']):
                 (item['values'] as List).join(' / '),
         }, more: list('info').isEmpty ? null : 'info'),
-        if (format.isNotEmpty)
+        if (playing && song.path == null)
           ...group('音频信息', {
             ...audioDetails(format),
-            '大小': ?audioSize(format['bytes']),
+            '大小': ?audioSize(format.bytes),
           }, lead: quality == null ? null : QualityLabel(quality)),
         ...group('我的播放统计', {
           if (plays != null) '云端播放': '$plays 次',

@@ -37,6 +37,11 @@ class PlaySource {
       PlaySource(data['kind'], data['title'], data['args'], data['filter']);
 }
 
+enum TransportAction { stopTimer, followRoom, replay, stop, refillRadio, next }
+
+typedef ListenReport = ({int owner, int song, int? source, int seconds});
+typedef Completion = ({TransportAction action, ListenReport? report});
+
 class _Row {
   const _Row(this.key, this.track, this.sourceIndex);
   final int key, sourceIndex;
@@ -162,6 +167,51 @@ class PlaybackQueue {
     if (target >= 0) slot = target;
     return target;
   }
+
+  int sample(
+    int selection,
+    int? owner,
+    int position,
+    bool playing,
+    bool jumped,
+  ) => heardSample(_session, selection, owner ?? 0, position, playing, jumped);
+
+  Completion finish({
+    required int selection,
+    required int? owner,
+    required bool sync,
+    required bool trial,
+    required bool afterSong,
+    required bool room,
+  }) {
+    final origin = source;
+    final data = _call('finish', {
+      'selection': selection,
+      'owner': owner,
+      'sync': sync,
+      'trial': trial,
+      'after_song': afterSong,
+      'room': room,
+      if (origin != null && origin.args['id'] is int)
+        'source': '${origin.kind}/${origin.args['id']}',
+    }) as Json;
+    final report = data['report'] as Json?;
+    return (
+      action: TransportAction.values.byName(data['action'] as String),
+      report: report == null
+          ? null
+          : (
+              owner: report['owner'] as int,
+              song: report['song'] as int,
+              source: report['source'] as int?,
+              seconds: report['seconds'] as int,
+            ),
+    );
+  }
+
+  TransportAction restart(bool afterSong) => TransportAction.values.byName(
+    _call('restart', {'after_song': afterSong}) as String,
+  );
 
   void append(List<Track> tracks) {
     final batch = [

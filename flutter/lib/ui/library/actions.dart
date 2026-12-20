@@ -452,9 +452,7 @@ class _MenuState extends State<_Menu> {
                   dimension: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(
-                  qualities[current ? p.format['quality'] : p.quality] ?? '',
-                ),
+              : Text(qualities[current ? p.format.quality : p.quality] ?? ''),
         ),
       if (song.path != null && w.local.any(same))
         item('从本地音乐移除', Glyph.close, () async {

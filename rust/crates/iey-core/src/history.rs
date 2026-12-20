@@ -9,17 +9,28 @@ impl HeardTime {
     pub fn discontinuity(&mut self) {
         self.previous = None;
     }
-    pub fn sample(&mut self, version: i32, owner: Option<u64>, position: i64, playing: bool) {
+    /// The returned milliseconds are also used for per-day listening statistics.
+    pub fn sample(
+        &mut self,
+        version: i32,
+        owner: Option<u64>,
+        position: i64,
+        playing: bool,
+    ) -> u32 {
         if self.key != (version, owner) {
             *self = Self {
                 key: (version, owner),
                 ..Self::default()
             };
         }
-        if let Some(delta @ 1..=2000) = self.previous.and_then(|last| position.checked_sub(last)) {
-            self.total_ms += delta as u64;
-        }
+        let delta = self
+            .previous
+            .and_then(|last| position.checked_sub(last))
+            .filter(|delta| (1..=2000).contains(delta))
+            .unwrap_or_default();
+        self.total_ms += delta as u64;
         self.previous = playing.then_some(position);
+        delta as u32
     }
     pub fn finish(&mut self, version: i32, owner: Option<u64>) -> u32 {
         let old = std::mem::take(self);

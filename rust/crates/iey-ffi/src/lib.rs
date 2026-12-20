@@ -419,7 +419,7 @@ impl ListenClock {
         self.0
             .lock()
             .unwrap()
-            .sample(selection, owner, position, playing)
+            .sample(selection, owner, position, playing);
     }
     pub fn finish(&self, selection: i32, owner: Option<u64>) -> u32 {
         self.0.lock().unwrap().finish(selection, owner)

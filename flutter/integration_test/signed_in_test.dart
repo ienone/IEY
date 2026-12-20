@@ -154,7 +154,7 @@ void main() {
       await tester.tap(find.byTooltip('返回'));
       await visible(find.byType(TrackList));
       final song = player.track!;
-      expect(player.format, isNotEmpty);
+      expect(player.format.quality, isNotNull);
       expect((await library('single', {'id': song.id}) as List).length, 1);
       expect(
         (await library('terms', {'query': '晴天'}) as List).isNotEmpty,
