@@ -183,13 +183,24 @@ Future<Color?> artworkInkColor(String url) async {
 
 /// Resolve only the row under the pointer, the active menu or the playing song.
 class TrackTone extends StatelessWidget {
-  const TrackTone(this.url, {super.key, required this.builder});
+  const TrackTone(
+    this.url, {
+    super.key,
+    required this.builder,
+    this.cachedOnly = false,
+  });
+
+  // PlayerState.artworkPalette reads existing samples and otherwise uses the app palette.
+  final bool cachedOnly;
   final String? url;
   final Widget Function(ColorScheme palette, Color accent) builder;
   @override
   Widget build(BuildContext context) {
-    final future = _Palettes.from(context, url);
     final base = Theme.of(context).colorScheme;
+    final future =
+        cachedOnly && !_Palettes.samples.containsKey(_Palettes.sourceUri(url))
+        ? null
+        : _Palettes.from(context, url);
     return FutureBuilder(
       future: future,
       builder: (context, snapshot) {

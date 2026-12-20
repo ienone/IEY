@@ -9,6 +9,7 @@ import '../core/browse.dart';
 import '../core/player.dart';
 import 'actions.dart';
 import 'art_ink.dart';
+import 'artwork_theme.dart' show TrackTone;
 import 'design.dart';
 import 'glyph.dart';
 import 'moving_label.dart';
@@ -334,52 +335,51 @@ class _ChartState extends State<_Charts> {
                     spacing: 4,
                     children: [
                       for (final chart in charts)
-                        CoverTheme(
+                        TrackTone(
+                          chart.cover,
+                          cachedOnly: true,
                           key: ValueKey(chart.id),
-                          url: chart.cover,
-                          child: Builder(
-                            builder: (context) {
-                              final current = chart.id == active.id;
-                              final reveal =
-                                  chart.id ==
-                                  (hovered ??
-                                      ((touch ?? compact)
-                                          ? active.id
-                                          : focused));
-                              return MouseRegion(
-                                onHover: (_) => pointer(chart.id, false),
-                                child: Focus(
-                                  onKeyEvent: (_, _) {
-                                    pointer(null, false);
-                                    return KeyEventResult.ignored;
-                                  },
-                                  canRequestFocus: false,
-                                  onFocusChange: (v) => setState(() {
-                                    if (v) {
-                                      focused = chart.id;
-                                      if (FocusManager.instance.highlightMode ==
-                                          FocusHighlightMode.traditional) {
-                                        touch = false;
-                                      }
-                                    } else if (focused == chart.id) {
-                                      focused = null;
+                          builder: (tones, accent) {
+                            final current = chart.id == active.id;
+                            final reveal =
+                                chart.id ==
+                                (hovered ??
+                                    ((touch ?? compact) ? active.id : focused));
+                            return MouseRegion(
+                              onHover: (_) => pointer(chart.id, false),
+                              child: Focus(
+                                onKeyEvent: (_, _) {
+                                  pointer(null, false);
+                                  return KeyEventResult.ignored;
+                                },
+                                canRequestFocus: false,
+                                onFocusChange: (v) => setState(() {
+                                  if (v) {
+                                    focused = chart.id;
+                                    if (FocusManager.instance.highlightMode ==
+                                        FocusHighlightMode.traditional) {
+                                      touch = false;
                                     }
-                                  }),
-                                  child: _ChartTab(
-                                    chart: chart,
-                                    current: current,
-                                    reveal: reveal,
-                                    compact: compact,
-                                    small: small,
-                                    showArt: box.maxWidth >= 330,
-                                    select: () =>
-                                        setState(() => selected.id = chart.id),
-                                    open: () => open(chart),
-                                  ),
+                                  } else if (focused == chart.id) {
+                                    focused = null;
+                                  }
+                                }),
+                                child: _ChartTab(
+                                  chart: chart,
+                                  tones: tones,
+                                  accent: accent,
+                                  current: current,
+                                  reveal: reveal,
+                                  compact: compact,
+                                  small: small,
+                                  showArt: box.maxWidth >= 330,
+                                  select: () =>
+                                      setState(() => selected.id = chart.id),
+                                  open: () => open(chart),
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            );
+                          },
                         ),
                     ],
                   ),
@@ -408,9 +408,10 @@ class _ChartState extends State<_Charts> {
                 return const _ChartSkeleton();
               }
               if (data.rows.isEmpty) return const Notice('暂无上榜歌曲');
-              return CoverTheme(
-                url: active.cover,
-                child: _Podium(active, data),
+              return TrackTone(
+                active.cover,
+                cachedOnly: true,
+                builder: (tones, _) => _Podium(active, data, tones),
               );
             },
           ),
@@ -421,7 +422,8 @@ class _ChartState extends State<_Charts> {
 }
 
 class _Podium extends StatelessWidget {
-  const _Podium(this.chart, this.data);
+  const _Podium(this.chart, this.data, this.tones);
+  final ColorScheme tones;
   final Chart chart;
   final PlaylistSample data;
 
@@ -467,12 +469,23 @@ class _Podium extends StatelessWidget {
               left: 0,
               bottom: 0,
               child: Badge(
-                backgroundColor: colors.primaryContainer,
-                textColor: colors.onPrimaryContainer,
+                backgroundColor: tones.primaryContainer,
+                textColor: tones.onPrimaryContainer,
                 label: Text('${i + 1}'),
               ),
             ),
           if (current(i)) TrackSignal(playing: player.playing),
+        ],
+      ),
+    );
+    // Discovery.kt keeps the page theme for runners. Only the two controls
+    // on the lead card use its onPrimaryContainer ink, including the count.
+    Widget actions(Track track) => SizedBox(
+      width: 96,
+      child: Row(
+        children: [
+          Heart(track, withCount: true),
+          SongActions(song: track),
         ],
       ),
     );
@@ -483,7 +496,8 @@ class _Podium extends StatelessWidget {
         final size = _leadSize(width);
         final first = rows.first;
         return Material(
-          color: colors.primaryContainer,
+          color: tones.primaryContainer,
+          animationDuration: Duration.zero,
           clipBehavior: Clip.antiAlias,
           borderRadius: _leadShape,
           child: song(
@@ -505,7 +519,8 @@ class _Podium extends StatelessWidget {
                             shape: MaterialShapeBorder(
                               shape: MaterialShapes.softBurst,
                             ),
-                            color: colors.tertiary,
+                            color: tones.tertiary,
+                            animationDuration: Duration.zero,
                             child: SizedBox.square(
                               dimension:
                                   (small ? 44 : 58) * math.min(1.5, scale),
@@ -514,7 +529,7 @@ class _Podium extends StatelessWidget {
                                   '01',
                                   style: theme.textTheme.titleLarge?.copyWith(
                                     fontWeight: FontWeight.w900,
-                                    color: colors.onTertiary,
+                                    color: tones.onTertiary,
                                   ),
                                 ),
                               ),
@@ -538,20 +553,21 @@ class _Podium extends StatelessWidget {
                               (small
                                       ? theme.textTheme.headlineSmall
                                       : theme.textTheme.displaySmall)
-                                  ?.copyWith(color: colors.onPrimaryContainer),
+                                  ?.copyWith(color: tones.onPrimaryContainer),
                         ),
                         MovingLabel(
                           first.artist,
                           hoverOnly: true,
                           maxLines: 2,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.onPrimaryContainer.withValues(
+                            color: tones.onPrimaryContainer.withValues(
                               alpha: .84,
                             ),
                           ),
                         ),
                         SizedBox(height: small ? 2 : 6),
                         Wrap(
+                          runSpacing: 2,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             // ChartLead's play symbol belongs to the card.
@@ -561,17 +577,23 @@ class _Podium extends StatelessWidget {
                               height: 42,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: colors.primary,
+                                color: tones.primary,
                               ),
                               alignment: Alignment.center,
                               child: Icon(
                                 playing(0) ? Glyph.pause : Glyph.play,
                                 size: 22,
-                                color: colors.onPrimary,
+                                color: tones.onPrimary,
                               ),
                             ),
-                            Heart(first, withCount: true),
-                            SongActions(song: first),
+                            Theme(
+                              data: theme.copyWith(
+                                colorScheme: tones.copyWith(
+                                  onSurfaceVariant: tones.onPrimaryContainer,
+                                ),
+                              ),
+                              child: actions(first),
+                            ),
                           ],
                         ),
                       ],
@@ -611,7 +633,7 @@ class _Podium extends StatelessWidget {
                         '0${i + 1}',
                         style: theme.textTheme.headlineSmall?.copyWith(
                           fontWeight: FontWeight.w300,
-                          color: colors.primary,
+                          color: tones.primary,
                         ),
                       ),
                     cover(i, wide ? 54 : 42, compact: small),
@@ -629,18 +651,14 @@ class _Podium extends StatelessWidget {
                           MovingLabel(
                             rows[i].artist,
                             hoverOnly: true,
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
                         ],
                       ),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Heart(rows[i], withCount: !small),
-                        SongActions(song: rows[i]),
-                      ],
-                    ),
+                    actions(rows[i]),
                   ],
                 ),
               ),
@@ -800,6 +818,8 @@ class _ChartSkeleton extends StatelessWidget {
 class _ChartTab extends StatelessWidget {
   const _ChartTab({
     required this.chart,
+    required this.tones,
+    required this.accent,
     required this.current,
     required this.reveal,
     required this.compact,
@@ -809,6 +829,8 @@ class _ChartTab extends StatelessWidget {
     required this.open,
   });
   final Chart chart;
+  final ColorScheme tones;
+  final Color accent;
   final bool current, reveal, compact, small, showArt;
   final VoidCallback select, open;
 
@@ -822,15 +844,15 @@ class _ChartTab extends StatelessWidget {
         ? Duration.zero
         : MotionCurve.fastEffects.duration;
     final foreground = current
-        ? c.onTertiary
+        ? tones.onTertiary
         : reveal
-        ? c.onTertiaryContainer
+        ? tones.onTertiaryContainer
         : c.onSurfaceVariant;
     final fill = current
-        ? c.tertiary
+        ? tones.tertiary
         : reveal
-        ? c.tertiaryContainer
-        : c.tertiaryContainer.withValues(alpha: 0);
+        ? tones.tertiaryContainer
+        : tones.tertiaryContainer.withValues(alpha: 0);
     final content = TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: foreground),
       duration: effects,
@@ -842,7 +864,7 @@ class _ChartTab extends StatelessWidget {
             button: true,
             customSemanticsActions: {CustomSemanticsAction(label: label): open},
             child: ArtInk(
-              artworkUrl: chart.cover,
+              accent: accent,
               showHover: false,
               onTap: select,
               child: Container(
@@ -891,7 +913,10 @@ class _ChartTab extends StatelessWidget {
                   child: SizedBox(
                     width: width,
                     height: 48,
-                    child: Icon(Glyph.forward, color: ink, size: 18),
+                    child: RotatedBox(
+                      quarterTurns: -1,
+                      child: Icon(Glyph.down, color: ink, size: 18),
+                    ),
                   ),
                 ),
               ),

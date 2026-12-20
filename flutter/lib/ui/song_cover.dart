@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'design.dart';
 import 'glyph.dart';
 import 'iey_ink.dart';
+import 'motion.dart';
 
 class SongCover extends StatefulWidget {
   const SongCover(
@@ -29,59 +30,68 @@ class SongCover extends StatefulWidget {
 }
 
 class _CoverState extends State<SongCover> {
+  static final square = MaterialShapeBorder(shape: MaterialShapes.square);
+  static final playing = MaterialShapeBorder(
+    shape: MaterialShapes.cookie7Sided,
+  );
   bool hover = false;
   @override
   Widget build(BuildContext context) {
     final preview = widget.preview ?? hover;
-    final shape = widget.current
-        ? MaterialShapeBorder(shape: MaterialShapes.cookie7Sided)
-        : RoundedRectangleBorder(borderRadius: BorderRadius.circular(10));
-    final child = SizedBox.square(
-      dimension: widget.size,
+    return SpringProgress(
+      active: widget.current,
+      spring: Springs.expressiveFastSpatial,
       child: Stack(
-        alignment: Alignment.bottomRight,
         children: [
-          ClipPath(
-            clipper: ShapeBorderClipper(shape: shape),
-            child: Stack(
-              children: [
-                Artwork(widget.cover, size: widget.size, radius: 0),
-                if (preview)
-                  Positioned.fill(
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: .55),
-                      child: Center(
-                        child: Icon(
-                          widget.playing ? Glyph.pause : Glyph.play,
-                          color: Colors.white,
-                          size: 23,
-                        ),
-                      ),
-                    ),
+          Artwork(widget.cover, size: widget.size, radius: 0),
+          if (preview)
+            Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black.withValues(alpha: .55),
+                child: Center(
+                  child: Icon(
+                    widget.playing ? Glyph.pause : Glyph.play,
+                    color: Colors.white,
+                    size: 23,
                   ),
-              ],
-            ),
-          ),
-          if (!preview && widget.current && widget.signal)
-            TrackSignal(playing: widget.playing),
-        ],
-      ),
-    );
-    if (widget.preview != null && widget.onTap == null) return child;
-    return MouseRegion(
-      onEnter: (_) => setState(() => hover = true),
-      onExit: (_) => setState(() => hover = false),
-      child: widget.onTap == null
-          ? child
-          : Semantics(
-              button: true,
-              label: widget.label,
-              child: IeyInk(
-                onTap: widget.onTap,
-                customBorder: shape,
-                child: child,
+                ),
               ),
             ),
+        ],
+      ),
+      builder: (context, t, artwork) {
+        final shape = OutlinedBorder.lerp(square, playing, t)!;
+        final child = SizedBox.square(
+          dimension: widget.size,
+          child: Stack(
+            alignment: Alignment.bottomRight,
+            children: [
+              ClipPath(
+                clipper: ShapeBorderClipper(shape: shape),
+                child: artwork,
+              ),
+              if (!preview && widget.current && widget.signal)
+                TrackSignal(playing: widget.playing),
+            ],
+          ),
+        );
+        if (widget.preview != null && widget.onTap == null) return child;
+        return MouseRegion(
+          onEnter: (_) => setState(() => hover = true),
+          onExit: (_) => setState(() => hover = false),
+          child: widget.onTap == null
+              ? child
+              : Semantics(
+                  button: true,
+                  label: widget.label,
+                  child: IeyInk(
+                    onTap: widget.onTap,
+                    customBorder: shape,
+                    child: child,
+                  ),
+                ),
+        );
+      },
     );
   }
 }
