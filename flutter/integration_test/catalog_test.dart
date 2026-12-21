@@ -23,7 +23,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'desktop_binding.dart';
 
 // Four seconds of silent, mono 16-bit PCM exercise the real decoder and clock.
-Future<Track> fixture() async {
+Future<Track> fixture({String name = 'silence'}) async {
   const bytes = 4 * 16000;
   final wav = ByteData(bytes + 44);
   void label(int offset, String value) =>
@@ -40,9 +40,9 @@ Future<Track> fixture() async {
   label(36, 'data');
   final dir = await Directory.systemTemp.createTemp('iey-audio-');
   addTearDown(() => dir.delete(recursive: true));
-  final file = await File.fromUri(dir.uri.resolve('silence.wav'))
+  final file = await File.fromUri(dir.uri.resolve('$name.wav'))
       .writeAsBytes(wav.buffer.asUint8List());
-  return Track(title: 'silence', artist: 'test', path: file.path);
+  return Track(title: name, artist: 'test', path: file.path);
 }
 
 class FixtureCatalog extends Catalog {
@@ -388,8 +388,7 @@ void main() {
     (tester) async {
       final paths = <String>[];
       for (final name in ['云海', '星辰', '落日', '远山', '晨雾']) {
-        final wave = File((await fixture()).path!);
-        paths.add((await wave.rename('${wave.parent.path}/$name.wav')).path);
+        paths.add((await fixture(name: name)).path!);
       }
       final catalog = FixtureCatalog()..selection = paths;
       await tester.pumpWidget(IeyApp(catalog: catalog));

@@ -172,7 +172,8 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{
         Foundation::{
-            LocalFree, CRYPT_E_BAD_ENCODE, ERROR_INVALID_DATA, NTE_BAD_DATA, NTE_BAD_LEN,
+            LocalFree, CRYPT_E_BAD_ENCODE, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER,
+            NTE_BAD_DATA, NTE_BAD_LEN,
         },
         Security::Cryptography::{
             CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
@@ -210,9 +211,11 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
         };
         if ok == 0 {
             let error = io::Error::last_os_error();
+            // DPAPI reports short, truncated blobs as ERROR_INVALID_PARAMETER.
             if !encrypt
                 && error.raw_os_error().is_some_and(|code| {
                     code == ERROR_INVALID_DATA as i32
+                        || code == ERROR_INVALID_PARAMETER as i32
                         || matches!(code, NTE_BAD_DATA | NTE_BAD_LEN | CRYPT_E_BAD_ENCODE)
                 })
             {
@@ -236,9 +239,15 @@ fn corrupted_dpapi_session_requires_login() {
     let mut pending = stage(dir.path(), "fixture").unwrap();
     pending.publish(dir.path()).unwrap();
     assert_eq!(read(dir.path()).unwrap().as_deref(), Some("fixture"));
-    fs::write(dir.path().join("session"), b"broken").unwrap();
-    assert_eq!(
-        read(dir.path()).unwrap_err().kind(),
-        io::ErrorKind::InvalidData
-    );
+    let path = dir.path().join("session");
+    let saved = fs::read(&path).unwrap();
+    for invalid in [b"broken".as_slice(), &[], &saved[..saved.len() - 1]] {
+        fs::write(&path, invalid).unwrap();
+        assert_eq!(
+            read(dir.path()).unwrap_err().kind(),
+            io::ErrorKind::InvalidData,
+            "session length {}",
+            invalid.len()
+        );
+    }
 }
