@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,22 +37,34 @@ void main() {
     addTearDown(player.dispose);
     await tester.pumpWidget(
       MaterialApp(
-        home: Material(child: Center(child: VolumeMenu(player))),
+        home: Material(child: Center(child: VolumeButton(player))),
       ),
     );
-    final slider = find.byType(Slider);
-    final center = tester.getCenter(slider);
-    final drag = await tester.startGesture(center);
-    await drag.moveBy(const Offset(-42, 0));
-    await tester.pump();
-    expect(player.volume, inExclusiveRange(0, .5));
-    await drag.moveBy(const Offset(-50, 0));
+    await tester.tap(tooltip('音量'));
+    await tester.pumpAndSettle();
+    final start = tester.getCenter(find.byType(Slider)) - const Offset(15, 0);
+    await tester.tapAt(start);
+    await tester.pumpAndSettle();
+    final initial = player.volume;
+    expect(initial, inExclusiveRange(.3, .5));
+    // Keep a single mouse pointer through multiple slider rebuilds. A series
+    // of independent taps would legitimately update the last audible value.
+    final drag = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var i = 1; i <= 30; i++) {
+      await drag.moveTo(start - Offset(62 * i / 30, 0));
+      await tester.pump(const Duration(milliseconds: 22));
+      if (i == 15) expect(player.volume, inExclusiveRange(0, initial));
+    }
     await drag.up();
     await tester.pumpAndSettle();
     expect(player.volume, 0);
     await tester.tap(tooltip('取消静音'));
     await tester.pumpAndSettle();
-    expect(player.volume, .65);
+    expect(player.volume, initial);
   });
 
   test('Shared links, user preferences and search history stay scoped', () {
