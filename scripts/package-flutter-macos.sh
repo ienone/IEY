@@ -7,7 +7,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root/flutter"
 config="$stage/version.xcconfig"
 printf 'ieyDevelopmentVersion = %s\n' "$version" > "$config"
-XCODE_XCCONFIG_FILE="$config" flutter build macos --release \
+flutter pub get --enforce-lockfile
+XCODE_XCCONFIG_FILE="$config" flutter build macos --no-pub --release \
     --build-name="${version%%-*}" --build-number="$IEY_INSTALLER_BUILD"
 name='IEY.app'
 source="$root/flutter/build/macos/Build/Products/Release/$name"

@@ -85,10 +85,10 @@ pub fn execute(ticket: u64, action: Action) -> Result<Value, BridgeError> {
             trial,
         } => return load(ticket, request, id, quality, previous, trial),
         Action::File { path } => player()?
-            .load_file(&path)
+            .load_file_with_request(&path, request)
             .map_err(|e| BridgeError::audio(&e, "无法读取这个音频文件"))?,
         Action::Seek { ms } => player()?
-            .seek_ms(ms)
+            .seek_with_request(ms, request)
             .map_err(|e| BridgeError::audio(&e, "无法跳转到这个位置"))?,
         Action::Play | Action::Pause => {
             let output = player()?;

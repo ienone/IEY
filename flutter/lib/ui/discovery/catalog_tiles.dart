@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/browse.dart';
+import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../../core/preferences.dart';
-import '../design/art_ink.dart';
+import '../design/iey_ink.dart';
 import '../design/moving_label.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/page_deck.dart';
 import '../shell/workspace.dart';
@@ -34,7 +36,7 @@ class CatalogTile extends StatelessWidget {
     final theme = Theme.of(context);
     final created = library && item['owner'] == w.session.id;
     final artist = kind == 'artist';
-    final by = item['by'] as String?;
+    final by = catalogByline(item);
     final count = item['size'] as int?;
     final album = kind == 'album';
     final published = item['published'] as int?;
@@ -99,7 +101,8 @@ class CatalogTile extends StatelessWidget {
                 : 14,
           ),
         );
-        return ArtInk(
+        return IeyInk(
+          artwork: true,
           artworkUrl: item['cover'],
           focusNode: focusNode,
           onTap:
@@ -251,10 +254,7 @@ class CatalogRow extends StatelessWidget {
   final bool library, short;
   final int columns;
   static int count(BuildContext context, double width) {
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final minimum = MediaQuery.sizeOf(context).width < 600 ? 136 : 182;
     return math.max(1, ((width + 12) / (minimum * scale + 12)).floor());
   }

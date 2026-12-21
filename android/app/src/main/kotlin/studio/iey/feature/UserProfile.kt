@@ -41,23 +41,22 @@ internal fun ListenerFacts(details: ListenerDetails, ink: Color) {
 @Composable
 internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDensityTokens, inset: Dp) {
     val api = s.repository as? PublicProfiles
-    val me = visit.user == s.account?.id
     val cs = MaterialTheme.colorScheme
     val contact = visit.profile?.contact ?: visit.seed ?: Correspondent(visit.user, "听友")
-    val facts = if (me && s.listenerDetails != null) s.listenerDetails else visit.profile?.details
+    val facts = visit.profile?.details
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(visit, retry) {
         loading = true
         if (api != null) kotlinx.coroutines.coroutineScope {
-            if (visit.profile == null && (!me || s.listenerDetails == null)) launch {
+            if (visit.profile == null) launch {
                 visit.profile = optional { api.publicProfile(visit.user) }
             }
-            if (!me && visit.lists == null) launch { visit.lists = optional { api.profilePlaylists(visit.user) } }
+            if (visit.lists == null) launch { visit.lists = optional { api.profilePlaylists(visit.user) } }
         }
         loading = false
     }
-    val lists = if (me) s.userLists else visit.lists
+    val lists = visit.lists
     var saved by rememberSaveable(visit.user.toString()) { mutableStateOf(false) }
     val created = remember(lists) { lists.orEmpty().filter { it.libraryKind != PlaylistKind.Saved } }
     val collected = remember(lists) { lists.orEmpty().filter { it.libraryKind == PlaylistKind.Saved } }
@@ -65,8 +64,8 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter).testTag("user-profile")) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             DetailBack(s)
-            Label(if (me) "我的主页" else "个人主页", MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (!me && s.repository is CompanionRepository) FilledTonalButton({
+            Label("个人主页", MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (s.repository is CompanionRepository) FilledTonalButton({
                 s.chatPeer = contact
                 s.showPane(ListeningPane.Inbox)
             }) {
@@ -106,7 +105,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
                     if (saved) 1 else 0, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { saved = it == 1 }
             }
             if (!loading && showing.isEmpty()) item {
-                Label(if (me) "暂无歌单" else "暂无公开歌单", muted = true, modifier = Modifier.padding(16.dp))
+                Label("暂无公开歌单", muted = true, modifier = Modifier.padding(16.dp))
             }
             itemsIndexed(showing, key = { _, entry -> entry.id.toString() }) { i, entry ->
                 SearchResultRow(entry.name, "${entry.trackCount} 首", Sleeve(entry.id, entry.coverUrl), i, showing.lastIndex) {

@@ -1,32 +1,44 @@
 use super::*;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct AlbumDetail {
     pub id: u64,
+    #[serde(rename = "title")]
     pub name: String,
     pub artists: Vec<String>,
+    #[serde(rename = "artistRefs")]
     pub artist_refs: Vec<ArtistRef>,
+    #[serde(rename = "published")]
     pub published_ms: Option<i64>,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
     pub tracks: Vec<TrackSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ArtistDetail {
+    #[serde(rename = "description")]
     pub biography: Option<String>,
     pub id: u64,
+    #[serde(rename = "title")]
     pub name: String,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
+    #[serde(rename = "portrait")]
     pub portrait_url: Option<String>,
     pub tracks: Vec<TrackSummary>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CatalogEntry {
+    #[serde(rename = "published")]
     pub published_ms: Option<i64>,
+    #[serde(rename = "size")]
     pub track_count: Option<u32>,
     pub id: u64,
+    #[serde(rename = "title")]
     pub name: String,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
     pub artists: Vec<String>,
 }
@@ -37,7 +49,7 @@ pub enum CatalogKind {
     Artist,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SavedCatalogPage {
     pub items: Vec<CatalogEntry>,
     pub total: Option<u32>,

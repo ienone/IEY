@@ -9,6 +9,8 @@ use std::{
 #[derive(Default)]
 struct DecodeState {
     track: Option<Track>,
+    request: Option<AudioRequest>,
+    http: Option<Arc<source::HttpClient>>,
     pcm: Vec<[f32; 2]>,
     offset: usize,
     first: u64,
@@ -36,33 +38,65 @@ impl DecodeState {
         shared.set(&mut t, PlaybackState::Loading);
         previous
     }
-    fn fail(&mut self, shared: &Shared, error: &AudioError) {
+    fn fail(&mut self, shared: &Shared, error: AudioError) -> AudioError {
         self.track = None;
         self.pcm.clear();
+        // Network and codec layers can wrap a cancellation in an I/O error.
+        if self
+            .request
+            .as_ref()
+            .is_some_and(AudioRequest::is_cancelled)
+        {
+            shared.set(&mut shared.lock(), PlaybackState::Idle);
+            return AudioError::Cancelled;
+        }
         shared.set(
             &mut shared.lock(),
             PlaybackState::Failed {
                 message: error.to_string(),
             },
         );
+        error
     }
-    fn load(&mut self, shared: &Shared, url: &str, request: Option<AudioRequest>) -> Result<()> {
+    fn load(&mut self, shared: &Shared, input: Input, request: &AudioRequest) -> Result<()> {
         self.reset(shared, 0, true);
         self.track = None;
-        let mut track = match request {
-            Some(request) => Track::open(Box::new(source::HttpSource::open(url, request)?))?,
-            None => Track::open(Box::new(std::fs::File::open(url)?))?,
+        self.request = Some(request.clone());
+        let mut track = match input {
+            Input::Stream(url) => {
+                let client = match &self.http {
+                    Some(client) => client,
+                    None => self.http.insert(Arc::new(source::HttpClient::new()?)),
+                };
+                Track::open(Box::new(source::HttpSource::open(
+                    client.clone(),
+                    &url,
+                    request.clone(),
+                )?))?
+            }
+            Input::File(path) => Track::open(Box::new(std::fs::File::open(path)?))?,
         };
         self.pcm = track
             .next_pcm()?
             .ok_or_else(|| AudioError::Media("empty audio stream".into()))?;
         let mut t = shared.lock();
+        if request.is_cancelled() {
+            return Err(AudioError::Cancelled);
+        }
         t.duration = track.duration_ms;
         self.track = Some(track);
         shared.set(&mut t, PlaybackState::Ready);
         Ok(())
     }
-    fn seek(&mut self, shared: &Shared, ms: u64) -> Result<()> {
+    fn seek(&mut self, shared: &Shared, ms: u64, request: &AudioRequest) -> Result<()> {
+        if request.is_cancelled()
+            || !self
+                .request
+                .as_ref()
+                .is_some_and(|r| r.same_selection(request))
+        {
+            return Err(AudioError::Cancelled);
+        }
         let duration = self
             .track
             .as_ref()
@@ -77,9 +111,13 @@ impl DecodeState {
             self.drained = true;
             shared.set(&mut shared.lock(), PlaybackState::Ended);
         } else {
-            if let Err(error) = self.track.as_mut().unwrap().seek(ms) {
-                self.fail(shared, &error);
-                return Err(error);
+            self.track
+                .as_mut()
+                .unwrap()
+                .seek(ms)
+                .map_err(|e| self.fail(shared, e))?;
+            if request.is_cancelled() {
+                return Err(self.fail(shared, AudioError::Cancelled));
             }
             let state = if previous == PlaybackState::Playing {
                 previous
@@ -91,19 +129,22 @@ impl DecodeState {
         Ok(())
     }
     fn command(&mut self, shared: &Shared, command: Command) {
-        let (url, request, reply) = match command {
-            Command::Load(url, request, reply) => (url, Some(request), reply),
-            Command::File(path, reply) => (path, None, reply),
-            Command::Seek(ms, reply) => {
-                let _ = reply.send(self.seek(shared, ms));
-                return;
+        match command {
+            Command::Load(input, request, reply) => {
+                // Check again after dequeue, before touching the current track.
+                if request.is_cancelled() {
+                    let _ = reply.send(Err(AudioError::Cancelled));
+                    return;
+                }
+                let result = self
+                    .load(shared, input, &request)
+                    .map_err(|e| self.fail(shared, e));
+                let _ = reply.send(result);
             }
-        };
-        let result = self.load(shared, &url, request);
-        if let Err(error) = &result {
-            self.fail(shared, error);
+            Command::Seek(ms, request, reply) => {
+                let _ = reply.send(self.seek(shared, ms, &request));
+            }
         }
-        let _ = reply.send(result);
     }
     fn pump(&mut self, producer: &mut Producer<Packet>) -> Result<()> {
         if self.offset == self.pcm.len() {
@@ -165,7 +206,7 @@ pub(super) fn run(
                 Err(TryRecvError::Disconnected) => None,
                 Err(TryRecvError::Empty) => {
                     if let Err(error) = state.pump(&mut producer) {
-                        state.fail(&shared, &error);
+                        state.fail(&shared, error);
                     }
                     continue;
                 }

@@ -50,27 +50,13 @@ impl AudioRequest {
     }
 }
 
-pub(crate) struct HttpSource {
-    body: reqwest::Response,
+pub(super) struct HttpClient {
     agent: reqwest::Client,
-    url: reqwest::Url,
-    request: AudioRequest,
     runtime: Runtime,
-    validator: Option<String>,
-    reconnects: u8,
-    cache: File,
-    cached: u64,
-    position: u64,
-    size: Option<u64>,
-    eof: bool,
 }
 
-impl HttpSource {
-    pub fn open(url: &str, request: AudioRequest) -> Result<Self> {
-        let url = reqwest::Url::parse(url).map_err(|_| AudioError::InvalidUrl)?;
-        if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
-            return Err(AudioError::InvalidUrl);
-        }
+impl HttpClient {
+    pub fn new() -> Result<Self> {
         // The synchronous decoder drives its own I/O on its worker thread.
         // Dropping the losing future interrupts a blocked connect or body read.
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -92,8 +78,33 @@ impl HttpSource {
             .read_timeout(timeout)
             .build()
             .map_err(io::Error::other)?;
-        let response = request.wait(&runtime, async {
-            agent
+        Ok(Self { agent, runtime })
+    }
+}
+
+pub(super) struct HttpSource {
+    body: reqwest::Response,
+    client: Arc<HttpClient>,
+    url: reqwest::Url,
+    request: AudioRequest,
+    validator: Option<String>,
+    reconnects: u8,
+    cache: File,
+    cached: u64,
+    position: u64,
+    size: Option<u64>,
+    eof: bool,
+}
+
+impl HttpSource {
+    pub fn open(client: Arc<HttpClient>, url: &str, request: AudioRequest) -> Result<Self> {
+        let url = reqwest::Url::parse(url).map_err(|_| AudioError::InvalidUrl)?;
+        if !matches!(url.scheme(), "http" | "https") || !url.has_host() {
+            return Err(AudioError::InvalidUrl);
+        }
+        let response = request.wait(&client.runtime, async {
+            client
+                .agent
                 .get(url.clone())
                 .header("Accept-Encoding", "identity")
                 .send()
@@ -128,12 +139,11 @@ impl HttpSource {
             })
             .map(str::to_owned);
         Ok(Self {
-            agent,
+            client,
             url,
             validator,
             reconnects: 0,
             body: response,
-            runtime,
             cache: tempfile::tempfile()?,
             cached: 0,
             position: 0,
@@ -145,6 +155,7 @@ impl HttpSource {
 
     fn reconnect(&mut self) -> io::Result<()> {
         let mut request = self
+            .client
             .agent
             .get(self.url.as_str())
             .header("Accept-Encoding", "identity")
@@ -154,7 +165,7 @@ impl HttpSource {
         }
         let response = self
             .request
-            .wait(&self.runtime, async { request.send().await })?;
+            .wait(&self.client.runtime, async { request.send().await })?;
         let range = response
             .headers()
             .get("content-range")
@@ -186,7 +197,7 @@ impl HttpSource {
                 self.eof = true;
                 break;
             }
-            let read = self.request.wait(&self.runtime, self.body.chunk());
+            let read = self.request.wait(&self.client.runtime, self.body.chunk());
             let chunk = match read {
                 Ok(None) if self.size.is_some_and(|n| self.cached < n) => Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,

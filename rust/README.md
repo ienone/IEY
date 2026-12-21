@@ -3,9 +3,9 @@
 - [iey-core](crates/iey-core/src/) 维护账号、曲库、音质选择、播放队列、双人房轮询和多人房协议。
 - [iey-audio](crates/iey-audio/src/) 为两端提供频谱采样。只有桌面客户端启用 `playback` 功能，编译 Symphonia 解码和 miniaudio 输出。
 - [iey-ffi](crates/iey-ffi/src/) 为 Android 提供 UniFFI 绑定。
-- [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求通过 JSON 返回数据或分类错误。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
+- [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求和分类错误使用 MessagePack 编码。曲库和房间请求在 Tokio 上异步执行，文件、凭证和音频设备操作交给阻塞线程池。响应通过 Dart 原生端口返回。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
 
-在 Linux 上构建 `iey-flutter` 需要 `libsecret-1-dev`。安装 GNOME Keyring 和 D-Bus 后，可运行 [test-linux-keyring.sh](test-linux-keyring.sh) 测试密钥环读写和服务缺失两种路径。
+在 Linux 上构建 `iey-flutter` 需要 `libsecret-1-dev`。安装 GNOME Keyring 和 D-Bus 后，可运行 [test-linux-keyring.sh](test-linux-keyring.sh) 验证无会话总线、总线地址失效、密钥环服务缺失和已解锁密钥环的读写行为。
 
 从 `rust/` 运行以下命令。
 
@@ -15,12 +15,12 @@ cargo test --locked -p iey-core --test anonymous -- --ignored --nocapture
 ./generate-kotlin.sh
 ```
 
-生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `bindings/kotlin/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1 和 kotlinx-coroutines-core。可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
+独立 JVM 测试无需 Android SDK。生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `target/generated/uniffi/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1 和 kotlinx-coroutines-core。可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
 
 可选的 Kotlin 联网测试验证曲库、音源解析和 Media3 频谱接口。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行以下命令。
 
 ```sh
-kotlinc bindings/kotlin/studio/iey/bindings/iey_ffi.kt crates/iey-ffi/tests/kotlin/BindingSmoke.kt -jvm-target 17 -cp "$JNA_JAR:$COROUTINES_JAR" -include-runtime -d target/binding-smoke.jar
+kotlinc target/generated/uniffi/studio/iey/bindings/iey_ffi.kt crates/iey-ffi/tests/kotlin/BindingSmoke.kt -jvm-target 17 -cp "$JNA_JAR:$COROUTINES_JAR" -include-runtime -d target/binding-smoke.jar
 java -Djna.library.path="$PWD/target/release" -cp "target/binding-smoke.jar:$JNA_JAR:$COROUTINES_JAR" BindingSmokeKt
 ```
 
@@ -36,11 +36,11 @@ cd android
 ./gradlew :app:assembleDebug
 ```
 
-Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :app:installDebug`，只需安装对应的 Rust target。修改导出的 Rust 接口后，从 `rust/` 运行 `./generate-kotlin.sh` 更新 Android 的 Kotlin 绑定。
+Gradle 会调用 Cargo，按 ABI 构建并打包 `libiey_ffi.so`。在 ARM64 手机上调试可用 `./gradlew -PieyAndroidAbis=arm64-v8a :app:installDebug`，只需安装对应的 Rust target。首次构建或 Rust 接口变化时，Gradle 从宿主机动态库自动生成 Kotlin 绑定，输出到 `android/app/build/generated/uniffi/`。只需生成绑定时运行 `./gradlew :app:generateKotlinBindings`。
 
 ## 客户端与 Rust 的职责
 
-Android 和桌面端共用 `iey-core`。Android 通过 `iey-ffi` 和生成的 Kotlin 绑定调用，Flutter 通过 `iey-flutter` 和 Dart FFI 调用。修改导出接口后在 `rust/` 运行 `./generate-kotlin.sh`，把绑定和调用端一起提交。
+Android 和桌面端共用 `iey-core`。Android 通过 `iey-ffi` 和生成的 Kotlin 绑定调用，Flutter 通过 `iey-flutter` 和 Dart FFI 调用。提交导出接口和调用端的源码，生成的绑定由构建工具管理。
 
 | 业务 | Rust | 界面与平台 |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ UniFFI 对象用 Kotlin `use` / `close()` 管理。`exportCredentials()` 返回�
 
 ## 桌面解码与播放契约
 
-- `load_url`、`seek_ms` 等待解码线程确认，Dart 在后台 isolate 调用。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，不重开设备。播完后 `seek_ms(0)` 再 `play()` 可重播。
+- `load_url`、`seek_ms` 等待解码线程确认，Rust 在阻塞线程池中执行，完成后通过原生端口通知 Dart。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，不重开设备。播完后 `seek_ms(0)` 再 `play()` 可重播。
 - 每个引擎开一个固定 48 kHz、双声道 f32 设备。HTTP(S) 响应按需读取并写入自动清理的临时文件（每曲上限 1 GiB），已缓存部分可直接回读，跨过缓存的跳转需下载中间字节。无法提前确定总时长时 `duration_ms` 为 `None`。
 - 普通解码线程执行 Symphonia 解包/解码和 miniaudio 声道混合/重采样；有界 `rtrb` 存放内联双声道块。每次切歌或 seek 更新代际。设备回调仅访问自有状态、原子量与队列；缺数据补零，不推进位置，音量在约 5 ms 内平滑过渡。最后一帧被消费后进入 `Ended`，后续解码失败则进入 `Failed(message)`。
 - C 只持有不透明设备和转换器。每个设备只有一个回调线程能解引用 Rust renderer；设备销毁并等待回调停止后才释放 renderer。设备句柄没有运行期共享修改接口。

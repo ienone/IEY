@@ -2,15 +2,38 @@ package studio.iey
 
 import kotlin.test.*
 import kotlinx.coroutines.*
-import kotlinx.serialization.json.*
+import studio.iey.bindings.Contact
+import studio.iey.bindings.Multi
+import studio.iey.bindings.MultiReply
+import studio.iey.bindings.PairInfo
+import studio.iey.bindings.RoomBeat
+import studio.iey.bindings.RoomHistory
+import studio.iey.bindings.RoomLine
+import studio.iey.bindings.RoomSong
+import studio.iey.bindings.RoomStatus
+import studio.iey.bindings.RoomVotes
 import studio.iey.data.*
 import studio.iey.feature.*
 import studio.iey.navigation.*
 
 class TogetherFlowTest {
+    private fun song(id: ULong, entry: String, likes: ULong? = null, up: ULong? = null, mine: Boolean = false) =
+        RoomSong(id, entry, null, "", null, null, mine, null, likes, up, false, false)
+    private fun beat(track: RoomSong? = null) = RoomBeat(track, true, false, null, null, null, false, null, 30u)
+    private fun status(room: String?, play: RoomBeat = beat()) =
+        RoomStatus(room, null, null, 30000u, null, emptyList(), null, play)
+    private fun emptyReply(action: Multi): MultiReply = when (action) {
+        Multi.Status -> MultiReply.Status(status(null))
+        is Multi.History -> MultiReply.History(RoomHistory(emptyList(), null))
+        is Multi.Queue -> MultiReply.Queue(emptyList())
+        is Multi.Members -> MultiReply.Members(emptyList())
+        is Multi.Detail -> MultiReply.Detail(RoomVotes(action.entry, null, false))
+        else -> MultiReply.Done
+    }
+
     private val emptyCompanion = object : CompanionRepository {
         override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) = InboxPage()
-        override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = buildJsonObject {}
+        override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply = emptyReply(action)
         override suspend fun songContext(id: ULong, section: String) = SongInfo()
     }
 
@@ -42,41 +65,32 @@ class TogetherFlowTest {
     }
 
     @Test
-    fun roomDecodersRespectAudienceAndKeepRecommendationIdentity() {
+    fun roomLinksAndRecommendationIdentitySurviveProjection() {
         val link = RoomInvitation("room_1", 92uL, multi = true)
         assertEquals(link, RoomInvitation.parse("来听歌 ${link.url()}"))
         assertNull(RoomInvitation.parse("https://example.org/?roomId=1&inviterUid=1"))
-        fun json(raw: String) = Json.parseToJsonElement(raw).jsonObject
-        val letter = json("""{"onlyCanSeeUserIds":[8],"roomId":"R","sendUid":42,"nickname":"明","sendTime":300,
-            "imChatRoomMsgBody":{"text":"推歌"},"resourceInfo":{"resourceId":"243","title":"曲名"}}""")
-        assertNull(letter.roomLetter("R", 9u))
-        assertNull(letter.roomLetter("A", 8u))
-        val card = assertNotNull(letter.roomLetter("R", 8u))
+        val card = RoomLine(300u, Contact(42u, "明", null), "推歌", null, 243u, "曲名", "甲 / 乙", null).toLetter()
         assertEquals(243uL, card.songId)
         assertEquals("明", card.sender?.name)
         assertEquals("曲名", card.songTitle)
-        val system = json("""{"id":99,"time":100,"msg":"分享歌曲","resourceInfo":
-            {"songId":88,"title":"雨","artistName":["甲","乙"]}}""").roomLetter("R", 8u)
-        assertNull(system?.sender)
-        assertEquals("甲 / 乙", system?.songArtist)
+        assertEquals("甲 / 乙", card.songArtist)
+        assertEquals("https://music.163.com/song?id=243", card.link)
     }
 
     @Test
     fun roomVotesBelongToOneEntryAndSurviveStaleSnapshots() {
-        fun json(raw: String) = Json.parseToJsonElement(raw).jsonObject
-        val playback = json("""{"playSong":{"songId":"8","songBizId":"1"},"playingSongZanCnt":12}""")
+        val playback = beat(song(8u, "1", 12u))
         val first = assertNotNull(playback.playingTrack())
         assertEquals(12L, first.likeCount)
-        val liked = first.withVoteInfo(json("""{"liked":true,"songInfo":{"zanCnt":"13"}}"""))
+        val liked = first.withVoteInfo(RoomVotes("1", 13u, true))
         assertTrue(liked.liked)
         assertEquals(13L, playback.playingTrack(liked)?.likeCount)
-        assertEquals(16L, json("""{"playingSongZanCnt":16}""").playingTrack(liked)?.likeCount)
-        assertNull(json("""{"playSong":null}""").playingTrack(liked))
-        val repeat = assertNotNull(json("""{"playSong":{"songId":8,"songBizId":"2"}}""").playingTrack(liked))
+        assertEquals(16L, beat().copy(specified = false, likes = 16u).playingTrack(liked)?.likeCount)
+        assertNull(beat().playingTrack(liked))
+        val repeat = assertNotNull(beat(song(8u, "2")).playingTrack(liked))
         assertNull(repeat.likeCount)
         assertFalse(repeat.liked)
-        val queued = assertNotNull(json("""{"songInfo":{"resourceId":8,"bizId":"2","upCnt":"3",
-            "zanCnt":15},"uped":true}""").roomTrack())
+        val queued = song(8u, "2", 15u, 3u).copy(voted = true).toRoomTrack()
         assertTrue(queued.upvoted)
         assertEquals(3L, queued.upCount)
         assertEquals(15L, queued.likeCount)
@@ -87,26 +101,24 @@ class TogetherFlowTest {
         val songs = LocalIeyRepository.dailySongs()
         val gate = CompletableDeferred<Unit>()
         val called = mutableListOf<String>()
-        val snapshot = Json.parseToJsonElement("""{"multiLtRoomSnapshot":{"roomId":"R","roomPlaySongInfo":{
-            "playSong":{"songId":"${songs.first().id}","songBizId":"now"},"playingSongZanCnt":11}}}""").jsonObject
+        val snapshot = status("R", beat(song(songs.first().id, "now", 11u)))
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-            override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = when (action) {
-                "status" -> snapshot
-                "heartbeat" -> snapshot.obj("multiLtRoomSnapshot")
-                "songInfo" -> {
-                    assertEquals("now", parameters.text("songBizId"))
-                    Json.parseToJsonElement("""{"songInfo":{"zanCnt":12}}""").jsonObject
+            override suspend fun roomRequest(owner: ULong, action: Multi) = when (action) {
+                Multi.Status -> MultiReply.Status(snapshot)
+                is Multi.Beat -> MultiReply.Beat(snapshot.play)
+                is Multi.Detail -> {
+                    assertEquals("now", action.entry)
+                    MultiReply.Detail(RoomVotes("now", 12u, false))
                 }
-                "waiting" -> Json.parseToJsonElement("""{"songLists":[
-                    {"songInfo":{"resourceId":8,"bizId":"a","upCnt":2}},
-                    {"songInfo":{"resourceId":8,"bizId":"b","upCnt":0}}]}""").jsonObject
-                "operate" -> {
-                    called += "${parameters.text("operate")}:${parameters.text("bizId")}"
+                is Multi.Queue -> if (action.played) emptyReply(action) else
+                    MultiReply.Queue(listOf(song(8u, "a", up = 2u), song(8u, "b", up = 0u)))
+                is Multi.Vote -> {
+                    called += "${action.operation}:${action.entry}"
                     gate.await()
-                    if (parameters.text("bizId") == "b") throw RoomRejected("不能顶歌")
-                    buildJsonObject { put("result", true) }
+                    if (action.entry == "b") throw RoomRejected("不能顶歌")
+                    MultiReply.Done
                 }
-                else -> buildJsonObject {}
+                else -> emptyReply(action)
             }
         }
         val state = PlayerState(repository = repo)
@@ -158,16 +170,15 @@ class TogetherFlowTest {
     @Test
     fun rejectedMultiInvitationKeepsTheOriginalLinkForRetry() = runBlocking {
         val invite = RoomInvitation("abc_1700000000000", 8_000_000_001uL, multi = true)
-        val joins = mutableListOf<JsonObject>()
+        val joins = mutableListOf<Multi.Join>()
         val rooms = Rooms(LocalIeyRepository.dailySongs())
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
-                assertEquals("join", action)
-                joins += parameters
+            override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
+                joins += assertIs<Multi.Join>(action)
                 return when (joins.size) {
                     1 -> throw RoomRejected("暂时无法使用一起听功能")
                     2 -> throw RoomRejected("房间已满")
-                    else -> buildJsonObject { putJsonObject("multiLtRoomSnapshot") { put("roomId", invite.room) } }
+                    else -> MultiReply.Status(status(invite.room))
                 }
             }
         }
@@ -181,9 +192,7 @@ class TogetherFlowTest {
         assertNull(session.room)
         assertFalse(session.busy)
         assertEquals(invite, session.invitation)
-        assertEquals(invite.room, joins.single().text("roomId"))
-        assertEquals(invite.inviter.toString(), joins.single().text("inviterUid"))
-        assertEquals(JsonPrimitive(true), joins.single()["agree"])
+        assertEquals(Multi.Join(invite.room, invite.inviter), joins.single())
         session.enter(session.invitation)
         assertEquals("房间已满", session.message)
         session.enter(session.invitation)
@@ -201,21 +210,20 @@ class TogetherFlowTest {
         val next = songs[2] // not the local queue's next song
         var beats = 0
         var operations = 0
-        fun snapshot(song: TrackSummary, entry: Int) = Json.parseToJsonElement("""{
-            "roomId":"solo","heartBeatDuration":30,"multiLtRoomUserAgg":{"onlineNums":1},
-            "roomPlaySongInfo":{"playedTime":100,"version":$entry,"forceSync":true,
-            "playSong":{"songId":"${song.id}","songBizId":"$entry"}}}""").jsonObject
+        fun snapshot(track: TrackSummary, entry: Int) = status("solo",
+            beat(song(track.id, entry.toString())).copy(position = 100u, version = entry.toString(), force = true)
+        ).copy(count = 1u)
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-            override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject =
+            override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply =
                 when (action) {
-                    "create", "status" -> snapshot(first, 1)
-                    "heartbeat" -> when (++beats) {
-                        1, 2 -> snapshot(first, 1) // the first refresh still returns the finished entry
-                        3 -> Json.parseToJsonElement("""{"heartBeatDuration":30,"roomPlaySongInfo":{"playSong":null}}""").jsonObject
-                        else -> snapshot(next, 2)
-                    }
-                    "operate" -> { operations++; buildJsonObject {} }
-                    else -> buildJsonObject {}
+                    is Multi.Create, Multi.Status -> MultiReply.Status(snapshot(first, 1))
+                    is Multi.Beat -> MultiReply.Beat(when (++beats) {
+                        1, 2 -> snapshot(first, 1).play
+                        3 -> beat()
+                        else -> snapshot(next, 2).play
+                    })
+                    is Multi.Vote -> { operations++; MultiReply.Done }
+                    else -> emptyReply(action)
                 }
         }
         val state = PlayerState(repository = repo)
@@ -250,19 +258,18 @@ class TogetherFlowTest {
             var finished = false
             var checks = 0
             var beats = 0
-            val requests = mutableListOf<JsonObject>()
-            fun reply(key: String, online: Int?) = Json.parseToJsonElement("""{
-                "roomId":"solo","heartBeatDuration":30,"multiLtRoomUserAgg":{"onlineNums":$online},
-                "roomPlaySongInfo":{"playedTime":30000,"songDuration":180000,
-                "playSong":{"songId":"${song.id}","songBizId":"$key"}}}""").jsonObject
+            val requests = mutableListOf<Multi.Vote>()
+            fun reply(key: String, online: Int?) = status("solo",
+                beat(song(song.id, key)).copy(position = 30000u, duration = 180000u)
+            ).copy(count = online?.toULong())
             val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
-                override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject =
+                override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply =
                     when (action) {
-                        "create" -> reply("A", 1)
-                        "heartbeat" -> { beats++; reply("A", 1) }
-                        "status" -> { checks++; if (finished) reply(entry, count) else reply("A", 1) }
-                        "operate" -> { requests += parameters; buildJsonObject {} }
-                        else -> buildJsonObject {}
+                        is Multi.Create -> MultiReply.Status(reply("A", 1))
+                        is Multi.Beat -> { beats++; MultiReply.Beat(reply("A", 1).play) }
+                        Multi.Status -> { checks++; MultiReply.Status(if (finished) reply(entry, count) else reply("A", 1)) }
+                        is Multi.Vote -> { requests += action; MultiReply.Done }
+                        else -> emptyReply(action)
                     }
             }
             val state = PlayerState(repository = repo)
@@ -285,8 +292,8 @@ class TogetherFlowTest {
                 }
                 assertEquals(expected, requests.size)
                 requests.forEach {
-                    assertEquals("4", it.text("operate"))
-                    assertEquals("A", it.text("bizId"))
+                    assertEquals("4", it.operation.toString())
+                    assertEquals("A", it.entry)
                 }
             } finally { job.cancel() }
         }
@@ -301,36 +308,33 @@ class TogetherFlowTest {
         val songs = LocalIeyRepository.dailySongs()
         val rooms = Rooms(songs)
         val song = songs[2]
-        val snapshot = Json.parseToJsonElement("""{"multiLtRoomSnapshot":{"roomId":"R",
-            "multiRoomInfoDTO":{"chatRoomId":"900","roomUsers":[{"userId":8,"nickname":"我"}]},
-            "roomPlaySongInfo":{"playedTime":10000,"version":11,
-            "playSong":{"songId":"${song.id}","songBizId":"1"}}}}""").jsonObject
+        val snapshot = status("R", beat(song(song.id, "1")).copy(position = 10000u, version = "11"))
+            .copy(chat = "900", members = listOf(Contact(8u, "我", null)))
         var joined = false
-        val calls = mutableListOf<Pair<String, JsonObject>>()
+        val calls = mutableListOf<Multi>()
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
-                calls += action to parameters
+            override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
+                calls += action
                 return when (action) {
-                    "match" -> buildJsonObject { put("maxWaitTimeMills", 30000) }
-                    "status", "create", "join" -> snapshot
-                    "heartbeat" -> snapshot.obj("multiLtRoomSnapshot")
-                    "members" -> if (joined) Json.parseToJsonElement("""{"multiLtRoomUserDTOList":[
-                        {"userId":8,"nickname":"我"},{"userId":22,"nickname":"听友"},
-                        {"userId":33,"nickname":"已离开","leave":true}]}""").jsonObject else buildJsonObject {}
-                    "waiting" -> Json.parseToJsonElement("""{"songLists":[
-                        {"songInfo":{"resourceId":66,"bizId":"2"},"selfRcmd":true},
-                        {"songInfo":{"resourceId":66,"bizId":"3"},"selfRcmd":false}]}""").jsonObject
-                    "history" -> Json.parseToJsonElement("""{"records":[
-                        {"sendUid":22,"sendTime":123,"msg":"第一句"},{"sendUid":22,"sendTime":123,"msg":"第二句"}]}""").jsonObject
-                    "operate" -> {
-                        if (parameters.text("operate") == "1" && parameters.id("songId") == song.id) throw RoomRejected("1 分钟以后可以将这首歌推到播放列表哦")
-                        buildJsonObject { }
+                    is Multi.Match -> MultiReply.Status(status(null))
+                    Multi.Status, is Multi.Create, is Multi.Join -> MultiReply.Status(snapshot)
+                    is Multi.Beat -> MultiReply.Beat(snapshot.play)
+                    is Multi.Members -> MultiReply.Members(if (joined)
+                        snapshot.members + Contact(22u, "听友", null) else emptyList())
+                    is Multi.Queue -> if (action.played) emptyReply(action) else
+                        MultiReply.Queue(listOf(song(66u, "2", mine = true), song(66u, "3")))
+                    is Multi.History -> MultiReply.History(RoomHistory(listOf("第一句", "第二句").map {
+                        RoomLine(123u, Contact(22u, "听友", null), it, null, null, null, "", null)
+                    }, null))
+                    is Multi.Vote -> {
+                        if (action.operation.toInt() == 1 && action.song == song.id) throw RoomRejected("1 分钟以后可以将这首歌推到播放列表哦")
+                        MultiReply.Done
                     }
-                    "send" -> {
-                        if (calls.count { it.first == "send" } == 1) error("频率限制")
-                        buildJsonObject { put("result", true) }
+                    is Multi.Send -> {
+                        if (calls.count { it is Multi.Send } == 1) error("频率限制")
+                        MultiReply.Done
                     }
-                    else -> buildJsonObject { }
+                    else -> emptyReply(action)
                 }
             }
         }
@@ -341,13 +345,12 @@ class TogetherFlowTest {
         val session = checkNotNull(state.together)
         session.match()
         assertTrue(session.matching)
-        assertEquals(songs.first().id, calls.last().second.id("songId"))
+        assertEquals(Multi.Match(songs.first().id), calls.last())
         session.cancelMatch()
         assertFalse(session.matching)
         state.play(songs[1], songs)
         session.createMulti(public = true)
-        assertEquals(songs[1].id, calls.last().second.id("songId"))
-        assertEquals("2", calls.last().second.text("type"))
+        assertEquals(Multi.Create(songs[1].id, true), calls.last())
         assertEquals("R", session.multi?.id)
         val job = launch { session.follow() }
         try {
@@ -362,9 +365,9 @@ class TogetherFlowTest {
             assertEquals(listOf(8uL, 22uL), session.members.map { it.id })
             assertEquals(listOf("2", "3"), session.waiting.map { it.businessId })
             session.operate(7, 66u, "3")
-            assertTrue(calls.none { it.first == "operate" })
+            assertTrue(calls.none { it is Multi.Vote })
             session.operate(7, 66u, "2")
-            assertEquals("2", calls.last().second.text("bizId"))
+            assertEquals("2", assertIs<Multi.Vote>(calls.last()).entry)
             session.recommend(song)
             assertEquals("1 分钟以后可以将这首歌推到播放列表哦", session.message)
             val added = mutableListOf<ULong>()
@@ -372,30 +375,28 @@ class TogetherFlowTest {
             session.addSongs(listOf(songs[0], songs[0], song, songs[1])) { added += it.id }
             assertEquals(listOf(songs[0].id), added)
             assertEquals(listOf(songs[0].id, song.id),
-                calls.drop(start).filter { it.first == "operate" }.map { checkNotNull(it.second.id("songId")) })
+                calls.drop(start).filterIsInstance<Multi.Vote>().map { it.song })
             assertEquals("1 分钟以后可以将这首歌推到播放列表哦", session.message)
             assertFalse(session.busy)
             session.draft = "测试"
             session.sendChat()
             assertEquals("测试", session.draft)
-            assertEquals("900", calls.last().second.text("chatroomId"))
+            assertEquals("900", assertIs<Multi.Send>(calls.last()).chat)
             val full = "第一行 🎧\n一緒に聴こう \"quoted\" \\ ".padEnd(98, '歌') + "🎵"
             session.draft = full + "多"
             session.sendChat()
             assertEquals(full + "多", session.draft)
-            assertEquals(1, calls.count { it.first == "send" })
+            assertEquals(1, calls.count { it is Multi.Send })
             for (line in listOf(full, "连发 A", "连发 B")) {
                 session.draft = line
                 session.sendChat()
                 assertEquals("", session.draft)
-                val params = calls.last { it.first == "send" }.second
-                assertEquals(line, Json.parseToJsonElement(checkNotNull(params.text("msgBody"))).jsonObject.text("msg"))
-                assertEquals("R", Json.parseToJsonElement(checkNotNull(params.text("clientExt"))).jsonObject.text("roomId"))
+                assertEquals(Multi.Send("R", "900", line), calls.filterIsInstance<Multi.Send>().last())
             }
-            assertEquals(4, calls.count { it.first == "send" })
+            assertEquals(4, calls.count { it is Multi.Send })
             state.skip(1)
             kotlinx.coroutines.withTimeout(3000) {
-                while (calls.none { it.first == "operate" && it.second.text("operate") == "4" }) yield()
+                while (calls.none { it is Multi.Vote && it.operation.toInt() == 4 }) yield()
             }
             assertEquals(song.id, state.track?.id)
             session.leave()
@@ -469,13 +470,14 @@ class TogetherFlowTest {
         val rooms = Rooms(tracks)
         val calls = mutableListOf<String>()
         val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
-            override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject {
-                calls += action
-                if (action == "pairAccess") return buildJsonObject {}
-                if (rooms.members.size == 1) return Json.parseToJsonElement("""{"roomInfo":{"roomId":"shared",
-                    "chatRoomId":"7","roomUsers":[{"userId":8,"nickname":"我"}]}}""").jsonObject
-                return Json.parseToJsonElement("""{"roomInfo":{"roomId":"shared","chatRoomId":"7",
-                    "roomUsers":[{"userId":8,"nickname":"我"},{"userId":9,"nickname":"好友"}]}}""").jsonObject
+            override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
+                if (action == Multi.PairAccess) {
+                    calls += "pairAccess"
+                    return MultiReply.Access("test", "fixture")
+                }
+                if (action !is Multi.PairMembers) return emptyReply(action)
+                val users = listOf(Contact(8u, "我", null), Contact(9u, "好友", null))
+                return MultiReply.Pair(PairInfo("7", null, users.take(rooms.members.size)))
             }
         }
         val state = PlayerState(repository = repo)
@@ -507,7 +509,7 @@ class TogetherFlowTest {
         val sent = mutableListOf<String>()
         val stream = kotlinx.coroutines.channels.Channel<PairEvent>(8)
         session.pairChat = object : PairChat {
-            override fun events(target: PairTarget, access: JsonObject) = kotlinx.coroutines.flow.flow {
+            override fun events(target: PairTarget, access: MultiReply.Access) = kotlinx.coroutines.flow.flow {
                 try {
                     assertEquals("shared", target.room)
                     assertEquals("7", target.chat)

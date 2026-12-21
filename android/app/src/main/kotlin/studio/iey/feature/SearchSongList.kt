@@ -93,7 +93,7 @@ private fun SearchMetadataLink(label: String, action: String, tag: String, open:
     val hovered by source.collectIsHoveredAsState()
     val modifier = if (open == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand)
     InlineAction(open, modifier.testTag(tag), actionLabel = action, interactions = source) {
-        HoverLabel(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
+        Label(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
             muted = true, color = if (hovered) MaterialTheme.colorScheme.primary else null)
     }
 }

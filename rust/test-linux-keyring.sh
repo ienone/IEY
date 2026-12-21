@@ -24,6 +24,8 @@ cat > "$work/no-services.conf" <<'BUS'
 </busconfig>
 BUS
 set -- cargo test --offline --locked -p iey-flutter --lib isolated_secret_service -- --ignored
+IEY_TEST_SECRET_SERVICE=absent "$@"
+IEY_TEST_SECRET_SERVICE=absent DBUS_SESSION_BUS_ADDRESS="unix:path=$work/missing" "$@"
 IEY_TEST_SECRET_SERVICE=absent dbus-run-session --config-file="$work/no-services.conf" -- "$@"
 IEY_TEST_SECRET_SERVICE=unlocked dbus-run-session -- sh -ec '
     printf %s iey-test-login | gnome-keyring-daemon --unlock --components=secrets >/dev/null

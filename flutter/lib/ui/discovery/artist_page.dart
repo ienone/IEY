@@ -14,6 +14,7 @@ import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/iey_menu.dart';
 import '../design/moving_label.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../library/bookmark.dart';
 import '../library/record_page.dart';
@@ -31,7 +32,7 @@ class ArtistPage extends StatefulWidget {
   State<ArtistPage> createState() => _ArtistState();
 }
 
-class _ArtistState extends State<ArtistPage> {
+class _ArtistState extends State<ArtistPage> with RestoreSongLocation {
   late final ArtistBrowse browser;
   late final PageController pager;
   final nested = GlobalKey<NestedScrollViewState>();
@@ -53,6 +54,22 @@ class _ArtistState extends State<ArtistPage> {
       release: (value) => value.dispose(),
     );
     pager = PageController(initialPage: browser.active.index, keepPage: false);
+  }
+
+  @override
+  void restoreLocation(Destination page, SongLocation target) {
+    final section = page.kind == 'artist_songs'
+        ? ArtistSection.all
+        : ArtistSection.popular;
+    if (browser.active == section) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          pager.hasClients &&
+          browser.active != section &&
+          Workspace.of(context).page == page) {
+        select(section);
+      }
+    });
   }
 
   @override
@@ -122,10 +139,7 @@ class _ArtistState extends State<ArtistPage> {
       final square = Prefs.of(context).get('squareArtist') != false;
       return LayoutBuilder(
         builder: (context, box) {
-          final scale = math.max(
-            1.0,
-            MediaQuery.textScalerOf(context).scale(14) / 14,
-          );
+          final scale = layoutTextScale(context);
           final compact = box.maxWidth < 660 * scale;
           final url =
               (compact || square ? artist.portrait : artist.cover) ??
@@ -649,7 +663,7 @@ class _SectionState extends State<_Section> {
     final source = all
         ? PlaySource('artist_songs', widget.artist.title, {'id': browser.id})
         : widget.source;
-    final scale = math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    final scale = layoutTextScale(context);
     return ListenableBuilder(
       listenable: page ?? w.player,
       builder: (context, _) {

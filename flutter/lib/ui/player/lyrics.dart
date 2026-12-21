@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -40,17 +39,10 @@ class _LyricsState extends State<Lyrics> {
   (int, bool, bool)? options;
 
   Future<void> pick() async {
-    final file = await openFile(
-      acceptedTypeGroups: [
-        const XTypeGroup(label: '歌词', extensions: ['lrc']),
-      ],
-    );
-    if (mounted && file != null) {
-      setState(
-        () =>
-            request = widget.player.lyrics.load(widget.track, path: file.path),
-      );
-    }
+    final track = widget.track;
+    final path = await Workspace.of(context).catalog.pickLyrics();
+    if (!mounted || path == null || track != widget.track) return;
+    setState(() => request = widget.player.lyrics.load(track, path: path));
   }
 
   @override

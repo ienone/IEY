@@ -2,6 +2,7 @@ use crate::inbox::{art, object};
 use crate::PlaylistSummary;
 use serde_json::Value;
 
+#[derive(serde::Serialize)]
 pub struct SongFact {
     pub title: String,
     pub values: Vec<String>,

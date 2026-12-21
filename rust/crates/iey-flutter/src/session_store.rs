@@ -8,7 +8,8 @@ use tempfile::NamedTempFile;
 
 #[cfg(unix)]
 mod keyring;
-#[cfg(all(target_os = "macos", not(test)))]
+#[cfg(target_os = "macos")]
+#[cfg_attr(test, allow(dead_code))] // Compile the real backend, use isolated credentials in tests.
 mod macos;
 #[cfg(target_os = "linux")]
 mod secret_service;
@@ -170,7 +171,9 @@ pub fn read(directory: &Path) -> io::Result<Option<String>> {
 fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
     use std::ptr::{null, null_mut};
     use windows_sys::Win32::{
-        Foundation::LocalFree,
+        Foundation::{
+            LocalFree, CRYPT_E_BAD_ENCODE, ERROR_INVALID_DATA, NTE_BAD_DATA, NTE_BAD_LEN,
+        },
         Security::Cryptography::{
             CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
         },
@@ -206,7 +209,16 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
             )
         };
         if ok == 0 {
-            return Err(io::Error::last_os_error());
+            let error = io::Error::last_os_error();
+            if !encrypt
+                && error.raw_os_error().is_some_and(|code| {
+                    code == ERROR_INVALID_DATA as i32
+                        || matches!(code, NTE_BAD_DATA | NTE_BAD_LEN | CRYPT_E_BAD_ENCODE)
+                })
+            {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, error));
+            }
+            return Err(error);
         }
         if out.pbData.is_null() {
             return Err(io::ErrorKind::InvalidData.into());
@@ -215,4 +227,18 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
         LocalFree(out.pbData.cast());
         Ok(bytes)
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn corrupted_dpapi_session_requires_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut pending = stage(dir.path(), "fixture").unwrap();
+    pending.publish(dir.path()).unwrap();
+    assert_eq!(read(dir.path()).unwrap().as_deref(), Some("fixture"));
+    fs::write(dir.path().join("session"), b"broken").unwrap();
+    assert_eq!(
+        read(dir.path()).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
 }

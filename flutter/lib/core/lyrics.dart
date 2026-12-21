@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 
@@ -9,18 +10,18 @@ class LyricSource {
   LyricSource([this._load = library]);
   final SessionRequest _load;
   (int?, String?, bool)? _key;
-  Future<List<Json>>? _request;
+  final _request = CachedRequest<List<Json>>();
 
   void clear() {
     _key = null;
-    _request = null;
+    _request.clear();
   }
 
   Future<List<Json>> load(Track song, {String? path, bool retry = false}) {
     final key = (song.id, song.path, song.cloud);
     if (_key != key || path != null || retry) clear();
     _key = key;
-    return _request ??= _read(song, path);
+    return _request.read(() => _read(song, path));
   }
 
   Future<List<Json>> _read(Track song, String? path) async {

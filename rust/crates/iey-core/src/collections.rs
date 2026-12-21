@@ -45,6 +45,7 @@ impl Collections {
         }
     }
 }
+#[derive(serde::Serialize)]
 pub struct Favorites {
     pub ids: Vec<u64>,
     pub tracks: Vec<TrackSummary>,

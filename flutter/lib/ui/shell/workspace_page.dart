@@ -101,10 +101,11 @@ class WorkspacePage extends StatelessWidget {
       case 'artists':
         return const SavedMediaPage(SavedMedia.artists);
       case 'listener':
+        // A profile link has its own Back destination, independent of the library tab's saved scroll.
+        if (session.id != null && page.args['id'] == session.id) {
+          return const Collection();
+        }
         return const UserProfilePage();
-      case 'info':
-      case 'context':
-        return const SongGroupPage();
       case 'record':
         return const ListeningStatsPage();
       case 'mine':

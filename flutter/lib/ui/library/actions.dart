@@ -5,7 +5,6 @@ import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../../core/player.dart' show PersonalRadio;
 import '../account/login.dart';
-import '../design/art_ink.dart';
 import '../design/avatar.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
@@ -60,7 +59,8 @@ class SongMenuRegion extends StatelessWidget {
     void open([Offset? at]) => SongActions(song: song).show(context, at: at);
     return SongMenuKeys(
       open: open,
-      child: ArtInk(
+      child: IeyInk(
+        artwork: true,
         artworkUrl: song.cover,
         focusNode: focusNode,
         onTap: onTap,
@@ -164,6 +164,9 @@ class _MenuState extends State<_Menu> {
   late final Workspace w = widget.workspace;
   late final SongActions action = widget.actions;
   Track get song => action.song;
+  late final artists = song.artists
+      .where((artist) => !w.page.isArtist || w.page.args['id'] != artist['id'])
+      .toList();
   late final BuildContext source = widget.source;
   bool get current => song.id != null
       ? w.player.track?.id == song.id
@@ -296,7 +299,7 @@ class _MenuState extends State<_Menu> {
                     if (MediaQuery.sizeOf(context).width >= 600) divider,
                     if (!root) item('返回歌曲操作', Glyph.back, back, close: false),
                     if (page == _Page.artists)
-                      for (final ref in song.artists)
+                      for (final ref in artists)
                         item(
                           ref['name'],
                           Glyph.profile,
@@ -351,6 +354,10 @@ class _MenuState extends State<_Menu> {
 
     final inQueue = !playback && queue == null && room == null && queued();
     final from = p.source;
+    final originPage = playback && current && from != null && from.kind != 'fm'
+        ? Destination.source(from, song, p.order.position(p.index))
+        : null;
+    final here = originPage != null && w.entry?.matches(originPage) == true;
 
     Future<void> add() async {
       if (s.id == null) {
@@ -393,13 +400,11 @@ class _MenuState extends State<_Menu> {
           item('上一首', Glyph.previous, room != null ? null : () => p.step(-1)),
           item('待播队列', Glyph.queue, w.queue),
         ],
-        if (from != null && from.kind != 'fm' && current)
+        if (originPage != null)
           item(
-            '返回${from.title}',
-            Glyph.back,
-            () => w.visit(
-              Destination.source(from, song, p.order.position(p.index)),
-            ),
+            here ? '定位当前歌曲' : '返回${originPage.title}',
+            here ? Glyph.search : Glyph.back,
+            () => w.visit(originPage),
           ),
       ] else if (queue != null) ...[
         for (final entry in queue.entries)
@@ -509,16 +514,17 @@ class _MenuState extends State<_Menu> {
         Glyph.info,
         () => w.go('details', song.title, {'song': song}),
       ),
-      if (song.artists.isNotEmpty)
+      if (artists.isNotEmpty)
         item('查看歌手', Glyph.profile, () {
-          if (song.artists.length == 1) {
-            final artist = song.artists.single;
+          if (artists.length == 1) {
+            final artist = artists.single;
             finish(() => w.go('artist', artist['name'], {'id': artist['id']}));
           } else {
             setState(() => page = _Page.artists);
           }
         }, close: false),
-      if (song.albumId != null)
+      if (song.albumId != null &&
+          (w.page.kind != 'album' || w.page.args['id'] != song.albumId))
         item(
           '查看专辑',
           Glyph.cover,

@@ -172,7 +172,7 @@ class _RoomSongsState extends State<RoomSongs> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         MovingLabel(
-                                          item['title'],
+                                          item['title'] ?? '歌曲 ${item["id"]}',
                                           maxLines: 2,
                                           hoverOnly: true,
                                           style: t.textTheme.titleSmall,

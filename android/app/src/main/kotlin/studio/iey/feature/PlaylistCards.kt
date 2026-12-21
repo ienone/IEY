@@ -43,9 +43,9 @@ internal fun PlaylistCaption(
     list: PlaylistSummary, modifier: Modifier, titleModifier: Modifier = Modifier, count: Long = list.trackCount,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        HoverLabel(list.name, MaterialTheme.typography.titleSmall, maxLines = 2, modifier = titleModifier)
+        Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2, modifier = titleModifier)
         val detail = list.caption(count)
-        if (detail.isNotEmpty()) HoverLabel(detail, MaterialTheme.typography.bodySmall, muted = true)
+        if (detail.isNotEmpty()) Label(detail, MaterialTheme.typography.bodySmall, muted = true)
     }
 }
 

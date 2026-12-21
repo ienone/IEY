@@ -78,7 +78,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, listTint = true)
                             Column(Modifier.weight(1f)) {
-                                HoverLabel(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                                Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                                 if (failed) Label("收藏失败，点按重试", MaterialTheme.typography.bodySmall, color = colors.error)
                                 else Label("${list.trackCount} 首", MaterialTheme.typography.bodySmall, muted = true)
                             }

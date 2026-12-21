@@ -11,6 +11,7 @@ import '../design/action_button.dart';
 import '../design/color_mix.dart';
 import '../design/glyph.dart';
 import '../design/motion.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import 'stage.dart';
 import 'transport.dart';
@@ -166,9 +167,7 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
           width,
           height,
         );
-        final roomy =
-            width - 95 >=
-            760 * math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+        final roomy = width - 95 >= 760 * layoutTextScale(context);
 
         final stage = StageLayout(context, size, widget.sidebarLyrics);
         final focus =

@@ -232,6 +232,9 @@ fn a_late_cursor_cannot_move_a_different_queue_or_resurrect_a_clear() {
     let restored = load("guest");
     assert_eq!(restored.head, 200);
     assert_eq!(restored.queue, [7]);
+    disk.save_cursor("guest", &second, 350).unwrap();
+    disk.save_cursor("guest", &first, 988).unwrap();
+    assert_eq!(load("guest").head, 350);
     disk.clear("guest").unwrap();
     assert!(disk.save_cursor("guest", &second, 444).is_err());
     assert!(disk

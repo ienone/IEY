@@ -1,7 +1,6 @@
 package studio.iey.feature
 
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.interaction.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -100,9 +99,3 @@ private fun Modifier.movingLine(value: String, style: TextStyle, ink: Color): Mo
             }
         }
 }
-
-@Composable
-internal fun HoverLabel(
-    value: String, style: TextStyle = MaterialTheme.typography.bodyMedium, muted: Boolean = false,
-    modifier: Modifier = Modifier, color: Color? = null, maxLines: Int = 1,
-) = MovingLabel(value, style, muted, modifier, color, maxLines, auto = false)

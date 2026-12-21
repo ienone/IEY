@@ -295,11 +295,24 @@ impl Store {
         revision: &str,
         head: C,
     ) -> io::Result<()> {
-        if !self.path(owner, "queue")?.try_exists()? {
+        let queue = self.path(owner, "queue")?;
+        let position = self.path(owner, "position")?;
+        if !queue.try_exists()? {
             return Err(io::ErrorKind::NotFound.into());
         }
+        // A late writer must not overwrite the newer queue's saved position.
+        // Only inspect the large queue file when two revisions compete.
+        #[derive(Deserialize)]
+        struct Revision {
+            revision: String,
+        }
+        if read::<Revision>(&position)?.is_some_and(|old| old.revision != revision)
+            && !read::<Revision>(&queue)?.is_some_and(|current| current.revision == revision)
+        {
+            return Ok(());
+        }
         atomic(
-            &self.path(owner, "position")?,
+            &position,
             &PositionFile {
                 revision: revision.to_owned(),
                 head,

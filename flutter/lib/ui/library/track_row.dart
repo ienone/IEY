@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/catalog.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
-import '../design/art_ink.dart';
 import '../design/artwork_theme.dart' show TrackTone;
 import '../design/color_mix.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/motion.dart';
 import '../design/moving_label.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/workspace.dart';
 import 'actions.dart';
@@ -68,7 +68,7 @@ class _RowState extends State<TrackRow> {
     final song = rows[i], current = p.currentRow(source, rows, i);
     final playing = current && p.playing;
     final theme = Theme.of(context), c = theme.colorScheme;
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final scale = bodyTextScale(context);
     final screen = MediaQuery.sizeOf(context).width;
     final rowHeight = screen < 600
         ? 64.0
@@ -132,7 +132,8 @@ class _RowState extends State<TrackRow> {
                     : MotionCurve.fastEffects.duration,
                 borderRadius: shape,
                 clipBehavior: Clip.antiAlias,
-                child: ArtInk(
+                child: IeyInk(
+                  artwork: true,
                   segmented: segmented,
                   mouseClicks: clicks,
                   borderRadius: shape,

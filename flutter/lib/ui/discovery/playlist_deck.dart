@@ -11,7 +11,6 @@ import '../../core/browse.dart';
 import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../../core/player.dart';
-import '../design/art_ink.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/motion.dart';
@@ -286,7 +285,8 @@ class _StackState extends State<_StackedDeck> {
                           child: Semantics(
                             label: '预览${widget.rear[i - 1]['title']}',
                             button: true,
-                            child: ArtInk(
+                            child: IeyInk(
+                              artwork: true,
                               artworkUrl: widget.rear[i - 1]['cover'],
                               borderRadius: BorderRadius.circular(14),
                               onTap: () => move(i),
@@ -323,7 +323,8 @@ class _StackState extends State<_StackedDeck> {
                                 ): () =>
                                     move(1),
                               },
-                        child: ArtInk(
+                        child: IeyInk(
+                          artwork: true,
                           artworkUrl: item['cover'],
                           borderRadius: BorderRadius.circular(14),
                           focusNode: coverFocus,
@@ -339,7 +340,8 @@ class _StackState extends State<_StackedDeck> {
             Row(
               children: [
                 Expanded(
-                  child: ArtInk(
+                  child: IeyInk(
+                    artwork: true,
                     artworkUrl: item['cover'],
                     onTap: widget.open,
                     borderRadius: BorderRadius.circular(8),

@@ -52,6 +52,11 @@ class CatalogPage<T> extends ChangeNotifier {
 }
 
 typedef PlaylistSample = ({List<Track> rows, List<int> remaining, int total});
+Future<PlaylistSample> playlistSample(Catalog catalog, int id) async => sample(
+  await catalog.request('playlist', {'id': id, 'offset': 0, 'limit': 3})
+      as Json,
+);
+
 PlaylistSample sample(Json page) {
   final rows = tracks(page['tracks']);
   final ids = (page['ids'] as List?)?.cast<int>() ?? const <int>[];
@@ -82,13 +87,7 @@ class DiscoverFeed {
 
   Future<PlaylistSample> preview(int id, {bool refresh = false}) => _previews
       .putIfAbsent(id, CachedRequest<PlaylistSample>.new)
-      .read(
-        () async => sample(
-          await catalog.request('playlist', {'id': id, 'offset': 0, 'limit': 3})
-              as Json,
-        ),
-        refresh: refresh,
-      );
+      .read(() => playlistSample(catalog, id), refresh: refresh);
 
   Future<List<Json>> recommended({bool refresh = false}) => _lists.read(
     () => catalog

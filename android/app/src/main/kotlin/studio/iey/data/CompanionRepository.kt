@@ -1,9 +1,15 @@
 package studio.iey.data
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.*
+import studio.iey.bindings.Multi
+import studio.iey.bindings.MultiReply
+import studio.iey.bindings.RoomBeat
+import studio.iey.bindings.RoomLine
+import studio.iey.bindings.RoomSong
+import studio.iey.bindings.RoomStatus
+import studio.iey.bindings.RoomVotes
 
-internal class RoomRejected(hint: String) : Exception(hint)
+internal class RoomRejected(hint: String, val code: Long? = null) : Exception(hint)
 
 data class PublicProfile(val contact: Correspondent, val details: ListenerDetails)
 data class InboxPage(
@@ -18,8 +24,6 @@ interface PublicProfiles {
 }
 
 internal fun String.secureArtwork() = if (startsWith("http://")) "https://" + removePrefix("http://") else this
-internal fun JsonObject.artwork() = text("coverImgUrl", "picUrl", "coverUrl", "imgUrl", "avatarUrl")?.secureArtwork()
-
 data class SongInfo(
     val publishedMs: Long? = null,
     val aliases: List<String> = emptyList(),
@@ -28,7 +32,7 @@ data class SongInfo(
 )
 
 interface CompanionRepository {
-    suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject): JsonObject
+    suspend fun roomRequest(owner: ULong, action: Multi): MultiReply
     suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): InboxPage
     suspend fun songContext(id: ULong, section: String): SongInfo
 }
@@ -41,25 +45,7 @@ internal suspend fun <T> optional(load: suspend () -> T): T? = try {
     null
 }
 
-internal fun JsonObject.obj(name: String): JsonObject {
-    val value = get(name)
-    if (value is JsonObject) return value
-    val encoded = (value as? JsonPrimitive)?.contentOrNull
-    if (encoded?.startsWith("{") == true)
-        runCatching { Json.parseToJsonElement(encoded) as? JsonObject }.getOrNull()?.let { return it }
-    return JsonObject(emptyMap())
-}
-internal fun JsonObject.text(vararg keys: String): String? =
-    keys.firstNotNullOfOrNull { (get(it) as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
-internal fun JsonObject.id(vararg keys: String) = text(*keys)?.toULongOrNull()?.takeIf { it > 0uL }
-internal fun JsonObject.rows(key: String) = (get(key) as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
-
 data class Correspondent(val id: ULong, val name: String, val avatar: String? = null)
-internal fun JsonObject.contact(): Correspondent? {
-    val id = id("userId", "uid", "sendUid", "id") ?: return null
-    return Correspondent(id, text("nickname", "nickName", "name") ?: id.toString(), text("avatarUrl", "avatar")?.secureArtwork())
-}
-
 data class SharedResource(val title: String, val caption: String?, val image: String?)
 
 data class Letter(
@@ -103,30 +89,16 @@ private fun Long?.maxKnown(other: Long?) = when {
     other == null -> this
     else -> maxOf(this, other)
 }
-private fun JsonObject.votes(key: String) = text(key)?.toLongOrNull()?.takeIf { it >= 0 }
+internal fun RoomSong.toRoomTrack() = RoomTrack(id, entry, title ?: "歌曲 $id", artist,
+    cover, by, author, mine, likes?.toLong(), liked, up?.toLong(), voted)
 
-// Both the current song and the played-song detail can supply the room total.
-internal fun RoomTrack.withVoteInfo(data: JsonObject): RoomTrack {
-    val info = data.obj("songInfo")
-    if (info.text("bizId", "songBizId")?.let { it != businessId } == true) return this
-    return copy(likeCount = likeCount.maxKnown(info.votes("zanCnt")).maxKnown(data.votes("playingSongZanCnt")),
-        liked = liked || data.text("liked") == "true" || info.text("liked") == "true")
-}
+internal fun RoomTrack.withVoteInfo(data: RoomVotes): RoomTrack =
+    if (data.entry != businessId) this
+    else copy(likeCount = likeCount.maxKnown(data.likes?.toLong()), liked = liked || data.liked)
 
-internal fun JsonObject.playingTrack(previous: RoomTrack? = null): RoomTrack? {
-    val track = if ("playSong" in this) obj("playSong").roomTrack() else previous
-    return track?.mergeVotes(previous)?.withVoteInfo(this)
-}
-
-internal fun JsonObject.roomTrack(): RoomTrack? {
-    val track = obj("songInfo").ifEmpty { this }
-    val id = track.id("resourceId", "songId") ?: return null
-    val entry = track.text("bizId", "songBizId") ?: return null
-    val artist = track.roomArtist()
-    return RoomTrack(id, entry, track.text("title", "name") ?: "歌曲 $id", artist.orEmpty(),
-        track.artwork(), text("nickname", "rcmdNickname"), id("rcmdUid", "songRcmdUid"),
-        text("selfRcmd") == "true", track.votes("zanCnt"), (track.text("liked") ?: text("liked")) == "true",
-        track.votes("upCnt"), (track.text("uped") ?: text("uped")) == "true")
+internal fun RoomBeat.playingTrack(previous: RoomTrack? = null): RoomTrack? {
+    val current = if (specified) track?.toRoomTrack() else previous
+    return current?.mergeVotes(previous)?.withVoteInfo(RoomVotes(current.businessId, likes, liked))
 }
 
 internal data class MultiRoom(
@@ -139,38 +111,14 @@ internal data class MultiRoom(
     val version: String?,
     val reportedCount: Boolean,
 )
-internal fun JsonObject.multiRoom(): MultiRoom? {
-    val snapshot = obj("multiLtRoomSnapshot").ifEmpty { this }
-    val id = snapshot.text("roomId") ?: return null
-    val info = snapshot.obj("multiRoomInfoDTO").ifEmpty { snapshot.obj("roomInfo") }
-    val group = snapshot.obj("multiLtRoomUserAgg").ifEmpty { snapshot.obj("roomUserList") }
-    val users = group.rows("onlineUserInfos").ifEmpty { info.rows("roomUsers") }.mapNotNull { it.contact() }.distinctBy { it.id }
-    val play = snapshot.obj("roomPlaySongInfo")
-    val online = group.text("onlineNums")?.toIntOrNull()?.takeIf { it > 0 }
-    return MultiRoom(id, info.text("chatRoomId"), users, online ?: users.size,
-        play.playingTrack(), play.text("playedTime")?.toLongOrNull() ?: 0, play.text("version"), online != null)
+
+internal fun RoomStatus.multiRoom(): MultiRoom? {
+    val id = room ?: return null
+    val users = members.map { it.toContact() }
+    return MultiRoom(id, chat, users, count?.toInt() ?: users.size,
+        play.playingTrack(), play.position?.toLong() ?: 0, play.version, count != null)
 }
 
-private fun JsonObject.roomArtist(): String? =
-    (this["artistName"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-        ?.joinToString(" / ")?.takeIf { it.isNotBlank() } ?: text("artistName", "artist", "singer")
-
-internal fun JsonObject.roomLetter(room: String, owner: ULong): Letter? {
-    if (text("roomId")?.let { it != room } == true) return null
-    val allowed = this["onlyCanSeeUserIds"] as? JsonArray
-    if (!allowed.isNullOrEmpty() && allowed.none { (it as? JsonPrimitive)?.content == owner.toString() }) return null
-    val body = obj("imChatRoomMsgBody")
-    val song = obj("resourceInfo").ifEmpty { body.obj("resourceInfo") }
-    val link = song.id("resourceId", "songId")?.let { "https://music.163.com/song?id=$it" }
-    val rich = body.obj("msgRichText").rows("contentTextList").mapNotNull { it.text("text") }.joinToString("")
-    val value = body.text("text", "msg", "mainStateText") ?: text("text", "msg")
-        ?: rich.takeIf { it.isNotBlank() } ?: song.text("title") ?: obj("emoji").text("emojiName") ?: return null
-    // A top-level id may identify the event itself. It is not a listener id.
-    val sender = obj("userInfo").contact() ?: obj("fromUser").contact()
-        ?: id("sendUid", "userId", "uid")?.let {
-            Correspondent(it, text("nickname", "nickName", "name") ?: "听友", text("avatarUrl", "avatar")?.secureArtwork())
-        }
-    return Letter(sender, value, text("sendTime", "time")?.toLongOrNull() ?: return null, link = link,
-        messageId = text("msgId", "id"), coverUrl = song.artwork(), songId = song.id("resourceId", "songId"),
-        songTitle = song.text("title", "songName", "name"), songArtist = song.roomArtist())
-}
+internal fun RoomLine.toLetter() = Letter(sender?.toContact(), text, time.toLong(),
+    link = song?.let { "https://music.163.com/song?id=$it" }, messageId = key,
+    coverUrl = cover, songId = song, songTitle = title, songArtist = artist)

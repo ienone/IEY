@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import studio.iey.data.*
 import kotlin.time.Clock
-import kotlinx.serialization.json.*
+import studio.iey.bindings.Multi
+import studio.iey.bindings.MultiReply
+import studio.iey.bindings.RoomHistory
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -170,7 +172,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
 
     suspend fun refresh() = operation { id ->
         if (matching || room != null) return@operation
-        val existing = service?.let { optional { call(id, "status").multiRoom() } }
+        val existing = service?.let { optional { status(id).multiRoom() } }
         if (existing != null) attach(id, existing)
         else {
             val result = api.room(id)
@@ -200,7 +202,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
 
     suspend fun leave() = operation { id ->
         val current = room ?: return@operation
-        if (multi != null) call(id, "exit") { put("roomId", current.id); put("exitType", "NORMAL_END") }
+        if (multi != null) call(id, Multi.Exit(current.id))
         else api.leaveRoom(id, current.id)
         if (s.account?.id == id) setRoom(id, null)
     }
@@ -321,13 +323,16 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             delay((interval - started.elapsedNow().inWholeMilliseconds).coerceAtLeast(interval / 2))
         }
     }
-    private suspend fun call(id: ULong, action: String, params: JsonObjectBuilder.() -> Unit = {}): JsonObject {
+    private suspend fun call(id: ULong, action: Multi): MultiReply {
         check(id == s.account?.id)
-        val response = checkNotNull(service).roomRequest(id, action, buildJsonObject(params))
+        val response = checkNotNull(service).roomRequest(id, action)
         currentCoroutineContext().ensureActive()
         check(id == s.account?.id)
         return response
     }
+
+    private suspend fun status(id: ULong, action: Multi = Multi.Status) =
+        (call(id, action) as MultiReply.Status).data
 
     private fun attach(id: ULong, snapshot: MultiRoom) {
         if (id != s.account?.id) return
@@ -340,11 +345,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     private suspend fun joinMulti(id: ULong, roomId: String, inviter: ULong) {
-        val response = call(id, "join") {
-            put("roomId", roomId)
-            put("inviterUid", inviter.toString())
-            put("agree", true)
-        }
+        val response = status(id, Multi.Join(roomId, inviter))
         val joined = response.multiRoom()?.takeIf { it.id == roomId } ?: error("未能确认加入的房间")
         attach(id, joined)
     }
@@ -358,26 +359,20 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
 
     suspend fun createMulti(public: Boolean) = operation { id ->
         val song = lobbySong()
-        val response = call(id, "create") {
-            put("songId", song.toString())
-            put("type", if (public) 2 else 1)
-            put("inviteUids", "[]")
-            put("groupIds", "[]")
-        }
+        val response = status(id, Multi.Create(song, public))
         attach(id, response.multiRoom() ?: error("未收到房间信息，请重新打开一起听"))
     }
 
     suspend fun match() = operation { id ->
         val song = lobbySong()
-        val response = call(id, "match") { put("songId", song.toString()) }
+        val response = status(id, Multi.Match(song))
         response.multiRoom()?.let { attach(id, it); return@operation }
-        val wait = response.text("maxWaitTimeMills")?.toLongOrNull() ?: 60000
-        matchUntil = Clock.System.now().toEpochMilliseconds() + wait.coerceIn(5000, 120000)
+        matchUntil = Clock.System.now().toEpochMilliseconds() + response.wait.toLong()
         matching = true
     }
 
     suspend fun cancelMatch() = operation { id ->
-        call(id, "cancel")
+        call(id, Multi.Cancel)
         matching = false
     }
 
@@ -386,16 +381,16 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         while (matching && id == s.account?.id) {
             delay(2000)
             if (busy) continue
-            val result = optional { call(id, "status") }
+            val result = optional { status(id) }
             if (!matching || busy) continue
             val snapshot = result?.multiRoom()
             if (snapshot != null) {
-                if (result.text("status") == "RECONNECT_SUCCESS") attach(id, snapshot)
+                if (result.status == "RECONNECT_SUCCESS") attach(id, snapshot)
                 else operation { joinMulti(id, snapshot.id, 0u) }
             }
             if (matching && Clock.System.now().toEpochMilliseconds() > matchUntil) {
                 matching = false
-                optional { call(id, "cancel") }
+                optional { call(id, Multi.Cancel) }
                 message = "这次没匹配到听友，换首歌再试试"
             }
         }
@@ -509,31 +504,11 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
 
     private suspend fun songOperation(id: ULong, current: String, action: Int, song: ULong, entry: String) {
-        call(id, "operate") {
-            put("roomId", current)
-            put("songId", song.toString())
-            put("bizId", entry)
-            put("operate", action)
-        }
+        call(id, Multi.Vote(current, entry, song, action.toUByte()))
     }
 
-    private suspend fun roomList(me: ULong, current: String, kind: String): List<RoomTrack> {
-        val songs = mutableListOf<RoomTrack>()
-        var cursor = ""
-        val visited = hashSetOf<String>()
-        while (visited.add(cursor) && songs.size < 1000) {
-            val data = call(me, kind) {
-                put("roomId", current)
-                if (kind == "played") put("sort", 2)
-                put("page", buildJsonObject { put("size", 50); put("cursor", cursor) }.toString())
-            }
-            songs += data.rows("songLists").mapNotNull { it.roomTrack() }
-            val page = data.obj("page")
-            if (page.text("more") != "true") break
-            cursor = page.text("cursor") ?: break
-        }
-        return songs.distinctBy { it.businessId }
-    }
+    private suspend fun roomList(me: ULong, current: String, played: Boolean) =
+        (call(me, Multi.Queue(current, played)) as MultiReply.Queue).songs.map { it.toRoomTrack() }
 
     private var memberRequest = 0L
 
@@ -542,9 +517,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         val current = multi?.id ?: return
         val session = changes
         val request = ++memberRequest
-        val roster = optional { call(me, "members") { put("roomId", current) } }
-            ?.rows("multiLtRoomUserDTOList").orEmpty().filter { it.text("leave") != "true" }
-            .mapNotNull { it.contact() }.distinctBy { it.id }
+        val roster = optional { (call(me, Multi.Members(current)) as MultiReply.Members).users }
+            .orEmpty().map { it.toContact() }
         if (request != memberRequest || changes !== session || multi?.id != current || roster.isEmpty()) return
         val account = s.account?.takeIf { it.id == me } ?: return
         val updated = multi?.participants(account, roster) ?: return
@@ -584,20 +558,19 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             } else interval = 3000L
             try {
                 val start = TimeSource.Monotonic.markNow()
-                val beat = call(me, "heartbeat") { put("roomId", current) }
+                val info = (call(me, Multi.Beat(current)) as MultiReply.Beat).data
                 if (multi?.id != current) break
-                interval = ((beat.text("heartBeatDuration")?.toLongOrNull() ?: 4) * 1000L).coerceIn(1500, 30000)
-                val info = beat.obj("roomPlaySongInfo")
+                interval = (info.interval.toLong() * 1000L).coerceIn(1500, 30000)
                 val elapsed = start.elapsedNow().inWholeMilliseconds
                 val live = multi?.takeIf { it.id == current } ?: break
-                val version = info.text("version") ?: live.version
+                val version = info.version ?: live.version
                 val currentTrack = info.playingTrack(live.current)
-                val sampled = info.text("playedTime")?.toLongOrNull()
+                val sampled = info.position?.toLong()
                 val time = sampled ?: live.playedMs
-                val duration = info.text("songDuration")?.toLongOrNull()?.takeIf { it > 0 && sampled != null }
+                val duration = info.duration?.toLong()?.takeIf { it > 0 && sampled != null }
                 val decision = sync.sample(currentTrack?.businessId, version, time, elapsed, duration, s.roomPosition(),
                     s.stream?.trialRange != null && live.count > 1, s.playing, s.track?.id != currentTrack?.song,
-                    info.text("forceSync") == "true") ?: continue
+                    info.force) ?: continue
                 val changed = decision.changed
                 heartbeat.update(decision.endAfterMs?.let { start + it.milliseconds }, decision.newEntry)
                 multi = live.copy(current = currentTrack, playedMs = time, version = version)
@@ -608,10 +581,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     songInfo?.cancel()
                     if (currentTrack != null) songInfo = launch {
                         val detail = optional {
-                            call(me, "songInfo") {
-                                put("roomId", current)
-                                put("songBizId", currentTrack.businessId)
-                            }
+                            (call(me, Multi.Detail(current, currentTrack.businessId)) as MultiReply.Detail).data
                         } ?: return@launch
                         val active = multi?.takeIf { it.id == current } ?: return@launch
                         val entry = active.current?.takeIf { it.businessId == currentTrack.businessId } ?: return@launch
@@ -629,7 +599,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 }
                 val preview = currentTrack?.takeIf { decision.checkPreview }
                 if (preview != null || cycle % 3 == 0 || interval >= 15000 && visible) {
-                    val status = call(me, "status")
+                    val status = status(me)
                     val snapshot = status.multiRoom()
                     if (multi?.id != current) break
                     if (snapshot != null && snapshot.id == current) {
@@ -654,7 +624,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                                 continue
                             }
                         }
-                    } else if (status.text("status") in setOf("NOT_IN_ROOM", "RECONNECT_FAILED", "ROOM_CLOSED") ||
+                    } else if (status.status in setOf("NOT_IN_ROOM", "RECONNECT_FAILED", "ROOM_CLOSED") ||
                         snapshot != null && snapshot.id != current) {
                         setRoom(me, null)
                         s.notice = PlayerNotice("一起听房间已结束")
@@ -666,8 +636,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                     lists?.cancel()
                     val fetchMembers = cycle == 0 || members.size < (multi?.count ?: live.count)
                     lists = launch {
-                        val pending = async { optional { roomList(me, current, "waiting") } }
-                        val past = async { optional { roomList(me, current, "played") } }
+                        val pending = async { optional { roomList(me, current, played = false) } }
+                        val past = async { optional { roomList(me, current, played = true) } }
                         if (fetchMembers) launch { refreshMembers() }
                         val queue = pending.await()
                         val history = past.await()
@@ -686,7 +656,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) {
                 if (multi?.id != current) break
-                if (error.message?.contains("488") == true) {
+                if (error is RoomRejected && error.code == 488L) {
                     setRoom(me, null)
                     s.notice = PlayerNotice("一起听房间已结束")
                     break
@@ -711,39 +681,16 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             return@operation
         }
         val chat = checkNotNull(chatRoom)
-        val ext = buildJsonObject {
-            put("bizType", "listenTogether")
-            put("ltType", "MULTI_MATCH_SONG")
-            put("roomId", current)
-        }
-        val response = call(id, "send") {
-            put("chatroomId", chat)
-            put("msgType", 0)
-            put("clientExt", ext.toString())
-            put("msgBody", buildJsonObject { put("msg", value); put("msgType", 0) }.toString())
-        }
-        check(response.text("result") != "false") { "发送失败" }
+        call(id, Multi.Send(current, chat, value))
         if (current == room?.id && draft.trim() == value) draft = ""
         refreshChat.trySend(Unit)
     }
 
-    private suspend fun chatPage(me: ULong, current: String, cursor: String?): JsonObject {
-        val result = call(me, "history") {
-            put("roomId", current)
-            put("direction", 0)
-            put("page", buildJsonObject {
-                put("size", 50)
-                if (cursor != null) put("cursor", cursor)
-            }.toString())
-        }
-        check(result["records"] is JsonArray) { "暂时无法读取聊天记录" }
-        return result
-    }
+    private suspend fun chatPage(me: ULong, current: String, cursor: String?) =
+        (call(me, Multi.History(current, cursor)) as MultiReply.History).data
 
-    private fun mergeHistory(data: JsonObject, incoming: List<Letter>, advance: Boolean) {
-        val page = data.obj("page")
-        val result = sync.mergeMessages(messages, incoming, advance, readingChat, false, page.text("cursor"),
-            page.text("more") == "true")
+    private fun mergeHistory(data: RoomHistory, incoming: List<Letter>, advance: Boolean) {
+        val result = sync.mergeMessages(messages, incoming, advance, readingChat, false, data.next, data.next != null)
         messages = result.messages
         unread += result.unread
         historyCursor = result.cursor
@@ -753,7 +700,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         val current = room?.id ?: return@operation
         val cursor = historyCursor ?: return@operation
         val page = chatPage(me, current, cursor)
-        if (room?.id == current) mergeHistory(page, page.rows("records").mapNotNull { it.roomLetter(current, me) }, true)
+        if (room?.id == current) mergeHistory(page, page.items.map { it.toLetter() }, true)
     }
 
     private fun acceptPair(items: List<Letter>, history: Boolean) {
@@ -772,10 +719,9 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             var backoff = 2000L
             while (active()) {
                 try {
-                    val info = call(me, "pairStatus").obj("roomInfo")
+                    val info = checkNotNull((call(me, Multi.PairMembers(current)) as MultiReply.Pair).info)
                     if (!active()) return@collectLatest
-                    check(info.text("roomId") == current)
-                    val people = info.rows("roomUsers").mapNotNull { it.contact() }
+                    val people = info.members.map { it.toContact() }
                     check(people.size in 1..2 && people.any { it.id == me })
                     val self = checkNotNull(s.account)
                     val peer = people.singleOrNull { it.id != me }
@@ -791,9 +737,9 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         chatError = if (peer == null) null else "此设备可通过私信与听友聊天"
                         return@collectLatest
                     }
-                    val target = PairTarget(current, checkNotNull(info.text("chatRoomId")),
-                        info.text("roomCreateTime")?.toLongOrNull(), Correspondent(me, self.nickname, self.avatarUrl), peer)
-                    val access = call(me, "pairAccess")
+                    val target = PairTarget(current, checkNotNull(info.chat),
+                        info.created?.toLong(), Correspondent(me, self.nickname, self.avatarUrl), peer)
+                    val access = call(me, Multi.PairAccess) as MultiReply.Access
                     if (!active()) return@collectLatest
                     transport.events(target, access).collect { event ->
                         if (!active()) return@collect
@@ -840,7 +786,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             val data = optional { chatPage(me, current, null) }
             if (changes !== session || room?.id != current) break
             if (data != null) {
-                val incoming = data.rows("records").mapNotNull { it.roomLetter(current, me) }
+                val incoming = data.items.map { it.toLetter() }
                 val last = messages.lastOrNull()?.time ?: 0
                 // A new participant or recommendation can appear in chat well
                 // before the next periodic roster/queue poll. Coalesce each batch.

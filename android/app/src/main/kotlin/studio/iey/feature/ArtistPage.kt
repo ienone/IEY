@@ -395,7 +395,7 @@ private fun ArtistName(name: String) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val style = if (maxWidth < 360.dp * LocalDensity.current.fontScale)
             MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayMedium
-        HoverLabel(name, style.copy(fontWeight = FontWeight.Bold), maxLines = 2)
+        Label(name, style.copy(fontWeight = FontWeight.Bold), maxLines = 2)
     }
 }
 
@@ -455,8 +455,8 @@ internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Mo
         // The gallery has already measured every title in a single-line row.
         if (balanceTitle) BalancedText(release.name, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface,
             modifier = title, minLines = titleLines, maxLines = 2)
-        else HoverLabel(release.name, MaterialTheme.typography.titleSmall, modifier = title.fillMaxWidth(), maxLines = 2)
-        if (showArtists && release.artists.isNotEmpty()) HoverLabel(release.artists.joinToString(" / "),
+        else Label(release.name, MaterialTheme.typography.titleSmall, modifier = title.fillMaxWidth(), maxLines = 2)
+        if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
             MaterialTheme.typography.bodySmall, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
         val metadata = remember(release.publishedMs, release.trackCount) {
             listOfNotNull(

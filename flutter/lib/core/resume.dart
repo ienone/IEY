@@ -67,9 +67,14 @@ class Resume {
           cursor.mode,
           saved: saved,
           fetched: cursor.fetched,
-          origin: cursor.source == null
-              ? null
-              : PlaySource.fromJson(cursor.source!),
+          origin: switch (cursor.source) {
+            null => null,
+            {'kind': 'new'} when id == null => const PlaySource(
+              'daily',
+              '推荐新歌',
+            ),
+            final source => PlaySource.fromJson(source),
+          },
         );
         if (player.track != null) {
           _saved = (queue: player.queue, revision: data.revision);

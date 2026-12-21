@@ -1,12 +1,15 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/native.dart';
-
 class LiveSpectrum extends StatefulWidget {
-  const LiveSpectrum({super.key, this.radio = false, this.active = true});
+  const LiveSpectrum({
+    super.key,
+    required this.sample,
+    this.radio = false,
+    this.active = true,
+  });
+  final List<int> Function() sample;
   final bool radio, active;
   @override
   State<LiveSpectrum> createState() => _SpectrumState();
@@ -15,7 +18,6 @@ class LiveSpectrum extends StatefulWidget {
 class _SpectrumState extends State<LiveSpectrum>
     with SingleTickerProviderStateMixin {
   final frame = _Bands();
-  final samples = Uint8List(64);
   Duration last = Duration.zero;
   late final ticker = createTicker((now) {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -25,7 +27,7 @@ class _SpectrumState extends State<LiveSpectrum>
     if (elapsed.inMilliseconds < (widget.radio ? 16 : 40)) return;
     last = now;
     frame.advance(
-      readSpectrum(samples),
+      widget.sample(),
       (elapsed.inMicroseconds / 1e6).clamp(.005, .12),
       widget.radio,
     );

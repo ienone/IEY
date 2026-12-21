@@ -65,7 +65,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                     Row(Modifier.width(192.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Artwork(list.sleeve, Modifier.size(44.dp), radius = 8.dp)
-                        HoverLabel(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
+                        Label(list.name, MaterialTheme.typography.titleSmall, maxLines = 2)
                     }
                 }
             }
@@ -255,11 +255,11 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                     alpha = ((info.maskRect.width - 64.dp.toPx()) / 44.dp.toPx()).coerceIn(0f, 1f)
                                 }
                                 .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = 12.dp)) {
-                                HoverLabel(track.name, MaterialTheme.typography.headlineLarge.copy(
+                                Label(track.name, MaterialTheme.typography.headlineLarge.copy(
                                     fontSize = if (largeText) 22.sp else if (compact || short) 24.sp else 32.sp,
                                     lineHeight = if (largeText) 26.sp else if (compact || short) 28.sp else 36.sp,
                                     fontWeight = FontWeight.Black), color = Color.White, maxLines = if (short) 1 else 2)
-                                HoverLabel(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
+                                Label(track.artist, MaterialTheme.typography.labelMedium, color = Color.White)
                             }
                         }
                     }

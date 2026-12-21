@@ -15,7 +15,7 @@ class CloudPage extends StatefulWidget {
 class _CloudState extends State<CloudPage> {
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context);
+    final w = Workspace.of(context);
     if (w.session.id == null) return const GuestCollection('音乐云盘');
     final music = w.session.music;
     void refresh() {

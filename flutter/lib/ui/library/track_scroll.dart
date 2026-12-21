@@ -2,7 +2,25 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/catalog.dart';
-import '../shell/navigation.dart';
+import '../shell/workspace.dart';
+
+/// Restore the source's view once, before TrackScroll locates the song in it.
+/// The same visit can receive a new location while it is already on screen.
+mixin RestoreSongLocation<T extends StatefulWidget> on State<T> {
+  Destination? _restored;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final w = Workspace.of(context);
+    final target = w.entry?.locate;
+    if (target == null || identical(w.page, _restored)) return;
+    _restored = w.page;
+    restoreLocation(w.page, target);
+  }
+
+  void restoreLocation(Destination page, SongLocation target);
+}
 
 int songIndex(SongLocation target, List<Track> songs) {
   final at = target.at, song = target.song;

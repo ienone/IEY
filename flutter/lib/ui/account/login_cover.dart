@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/workspace.dart';
 import 'login.dart';
@@ -12,9 +13,7 @@ class GuestCollection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final short =
-          box.maxHeight <
-          240 * math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+      final short = box.maxHeight < 240 * layoutTextScale(context);
       return Padding(
         padding: EdgeInsets.only(
           left: PageInsets.gutter(context),
@@ -65,9 +64,7 @@ class LoginCover extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, box) {
-          final width =
-              box.maxWidth /
-              math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+          final width = box.maxWidth / layoutTextScale(context);
           final roomy = width >= 390,
               record = width >= 244,
               narrow = width < 284;

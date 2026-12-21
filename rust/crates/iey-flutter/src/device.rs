@@ -55,6 +55,9 @@ fn entry(
 }
 
 fn index(dir: &Path, action: Action, skipped: &mut Vec<String>) -> io::Result<Vec<LocalEntry>> {
+    // Cover staging, index replacement and cleanup belong to one transaction.
+    static INDEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = INDEX.lock().unwrap_or_else(|e| e.into_inner());
     match action {
         Action::Read => library::read(dir),
         Action::Forget { path } => library::edit(dir, vec![], Some(library::device_id(&path))),
@@ -105,11 +108,7 @@ pub fn execute(dir: &Path, action: Action) -> Result<Value, BridgeError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn file_identity_and_metadata_survive_reopen_and_removal_leaves_source() {
-        let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path().join("music");
-        let path = temp.path().join("唱片 01.wav");
+    fn wav() -> Vec<u8> {
         // One second of 8-bit mono audio at 8 kHz.
         let mut wav = b"RIFF".to_vec();
         wav.extend(8036u32.to_le_bytes());
@@ -121,6 +120,34 @@ mod tests {
         wav.extend(b"data");
         wav.extend(8000u32.to_le_bytes());
         wav.resize(8044, 128);
+        wav
+    }
+
+    #[test]
+    fn simultaneous_imports_preserve_both_batches() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("music");
+        let start = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for n in 0..4 {
+                let file = temp.path().join(format!("{n}.wav"));
+                std::fs::write(&file, wav()).unwrap();
+                let paths = vec![file.to_str().unwrap().to_owned()];
+                scope.spawn(|| {
+                    start.wait();
+                    execute(&dir, Action::Import { paths }).unwrap();
+                });
+            }
+        });
+        assert_eq!(library::read(&dir).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn file_identity_and_metadata_survive_reopen_and_removal_leaves_source() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("music");
+        let path = temp.path().join("唱片 01.wav");
+        let wav = wav();
         std::fs::write(&path, &wav).unwrap();
         let location = path.to_str().unwrap().to_owned();
         let broken = temp.path().join("bad.mp3");

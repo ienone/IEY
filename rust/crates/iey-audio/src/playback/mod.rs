@@ -101,10 +101,13 @@ impl Shared {
 }
 
 type Reply = SyncSender<Result<()>>;
+enum Input {
+    Stream(String),
+    File(String),
+}
 enum Command {
-    Load(String, AudioRequest, Reply),
-    File(String, Reply),
-    Seek(u64, Reply),
+    Load(Input, AudioRequest, Reply),
+    Seek(u64, AudioRequest, Reply),
 }
 
 pub struct DesktopAudioEngine {
@@ -160,6 +163,10 @@ impl DesktopAudioEngine {
     }
     fn replace_request(&self, next: Option<AudioRequest>) -> Result<()> {
         let mut active = self.active.lock().map_err(|_| AudioError::Closed)?;
+        // A superseded caller may arrive after a newer selection was installed.
+        if next.as_ref().is_some_and(AudioRequest::is_cancelled) {
+            return Err(AudioError::Cancelled);
+        }
         if let Some(previous) = active.as_ref() {
             if next
                 .as_ref()
@@ -172,21 +179,32 @@ impl DesktopAudioEngine {
         Ok(())
     }
     pub fn load_file(&self, path: &str) -> Result<()> {
-        self.replace_request(None)?;
-        self.request(|reply| Command::File(path.into(), reply))
+        self.load_file_with_request(path, AudioRequest::default())
+    }
+    pub fn load_file_with_request(&self, path: &str, request: AudioRequest) -> Result<()> {
+        self.load(Input::File(path.into()), request)
     }
     pub fn load_url(&self, url: &str) -> Result<()> {
         self.load_stream(url, AudioRequest::default())
     }
     pub fn load_stream(&self, url: &str, request: AudioRequest) -> Result<()> {
-        if request.is_cancelled() {
-            return Err(AudioError::Cancelled);
-        }
+        self.load(Input::Stream(url.into()), request)
+    }
+    fn load(&self, input: Input, request: AudioRequest) -> Result<()> {
         self.replace_request(Some(request.clone()))?;
-        self.request(|reply| Command::Load(url.into(), request, reply))
+        self.request(|reply| Command::Load(input, request, reply))
     }
     pub fn seek_ms(&self, ms: u64) -> Result<()> {
-        self.request(|reply| Command::Seek(ms, reply))
+        let request = self
+            .active
+            .lock()
+            .map_err(|_| AudioError::Closed)?
+            .clone()
+            .ok_or(AudioError::InvalidState)?;
+        self.seek_with_request(ms, request)
+    }
+    pub fn seek_with_request(&self, ms: u64, request: AudioRequest) -> Result<()> {
+        self.request(|reply| Command::Seek(ms, request, reply))
     }
     pub fn play(&self) -> Result<()> {
         let mut t = self.shared.lock();

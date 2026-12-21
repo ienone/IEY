@@ -137,43 +137,24 @@ class _SongDetailsState extends State<SongDetails> {
         .where((e) => e.key == format.quality)
         .firstOrNull;
     String date(int ms) => dateKey(DateTime.fromMillisecondsSinceEpoch(ms));
-    Widget heading(String title, [String? more]) {
-      final label = Text(
+    Widget heading(String title) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text(
         title,
         style: t.textTheme.titleMedium?.copyWith(color: c.primary),
-      );
-      return Padding(
-        padding: const EdgeInsets.only(top: 14, bottom: 6),
-        child: more == null
-            ? label
-            : IeyInk(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => w.go(more, more == 'info' ? '制作人员' : '收录歌单', {
-                  'id': song.id,
-                  'song': song,
-                  'rows': list(more),
-                }),
-                child: Row(
-                  children: [
-                    Expanded(child: label),
-                    Icon(Glyph.forward, size: 18, color: c.primary),
-                  ],
-                ),
-              ),
-      );
-    }
+      ),
+    );
 
     List<Widget> group(
       String name,
       Map<String, String> values, {
       Widget? lead,
-      String? more,
     }) => [
       if (values.isNotEmpty || lead != null) ...[
-        heading(name, more),
+        heading(name),
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
-          child: DetailGroup(values, lead: lead),
+          child: _DetailGroup(values, lead: lead),
         ),
       ],
     ];
@@ -273,7 +254,7 @@ class _SongDetailsState extends State<SongDetails> {
           for (final item in list('info'))
             (item['title'] == '发行时间' ? '发行日期' : item['title']):
                 (item['values'] as List).join(' / '),
-        }, more: list('info').isEmpty ? null : 'info'),
+        }),
         if (playing && song.path == null)
           ...group('音频信息', {
             ...audioDetails(format),
@@ -291,7 +272,7 @@ class _SongDetailsState extends State<SongDetails> {
         }),
         if (similar.isNotEmpty) heading('相似歌曲'),
         for (int i = 0; i < similar.length; i++) TrackRow(similar, i, origin),
-        if (lists.isNotEmpty) heading('包含这首歌的歌单', 'context'),
+        if (lists.isNotEmpty) heading('包含这首歌的歌单'),
         for (final (i, row) in lists.indexed)
           entry(
             'playlist',
@@ -324,8 +305,8 @@ class _SongDetailsState extends State<SongDetails> {
   }
 }
 
-class DetailGroup extends StatelessWidget {
-  const DetailGroup(this.values, {super.key, this.lead});
+class _DetailGroup extends StatelessWidget {
+  const _DetailGroup(this.values, {this.lead});
   final Map<String, String> values;
   final Widget? lead;
 

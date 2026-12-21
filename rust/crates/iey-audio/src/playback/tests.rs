@@ -33,6 +33,18 @@ fn wav(frames: u32) -> Vec<u8> {
     bytes
 }
 
+fn read_headers(stream: &TcpStream) {
+    let mut request = BufReader::new(stream);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        assert_ne!(request.read_line(&mut line).unwrap(), 0);
+        if line == "\r\n" {
+            return;
+        }
+    }
+}
+
 fn server(serve: impl FnOnce(TcpStream) + Send + 'static) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/audio", listener.local_addr().unwrap());
@@ -40,14 +52,7 @@ fn server(serve: impl FnOnce(TcpStream) + Send + 'static) -> (String, JoinHandle
         url,
         thread::spawn(move || {
             let (stream, _) = listener.accept().unwrap();
-            let mut request = BufReader::new(&stream);
-            loop {
-                let mut line = String::new();
-                assert!(request.read_line(&mut line).unwrap() > 0);
-                if line == "\r\n" {
-                    break;
-                }
-            }
+            read_headers(&stream);
             serve(stream);
         }),
     )
@@ -170,7 +175,12 @@ fn interrupted_response_resumes_from_cached_byte() {
             }
         }
     });
-    let mut source = source::HttpSource::open(&url, AudioRequest::default()).unwrap();
+    let mut source = source::HttpSource::open(
+        Arc::new(source::HttpClient::new().unwrap()),
+        &url,
+        AudioRequest::default(),
+    )
+    .unwrap();
     let mut bytes = Vec::new();
     source.read_to_end(&mut bytes).unwrap();
     assert_eq!(bytes, b"hello world!");
@@ -219,7 +229,7 @@ fn selecting_a_file_interrupts_a_pending_http_response_or_body() {
         engine.load_file(file.to_str().unwrap()).unwrap();
         assert_eq!(engine.snapshot().state, PlaybackState::Ready);
         assert_eq!(engine.snapshot().duration_ms, Some(2000));
-        assert!(first.join().unwrap().is_err());
+        assert!(matches!(first.join().unwrap(), Err(AudioError::Cancelled)));
         finish.send(()).unwrap();
         server.join().unwrap();
     }
@@ -236,4 +246,89 @@ fn an_already_cancelled_stream_cannot_reset_the_current_track() {
         Err(AudioError::Cancelled)
     ));
     assert_eq!(engine.snapshot(), before);
+}
+
+#[test]
+fn stale_file_and_seek_commands_leave_the_new_selection_playing() {
+    let mut file = tempfile::NamedTempFile::new().unwrap();
+    file.write_all(&wav(RATE * 2)).unwrap();
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    let old = AudioRequest::default();
+    let current = AudioRequest::default();
+    let path = file.path().to_str().unwrap();
+    engine.load_file_with_request(path, old.clone()).unwrap();
+    engine
+        .load_file_with_request(path, current.clone())
+        .unwrap();
+    engine.play().unwrap();
+    let before = engine.snapshot();
+    assert!(matches!(
+        engine.load_file_with_request("missing", old.clone()),
+        Err(AudioError::Cancelled)
+    ));
+    // Simulate a sender preempted between replace_request and channel send.
+    assert!(matches!(
+        engine.request(|reply| Command::Load(Input::File("missing".into()), old.clone(), reply)),
+        Err(AudioError::Cancelled)
+    ));
+    assert!(matches!(
+        engine.seek_with_request(500, old),
+        Err(AudioError::Cancelled)
+    ));
+    assert!(!current.is_cancelled());
+    assert_eq!(engine.snapshot(), before);
+    engine.seek_with_request(500, current).unwrap();
+    assert_eq!(engine.snapshot().position_ms, 500);
+}
+
+#[test]
+fn cancelling_a_stalled_stream_does_not_publish_failure() {
+    let (started, ready) = mpsc::channel();
+    let (finish, release) = mpsc::channel();
+    let (url, serving) = server(move |_socket| {
+        started.send(()).unwrap();
+        release.recv_timeout(Duration::from_secs(4)).unwrap();
+    });
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    let request = AudioRequest::default();
+    thread::scope(|scope| {
+        let pending = scope.spawn(|| engine.load_stream(&url, request.clone()));
+        ready.recv_timeout(Duration::from_secs(4)).unwrap();
+        request.cancel();
+        assert!(matches!(
+            pending.join().unwrap(),
+            Err(AudioError::Cancelled)
+        ));
+        assert_eq!(engine.snapshot().state, PlaybackState::Idle);
+    });
+    finish.send(()).unwrap();
+    serving.join().unwrap();
+}
+
+#[test]
+fn consecutive_streams_reuse_a_keep_alive_connection() {
+    let (url, serving) = server(move |mut socket| {
+        socket
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        for ms in [40, 60] {
+            if ms == 60 {
+                read_headers(&socket);
+            }
+            let bytes = wav(RATE * ms / 1000);
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n",
+                bytes.len()
+            )
+            .unwrap();
+            socket.write_all(&bytes).unwrap();
+        }
+    });
+    let (engine, _renderer) = DesktopAudioEngine::pipeline().unwrap();
+    for duration in [40, 60] {
+        engine.load_url(&url).unwrap();
+        assert_eq!(engine.snapshot().duration_ms, Some(duration));
+    }
+    serving.join().unwrap();
 }

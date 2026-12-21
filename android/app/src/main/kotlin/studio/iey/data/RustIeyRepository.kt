@@ -3,7 +3,7 @@ package studio.iey.data
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
-import kotlinx.serialization.json.*
+import studio.iey.bindings.Multi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,13 +36,12 @@ class RustIeyRepository(
         core.userPlaylists(id).map { it.toPlaylist(id, inLibrary = true) }
     }
 
-    override suspend fun roomRequest(owner: ULong, action: String, parameters: JsonObject) = withContext(Dispatchers.IO) {
-        val response = try {
-            Json.parseToJsonElement(core.roomAction(owner, action, parameters.toString()))
+    override suspend fun roomRequest(owner: ULong, action: Multi) = withContext(Dispatchers.IO) {
+        try {
+            core.multiRoom(owner, action)
         } catch (error: BridgeException.RoomRejected) {
-            throw RoomRejected(error.hint)
+            throw RoomRejected(error.hint, error.code)
         }
-        response as? JsonObject ?: buildJsonObject { put("result", response) }
     }
 
     override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String) =
@@ -164,8 +163,7 @@ class RustIeyRepository(
         }
 
     override suspend fun chartCatalog() = withContext(Dispatchers.IO) {
-        val catalog = core.toplists().associateBy { it.id }
-        listOf(19723756uL, 3779629uL, 3778678uL, 2884035uL).mapNotNull { catalog[it]?.toPlaylist() }
+        core.officialCharts().map { it.toPlaylist() }
     }
 
     override suspend fun chartTracks(id: ULong) = withContext(Dispatchers.IO) {
@@ -543,7 +541,7 @@ internal fun studio.iey.bindings.LyricDocument.toDocument() =
         }
     )
 
-private fun studio.iey.bindings.Contact.toContact() = Correspondent(id, name, avatar)
+internal fun studio.iey.bindings.Contact.toContact() = Correspondent(id, name, avatar)
 
 internal fun studio.iey.bindings.Message.toLetter() = Letter(
     sender?.toContact(), text, time, unread, link, messageId,

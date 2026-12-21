@@ -4,6 +4,9 @@ import 'package:file_selector/file_selector.dart';
 
 import 'native.dart';
 
+String? catalogByline(Json item) =>
+    item['by'] as String? ?? (item['artists'] as List?)?.join(' / ');
+
 class Track {
   const Track({
     required this.title,
@@ -49,20 +52,23 @@ class Track {
     'cover': cover,
     'duration': duration,
   };
-  factory Track.online(Json song) => Track(
-    title: song['title'],
-    path: song['path'],
-    deviceId: song['deviceId'],
-    cloud: song['cloud'] == true,
-    artist: song['artist'],
-    album: song['album'],
-    artistId: song['artistId'],
-    artistRefs: (song['artistRefs'] as List?)?.cast<Json>() ?? const [],
-    albumId: song['albumId'],
-    cover: song['cover'],
-    id: song['id'],
-    duration: song['duration'],
-  );
+  factory Track.online(Json song) {
+    final refs = (song['artistRefs'] as List?)?.cast<Json>() ?? const <Json>[];
+    return Track(
+      title: song['title'],
+      path: song['path'],
+      deviceId: song['deviceId'],
+      cloud: song['cloud'] == true,
+      artist: song['artist'] ?? catalogByline(song) ?? '',
+      album: song['album'],
+      artistId: song['artistId'] ?? refs.firstOrNull?['id'],
+      artistRefs: refs,
+      albumId: song['albumId'],
+      cover: song['cover'],
+      id: song['id'],
+      duration: song['duration'],
+    );
+  }
   factory Track.indexed(Json data) => Track(
     title: data['title'] as String,
     artist: data['artist'] as String? ?? '本地音乐',
@@ -104,7 +110,7 @@ class Catalog {
   }
 
   Future<List<Chart>> charts() async {
-    final rows = await send({'op': 'charts'}) as List;
+    final rows = await request('charts', const {}) as List;
     return [
       for (final row in rows.cast<Json>())
         (
@@ -125,17 +131,31 @@ class Catalog {
   }
 
   Future<List<Track>> songs({String? query, int? chart}) async {
-    final rows = await send(
-      query != null
-          ? {'op': 'search', 'query': query}
-          : chart != null
-          ? {'op': 'playlist', 'id': chart}
-          : {'op': 'songs'},
-    ) as List;
+    final rows = switch ((query, chart)) {
+      (final query?, _) => await request('search', {
+        'kind': 'song',
+        'query': query,
+        'offset': 0,
+        'limit': 50,
+      }) as List,
+      (_, final id?) =>
+        (await request('playlist', {'id': id, 'offset': 0}) as Json)['tracks']
+            as List,
+      _ => await request('songs', const {}) as List,
+    };
     return rows.cast<Json>().map(Track.online).toList(growable: false);
   }
 
   static const extensions = ['mp3', 'flac', 'm4a', 'wav', 'ogg', 'aac', 'mp4'];
+  Future<String?> pickLyrics() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: '歌词', extensions: ['lrc']),
+      ],
+    );
+    return file?.path;
+  }
+
   Future<String?> folder() => getDirectoryPath();
   Future<List<String>> scan(String root, {void Function()? onSkipped}) async {
     final paths = <String>[];

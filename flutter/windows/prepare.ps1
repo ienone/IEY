@@ -1,4 +1,5 @@
-# CI checks the lockfile against the pinned SDK. Local builds use flutter pub get.
+#Requires -Version 7.2
+# CI and installer builds enforce the lockfile. Local development may resolve packages.
 param([switch]$EnforceLockfile)
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot

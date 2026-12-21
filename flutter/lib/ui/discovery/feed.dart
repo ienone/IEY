@@ -1,16 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/browse.dart';
-import '../../core/catalog.dart';
-import '../../core/native.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/shelf.dart';
 import '../design/theme.dart';
-import '../library/song_details.dart';
 import '../library/track_list.dart';
 import '../shell/workspace.dart';
-import 'catalog_tiles.dart';
 import 'search.dart';
 
 /// Collections that reuse the same toolbar and track rows as the local library.
@@ -60,7 +56,7 @@ class _FeedState extends State<Feed> {
 
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context);
+    final w = Workspace.of(context);
     final kind = widget.page.kind;
     return FutureBuilder(
       future: visit.songs,
@@ -111,84 +107,6 @@ class _FeedState extends State<Feed> {
           sourceArgs: visit.args,
         );
       },
-    );
-  }
-}
-
-/// Expanded views of the two groups in the listening pane. Carry the artist,
-/// cover and already-loaded rows into the full-width page.
-class SongGroupPage extends StatelessWidget {
-  const SongGroupPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final w = Workspace.listening(context), page = w.page;
-    final t = Theme.of(context), c = t.colorScheme;
-    final song = page.args['song'] as Track;
-    final rows = page.args['rows'] as List<Json>;
-    final compact = MediaQuery.sizeOf(context).width < 600;
-    return PageColumn(
-      top: 16,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            spacing: 16,
-            children: [
-              Artwork(song.cover, size: compact ? 56 : 76, radius: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3,
-                  children: [
-                    Text(
-                      page.title,
-                      style: compact
-                          ? t.textTheme.headlineSmall
-                          : t.textTheme.headlineLarge,
-                    ),
-                    Text(
-                      [
-                        song.title,
-                        song.artist,
-                      ].where((value) => value.isNotEmpty).join('　'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.textTheme.bodyMedium?.copyWith(
-                        color: c.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (song.id != null)
-                QuietIconButton(
-                  tooltip: '复制歌曲链接',
-                  onPressed: () => copyLink(context, 'song', song.id!),
-                  icon: const Icon(Glyph.link),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: ListView(
-              key: PageStorageKey((page.kind, song.id)),
-              padding: EdgeInsets.only(
-                bottom: PageInsets.bottom(context) + PageInsets.gutter(context),
-              ),
-              children: [
-                if (page.kind == 'context')
-                  CatalogGrid(items: rows, kind: 'playlist')
-                else
-                  DetailGroup({
-                    for (final entry in rows)
-                      entry['title']: (entry['values'] as List).join(' / '),
-                  }),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

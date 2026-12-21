@@ -7,7 +7,7 @@ pub struct NewRelease {
     pub album_published_ms: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PlaylistCategory {
     pub group: String,
     pub name: String,
@@ -29,12 +29,12 @@ struct Tag {
     hot: bool,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, serde::Serialize)]
 pub struct PlaylistPage {
-    #[serde(rename = "playlists")]
+    #[serde(rename(deserialize = "playlists"))]
     pub items: Vec<PlaylistSummary>,
     pub more: bool,
-    #[serde(rename = "lasttime")]
+    #[serde(rename(deserialize = "lasttime"))]
     pub before: Option<u64>,
 }
 

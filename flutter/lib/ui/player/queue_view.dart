@@ -6,6 +6,7 @@ import '../../core/preferences.dart';
 import '../design/shelf.dart';
 import '../design/theme.dart';
 import '../library/track_row.dart';
+import '../room/room_songs.dart';
 import '../shell/workspace.dart';
 import 'queue.dart';
 
@@ -32,11 +33,9 @@ class _QueueViewState extends State<QueueView> {
 
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context);
-    if (w.room?.active == true) {
-      return const QueuePanel();
-    }
-    return Column(
+    final w = Workspace.of(context);
+    final room = w.room;
+    final personal = Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(
@@ -55,6 +54,14 @@ class _QueueViewState extends State<QueueView> {
               : const QueuePanel(),
         ),
       ],
+    );
+    if (room == null) return personal;
+    return ListenableBuilder(
+      listenable: room,
+      child: personal,
+      builder: (_, child) => room.active
+          ? RoomSongs(room, standalone: true, key: ValueKey(room.roomId))
+          : child!,
     );
   }
 }

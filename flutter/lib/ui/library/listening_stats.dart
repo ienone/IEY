@@ -14,6 +14,7 @@ import '../design/motion.dart';
 import '../design/moving_label.dart';
 import '../design/scrolling_bars.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/workspace.dart';
 import 'track_row.dart';
@@ -34,7 +35,7 @@ class ListeningStatsPage extends StatefulWidget {
   State<ListeningStatsPage> createState() => _StatsState();
 }
 
-class _StatsState extends State<ListeningStatsPage> {
+class _StatsState extends State<ListeningStatsPage> with RestoreSongLocation {
   final weekly = TrackScroll(), lifetime = TrackScroll();
   late final weekHeader = HeaderProgress(weekly);
   late final allHeader = HeaderProgress(lifetime);
@@ -44,6 +45,11 @@ class _StatsState extends State<ListeningStatsPage> {
     super.initState();
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
     visit = w.entry!.remember(() => _StatsVisit(w.page.args['week'] != false));
+  }
+
+  @override
+  void restoreLocation(Destination page, SongLocation target) {
+    visit.week = page.args['week'] != false;
   }
 
   @override
@@ -63,10 +69,7 @@ class _StatsState extends State<ListeningStatsPage> {
     final week = guest || visit.week;
     final scroll = week ? weekly : lifetime;
     final t = Theme.of(context), c = t.colorScheme;
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final source = PlaySource('record', '听歌统计', {'week': week});
     final title = Text('歌曲播放排行', style: t.textTheme.titleLarge);
     final period = ConnectedChoices<bool>(

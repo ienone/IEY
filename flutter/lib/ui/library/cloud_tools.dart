@@ -73,10 +73,16 @@ Future<void> manageCloud(
   bool deleting = false,
   VoidCallback? refresh,
 }) async {
-  final session = Workspace.of(context).session;
+  final workspace = Workspace.of(context);
   final changed = await showDialog<bool>(
     context: context,
-    builder: (_) => _CloudDialog(session, songs, song, deleting),
+    builder: (_) => _CloudDialog(
+      workspace.session,
+      workspace.catalog,
+      songs,
+      song,
+      deleting,
+    ),
   );
   if (changed == true) {
     if (context.mounted) message(context, '已提交，正在刷新云盘');
@@ -85,8 +91,15 @@ Future<void> manageCloud(
 }
 
 class _CloudDialog extends StatefulWidget {
-  const _CloudDialog(this.session, this.songs, this.song, this.deleting);
+  const _CloudDialog(
+    this.session,
+    this.catalog,
+    this.songs,
+    this.song,
+    this.deleting,
+  );
   final Session session;
+  final Catalog catalog;
   final List<Track> songs;
   final Track? song;
   final bool deleting;
@@ -131,7 +144,7 @@ class _DialogState extends State<_CloudDialog> {
     if (!searching) return;
     debounce = Timer(const Duration(milliseconds: 300), () async {
       try {
-        final rows = await Catalog().songs(query: term);
+        final rows = await widget.catalog.songs(query: term);
         if (!mounted || ticket != request) return;
         setState(() {
           results = rows;

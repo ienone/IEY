@@ -3,15 +3,17 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/browse.dart';
+import '../../core/catalog.dart';
 import '../../core/native.dart';
 import '../../core/personal.dart';
 import '../../core/preferences.dart';
 import '../account/login_cover.dart';
-import '../design/art_ink.dart';
 import '../design/avatar.dart';
 import '../design/glyph.dart';
+import '../design/iey_ink.dart';
 import '../design/moving_label.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../discovery/catalog_tiles.dart';
 import '../shell/workspace.dart';
@@ -27,7 +29,8 @@ class _ArtistTile extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final side = math.min(small ? 74.0 : 152.0, box.maxWidth - 8);
-        return ArtInk(
+        return IeyInk(
+          artwork: true,
           artworkUrl: item['cover'],
           focusNode: focusNode,
           borderRadius: BorderRadius.circular(14),
@@ -67,6 +70,17 @@ class _ArtistTile extends StatelessWidget {
 void _find(Workspace w, SavedMedia media) =>
     w.go('search', '搜索', {'kind': media.kind, 'query': ''});
 
+bool _hasAlbum(Track song) =>
+    (song.albumId ?? 0) > 0 && song.album.trim().isNotEmpty;
+
+// The empty albums page also shows recently heard albums. Don't start a history
+// request just to decide whether to show the link.
+bool _mayHaveRecentAlbums(BuildContext context, Workspace w) {
+  final recent = w.session.cachedRecent;
+  return recent == null ||
+      Prefs.of(context).plays.merge(recent, w.local).songs.any(_hasAlbum);
+}
+
 class SavedShelf extends StatelessWidget {
   const SavedShelf(this.media, {super.key});
   final SavedMedia media;
@@ -74,14 +88,14 @@ class SavedShelf extends StatelessWidget {
   Widget build(BuildContext context) {
     final w = Workspace.of(context), page = w.session.music.saved(media);
     final artists = media == SavedMedia.artists;
-    final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
-      1.0,
-      1.6,
-    );
+    final scale = bodyTextScale(context).clamp(1.0, 1.6);
     return ListenableBuilder(
       listenable: page,
       builder: (context, _) {
         final count = math.min(8, page.items.length);
+        final empty = page.complete && count == 0;
+        final canBrowse =
+            !empty || (!artists && _mayHaveRecentAlbums(context, w));
         final hint = page.total ?? (page.complete ? page.items.length : null);
         return Column(
           children: [
@@ -89,8 +103,8 @@ class SavedShelf extends StatelessWidget {
               hint == null
                   ? media.title
                   : '${media.title}　${media.count(hint)}',
-              () => w.go(media.name, media.title),
-              trailing: page.complete && count == 0
+              canBrowse ? () => w.go(media.name, media.title) : null,
+              trailing: empty
                   ? TextButton(
                       onPressed: () => _find(w, media),
                       child: Text('查找${media.label}'),
@@ -161,10 +175,7 @@ class SavedMediaPage extends StatelessWidget {
     final w = Workspace.of(context), t = Theme.of(context), c = t.colorScheme;
     if (w.session.id == null) return GuestCollection(media.title);
     final page = w.session.music.saved(media);
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final artists = media == SavedMedia.artists;
     return LayoutBuilder(
       builder: (context, box) {
@@ -320,9 +331,7 @@ class _Empty extends StatelessWidget {
               final ids = <int?>{};
               final heard = <Json>[];
               for (final song in recent) {
-                if ((song.albumId ?? 0) > 0 &&
-                    song.album.trim().isNotEmpty &&
-                    ids.add(song.albumId)) {
+                if (_hasAlbum(song) && ids.add(song.albumId)) {
                   heard.add({
                     'id': song.albumId,
                     'title': song.album,

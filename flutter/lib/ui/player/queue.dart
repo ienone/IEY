@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../core/player.dart';
-import '../design/art_ink.dart';
 import '../design/color_mix.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
@@ -13,7 +12,6 @@ import '../design/theme.dart';
 import '../library/actions.dart';
 import '../library/playlist_destination.dart';
 import '../library/song_cover.dart';
-import '../room/room_songs.dart';
 import '../shell/workspace.dart';
 import 'transport.dart';
 
@@ -61,10 +59,6 @@ class _QueuePanelState extends State<QueuePanel> {
   @override
   Widget build(BuildContext context) {
     final w = Workspace.listening(context);
-    final room = w.room;
-    if (room != null && room.active) {
-      return RoomSongs(room, standalone: true, key: ValueKey(room.roomId));
-    }
     final p = w.player;
     final song = p.track;
     if (song == null) return const Notice('队列还是空的');
@@ -114,113 +108,27 @@ class _QueuePanelState extends State<QueuePanel> {
         top: Radius.circular(i == 0 ? 18 : 4),
         bottom: Radius.circular(i == length - 1 ? 18 : 4),
       );
-      Widget buildTile(BuildContext context, [MenuController? sortingMenu]) {
-        void menu([Offset? position]) {
-          if (sortingMenu != null) {
-            sortingMenu.open();
-            return;
+      final tile = _PendingTile(
+        song: t,
+        index: i,
+        shape: shape,
+        moves: moves,
+        remove: editable ? drop : null,
+        sorting: sorting,
+        clicks: clicks,
+        play: () {
+          if (valid()) {
+            if (searching) {
+              setState(() {
+                searching = false;
+                query = '';
+              });
+            }
+            p.step(at + 1);
+            top();
           }
-          SongActions(
-            song: t,
-            queueActions: {...moves, if (editable) '移出队列': drop},
-          ).show(context, at: position);
-        }
-
-        return _QueueTile(
-          shape: shape,
-          child: ArtInk(
-            artworkUrl: t.cover,
-            mouseClicks: sorting ? null : clicks,
-            onSecondaryTapUp: (e) => menu(e.globalPosition),
-            onLongPress: () => menu(),
-            onTap: () {
-              if (sorting) {
-                menu();
-                return;
-              }
-              if (valid()) {
-                if (searching) {
-                  setState(() {
-                    searching = false;
-                    query = '';
-                  });
-                }
-                p.step(at + 1);
-                top();
-              }
-            },
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 62),
-              padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
-              child: Row(
-                children: [
-                  SongCover(t.cover, size: 42, preview: sorting ? false : null),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MovingLabel(
-                          t.title,
-                          hoverOnly: true,
-                          maxLines: 2,
-                          style: theme.titleSmall,
-                        ),
-                        MovingLabel(
-                          t.artist,
-                          hoverOnly: true,
-                          style: theme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  if (sorting)
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.grab,
-                        child: QuietIconButton(
-                          tooltip: '${t.title}的队列操作',
-                          foreground: colors.onSurfaceVariant,
-                          onPressed: menu,
-                          icon: const Icon(Glyph.dragHandle),
-                        ),
-                      ),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: Text(
-                        timeLabel(t.duration),
-                        style: theme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
-
-      final tile = !sorting
-          ? Builder(builder: buildTile)
-          : IeyMenuAnchor(
-              style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
-              menuChildren: [
-                for (final action in moves.entries)
-                  MenuItemButton(
-                    onPressed: action.value,
-                    child: Text(action.key),
-                  ),
-              ],
-              builder: (context, menu, _) => buildTile(context, menu),
-            );
+        },
+      );
       return Padding(
         key: key,
         padding: const EdgeInsets.only(bottom: 2),
@@ -382,6 +290,130 @@ class _QueuePanelState extends State<QueuePanel> {
 
   bool _matches(Track t, String q) =>
       '${t.title} ${t.artist} ${t.album}'.toLowerCase().contains(q);
+}
+
+class _PendingTile extends StatelessWidget {
+  const _PendingTile({
+    required this.song,
+    required this.index,
+    required this.shape,
+    required this.moves,
+    required this.remove,
+    required this.clicks,
+    required this.sorting,
+    required this.play,
+  });
+
+  final Track song;
+  final int index;
+  final BorderRadius shape;
+  final Map<String, VoidCallback> moves;
+  final VoidCallback? remove;
+  final MouseClickSequence clicks;
+  final bool sorting;
+  final VoidCallback play;
+
+  Widget buildTile(BuildContext context, [MenuController? sortingMenu]) {
+    final t = song;
+    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context).textTheme;
+    void menu([Offset? position]) {
+      if (sortingMenu != null) {
+        sortingMenu.open();
+        return;
+      }
+      SongActions(
+        song: t,
+        queueActions: {...moves, '移出队列': ?remove},
+      ).show(context, at: position);
+    }
+
+    return _QueueTile(
+      shape: shape,
+      child: IeyInk(
+        artwork: true,
+        artworkUrl: t.cover,
+        mouseClicks: sorting ? null : clicks,
+        onSecondaryTapUp: (e) => menu(e.globalPosition),
+        onLongPress: () => menu(),
+        onTap: () {
+          if (sorting) {
+            menu();
+            return;
+          }
+          play();
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 62),
+          padding: const EdgeInsets.fromLTRB(10, 2, 4, 2),
+          child: Row(
+            children: [
+              SongCover(t.cover, size: 42, preview: sorting ? false : null),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MovingLabel(
+                      t.title,
+                      hoverOnly: true,
+                      maxLines: 2,
+                      style: theme.titleSmall,
+                    ),
+                    MovingLabel(
+                      t.artist,
+                      hoverOnly: true,
+                      style: theme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (sorting)
+                ReorderableDragStartListener(
+                  index: index,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: QuietIconButton(
+                      tooltip: '${t.title}的队列操作',
+                      foreground: colors.onSurfaceVariant,
+                      onPressed: menu,
+                      icon: const Icon(Glyph.dragHandle),
+                    ),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    timeLabel(t.duration),
+                    style: theme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!sorting) return buildTile(context);
+    return IeyMenuAnchor(
+      style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+      menuChildren: [
+        for (final action in moves.entries)
+          MenuItemButton(onPressed: action.value, child: Text(action.key)),
+      ],
+      builder: (context, menu, _) => buildTile(context, menu),
+    );
+  }
 }
 
 // ReorderableList moves the row into an overlay. Keep drag styling local

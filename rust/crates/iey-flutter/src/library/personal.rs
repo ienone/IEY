@@ -51,29 +51,23 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             };
             Value::Bool(api.catalog_saved(kind, id).await.map_err(failure)?)
         }
-        Profile => facts(api.listener_details(current()?).await.map_err(failure)?),
-        Lists => lists(api.user_playlists(current()?).await.map_err(failure)?),
-        Likes => {
-            let fav = api.favorites(current()?).await.map_err(failure)?;
-            json!({
-                "ids": fav.ids,
-                "tracks": tracks(fav.tracks)
-            })
-        }
-        Daily => edition(api.today_selection().await.map_err(failure)?),
+        Profile => json!(api.listener_details(current()?).await.map_err(failure)?),
+        Lists => json!(api.user_playlists(current()?).await.map_err(failure)?),
+        Likes => json!(api.favorites(current()?).await.map_err(failure)?),
+        Daily => json!(api.today_selection().await.map_err(failure)?),
         Dates => json!(api.recommendation_dates().await.map_err(failure)?),
-        Past { date } => edition(api.past_selection(&date).await.map_err(failure)?),
+        Past { date } => json!(api.past_selection(&date).await.map_err(failure)?),
         Recent => {
             let history = api.recent_history(100).await.map_err(failure)?;
             Value::Array(
                 history
                     .into_iter()
                     .map(|entry| {
-                        let mut item = crate::track(entry.track);
+                        let mut item = json!(entry.track);
                         item["at"] = json!(entry.played_at_ms);
                         item
                     })
-                    .collect(),
+                    .collect::<Vec<_>>(),
             )
         }
         CloudLyrics { id } => {
@@ -105,17 +99,15 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 fallback,
             );
             let mut rows: Vec<_> = batch.into_iter().map(Some).collect();
-            tracks(
-                slots
-                    .into_iter()
-                    .filter_map(|i| rows[i as usize].take())
-                    .collect(),
-            )
+            json!(slots
+                .into_iter()
+                .filter_map(|i| rows[i as usize].take())
+                .collect::<Vec<_>>())
         }
         Cloud => {
             let (rows, used, total) = api.cloud_tracks(current()?).await.map_err(failure)?;
             json!({
-                "tracks": tracks(rows),
+                "tracks": rows,
                 "used": used,
                 "total": total
             })
@@ -127,23 +119,21 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 .map_err(failure)?;
             let counts: Vec<_> = records.iter().map(|it| it.play_count).collect();
             json!({
-                "tracks": tracks(records.into_iter().map(|it|it.track).collect()),
+                "tracks": records.into_iter().map(|it|it.track).collect::<Vec<_>>(),
                 "counts": counts
             })
         }
         Fm { mode } => match mode.as_deref() {
-            None | Some("default") => tracks(api.personal_fm().await.map_err(failure)?),
-            Some(m) => tracks(
-                api.radio_mode(current()?, m.to_owned())
-                    .await
-                    .map_err(failure)?,
-            ),
-        },
-        Smart { playlist, song } => tracks(
-            api.heart_tracks(current()?, playlist, song)
+            None | Some("default") => json!(api.personal_fm().await.map_err(failure)?),
+            Some(m) => json!(api
+                .radio_mode(current()?, m.to_owned())
                 .await
-                .map_err(failure)?,
-        ),
+                .map_err(failure)?),
+        },
+        Smart { playlist, song } => json!(api
+            .heart_tracks(current()?, playlist, song)
+            .await
+            .map_err(failure)?),
     };
     Ok(result)
 }

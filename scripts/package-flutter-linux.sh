@@ -10,7 +10,8 @@ case "$arch" in
     arm64) cpu=arm64 ;;
     *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
 esac
-flutter build linux --release --dart-define="IEY_PRODUCT_VERSION=$version"
+flutter pub get --enforce-lockfile
+flutter build linux --no-pub --release --dart-define="IEY_PRODUCT_VERSION=$version"
 bundle="build/linux/$cpu/release/bundle"
 test -x "$bundle/iey"
 for lib in libapp.so libflutter_linux_gtk.so libiey_flutter.so; do

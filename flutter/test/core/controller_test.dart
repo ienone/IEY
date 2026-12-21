@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/account.dart';
 import 'package:iey_flutter/core/catalog.dart';
+import 'package:iey_flutter/core/catalog_search.dart';
 import 'package:iey_flutter/core/discussion.dart';
 import 'package:iey_flutter/core/inbox.dart';
+import 'package:iey_flutter/core/lyrics.dart';
 import 'package:iey_flutter/core/native.dart';
 import 'package:iey_flutter/core/preferences.dart';
 import 'package:iey_flutter/core/track_view.dart';
@@ -13,6 +15,38 @@ void main() {
   const peer = (id: 7, name: 'user', avatar: null);
   const first = Track(id: 1, title: 'Z', artist: 'Artist', duration: 3);
   const second = Track(id: 2, title: 'A', artist: 'Artist', duration: 8);
+
+  test('Reopening a failed playlist preview or lyric retries and shares the result', () async {
+    final calls = <String, int>{};
+    Future<Object?> request(String section, Json fields) async {
+      if ((calls[section] = (calls[section] ?? 0) + 1) == 1) {
+        throw const MusicError('offline');
+      }
+      return section == 'playlist'
+          ? {
+              'tracks': [first.toJson()],
+              'total': 1,
+            }
+          : <Json>[
+              {'text': 'line'},
+            ];
+    }
+
+    final results = CatalogSearch(Catalog(request: request), 'Z');
+    addTearDown(results.dispose);
+    final source = LyricSource(request);
+    await expectLater(results.samples(4), throwsA(isA<MusicError>()));
+    await expectLater(source.load(first), throwsA(isA<MusicError>()));
+    final preview = results.samples(4);
+    final lyrics = source.load(first);
+    expect(results.samples(4), same(preview));
+    expect(source.load(first), same(lyrics));
+    expect((await preview).rows.single.id, first.id);
+    expect((await lyrics).single['text'], 'line');
+    await results.samples(4);
+    await source.load(first);
+    expect(calls, {'playlist': 2, 'lyrics': 2});
+  });
 
   test('Track filtering preserves source slots for repeated songs', () {
     final view = TrackView();

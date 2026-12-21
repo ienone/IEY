@@ -9,14 +9,17 @@ pub struct UserProfile {
     #[serde(rename = "avatarUrl")]
     pub avatar_url: Option<String>,
 }
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListenerDetails {
+    #[serde(rename(serialize = "background"))]
     pub background_url: Option<String>,
     pub signature: Option<String>,
     pub follows: Option<u32>,
+    #[serde(rename(serialize = "fans"))]
     pub followeds: Option<u32>,
     pub level: Option<u32>,
+    #[serde(rename(serialize = "songs"))]
     pub listen_songs: Option<u32>,
 }
 

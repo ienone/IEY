@@ -2,6 +2,25 @@ import Cocoa
 import FlutterMacOS
 import MediaPlayer
 
+// Check the stream too, since chunked responses may not advertise a length.
+func downloadArtwork(from url: URL, session: URLSession = .shared,
+                     limit: Int = 8 * 1024 * 1024) async throws -> Data {
+  let (bytes, response) = try await session.bytes(from: url)
+  defer { bytes.task.cancel() }
+  guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+    throw URLError(.badServerResponse)
+  }
+  guard response.expectedContentLength <= limit else {
+    throw URLError(.dataLengthExceedsMaximum)
+  }
+  var data = Data()
+  for try await byte in bytes {
+    guard data.count < limit else { throw URLError(.dataLengthExceedsMaximum) }
+    data.append(byte)
+  }
+  return data
+}
+
 class MainFlutterWindow: NSWindow {
   private var channel: FlutterMethodChannel!
   private var fileAccess = [String: URL]()
@@ -133,25 +152,32 @@ class MainFlutterWindow: NSWindow {
 
   private var artworkURL: URL?
   private var artwork: MPMediaItemArtwork?
-  private var artworkTask: URLSessionDataTask?
+  private(set) var artworkTask: Task<Void, Never>?
+  var fetchArtwork: (URL) async throws -> Data = { url in
+    try await downloadArtwork(from: url)
+  }
 
   private func loadArtwork(_ cover: String?) {
     let url = cover.flatMap(URL.init(string:))
     guard url != artworkURL else { return }
     artworkTask?.cancel()
+    artworkTask = nil
     artworkURL = url
     artwork = nil
     guard let url, url.scheme == "https", url.host?.hasSuffix(".music.126.net") == true else { return }
-    artworkTask = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-      guard let data else { return }
-      DispatchQueue.main.async {
-        guard let self, self.artworkURL == url, let image = NSImage(data: data) else { return }
-        let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-        self.artwork = art
-        MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] = art
+    artworkTask = Task { @MainActor [weak self, fetchArtwork] in
+      let data = try? await fetchArtwork(url)
+      // The same URL may have been selected again after an intervening track.
+      guard !Task.isCancelled, let self else { return }
+      self.artworkTask = nil
+      guard let data, let image = NSImage(data: data) else {
+        self.artworkURL = nil
+        return
       }
+      let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+      self.artwork = art
+      MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] = art
     }
-    artworkTask?.resume()
   }
 
   private var handlers = [(MPRemoteCommand, Any)]()

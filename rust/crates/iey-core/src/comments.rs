@@ -1,17 +1,23 @@
 use super::*;
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, serde::Serialize)]
 #[serde(from = "CommentRow")]
 pub struct SongComment {
     pub id: u64,
+    #[serde(rename = "name")]
     pub author: String,
+    #[serde(rename = "author")]
     pub author_id: Option<u64>,
     pub liked: bool,
+    #[serde(rename = "text")]
     pub content: String,
     pub likes: u64,
+    #[serde(rename = "time")]
     pub time_ms: u64,
     pub quote: Option<String>,
+    #[serde(rename = "avatar")]
     pub avatar_url: Option<String>,
+    #[serde(rename = "replies")]
     pub reply_count: u64,
 }
 
@@ -85,11 +91,14 @@ impl From<CommentRow> for SongComment {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongComments {
+    #[serde(rename(serialize = "items"))]
     pub comments: Vec<SongComment>,
+    #[serde(rename(serialize = "total"))]
     pub total_count: u64,
+    #[serde(rename(serialize = "more"))]
     pub has_more: bool,
     pub cursor: Option<String>,
 }

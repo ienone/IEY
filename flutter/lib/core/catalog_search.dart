@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'account.dart';
 import 'browse.dart';
+import 'cached_request.dart';
 import 'catalog.dart';
 import 'native.dart';
 
@@ -53,18 +54,11 @@ class CatalogSearch {
       artists = _entries('artist'),
       albums = _entries('album');
   final expanded = <int>{};
-  final _samples = <int, Future<PlaylistSample>>{};
+  final _samples = <int, CachedRequest<PlaylistSample>>{};
   Json? exact;
-  Future<PlaylistSample> samples(int id, {bool retry = false}) {
-    if (retry) _samples.remove(id);
-    return _samples.putIfAbsent(
-      id,
-      () async => sample(
-        await catalog.request('playlist', {'id': id, 'offset': 0, 'limit': 3})
-            as Json,
-      ),
-    );
-  }
+  Future<PlaylistSample> samples(int id, {bool retry = false}) => _samples
+      .putIfAbsent(id, CachedRequest<PlaylistSample>.new)
+      .read(() => playlistSample(catalog, id), refresh: retry);
 
   CatalogPage<Track> _tracks(String kind) =>
       CatalogPage((s) => s.id!, (offset) async {

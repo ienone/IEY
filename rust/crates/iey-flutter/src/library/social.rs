@@ -56,14 +56,8 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 .map_err(failure)?
                 .counts
         ),
-        Listener { id } => {
-            let user = api.public_profile(id).await.map_err(failure)?;
-            let mut data = facts(user.details);
-            data["name"] = json!(user.contact.name);
-            data["avatar"] = json!(user.contact.avatar);
-            data
-        }
-        ListenerLists { id } => lists(api.user_playlists(id).await.map_err(failure)?),
+        Listener { id } => json!(api.public_profile(id).await.map_err(failure)?),
+        ListenerLists { id } => json!(api.user_playlists(id).await.map_err(failure)?),
         Comments {
             id,
             latest,
@@ -79,30 +73,7 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 None => api.song_comments(id, latest, page, &cursor).await,
             }
             .map_err(failure)?;
-            let items: Vec<_> = p
-                .comments
-                .into_iter()
-                .map(|c| {
-                    json!({
-                        "id": c.id,
-                        "name": c.author,
-                        "avatar": c.avatar_url,
-                        "text": c.content,
-                        "liked": c.liked,
-                        "likes": c.likes,
-                    "time": c.time_ms,
-                    "replies": c.reply_count,
-                        "quote": c.quote,
-                        "author": c.author_id
-                    })
-                })
-                .collect();
-            json!({
-                "total": p.total_count,
-                "more": p.has_more,
-                "cursor": p.cursor,
-                "items": items
-            })
+            json!(p)
         }
         Inbox { kind, peer, cursor } => {
             if !matches!(
@@ -111,31 +82,10 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             ) {
                 return Err("无效的消息类型".into());
             }
-            let page = api
+            json!(api
                 .inbox(current()?, kind, peer, cursor, String::new())
                 .await
-                .map_err(failure)?;
-            let items: Vec<_> = page
-                .messages
-                .into_iter()
-                .map(|m| {
-                    json!({
-                        "text": m.text,
-                        "time": m.time,
-                        "name": m.sender.as_ref().map(|s|&s.name),
-                        "avatar": m.sender.as_ref().map(|s|&s.avatar),
-                        "id": m.sender.map(|s|s.id),
-                        "unread": m.unread,
-                        "messageId": m.message_id,
-                    "link": m.link,
-                    "attachment": m.shared.map(|a|json!({"title":a.title,"caption":a.caption,"image":a.image}))
-                    })
-                })
-                .collect();
-            json!({
-                "items": items,
-                "more": page.more
-            })
+                .map_err(failure)?)
         }
         Comment {
             owner,

@@ -7,6 +7,7 @@ import '../account/login.dart';
 import '../design/action_button.dart';
 import '../design/glyph.dart';
 import '../design/moving_label.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../library/actions.dart';
 import '../library/song_popup.dart';
@@ -36,10 +37,7 @@ class _RadioState extends State<RadioShelf> {
     final player = w.player;
     final session = w.session;
     final guest = session.id == null;
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     Future<void> advance({bool discard = false}) async {
       if (discard && guest) {
         login(context, session);
@@ -202,6 +200,7 @@ class _RadioState extends State<RadioShelf> {
                                             child: SizedBox(
                                               height: 40,
                                               child: LiveSpectrum(
+                                                sample: player.spectrum,
                                                 key: ValueKey(song.id),
                                                 radio: true,
                                                 active: playing,

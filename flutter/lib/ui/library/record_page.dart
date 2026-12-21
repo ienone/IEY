@@ -8,6 +8,7 @@ import '../../core/preferences.dart';
 import '../../core/track_view.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../discovery/catalog_tiles.dart';
 import '../discovery/search.dart';
@@ -26,7 +27,7 @@ class RecordPage extends StatefulWidget {
   State<RecordPage> createState() => _RecordState();
 }
 
-class _RecordState extends State<RecordPage> {
+class _RecordState extends State<RecordPage> with RestoreSongLocation {
   late final RecordVisit data;
   final originalScroll = TrackScroll(), filterScroll = TrackScroll();
   TrackScroll get scroll => data.view.opened ? filterScroll : originalScroll;
@@ -39,9 +40,13 @@ class _RecordState extends State<RecordPage> {
     data = w.entry!.remember(
       () => RecordVisit(w.session, w.page.args['id'], w.page.kind == 'album'),
     );
-    final target = w.entry!.locate;
-    if (target != null) data.view.restore(target.filter);
-    data.resume(targetId: target?.song.id);
+    if (w.entry!.locate == null) data.resume();
+  }
+
+  @override
+  void restoreLocation(Destination page, SongLocation target) {
+    data.view.restore(target.filter);
+    data.resume(targetId: target.song.id);
   }
 
   @override
@@ -186,10 +191,7 @@ class _RecordState extends State<RecordPage> {
           child: Builder(
             builder: (context) {
               final theme = Theme.of(context);
-              final scale = math.max(
-                1,
-                MediaQuery.textScalerOf(context).scale(14) / 14,
-              );
+              final scale = layoutTextScale(context);
               return CollectionFrame(
                 controller: scroll,
                 title: title,

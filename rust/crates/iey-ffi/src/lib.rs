@@ -10,7 +10,9 @@ pub struct CloudLibrary {
     pub capacity: Option<u64>,
 }
 mod models;
+mod multi;
 pub use models::*;
+use multi::{Multi, MultiReply};
 use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -32,7 +34,7 @@ pub enum BridgeError {
     #[error("catalog: {reason}")]
     Catalog { reason: String },
     #[error("{hint}")]
-    RoomRejected { hint: String },
+    RoomRejected { code: i64, hint: String },
 }
 impl From<iey_core::IeyError> for BridgeError {
     fn from(value: iey_core::IeyError) -> Self {
@@ -44,7 +46,19 @@ impl From<iey_core::IeyError> for BridgeError {
             NoChallenge => Self::NoChallenge,
             Transport(reason) => Self::Transport { reason },
             Upstream(code) => Self::Upstream { code },
-            RoomRejected { hint, .. } => Self::RoomRejected { hint },
+            RoomRejected { code, hint } => Self::RoomRejected { code, hint },
+            RoomMismatch => Self::RoomRejected {
+                code: 0,
+                hint: "未能确认加入的房间".into(),
+            },
+            RoomOperation => Self::RoomRejected {
+                code: 0,
+                hint: "未知的歌曲操作".into(),
+            },
+            RoomMessageLength => Self::RoomRejected {
+                code: 0,
+                hint: "请输入 1 至 100 个字符".into(),
+            },
             other => Self::Catalog {
                 reason: other.to_string(),
             },
@@ -146,12 +160,12 @@ forward_core! {
     fn connect_pair(owner:u64, room:Option<String>,inviter:Option<u64>)->PairConnection;
     fn together_create(owner: u64) -> TogetherRoom;
     fn together_status(owner: u64) -> Option<TogetherRoom>;
-    fn room_action(owner: u64, action: String, payload: String) -> String;
+    fn multi_room(owner:u64, action: Multi) -> MultiReply;
     fn inbox(owner: u64, section: String, peer: u64, cursor: i64, message: String) -> InboxPage;
     fn public_profile(user: u64) -> PublicProfile;
     fn song_context(song: u64, section: String) -> SongInfo;
     fn together_tracks(owner: u64, ids: Vec<u64>) -> Vec<TrackSummary>;
-    fn toplists() -> Vec<PlaylistSummary>;
+    fn official_charts() -> Vec<PlaylistSummary>;
     fn track_detail(song: u64) -> TrackSummary;
     fn user_play_record(user_id: u64, week: bool) -> Vec<PlayRecordEntry>;
     fn user_playlists(user_id: u64) -> Vec<PlaylistSummary>;

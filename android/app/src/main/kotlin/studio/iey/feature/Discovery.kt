@@ -176,7 +176,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
                 }
             }
             if (stage >= 2) {
-                item("songs") { SectionTitle("推荐新歌") { s.open("new") } }
+                item("songs") { SectionTitle("推荐新歌") { s.open(s.newSongsRoute) } }
                 newSongRows(this@DiscoverPage, s, t, columns, limit = NewSongPreviewSize) {
                     scope.launch { s.loadNewSongs() }
                 }
@@ -209,7 +209,7 @@ private fun LazyListScope.newSongRows(
                         shared.sharedArt("new-song-${track.id}")
                     } else Modifier
                     Box(Modifier.weight(1f).then(transition)) {
-                        TrackRow(index, s, t, tracks, "new", row == 0, row == (count - 1) / columns, segmented = true)
+                        TrackRow(index, s, t, tracks, s.newSongsRoute, row == 0, row == (count - 1) / columns, segmented = true)
                     }
                 }
             }
@@ -312,7 +312,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
                         if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${list.id}"),
                             radius = 6.dp, listTint = true)
-                        HoverLabel(list.name, MaterialTheme.typography.labelLarge, color = ink)
+                        Label(list.name, MaterialTheme.typography.labelLarge, color = ink)
                     }
                     AnimatedVisibility(reveal,
                         enter = expandHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeIn(motion.fastEffectsSpec()),
@@ -459,9 +459,9 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, curre
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HoverLabel(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                Label(track.name, if (small) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
                     color = tones.onPrimaryContainer, maxLines = 3)
-                HoverLabel(track.artist, MaterialTheme.typography.bodyMedium,
+                Label(track.artist, MaterialTheme.typography.bodyMedium,
                     color = tones.onPrimaryContainer.copy(alpha = .84f), maxLines = 2)
                 Spacer(Modifier.height(if (small) 2.dp else 6.dp))
                 FlowRow(verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {

@@ -1,15 +1,30 @@
-import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:msgpack_dart/msgpack_dart.dart' as pack;
 
-@Native<Pointer<Utf8> Function(Pointer<Utf8>)>(symbol: 'iey_call')
-external Pointer<Utf8> _call(Pointer<Utf8> request);
+final class _Buffer extends Struct {
+  external Pointer<Uint8> data;
+  @UintPtr()
+  external int length;
+}
 
-@Native<Void Function(Pointer<Utf8>)>(symbol: 'iey_free')
-external void _free(Pointer<Utf8> reply);
+@Native<_Buffer Function(Pointer<Uint8>, UintPtr)>(symbol: 'iey_invoke')
+external _Buffer _call(Pointer<Uint8> request, int length);
+
+@Native<Void Function(_Buffer)>(symbol: 'iey_release')
+external void _free(_Buffer reply);
+
+typedef _Post =
+    Pointer<NativeFunction<Int8 Function(Int64, Pointer<Dart_CObject>)>>;
+
+@Native<Bool Function(Pointer<Uint8>, UintPtr, Int64, _Post)>(
+  symbol: 'iey_send',
+)
+external bool _send(Pointer<Uint8> input, int length, int port, _Post post);
 
 @Native<Uint64 Function()>(symbol: 'iey_select_track')
 external int selectTrack();
@@ -45,26 +60,50 @@ void setEqualizer(List<int> bands, int balance) {
 
 typedef Json = Map<String, dynamic>;
 
-Object? _invoke(Json request) {
-  final input = jsonEncode(request).toNativeUtf8();
+T _withInput<T>(Json request, T Function(Pointer<Uint8>, int) call) {
+  final bytes = pack.serialize(request);
+  final input = malloc<Uint8>(bytes.length);
   try {
-    final output = _call(input);
-    if (output == nullptr) throw const MusicError('音乐服务异常');
-    try {
-      final result = jsonDecode(output.toDartString()) as Json;
-      if (result['error'] case final Json error) {
-        throw MusicError(
-          error['message'],
-          kind: error['kind'],
-          code: error['code'],
-        );
-      }
-      return result['data'];
-    } finally {
-      _free(output);
-    }
+    input.asTypedList(bytes.length).setAll(0, bytes);
+    return call(input, bytes.length);
   } finally {
     malloc.free(input);
+  }
+}
+
+// The MessagePack decoder produces dynamic maps. All bridge keys are strings.
+Object? _typed(Object? value) {
+  if (value is Map) {
+    return <String, dynamic>{
+      for (final e in value.entries) e.key as String: _typed(e.value),
+    };
+  }
+  // Binary values can be views into a synchronous reply freed after decoding.
+  if (value is Uint8List) return Uint8List.fromList(value);
+  if (value is List) return [for (final item in value) _typed(item)];
+  return value;
+}
+
+Object? _decode(Uint8List bytes) {
+  if (bytes.isEmpty) throw const MusicError('音乐服务异常');
+  final reply = pack.deserialize(bytes) as Map;
+  if (reply['error'] case final Map error) {
+    throw MusicError(
+      error['message'],
+      kind: error['kind'],
+      code: error['code'],
+    );
+  }
+  return _typed(reply['data']);
+}
+
+Object? _invoke(Json request) {
+  final reply = _withInput(request, _call);
+  try {
+    if (reply.data == nullptr) throw const MusicError('音乐服务异常');
+    return _decode(reply.data.asTypedList(reply.length));
+  } finally {
+    _free(reply);
   }
 }
 
@@ -77,7 +116,24 @@ class MusicError implements Exception {
   String toString() => message;
 }
 
-Future<Object?> send(Json request) => Isolate.run(() => _invoke(request));
+Future<Object?> send(Json request) async {
+  final reply = ReceivePort();
+  try {
+    final accepted = _withInput(
+      request,
+      (bytes, length) => _send(
+        bytes,
+        length,
+        reply.sendPort.nativePort,
+        NativeApi.postCObject,
+      ),
+    );
+    if (!accepted) throw const MusicError('音乐服务异常');
+    return _decode(await reply.first as Uint8List);
+  } finally {
+    reply.close();
+  }
+}
 
 @Native<UintPtr Function(Pointer<Uint8>, UintPtr)>(
   symbol: 'iey_spectrum',
@@ -189,11 +245,27 @@ typedef SongStats = ({int count, int? firstAt, int heardMs, int? at});
   );
 }
 
+// Finalizers cannot propagate errors. Explicit disposal still reports failures
+// to the caller, while collection is a last chance to release abandoned state.
+Finalizer<int> nativeFinalizer(void Function(int) release) =>
+    Finalizer<int>((handle) {
+      try {
+        release(handle);
+      } catch (error, stack) {
+        developer.log(
+          'Native cleanup failed',
+          name: 'iey',
+          error: error,
+          stackTrace: stack,
+        );
+      }
+    });
+
 /// One Rust PageIndex per distinct result stream. Completed streams release it
 /// immediately. An abandoned page's visit can be collected with its history.
 class PageIndex {
   static void _release(int key) => _invoke({'op': 'page', 'key': key});
-  static final _cleanup = Finalizer<int>(_release);
+  static final _cleanup = nativeFinalizer(_release);
   int? _key;
 
   List<int> accept(List<int> ids) {
@@ -231,7 +303,7 @@ class RoomSync {
     call('attach', {'owner': owner, 'room': room});
     _cleanup.attach(this, _session, detach: this);
   }
-  static final _cleanup = Finalizer<int>(
+  static final _cleanup = nativeFinalizer(
     (session) => _invoke({
       'op': 'room_state',
       'session': session,

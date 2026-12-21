@@ -137,6 +137,7 @@ void main() {
       PlaybackScope(
         player: player,
         child: Workspace(
+          catalog: Catalog(),
           session: session,
           player: player,
           page: const Destination('home', '首页'),
@@ -174,6 +175,24 @@ void main() {
     expect(shell, 1);
     expect(playback, 2);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  test('History can reopen settings without replacing a tab’s music page', () {
+    const discovery = Destination('discovery', '发现');
+    const mine = Destination('mine', '我的');
+    final nav = MusicNavigation([discovery, mine], discovery);
+    addTearDown(nav.dispose);
+    nav.open(const Destination('playlist', '歌单', {'id': 42}));
+    final playlist = nav.entry;
+    nav.open(const Destination('settings', '设置'));
+    final settings = nav.entry;
+    nav.open(mine);
+    nav.back();
+    expect(nav.entry, same(settings));
+    nav.forward();
+    expect(nav.entry.page, mine);
+    nav.open(discovery);
+    expect(nav.entry, same(playlist));
   });
 
   test(

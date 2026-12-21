@@ -22,6 +22,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.*
 import studio.iey.data.*
+import studio.iey.bindings.MultiReply
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -56,9 +57,9 @@ internal class NimPairChat(private val app: Application) : PairChat {
             error("$stage 超时")
         }
 
-    override fun events(target: PairTarget, access: JsonObject) = callbackFlow<PairEvent> {
-        val account = checkNotNull(access.text("accId"))
-        val token = checkNotNull(access.text("token"))
+    override fun events(target: PairTarget, access: MultiReply.Access) = callbackFlow<PairEvent> {
+        val account = access.account
+        val token = access.token
         val auth = login
         var active: V2NIMChatroomClient? = null
         fun decode(message: V2NIMChatroomMessage, history: Boolean): Letter? {

@@ -1,4 +1,4 @@
-use super::{tracks, BridgeError, CORE};
+use super::{BridgeError, CORE};
 use iey_core::{room::Invitation, IeyError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -164,7 +164,7 @@ pub async fn execute(owner: u64, action: Pair) -> Result<Value, BridgeError> {
                     "playing": p.playing, "progress": p.progress
                 })
             });
-            Ok(json!({"order":snapshot.order,"tracks":tracks(added),"play":command}))
+            Ok(json!({"order":snapshot.order,"tracks":added,"play":command}))
         }
     }
 }

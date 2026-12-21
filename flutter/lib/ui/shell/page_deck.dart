@@ -198,8 +198,6 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
       'similar',
       'releases',
       'smart',
-      'context',
-      'info',
       'local',
       'local_history',
       'likes',
@@ -218,18 +216,11 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
               page.visit,
               PageStorage(
                 bucket: page.visit.storage,
-                child: Semantics(
-                  container: true,
-                  explicitChildNodes: true,
-                  child: PageInsets(
-                    dock: inset,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: page.inset - inset),
-                      child: _MountedVisit(
-                        visit: page.visit,
-                        child: page.child,
-                      ),
-                    ),
+                child: PageInsets(
+                  dock: inset,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: page.inset - inset),
+                    child: _MountedVisit(visit: page.visit, child: page.child),
                   ),
                 ),
               ),
@@ -305,16 +296,22 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
       hidden: {
         for (final f in flights) ...[f.source.token, f.destination.token],
       },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (previous case final page?) layer(page, w, color, exiting: true),
-          layer(widget, w, color, exiting: false),
-          for (final f in flights) _FlyingArt(f, clock),
-          if (widget.inset > 0 &&
-              !ArtworkPageSurface.pages.contains(widget.visit.page.kind))
-            DockShade(reserved: widget.inset),
-        ],
+      // Keep the semantics boundary mounted while the outgoing page is
+      // excluded and the incoming page is still being laid out offstage.
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (previous case final page?) layer(page, w, color, exiting: true),
+            layer(widget, w, color, exiting: false),
+            for (final f in flights) _FlyingArt(f, clock),
+            if (widget.inset > 0 &&
+                !ArtworkPageSurface.pages.contains(widget.visit.page.kind))
+              DockShade(reserved: widget.inset),
+          ],
+        ),
       ),
     );
   }

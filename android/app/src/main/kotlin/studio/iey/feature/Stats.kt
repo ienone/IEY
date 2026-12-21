@@ -165,7 +165,7 @@ internal fun RankingArtists(artists: List<List<ArtistRef>>, s: PlayerState, titl
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountAvatar(portrait, Modifier.size(40.dp), 20.dp, sleeve)
-                HoverLabel(artist.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Label(artist.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 Label("${credits.size} 首上榜", MaterialTheme.typography.bodySmall, muted = true)
             }
         }

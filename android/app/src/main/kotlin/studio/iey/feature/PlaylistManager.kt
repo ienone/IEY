@@ -148,7 +148,7 @@ internal fun CopyTracksDialog(s: PlayerState, ids: List<ULong>, exclude: ULong? 
                                     else failed = true
                                 } finally { busy = false }
                             }
-                        }) { HoverLabel(list.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f)) }
+                        }) { Label(list.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f)) }
                     }
                 }
             }

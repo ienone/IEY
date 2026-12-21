@@ -7,9 +7,21 @@ pub struct WordTiming {
     pub duration_ms: u64,
     pub text: String,
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+// Word timings form a compact [start, duration, text] triplet in the client protocol.
+impl serde::Serialize for WordTiming {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(&(self.start_ms, self.duration_ms, &self.text), serializer)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct LyricLine {
+    #[serde(rename = "ms")]
     pub start_ms: u64,
+    #[serde(skip_serializing)]
     pub duration_ms: Option<u64>,
     pub text: String,
     pub words: Vec<WordTiming>,

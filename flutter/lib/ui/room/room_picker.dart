@@ -65,7 +65,7 @@ class RoomPickerState extends State<RoomPicker> {
   }
 
   Future<void> _suggest() async {
-    final w = Workspace.listening(context), prefs = Prefs.of(context);
+    final w = Workspace.of(context), prefs = Prefs.of(context);
     quick = const [];
     final recent = await w.session.recent().catchError((_) => const <Json>[]);
     if (!mounted) return;
@@ -97,6 +97,8 @@ class RoomPickerState extends State<RoomPicker> {
   @override
   void dispose() {
     delay?.cancel();
+    results?.dispose();
+    record?.dispose();
     for (final field in fields.values) {
       field.dispose();
     }
@@ -110,7 +112,10 @@ class RoomPickerState extends State<RoomPicker> {
     }
     delay?.cancel();
     final query = term;
-    final search = query.isEmpty ? null : CatalogSearch(Catalog(), query).songs;
+    final search = query.isEmpty
+        ? null
+        : CatalogSearch(Workspace.of(context).catalog, query).songs;
+    results?.dispose();
     setState(() => results = search);
     if (search != null) {
       delay = Timer(const Duration(milliseconds: 260), () {
@@ -136,6 +141,8 @@ class RoomPickerState extends State<RoomPicker> {
       _source == _Source.albums,
     )..resume();
     setState(() {
+      record?.dispose();
+      loadingAll = false;
       title = name;
       record = target;
     });
@@ -145,6 +152,7 @@ class RoomPickerState extends State<RoomPicker> {
     if (record == null) return false;
     FocusScope.of(context).focusedChild?.unfocus();
     setState(() {
+      record?.dispose();
       record = null;
       title = null;
       loadingAll = false;
@@ -394,7 +402,7 @@ class RoomPickerState extends State<RoomPicker> {
           : item['title'] as String;
       return title.toLowerCase().contains(needle) ||
           page != null &&
-              (item['by'] as String? ?? '').toLowerCase().contains(needle);
+              (catalogByline(item) ?? '').toLowerCase().contains(needle);
     }).toList();
     return ListView.separated(
       key: PageStorageKey(('room-sources', _source, needle)),
@@ -421,7 +429,7 @@ class RoomPickerState extends State<RoomPicker> {
             ? '自建  '
             : '收藏  ';
         final subtitle = page != null
-            ? item['by'] ?? ''
+            ? catalogByline(item) ?? ''
             : '$kind${item['size']} 首';
         return Builder(
           builder: (row) => Material(

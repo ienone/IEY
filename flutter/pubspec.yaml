@@ -19,6 +19,7 @@ dependencies:
   code_assets: ^2.1.0
   libmonet: ^1.2.0
   crypto: ^3.0.8
+  msgpack_dart: ^1.0.1
 
 dev_dependencies:
   flutter_test:

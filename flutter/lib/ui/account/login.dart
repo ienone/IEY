@@ -12,6 +12,7 @@ import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/iey_menu.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 
 Future<void> login(BuildContext context, Session session) async {
@@ -77,9 +78,7 @@ class _LoginState extends State<_Login> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final width = math.min(740.0, MediaQuery.sizeOf(context).width - 32);
-    split =
-        width >=
-        628 * math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+    split = width >= 628 * layoutTextScale(context);
     if (split && ticket == 0) beginScan();
   }
 

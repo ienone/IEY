@@ -826,6 +826,8 @@ class PlayerState(
     private val manualPlaylistTracks = mutableSetOf<ULong>()
     private var playlistOrder by mutableStateOf<List<ULong>?>(null)
 
+    internal val newSongsRoute get() = if (isGuest) "daily" else "new"
+
     val recommendationTitle
         get() = if (isGuest) "推荐新歌" else "每日推荐"
 
@@ -986,7 +988,11 @@ class PlayerState(
         val positions = data.sourcePositions?.takeIf { it.size == restored.size }
         (originals ?: restored).forEachIndexed { index, row -> row.sourceIndex = positions?.get(index) ?: index }
         publish(timeline.replace(restored, slot, playbackMode, radio, plan.originals, data.manualIds.toList()))
-        queueSource = if (data.source == "profile-week") "stats/week" else data.source
+        queueSource = when (data.source) {
+            "profile-week" -> "stats/week"
+            "new" -> newSongsRoute
+            else -> data.source
+        }
         playlistTracksFetched = data.fetched
         playlistOrder = data.playlistOrder
         manualPlaylistTracks.clear()
@@ -1449,6 +1455,10 @@ class PlayerState(
     }
 
     internal fun openPerson(person: Correspondent, docked: Boolean = false) {
+        if (person.id == account?.id) {
+            openFromListening(Tab.Profile.name, docked)
+            return
+        }
         openFromListening("user/${person.id}", docked)
         (currentVisit as PageVisit.Person).seed = person
     }
@@ -1738,13 +1748,13 @@ class PlayerState(
             "artist" -> id?.let { "歌手" to "artist/$it" }
             "similar" -> id?.let { "相似歌曲" to "similar/$it" }
             "stats" -> "听歌排行" to "stats"
-            "new" -> "推荐新歌" to "new"
+            "new" -> "推荐新歌" to newSongsRoute
             "search", "combined-search", "lyric-search" -> "搜索：${source.substringAfter('/')}" to Tab.Search.name
             "heart" -> "心动模式" to source.split('/').take(3).joinToString("/")
             "shared-song" -> id?.let { "分享的歌曲" to "shared-song/$it" }
             "device" -> "本地音乐" to "device"
             "cloud" -> "音乐云盘" to "cloud"
-            "daily" -> "每日推荐" to "daily"
+            "daily" -> recommendationTitle to "daily"
             "liked" -> "我喜欢的音乐" to "liked"
             "recent" -> "最近播放" to "recent"
             else -> null

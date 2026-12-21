@@ -1,5 +1,5 @@
-//! Synchronous libsecret calls run in the requesting worker isolate, outside AUTH.
-use gio::{glib, Cancellable, DBusError};
+//! Synchronous libsecret calls run on a Rust blocking worker, outside AUTH.
+use gio::{glib, Cancellable, DBusError, IOErrorEnum};
 use libsecret::{Schema, SchemaAttributeType, SchemaFlags};
 use std::{collections::HashMap, io};
 
@@ -12,7 +12,17 @@ fn schema() -> Schema {
 }
 
 fn error(e: glib::Error) -> io::Error {
-    let kind = if e.matches(DBusError::ServiceUnknown) {
+    // A missing session bus can also surface as a generic G_IO_ERROR_FAILED
+    // when GLib cannot autolaunch D-Bus. Don't downgrade a provider failure.
+    let absent = e.matches(DBusError::ServiceUnknown)
+        || e.matches(DBusError::NameHasNoOwner)
+        || e.matches(DBusError::NoServer)
+        || e.matches(IOErrorEnum::NotFound)
+        || e.matches(IOErrorEnum::ConnectionRefused)
+        || (e.matches(IOErrorEnum::Failed)
+            && gio::bus_get_sync(gio::BusType::Session, Cancellable::NONE)
+                .is_err_and(|bus| bus.matches(IOErrorEnum::Failed)));
+    let kind = if absent {
         io::ErrorKind::Unsupported
     } else {
         io::ErrorKind::PermissionDenied
@@ -57,6 +67,30 @@ pub fn remove(id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_absent_service_allows_private_file_storage() {
+        for status in [
+            DBusError::ServiceUnknown,
+            DBusError::NameHasNoOwner,
+            DBusError::NoServer,
+        ] {
+            assert_eq!(
+                error(glib::Error::new(status, "absent")).kind(),
+                io::ErrorKind::Unsupported
+            );
+        }
+        for status in [
+            DBusError::AccessDenied,
+            DBusError::NoReply,
+            DBusError::TimedOut,
+        ] {
+            assert_eq!(
+                error(glib::Error::new(status, "denied")).kind(),
+                io::ErrorKind::PermissionDenied
+            );
+        }
+    }
 
     #[test]
     #[ignore = "run in a disposable D-Bus session with an isolated login keyring"]

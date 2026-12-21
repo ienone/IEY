@@ -9,12 +9,12 @@ import '../../core/catalog_search.dart';
 import '../../core/native.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
-import '../design/art_ink.dart';
 import '../design/facet_tabs.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/motion.dart';
 import '../design/moving_label.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../library/track_row.dart';
 import '../library/track_scroll.dart';
@@ -410,7 +410,7 @@ class _SongState extends State<_Songs> {
         }
         return LayoutBuilder(
           builder: (context, box) {
-            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+            final scale = bodyTextScale(context);
             final wide = box.maxWidth >= 780 * math.max(1, scale);
             return Column(
               children: [
@@ -568,10 +568,7 @@ class _SearchGrid extends StatelessWidget {
         : playlist
         ? results.playlists
         : results.albums;
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     return ListenableBuilder(
       listenable: page,
       builder: (context, _) {
@@ -693,7 +690,8 @@ class _LeadArtist extends StatelessWidget {
         color: c.primaryContainer,
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
-        child: ArtInk(
+        child: IeyInk(
+          artwork: true,
           artworkUrl: item['cover'],
           onTap: () => _open(context, 'artist', item, results),
           child: Padding(
@@ -775,7 +773,7 @@ class _CatalogMatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final by = item['by'] as String?;
+    final by = catalogByline(item);
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
@@ -785,7 +783,8 @@ class _CatalogMatch extends StatelessWidget {
           top: Radius.circular(first ? 20 : 4),
           bottom: Radius.circular(last ? 20 : 4),
         ),
-        child: ArtInk(
+        child: IeyInk(
+          artwork: true,
           artworkUrl: item['cover'],
           onTap: () => _open(context, kind, item, results),
           child: Padding(

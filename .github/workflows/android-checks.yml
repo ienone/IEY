@@ -1,0 +1,31 @@
+name: Android checks
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'rust/**'
+      - 'version.properties'
+      - '.github/actions/prepare-android/**'
+      - '.github/workflows/android-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare-android
+      - name: Test the Android Rust bridge
+        working-directory: rust
+        run: cargo test --locked -p iey-ffi
+      - name: Test and build without release signing
+        working-directory: android
+        run: |
+          ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a \
+            :app:testProfileUnitTest :app:assembleDebug

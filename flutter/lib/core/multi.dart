@@ -100,13 +100,14 @@ class MultiSession extends ChangeNotifier {
       p.roomSelect = null;
       p.roomToggle = null;
       p.roomStep = null;
+      room = null;
     }
   }
 
   void reset({String? reason}) {
     final wasActive = active;
     _stop();
-    room = link = chat = cursor = feedback = chatError = _version = null;
+    link = chat = cursor = feedback = chatError = _version = null;
     _owner = _reported = null;
     error = reason;
     _playedMs = 0;
@@ -253,6 +254,7 @@ class MultiSession extends ChangeNotifier {
       _schedule(250);
     };
     p.roomToggle = () async {
+      final ticket = _epoch;
       paused = p.playing;
       _sync!.call('pause', {'value': paused});
       if (paused) {
@@ -260,7 +262,7 @@ class MultiSession extends ChangeNotifier {
       } else {
         await beat();
       }
-      if (active) notifyListeners();
+      if (ticket == _epoch) notifyListeners();
     };
     p.roomChanged();
     unawaited(beat(initial: data['play']));

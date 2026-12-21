@@ -21,6 +21,7 @@ class Player extends ChangeNotifier {
   final clock = ValueNotifier<Clock>((position: 0, duration: 0));
   final order = PlaybackQueue();
   final AudioOutput _output;
+  List<int> spectrum() => _output.spectrum();
   final SessionRequest request;
   Player({AudioOutput? output, this.request = library})
     : _output = output ?? AudioOutput() {

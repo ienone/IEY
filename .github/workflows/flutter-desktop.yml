@@ -1,6 +1,13 @@
 name: Flutter desktop checks
 
 on:
+  pull_request:
+    paths:
+      - 'flutter/**'
+      - 'rust/**'
+      - 'scripts/**'
+      - 'version.properties'
+      - '.github/workflows/flutter-desktop.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -32,11 +39,31 @@ jobs:
       - name: Install Linux build tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev gnome-keyring xvfb xauth dbus-x11 pulseaudio playerctl fonts-noto-cjk
+      - name: Identify native toolchain
+        run: echo "RUST_TOOLCHAIN=$(rustc -V)" >> "$GITHUB_ENV"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust/target
+          key: desktop-${{ matrix.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('rust/Cargo.*', 'rust/crates/**') }}
+          restore-keys: |
+            desktop-${{ matrix.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN }}-
       - name: Install Flutter 3.47.8
         run: |
           git clone --branch 3.47.8 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = 737ba8f885dc774b53b442759999a312c9461e4e
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            ${{ runner.temp }}/flutter/bin/cache
+            ~/.pub-cache
+            ~/AppData/Local/Pub/Cache
+          key: flutter-3.47.8-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('flutter/pubspec.lock') }}
+          restore-keys: |
+            flutter-3.47.8-${{ matrix.os }}-${{ runner.arch }}-
       - name: Test shared logic and the native bridge
         working-directory: rust
         run: |
@@ -120,7 +147,8 @@ jobs:
         env:
           INSTALLER: ${{ steps.package.outputs.installer }}
         run: ./scripts/check-linux-package.sh "$INSTALLER"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: ${{ steps.package.outputs.installer }}
           archive: false

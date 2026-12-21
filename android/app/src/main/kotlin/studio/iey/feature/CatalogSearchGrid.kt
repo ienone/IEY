@@ -138,7 +138,7 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Label("同名歌手", MaterialTheme.typography.labelMedium, color = cs.onTertiary,
                 modifier = Modifier.background(cs.tertiary, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
-            HoverLabel(artist.name, MaterialTheme.typography.headlineSmall,
+            Label(artist.name, MaterialTheme.typography.headlineSmall,
                 color = cs.onPrimaryContainer, maxLines = 2)
             if (songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("matched-artist-songs"), color = cs.onPrimaryContainer, maxLines = 2)

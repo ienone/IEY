@@ -35,24 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Identify native toolchain
-        run: echo "IEY_RUST_TOOLCHAIN=$(rustc -V)-$RUNNER_OS-$RUNNER_ARCH" >> "$GITHUB_ENV"
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            ~/.gradle/wrapper
-            ~/.gradle/caches/modules-2
-            ~/.gradle/caches/build-cache-1
-            ~/.cargo/registry
-            ~/.cargo/git
-            rust/target
-          key: android-${{ hashFiles('rust/Cargo.*', 'rust/crates/**', 'android/**/*.gradle.kts', 'android/gradle/**') }}-${{ env.IEY_RUST_TOOLCHAIN }}
-          restore-keys: |
-            android-
+      - uses: ./.github/actions/prepare-android
 
       - name: Select build
         run: |
@@ -63,13 +46,6 @@ jobs:
             echo "ORG_GRADLE_PROJECT_ieyAndroidVersionCode=$(( $(date +%s) / 60 ))"
             echo "BUILD_ID=v$version"
           } >> "$GITHUB_ENV"
-
-      - name: Prepare Android and Rust
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-          sdkmanager \
-            'platforms;android-37.2' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-          rustup target add aarch64-linux-android
 
       - name: Test and build the Android client
         working-directory: android

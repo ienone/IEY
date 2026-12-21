@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
@@ -9,6 +7,7 @@ import '../account/login.dart';
 import '../design/glyph.dart';
 import '../design/iey_menu.dart';
 import '../design/scrolling_bars.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../library/collection_accents.dart';
 import '../library/track_row.dart';
@@ -33,7 +32,7 @@ class DailyPage extends StatefulWidget {
   State<DailyPage> createState() => _DailyState();
 }
 
-class _DailyState extends State<DailyPage> {
+class _DailyState extends State<DailyPage> with RestoreSongLocation {
   late final _EditionVisit visit;
   final archive = IeyMenuController();
   DailySelections get feed => widget.feed;
@@ -62,8 +61,16 @@ class _DailyState extends State<DailyPage> {
   }
 
   @override
+  void restoreLocation(Destination page, SongLocation target) {
+    final date = page.args['date'] as String?;
+    visit.selected = feed.guest || date == null
+        ? null
+        : DateTime.tryParse(date);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context), selected = visit.selected;
+    final w = Workspace.of(context), selected = visit.selected;
     final title = feed.guest
         ? '推荐新歌'
         : selected == null
@@ -76,9 +83,7 @@ class _DailyState extends State<DailyPage> {
     return LayoutBuilder(
       builder: (context, box) {
         final gutter = PageInsets.gutter(context, box.maxWidth);
-        final width =
-            (box.maxWidth - gutter * 2) /
-            math.max(1, MediaQuery.textScalerOf(context).scale(14) / 14);
+        final width = (box.maxWidth - gutter * 2) / layoutTextScale(context);
         return _Edition(
           gutter: gutter,
           key: ValueKey(date),
@@ -226,7 +231,7 @@ class _EditionState extends State<_Edition> {
 
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.listening(context);
+    final w = Workspace.of(context);
     final source = widget.source;
     final style = Theme.of(context);
     final wide = widget.width >= 760;
@@ -337,7 +342,8 @@ class _Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme, text = t.textTheme;
-    final player = Workspace.listening(context).player, owns = player.owns(source);
+    final player = Workspace.listening(context).player,
+        owns = player.owns(source);
     final songs = edition?.songs ?? const <Track>[];
     final wide = width >= 760, tight = width < 268;
     final gap = wide ? 22.0 : 14.0;

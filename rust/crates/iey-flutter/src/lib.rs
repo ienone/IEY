@@ -1,6 +1,7 @@
 //! Desktop Flutter client. One session and one lazily opened audio device
-//! per process. Isolates never own native handles or exchange stream URLs.
+//! per process. Dart sends commands and receives replies on native ports.
 mod account;
+mod bridge;
 mod checkpoint;
 mod device;
 mod error;
@@ -20,11 +21,10 @@ type JsonResult = Result<Value, &'static str>;
 
 use error::BridgeError;
 use iey_audio::DesktopAudioEngine;
-use iey_core::{IeyCore, TrackSummary};
+use iey_core::IeyCore;
 use once_cell::sync::OnceCell;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::ffi::{c_char, CStr, CString};
 use std::sync::LazyLock;
 use tokio::runtime::{Builder, Runtime};
 
@@ -42,9 +42,6 @@ static PLAYER: OnceCell<DesktopAudioEngine> = OnceCell::new();
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     DesktopInfo,
-    History {
-        action: history::Action,
-    },
     LocalLyrics {
         path: std::path::PathBuf,
     },
@@ -71,6 +68,19 @@ enum Request {
         owner: u64,
         action: pair::Pair,
     },
+    Playback {
+        selection: u64,
+        action: playback::Action,
+    },
+}
+
+// Only in-memory operations may run synchronously on the Flutter thread.
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum SyncRequest {
+    History {
+        action: history::Action,
+    },
     RoomState {
         session: u64,
         action: room_state::Action,
@@ -89,31 +99,6 @@ enum Request {
         key: Option<u64>,
         ids: Option<Vec<u64>>,
     },
-    Charts,
-    Songs,
-    Search {
-        query: String,
-    },
-    Playlist {
-        id: u64,
-    },
-    Playback {
-        selection: u64,
-        action: playback::Action,
-    },
-}
-
-fn track(t: TrackSummary) -> Value {
-    json!({
-        "id": t.id, "title": t.name, "artist": t.artists.join(" / "),
-        "album": t.album,"albumId":t.album_id, "artistId":t.artist_refs.first().map(|a|a.id),
-        "artistRefs": t.artist_refs.iter().map(|a| json!({"id":a.id,"name":a.name})).collect::<Vec<_>>(),
-        "cover": t.cover_url, "duration": t.duration_ms
-    })
-}
-
-fn tracks(rows: Vec<TrackSummary>) -> Value {
-    Value::Array(rows.into_iter().map(track).collect())
 }
 
 fn player() -> Result<&'static DesktopAudioEngine, BridgeError> {
@@ -143,34 +128,10 @@ fn page_accept(key: Option<u64>, ids: Option<Vec<u64>>) -> JsonResult {
     }
 }
 
-fn dispatch(request: Request) -> Result<Value, BridgeError> {
-    use Request::*;
-    const NETWORK: &str = "无法获取音乐，请检查网络后重试";
+fn dispatch_sync(request: SyncRequest) -> Result<Value, BridgeError> {
+    use SyncRequest::*;
     let result: JsonResult = match request {
-        Checkpoint {
-            directory,
-            owner,
-            action,
-        } => return checkpoint::execute(directory, &owner, action),
-        LocalLyrics { path } => return local_lyrics::read(&path),
-        DeviceLibrary { directory, action } => return device::execute(&directory, action),
         History { action } => Ok(history::execute(action)),
-        DesktopInfo => {
-            let dir = storage::directory()?;
-            storage::prepare(&dir).map_err(|e| BridgeError::io(&e, "无法创建应用数据目录"))?;
-            let version = include_str!("../../../../version.properties")
-                .lines()
-                .find_map(|line| line.strip_prefix("ieyDevelopmentVersion="));
-            Ok(json!({
-                "directory": dir,
-                "artwork": storage::artwork_directory(),
-                "version": version,
-            }))
-        }
-        Multi { owner, action } => return RUNTIME.block_on(multi::execute(owner, action)),
-        Account { action } => return account::execute(action),
-        Library { action } => return RUNTIME.block_on(library::execute(action)),
-        Pair { owner, action } => return RUNTIME.block_on(pair::execute(owner, action)),
         RoomState { session, action } => room_state::execute(session, action),
         Invitation { raw } => Ok(iey_core::room::Invitation::parse(&raw)
             .map(|v| {
@@ -183,66 +144,51 @@ fn dispatch(request: Request) -> Result<Value, BridgeError> {
         Receipts { snapshot } => Ok(receipts::apply(snapshot)),
         Timeline { session, action } => timeline::execute(session, action),
         Page { key, ids } => page_accept(key, ids),
-        Charts => {
-            let rows = RUNTIME
-                .block_on(CORE.toplists())
-                .map_err(|e| BridgeError::core(&e, NETWORK))?;
-            Ok(Value::Array(
-                [19723756, 3779629, 3778678, 2884035]
-                    .into_iter()
-                    .filter_map(|id| rows.iter().find(|p| p.id == id))
-                    .map(|p| json!({"id":p.id, "title":p.name, "cover":p.cover_url}))
-                    .collect(),
-            ))
-        }
-        Songs => Ok(tracks(
-            RUNTIME
-                .block_on(CORE.personalized_new_songs(18))
-                .map_err(|e| BridgeError::core(&e, NETWORK))?,
-        )),
-        Search { query } => Ok(tracks(
-            RUNTIME
-                .block_on(CORE.search_tracks(&query, 0, 50))
-                .map_err(|e| BridgeError::core(&e, NETWORK))?,
-        )),
-        Playlist { id } => Ok(tracks(
-            RUNTIME
-                .block_on(CORE.playlist_detail(id, 0, 100))
-                .map_err(|e| BridgeError::core(&e, NETWORK))?
-                .tracks,
-        )),
-        Playback { selection, action } => return playback::execute(selection, action),
     };
     result.map_err(BridgeError::from)
 }
 
-/// # Safety
-/// Non-null inputs must be readable through the terminating NUL byte.
-#[no_mangle]
-pub unsafe extern "C" fn iey_call(input: *const c_char) -> *mut c_char {
-    std::panic::catch_unwind(|| {
-        let result = if input.is_null() {
-            Err("请求格式错误".into())
-        } else {
-            serde_json::from_slice(CStr::from_ptr(input).to_bytes())
-                .map_err(|_| "请求格式错误".into())
-                .and_then(dispatch)
-        };
-        let reply = match result {
-            Ok(data) => json!({"data":data}),
-            Err(error) => json!({"error":error}),
-        };
-        CString::new(reply.to_string()).map_or(std::ptr::null_mut(), CString::into_raw)
-    })
-    .unwrap_or(std::ptr::null_mut())
+fn desktop_info() -> Result<Value, BridgeError> {
+    let dir = storage::directory()?;
+    storage::prepare(&dir).map_err(|e| BridgeError::io(&e, "无法创建应用数据目录"))?;
+    let version = include_str!("../../../../version.properties")
+        .lines()
+        .find_map(|line| line.strip_prefix("ieyDevelopmentVersion="));
+    Ok(json!({
+        "directory": dir,
+        "artwork": storage::artwork_directory(),
+        "version": version,
+    }))
 }
 
-/// # Safety
-/// Pass null or exactly one unfreed pointer returned by iey_call.
-#[no_mangle]
-pub unsafe extern "C" fn iey_free(reply: *mut c_char) {
-    if !reply.is_null() {
-        drop(CString::from_raw(reply));
+async fn blocking(
+    job: impl FnOnce() -> Result<Value, BridgeError> + Send + 'static,
+) -> Result<Value, BridgeError> {
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|_| BridgeError::from("音乐服务异常"))?
+}
+
+async fn dispatch(request: Request) -> Result<Value, BridgeError> {
+    use Request::*;
+    match request {
+        DesktopInfo => blocking(desktop_info).await,
+        Checkpoint {
+            directory,
+            owner,
+            action,
+        } => blocking(move || checkpoint::execute(directory, &owner, action)).await,
+        LocalLyrics { path } => blocking(move || local_lyrics::read(&path)).await,
+        DeviceLibrary { directory, action } => {
+            blocking(move || device::execute(&directory, action)).await
+        }
+        Account { action } => blocking(move || account::execute(action)).await,
+        Playback { selection, action } => {
+            blocking(move || playback::execute(selection, action)).await
+        }
+        Multi { owner, action } => multi::execute(owner, action).await,
+        Library { action } => library::execute(action).await,
+        Pair { owner, action } => pair::execute(owner, action).await,
     }
 }
 
@@ -255,23 +201,9 @@ fn guest_actions_report_a_login_error_without_issuing_mutations() {
         json!({"op":"pair", "owner":7, "action":{"method":"status"}}),
     ] {
         let request = serde_json::from_value(payload).unwrap();
-        let error = dispatch(request).unwrap_err();
+        let error = RUNTIME.block_on(dispatch(request)).unwrap_err();
         let data = serde_json::to_value(error).unwrap();
         assert_eq!(data["kind"], "login");
         assert_eq!(data["message"], "请先登录");
-    }
-}
-
-#[test]
-fn invalid_requests_have_an_owned_error_reply() {
-    unsafe {
-        iey_free(std::ptr::null_mut());
-        for input in [std::ptr::null(), c"{".as_ptr()] {
-            let reply = iey_call(input);
-            assert!(!reply.is_null());
-            let data: Value = serde_json::from_slice(CStr::from_ptr(reply).to_bytes()).unwrap();
-            iey_free(reply);
-            assert!(data["error"]["message"].is_string());
-        }
     }
 }

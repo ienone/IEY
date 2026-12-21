@@ -23,13 +23,13 @@ Flutter 3.47.8 和 Rust 是三端的共同依赖。在目标系统上从仓库�
 | --- | --- | --- |
 | macOS arm64 | Xcode | `./scripts/package-trial.sh --macos` |
 | Linux amd64 / arm64 | Clang、CMake、Ninja、pkg-config、GTK 3 和 libsecret 开发包、dpkg | `./scripts/package-trial.sh --linux` |
-| Windows x64 | Git Bash、PowerShell 7、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
+| Windows x64 | Git Bash、PowerShell 7.2+、Visual Studio C++、CMake、WiX 3 | `./scripts/package-trial.sh --windows` |
 
-Windows 上在 `flutter/` 下执行 `pwsh -File windows/prepare.ps1` 准备依赖。系统未授予符号链接权限时，脚本用本地目录联接指向 Flutter 解析出的插件。试包和 CI 会自动执行这一步。
+三端打包脚本都会按 `pubspec.lock` 校验依赖，构建时使用 `--no-pub` 避免重新解析。Windows 上在 `flutter/` 下执行 `pwsh -File windows/prepare.ps1` 准备开发依赖。系统未授予符号链接权限时，脚本用本地目录联接指向 Flutter 解析出的插件。试包和 CI 会自动执行这一步。
 
-Windows 试包从本机已安装的 IEY 和 `dist/` 下的 MSI 读取升级编号。切换测试渠道时，安装器版本 `1.1.x` 继续递增。打包脚本用 WiX 解包，逐项核对安装路径、内容和版本。CI 还会用解出的文件启动游客窗口并正常关闭。
+Windows 试包从本机已安装的 IEY 和 `dist/` 下的 MSI 读取升级编号。切换测试渠道时，安装器版本 `1.1.x` 继续递增。打包脚本按 CMake 安装清单收集本次构建的 DLL，用 WiX 解包，逐项核对安装路径、内容和版本。CI 还会用解出的文件启动游客窗口并正常关闭。
 
-在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
+在 macOS 上省略平台参数可同时打包 Android 和 macOS。[桌面构建](../.github/workflows/flutter-desktop.yml) 可手动触发，在各自系统上运行测试并生成安装包。拉取请求按变更路径运行桌面检查和 [Android 调试构建](../.github/workflows/android-checks.yml)，不使用发布签名。[发布流程](../.github/workflows/release.yml) 在主分支和正式标签上复用桌面构建，桌面包和 Android APK 共用产品版本。推送 `v0.1.0` 这类正式标签后，四份安装包全部验证通过才发布。
 
 [平台适配](lib/core/desktop_platform.dart) 在各系统的应用数据目录保存偏好和本地曲库。三端共用 Rust 播放检查点，队列和进度按账号分开存储，恢复时校验修订号。macOS 把登录凭据保存在钥匙串，应用目录只保存随机引用。钥匙串锁定时可解锁后重试，或继续以游客身份使用。Windows 使用当前用户的 DPAPI。Linux 通过 libsecret 访问系统密钥环。仅当 D-Bus 确认未安装 Secret Service 且没有密钥环登录记录时，才使用权限为 `0600` 的私有文件。系统媒体控制共用同一播放状态和设置开关，分别连接 macOS 媒体中心、Windows SMTC 和 Linux MPRIS。关闭开关会移除当前系统媒体会话。
 
@@ -64,7 +64,7 @@ flutter test -d macos --dart-define=IEY_TEST_ACCOUNT=true integration_test/signe
 ## 代码边界
 
 - [构建钩子](hook/build.dart) 调用 Cargo，将 [iey-flutter](../rust/crates/iey-flutter/) 动态库嵌入应用。Rust 复用 `iey-core` 和 `iey-audio`，管理会话存储、服务请求和音频设备。恢复会话时仅把显示所需的用户资料交给 Dart。
-- [曲库与播放](lib/core/) 管理异步请求和界面状态。[播放会话](lib/core/playback_session.dart) 负责账号切换、续播、播放记录和系统媒体控制。[工作区](lib/ui/shell/workspace_viewport.dart) 让导航栏、页面与播放栏随窗口和侧栏共同调整。两个客户端共用 Rust [Timeline](../rust/crates/iey-core/src/timeline.rs)，Dart 按队列条目标识持有歌曲信息和来源位置。网络和解码命令在后台 isolate 执行。系统媒体适配分别见 [macOS](macos/Runner/MainFlutterWindow.swift)、[Windows](windows/runner/media_controls.cpp) 和 [Linux](lib/core/media/mpris.dart)。
+- [曲库与播放](lib/core/) 管理异步请求和界面状态。[播放会话](lib/core/playback_session.dart) 负责账号切换、续播、播放记录和系统媒体控制。[工作区](lib/ui/shell/workspace_viewport.dart) 让导航栏、页面与播放栏随窗口和侧栏共同调整。两个客户端共用 Rust [Timeline](../rust/crates/iey-core/src/timeline.rs)，Dart 按队列条目标识持有歌曲信息和来源位置。网络和解码命令由 Rust 后台线程执行，Dart 通过原生端口接收 MessagePack 响应。系统媒体适配分别见 [macOS](macos/Runner/MainFlutterWindow.swift)、[Windows](windows/runner/media_controls.cpp) 和 [Linux](lib/core/media/mpris.dart)。
 - [主题和界面](lib/ui/) 优先使用官方 `material_ui`。播放进度条沿用 Slider 的输入与无障碍支持，波形绘制封装在 [seek_bar.dart](lib/ui/player/seek_bar.dart)，官方支持可交互波形后可单独替换轨道。
 - [主题色](lib/ui/design/palette.dart) 和[滚动标题栏](lib/ui/design/scrolling_bars.dart) 分别对照 Android 的 [PaletteColors.kt](../android/app/src/main/kotlin/studio/iey/theme/PaletteColors.kt) 和 [ScrollingBars.kt](../android/app/src/main/kotlin/studio/iey/feature/ScrollingBars.kt)。原桌面界面可在 [CMP 源码与界面截图](https://github.com/ienone/IEY/tree/4c97584ee07d441e13e2a5f4d95a1fad5cbc2ebf) 中对照。
 - 修改 [MaterialSymbols.kt](../android/app/src/main/kotlin/studio/iey/feature/MaterialSymbols.kt) 后，在仓库根目录运行 `uv run flutter/tool/generate_symbols.py`，一并提交生成的 [Glyph](lib/ui/design/glyph.dart)、图标字体和许可文本。正常构建直接读取 [assets](assets/) 里的文件。

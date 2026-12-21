@@ -1,7 +1,7 @@
 package studio.iey.data
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.json.*
+import studio.iey.bindings.MultiReply
 import studio.iey.bindings.PairEnvelope
 import studio.iey.bindings.checkedPairLine
 
@@ -20,7 +20,7 @@ internal sealed interface PairEvent {
 internal class PairChatEnded : Exception()
 
 internal interface PairChat {
-    fun events(target: PairTarget, access: JsonObject): Flow<PairEvent>
+    fun events(target: PairTarget, access: MultiReply.Access): Flow<PairEvent>
     suspend fun send(target: PairTarget, text: String): Letter
 }
 

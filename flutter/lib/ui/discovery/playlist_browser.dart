@@ -9,6 +9,7 @@ import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/motion.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import 'catalog_tiles.dart';
 
@@ -71,13 +72,7 @@ class _BrowserState extends State<PlaylistBrowser> {
           padding: EdgeInsets.symmetric(horizontal: PageInsets.gutter(context)),
           child: LayoutBuilder(
             builder: (context, box) {
-              final split =
-                  box.maxWidth >=
-                  740 *
-                      math.max(
-                        1,
-                        MediaQuery.textScalerOf(context).scale(14) / 14,
-                      );
+              final split = box.maxWidth >= 740 * layoutTextScale(context);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,
@@ -430,10 +425,7 @@ class _CategorySheetState extends State<_CategorySheet> {
     final theme = Theme.of(context), c = theme.colorScheme, t = theme.textTheme;
     final all = widget.active == '全部';
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final names = {for (final (i, name) in groups.keys.indexed) i: name};
     void choose(String name) => Navigator.pop(context, name);
     return ConstrainedBox(

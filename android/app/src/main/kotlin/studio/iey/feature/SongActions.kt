@@ -322,6 +322,8 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             val close = open::close
             var page by remember(song.id) { mutableStateOf(SongMenuPage.Actions) }
             val levels = rememberQualities(s, song.id)
+            val visibleRoute = if (s.expansionTarget == 0f && s.pane == null) s.currentVisit.route else null
+            val artists = song.artistRefs.filterNot { "artist/${it.id}" == visibleRoute }
             val target = if (page == SongMenuPage.Quality && levels == null) SongMenuPage.Actions else page
             val back = { page = SongMenuPage.Actions }
             val navigateUp = back.takeIf { page != SongMenuPage.Actions }
@@ -342,7 +344,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     AudioMenu(s, song, levels.orEmpty(), back)
                 } else if (visible == SongMenuPage.Artists) {
                     MenuAction("返回歌曲操作", Glyph.Back, click = back)
-                    song.artistRefs.forEach { ref ->
+                    artists.forEach { ref ->
                         key(ref.id) {
                             val portrait by produceState<String?>(null, s, ref.id) { value = s.artistPortrait(ref.id) }
                             IeyMenuItem(text = { Text(ref.name) }, leadingIcon = {
@@ -368,7 +370,8 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                             MenuAction("待播队列", Glyph.Queue) { close(); s.queue = true }
                         }
                         s.playbackOrigin()?.let { (title, route) ->
-                            MenuAction("返回$title", Glyph.Back) {
+                            val here = route == visibleRoute
+                            MenuAction(if (here) "定位当前歌曲" else "返回$title", if (here) Glyph.Search else Glyph.Back) {
                                 close()
                                 s.expansionTarget = 0f
                                 s.returnToOrigin(route, song.id)
@@ -423,11 +426,11 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         }
                     }
                     MenuAction("歌曲详情", Glyph.Info) { close(); s.showPane(studio.iey.navigation.ListeningPane.Details, song) }
-                    if (song.artistRefs.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
-                        val ref = song.artistRefs.singleOrNull()
+                    if (artists.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
+                        val ref = artists.singleOrNull()
                         if (ref == null) { page = SongMenuPage.Artists } else { close(); s.open("artist/${ref.id}") }
                     }
-                    song.albumId?.let { id ->
+                    song.albumId?.takeUnless { "album/$it" == visibleRoute }?.let { id ->
                         MenuAction("查看专辑", Glyph.Cover) { close(); s.openAlbum(CatalogEntry(id, song.album, song.coverUrl)) }
                     }
                 }

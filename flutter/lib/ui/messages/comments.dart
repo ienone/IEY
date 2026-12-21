@@ -13,6 +13,7 @@ import '../design/iey_ink.dart';
 import '../design/motion.dart';
 import '../design/moving_label.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/pane_stack.dart';
 import '../shell/workspace.dart';
@@ -43,10 +44,7 @@ class _CommentsState extends State<CommentsPanel> {
   Widget build(BuildContext context) {
     final w = Workspace.of(context), song = widget.song, d = widget.data;
     final t = Theme.of(context), c = t.colorScheme;
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     return ListenableBuilder(
       listenable: d,
       builder: (_, _) => ListenableBuilder(

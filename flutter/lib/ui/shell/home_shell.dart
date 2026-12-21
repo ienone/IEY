@@ -1,20 +1,14 @@
 import 'dart:async';
-import 'dart:io' show FileSystemException;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/account.dart';
-import '../../core/browse.dart';
 import '../../core/catalog.dart';
-import '../../core/catalog_search.dart';
 import '../../core/daily.dart';
-import '../../core/discussion.dart';
-import '../../core/inbox.dart';
 import '../../core/local_library.dart';
 import '../../core/multi.dart';
-import '../../core/native.dart';
 import '../../core/pair.dart';
 import '../../core/playback_session.dart';
 import '../../core/player.dart';
@@ -23,9 +17,12 @@ import '../account/login.dart';
 import '../discovery/search.dart';
 import '../room/room_panel.dart';
 import 'listening_pane.dart';
+import 'listening_panels.dart';
+import 'local_music.dart';
 import 'shortcuts.dart';
 import 'workspace.dart';
 import 'workspace_page.dart';
+import 'workspace_search.dart';
 import 'workspace_toolbar.dart';
 import 'workspace_viewport.dart';
 
@@ -62,8 +59,7 @@ class _HomeState extends State<Home> {
   Player get player => playback.player;
   late final pair = PairSession(player, session);
   late final multi = MultiSession(pair);
-  final roomKey = GlobalKey<RoomPanelState>();
-  String? roomInvitation;
+  late final panels = ListeningPanels(session, player);
   String? lastFeedback;
   void roomChanged() {
     if (!mounted) return;
@@ -80,44 +76,31 @@ class _HomeState extends State<Home> {
     }
     if (editing) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
-      roomInvitation = invitation;
-      inspected = null;
-      dock = 'room';
+      panels.invitation = invitation;
+      panels.show('room');
     });
   }
 
-  final search = TextEditingController();
-  final focus = FocusNode();
+  late final search = WorkspaceSearch(
+    widget.catalog,
+    widget.prefs,
+    entry: () => navigation.entry,
+    start: () =>
+        setState(() => navigation.open(const Destination('search', '搜索'))),
+    visit: visit,
+    together: together,
+  );
   late MusicNavigation navigation = MusicNavigation(
     roots,
     roots[widget.prefs.startup],
   );
-  SearchVisit get currentSearch =>
-      navigation.entry.remember(() => SearchVisit(widget.catalog, page.args));
-  void syncSearch() {
-    final value = page.kind == 'search' ? currentSearch.query : '';
-    if (search.text != value) {
-      search.value = TextEditingValue(
-        text: value,
-        selection: TextSelection.collapsed(offset: value.length),
-      );
-    }
-  }
-
-  void queryChanged(String value) {
-    if (page.kind != 'search') {
-      setState(() => navigation.open(const Destination('search', '搜索')));
-    }
-    currentSearch.search(value);
-  }
-
   void settings() => visit(const Destination('settings', '设置'));
   void forward() {
     if (!navigation.canForward || expanded || overlay) return;
-    focus.unfocus();
+    search.focus.unfocus();
     setState(() {
       navigation.forward();
-      syncSearch();
+      search.sync();
     });
   }
 
@@ -127,32 +110,32 @@ class _HomeState extends State<Home> {
     widget.prefs.platform,
     persistent: widget.prefs.persistent,
   );
-  bool _sessionReady = false;
-  late DiscoverFeed feed = DiscoverFeed(widget.catalog);
-  late DailySelections daily = DailySelections(feed, guest: session.id == null);
-  Timer? midnight;
-  AppLifecycleListener? lifecycle;
+  late final files = LocalMusicActions(
+    local,
+    player,
+    changed: () => setState(() {}),
+    showLibrary: () {
+      if (page.kind != 'local') visit(const Destination('local', '本地音乐'));
+    },
+    showQueue: () => visit(roots.last),
+  );
+  void openFiles() => files.pick(context, false);
 
-  void followCalendar() {
-    midnight?.cancel();
-    final now = DateTime.now();
-    if (calendarDay(feed.day) != calendarDay(now)) {
-      setState(() {
-        feed = DiscoverFeed(widget.catalog);
-        daily = DailySelections(feed, guest: session.id == null);
-      });
-    }
-    midnight = Timer(
-      DateTime(now.year, now.month, now.day + 1).difference(now),
-      followCalendar,
-    );
-  }
+  bool _sessionReady = false;
+  late final calendar = DiscoveryCalendar(
+    widget.catalog,
+    guest: session.id == null,
+    onRollover: () => setState(() {}),
+  );
+  AppLifecycleListener? lifecycle;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(editingChanged);
-    final localReady = widget.resume ? restoreLocal() : Future<void>.value();
+    final localReady = widget.resume
+        ? files.restore(context)
+        : Future<void>.value();
     player.addListener(trackChanged);
     session.addListener(sessionChanged);
     multi.addListener(roomChanged);
@@ -162,21 +145,18 @@ class _HomeState extends State<Home> {
           await playback.flush();
           return AppExitResponse.exit;
         },
-        onResume: followCalendar,
+        onResume: calendar.resume,
         onShow: () {
-          visible = true;
-          mail?.visible = true;
-          roomKey.currentState?.windowVisible(true);
+          panels.windowVisible(true);
+          calendar.resume();
         },
         onHide: () {
-          visible = false;
-          midnight?.cancel();
-          mail?.visible = false;
-          roomKey.currentState?.windowVisible(false);
+          panels.windowVisible(false);
+          calendar.pause();
           unawaited(playback.flush());
         },
       );
-      followCalendar();
+      calendar.resume();
       if (widget.resume) {
         playback.attach(
           localReady: localReady,
@@ -195,7 +175,7 @@ class _HomeState extends State<Home> {
     if (identical(_activeTrack, player.track)) return;
     setState(() {
       _activeTrack = player.track;
-      syncDiscussion();
+      panels.syncDiscussion();
       if (!hasTrack) expanded = false;
     });
   }
@@ -215,26 +195,16 @@ class _HomeState extends State<Home> {
     setState(() {
       final starting =
           previous == null && player.track == null && navigation.starting;
-      mail?.dispose();
-      mail = null;
-      dock = null;
-      paneStorage = PageStorageBucket();
-      inspected = null;
+      panels.reset(widget.prefs);
       expanded = false;
-      discussion?.dispose();
-      discussion = null;
       unawaited(activatePlayback(initial));
-      if (session.id != null) {
-        mail = Mailbox(session, widget.prefs, visible);
-      }
       navigation.dispose();
       navigation = MusicNavigation(
         roots,
         starting ? roots[widget.prefs.startup] : roots.first,
       );
-      search.clear();
-      feed = DiscoverFeed(widget.catalog);
-      daily = DailySelections(feed, guest: session.id == null);
+      search.controller.clear();
+      calendar.reset(guest: session.id == null);
     });
   }
 
@@ -247,24 +217,21 @@ class _HomeState extends State<Home> {
   }
 
   void visit(Destination target) {
-    focus.unfocus();
+    search.focus.unfocus();
+    if (page.kind == 'mine' &&
+        target.kind == 'listener' &&
+        session.id != null &&
+        target.args['id'] == session.id) {
+      if (overlay) closeDock();
+      if (expanded) expand(false);
+      return;
+    }
     if (target.kind == 'stage') {
       expand(true);
       return;
     }
-    if (target.kind == 'inbox' && mail != null) {
-      final id = target.args['peer'] as int?;
-      if (id != null && id != 0) {
-        mail!.chat((
-          id: id,
-          name: target.title,
-          avatar: target.args['avatar'] as String?,
-        ));
-      }
-      setState(() {
-        inspected = null;
-        dock = 'inbox';
-      });
+    if (target.kind == 'inbox' && panels.mail != null) {
+      setState(() => panels.openInbox(target));
       return;
     }
     if (target.kind == 'room') {
@@ -272,36 +239,28 @@ class _HomeState extends State<Home> {
       return;
     }
     if (target.kind == 'details' || target.kind == 'comments') {
-      final song = target.args['song'] as Track?;
-      setState(() {
-        inspected =
-            song?.id != null && song?.id == player.track?.id ||
-                identical(song, player.track)
-            ? null
-            : song;
-        dock = target.kind;
-      });
+      setState(() => panels.show(target.kind, song: target.args['song']));
       return;
     }
     final listening = (expanded || overlay) && target.locate == null
         ? (
             expanded: expanded,
             pane: dock,
-            song: inspected ?? player.track,
-            storage: paneStorage,
+            song: panels.target,
+            storage: panels.storage,
           )
         : null;
     if (expanded) expand(false);
     if (overlay) closeDock();
     setState(() {
       navigation.open(target, listening: listening);
-      syncSearch();
+      search.sync();
     });
   }
 
   void back() {
     if (overlay) {
-      if (!panelBack()) closeDock();
+      if (!panels.back()) closeDock();
       return;
     }
     if (expanded) {
@@ -311,128 +270,24 @@ class _HomeState extends State<Home> {
     final close = navigation.entry.onBack;
     if (close != null) return close();
     if (!navigation.canBack) return;
-    focus.unfocus();
+    search.focus.unfocus();
     setState(() {
       final origin = navigation.entry.listening;
       navigation.back();
       if (origin != null) {
         expanded = origin.expanded && player.track != null;
-        paneStorage = origin.storage;
-        inspected =
-            const {'details', 'comments'}.contains(origin.pane) &&
-                origin.song?.id != player.track?.id
-            ? origin.song
-            : null;
-        dock = origin.pane;
+        panels.restore(origin);
       }
-      syncSearch();
+      search.sync();
     });
-  }
-
-  Future<void> restoreLocal() async {
-    try {
-      await local.restore();
-      if (mounted) setState(() {});
-    } on MusicError catch (error) {
-      if (mounted) message(context, error.message);
-    } on PlatformException {
-      if (mounted) message(context, '无法恢复本地音乐的文件访问权限');
-    }
-  }
-
-  Future<void> saveAccess() async {
-    try {
-      if (!await local.saveAccess() && mounted) {
-        message(context, '部分路径重启后需要重新授权');
-      }
-    } on PlatformException {
-      if (mounted) message(context, '无法保存本地音乐的文件访问权限');
-    }
-  }
-
-  Future<void> forget(Track song) async {
-    try {
-      await local.forget(song);
-      if (!mounted) return;
-      player.localLibraryChanged();
-      setState(() {});
-      await saveAccess();
-    } on MusicError catch (error) {
-      if (mounted) message(context, error.message);
-    } on PlatformException {
-      if (mounted) message(context, '无法打开本地音乐库');
-    }
-  }
-
-  Future<void> openFiles() => importMusic(false);
-  Future<void> importMusic(bool directory) async {
-    try {
-      final result = await local.pick(folder: directory);
-      if (!mounted || result == null) return;
-      final files = result.tracks;
-      if (files.isEmpty) {
-        message(
-          context,
-          result.skipped > 0 ? '无法读取所选音乐，请检查文件格式和访问权限' : '文件夹中没有支持的音乐',
-        );
-        return;
-      }
-      if (result.skipped > 0) {
-        message(context, '已跳过 ${result.skipped} 个无法读取的文件或文件夹');
-      }
-      if (directory) player.localLibraryChanged();
-      setState(() {});
-      await saveAccess();
-      if (!mounted) return;
-      if (directory) {
-        if (page.kind != 'local') visit(const Destination('local', '本地音乐'));
-        return;
-      }
-      visit(roots.last);
-      await player.select(files, 0);
-    } on MusicError catch (error) {
-      if (mounted) message(context, error.message);
-    } on FileSystemException {
-      if (mounted) message(context, '无法读取所选文件夹');
-    } on PlatformException {
-      if (mounted) message(context, '无法打开所选文件');
-    }
-  }
-
-  void submit(String raw) {
-    final q = raw.trim();
-    if (q.isEmpty) {
-      focus.unfocus();
-      queryChanged('');
-      return;
-    }
-    final shared = musicLink(q);
-    if (shared != null) {
-      visit(shared);
-      return;
-    }
-    if (q.contains('st.music.163.com/listen-together/')) {
-      focus.unfocus();
-      if (session.id == null) {
-        login(context, session);
-        return;
-      }
-      together(q);
-      return;
-    }
-    widget.prefs.remember(q);
-    focus.unfocus();
-    queryChanged(q);
-    syncSearch();
   }
 
   @override
   void dispose() {
-    discussion?.dispose();
+    panels.dispose();
     navigation.dispose();
     lifecycle?.dispose();
-    midnight?.cancel();
-    mail?.dispose();
+    calendar.pause();
     multi.removeListener(roomChanged);
     multi.dispose();
     pair.dispose();
@@ -441,12 +296,9 @@ class _HomeState extends State<Home> {
     session.dispose();
     search.dispose();
     FocusManager.instance.removeListener(editingChanged);
-    focus.dispose();
     super.dispose();
   }
 
-  var paneStorage = PageStorageBucket();
-  Discussion? discussion;
   bool editing = false;
   void editingChanged() {
     final field = FocusManager.instance.primaryFocus?.context;
@@ -454,30 +306,14 @@ class _HomeState extends State<Home> {
     if (mounted && editing != active) setState(() => editing = active);
   }
 
-  bool panelBack() => switch (dock) {
-    'comments' => discussion?.back() == true,
-    'inbox' => mail?.back() == true,
-    'room' => roomKey.currentState?.back() == true,
-    _ => false,
-  };
-  bool visible = true;
-  Mailbox? mail;
-  String? _dock;
-  String? get dock => _dock;
-  set dock(String? value) {
-    _dock = value;
-    syncDiscussion();
-    mail?.open = value == 'inbox';
+  bool get fullQueue => page.kind == 'queue' && !expanded;
+
+  String? get dock {
+    final selected = panels.selected;
+    // Keep the pinned choice so it returns when we leave the full queue.
+    return fullQueue && selected == 'queue' ? null : selected;
   }
 
-  void syncDiscussion() {
-    final id = (inspected ?? player.track)?.id;
-    if (dock != 'comments' || id == null || id == discussion?.song) return;
-    discussion?.dispose();
-    discussion = Discussion(id, session);
-  }
-
-  Track? inspected;
   bool expanded = false;
   bool get canPin => MediaQuery.sizeOf(context).width >= 1120;
   bool get pinned =>
@@ -485,71 +321,53 @@ class _HomeState extends State<Home> {
   bool get overlay => dock != null && !pinned;
 
   void expand(bool value) {
-    if (value) focus.unfocus();
+    if (value) search.focus.unfocus();
     setState(() => expanded = value && player.track != null);
   }
 
-  void closeDock() => setState(() {
-    dock = null;
-    paneStorage = PageStorageBucket();
-    inspected = null;
-  });
+  void closeDock() => setState(panels.close);
+
   void toggleDock() {
     if (dock == 'queue') {
       closeDock();
       return;
     }
-    if (page.kind == 'queue' && !expanded && navigation.canBack) {
-      back();
+    if (fullQueue) {
+      if (dock != null) {
+        closeDock();
+      } else if (navigation.canBack) {
+        back();
+      }
       return;
     }
-    focus.unfocus();
-    setState(() {
-      inspected = null;
-      dock = 'queue';
-    });
+    search.focus.unfocus();
+    setState(() => panels.show('queue'));
   }
 
   void openSearch() {
     if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
     if (expanded) expand(false);
     if (overlay) closeDock();
-    if (page.kind != 'search') queryChanged('');
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      focus.requestFocus();
-      search.selection = TextSelection(
-        baseOffset: 0,
-        extentOffset: search.text.length,
-      );
-    });
-    WidgetsBinding.instance.scheduleFrame();
+    search.open();
   }
 
   @override
   Widget build(BuildContext context) {
-    final song = player.track;
-    final target = inspected ?? song;
-    final selected = switch (dock) {
-      'details' when target == null => 'queue',
-      'lyrics' when song == null => 'queue',
-      'comments' when target?.id == null => 'queue',
-      _ => dock,
-    };
+    final selected = dock;
     final toolbar = WorkspaceToolbar(
       navigation: navigation,
       forward: forward,
       closeDock: closeDock,
       dock: dock,
-      mail: mail,
+      mail: panels.mail,
       search: page.kind != 'search'
           ? SearchPill(onTap: openSearch)
           : SearchInput(
-              controller: search,
-              focus: focus,
-              submit: submit,
-              changed: queryChanged,
-              visit: currentSearch,
+              controller: search.controller,
+              focus: search.focus,
+              submit: search.submit,
+              changed: search.change,
+              visit: search.current,
             ),
     );
     return DesktopShortcuts(
@@ -559,12 +377,12 @@ class _HomeState extends State<Home> {
       back: back,
       forward: forward,
       player: player,
-      editing: editing || focus.hasFocus,
+      editing: editing || search.focus.hasFocus,
       escape: () {
-        if (focus.hasFocus) {
-          focus.unfocus();
+        if (search.focus.hasFocus) {
+          search.focus.unfocus();
         } else if (dock != null) {
-          if (!panelBack()) closeDock();
+          if (!panels.back()) closeDock();
         } else if (expanded) {
           expand(false);
         } else if (navigation.entry.onBack != null ||
@@ -579,6 +397,7 @@ class _HomeState extends State<Home> {
           body: PlaybackScope(
             player: player,
             child: Workspace(
+              catalog: widget.catalog,
               session: session,
               player: player,
               visit: visit,
@@ -588,9 +407,10 @@ class _HomeState extends State<Home> {
               queue: toggleDock,
               together: together,
               room: multi,
-              forget: forget,
-              daily: daily,
-              dismissSong: (song) => setState(() => daily.dismiss(song)),
+              forget: (song) => files.forget(context, song),
+              daily: calendar.daily,
+              dismissSong: (song) =>
+                  setState(() => calendar.daily.dismiss(song)),
               back: back,
               local: local.tracks,
               child: ListeningFrame(
@@ -600,41 +420,47 @@ class _HomeState extends State<Home> {
                 forward: forward,
                 main: WorkspaceViewport(
                   navigation: navigation,
-                  feed: feed,
+                  feed: calendar.daily.feed,
                   expanded: expanded,
                   onExpansion: expand,
                   sidebarLyrics: pinned && selected == 'lyrics',
                   toolbar: toolbar,
                   child: WorkspacePage(
                     prefs: widget.prefs,
-                    feed: feed,
-                    submit: submit,
-                    search: page.kind == 'search' ? currentSearch : null,
-                    retry: () => setState(() => daily.retry()),
-                    importMusic: importMusic,
+                    feed: calendar.daily.feed,
+                    submit: search.submit,
+                    search: page.kind == 'search' ? search.current : null,
+                    retry: () => setState(() => calendar.daily.retry()),
+                    importMusic: (folder) => files.pick(context, folder),
                   ),
                 ),
                 pane: selected == null
                     ? null
                     : PageStorage(
-                        bucket: paneStorage,
+                        bucket: panels.storage,
                         child: ListeningPane(
                           selected: selected,
-                          song: target,
-                          discussion: discussion,
-                          mail: mail,
+                          song: panels.target,
+                          discussion: panels.discussion,
+                          mail: panels.mail,
                           roomPanel: selected == 'room'
                               ? RoomPanel(
                                   multi,
-                                  key: roomKey,
+                                  key: panels.roomKey,
                                   expanded: expanded,
-                                  invitation: roomInvitation,
+                                  invitation: panels.invitation,
                                 )
                               : null,
                           pinned: pinned,
                           canPin: canPin,
                           close: closeDock,
-                          choose: (value) => setState(() => dock = value),
+                          choose: (value) {
+                            if (fullQueue && value == 'queue') {
+                              closeDock();
+                            } else {
+                              setState(() => panels.selected = value);
+                            }
+                          },
                         ),
                       ),
               ),

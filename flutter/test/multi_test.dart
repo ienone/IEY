@@ -14,6 +14,7 @@ class FixtureRoom extends MultiSession {
   final vote = Completer<void>();
   final latest = Completer<Json>();
   MusicError? beatError;
+  Completer<Json>? pendingBeat;
   bool delayed = false;
   int count = 1;
   @override
@@ -37,6 +38,7 @@ class FixtureRoom extends MultiSession {
         await vote.future;
         return null;
       case 'beat':
+        if (pendingBeat case final pending?) return pending.future;
         if (beatError case final error?) throw error;
         return {'specified': true};
       case 'status':
@@ -80,6 +82,20 @@ void main() {
     player.dispose();
     account.dispose();
   });
+  test('A pending playback toggle can finish after disposal', () async {
+    final room = FixtureRoom(m.pair);
+    await room.enter('create');
+    await Future<void>.delayed(Duration.zero);
+    final pending = room.pendingBeat = Completer<Json>();
+    final toggle = player.roomToggle!();
+    expect(room.requests.last, 'beat');
+    room.dispose();
+    pending.complete({'specified': true});
+    await toggle;
+    expect(room.active, isFalse);
+    expect(player.roomToggle, isNull);
+  });
+
   test('Only a room rejection with code 488 ends the room', () async {
     await m.enter('create');
     await Future<void>.delayed(Duration.zero);

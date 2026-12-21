@@ -1,6 +1,6 @@
 use super::*;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DailySelection {
     pub tracks: Vec<TrackSummary>,
     pub reasons: HashMap<u64, String>,

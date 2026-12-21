@@ -64,6 +64,7 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
         val bar = tint ?: lerp(cs.surfaceContainer, cs.secondaryContainer, .32f)
         Row(Modifier.fillMaxWidth().topBarBackground(bar.copy(alpha = (p * 2f).ease()))
             .padding(horizontal = t.gutter).testTag("listener-toolbar")) {
+            if (s.stack.size > 1) DetailBack(s)
             Row(Modifier.weight(1f).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!guest) dock.Slot { AccountAvatar(s.account?.avatarUrl, it, if (compact) 28.dp else 37.dp) }
                 if (p > .16f) Label(if (guest) "我的" else s.account?.nickname ?: s.nickname ?: "我的音乐空间",
@@ -132,10 +133,7 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
         Column(Modifier.fillMaxWidth().padding(start = gutter, end = if (compact) pad else maxOf(112.dp, photoWidth))
             .heightIn(min = if (compact) 144.dp else 112.dp)
             .padding(top = if (compact) 56.dp else pad, bottom = pad), verticalArrangement = if (compact) Arrangement.Bottom else Arrangement.Center) {
-            val me = s.account
-            Row(Modifier.clip(RoundedCornerShape(18.dp)).then(if (me == null) Modifier else Modifier
-                .clickable(onClickLabel = "我的主页") { s.openPerson(Correspondent(me.id, me.nickname, me.avatarUrl)) }
-                .testTag("my-profile")), verticalAlignment = Alignment.CenterVertically,
+            Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
                 val avatar = if (compact) 62.dp else 76.dp
                 AccountAvatar(s.account?.avatarUrl, dock.origin(Modifier.size(avatar)).border(2.dp, ink.copy(alpha = .72f), CircleShape),
@@ -146,7 +144,6 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
                         color = ink, maxLines = 2, modifier = Modifier.semantics { heading() })
                     if (details != null) ListenerFacts(details, ink)
                 }
-                if (me != null) Symbol(Glyph.Forward, Modifier.size(18.dp), ink)
             }
             details?.signature?.let {
                 Spacer(Modifier.height(9.dp))

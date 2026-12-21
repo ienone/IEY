@@ -11,6 +11,7 @@ import '../shell/workspace.dart';
 import 'glyph.dart';
 import 'iey_ink.dart';
 import 'motion.dart';
+import 'text_scale.dart';
 
 class ShelfTitle extends StatelessWidget {
   const ShelfTitle(
@@ -24,7 +25,7 @@ class ShelfTitle extends StatelessWidget {
     this.tonal = false,
   });
   final String text;
-  final VoidCallback open;
+  final VoidCallback? open;
   final Widget? trailing;
   final VoidCallback? play;
   final bool prominent, playing, tonal;
@@ -62,11 +63,12 @@ class ShelfTitle extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Icon(
-                      Glyph.forward,
-                      size: 18,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    if (open != null)
+                      Icon(
+                        Glyph.forward,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                   ],
                 ),
               ),
@@ -325,7 +327,7 @@ class _ChoiceState<T extends Object> extends State<ConnectedChoices<T>> {
     final options = widget.choices.entries.toList();
     final c = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final scale = bodyTextScale(context);
     return LayoutBuilder(
       builder: (context, box) {
         final width = box.hasBoundedWidth ? box.maxWidth : 0.0;

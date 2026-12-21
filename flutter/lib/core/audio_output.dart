@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'catalog.dart';
 import 'native.dart';
 
@@ -46,6 +48,9 @@ class AudioFormat {
 typedef QualityChange = ({AudioFormat format, String? kept});
 
 class AudioOutput {
+  late final _samples = Uint8List(64);
+  List<int> spectrum() => readSpectrum(_samples);
+
   int _ticket = 0;
 
   // Signal the old request synchronously, before entering the serial command

@@ -135,6 +135,7 @@ class ListeningPane extends StatelessWidget {
       ),
     );
     return Workspace(
+      catalog: w.catalog,
       session: w.session,
       daily: w.daily,
       room: w.room,

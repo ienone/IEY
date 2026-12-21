@@ -158,6 +158,16 @@ void main() {
       expect(width(pane), 384);
       expect(tester.getSize(main).width, width(main));
 
+      await tester.tap(find.text('播放队列'));
+      await tester.pumpAndSettle();
+      expect(pane, findsNothing);
+      expect(find.text('待播'), findsOneWidget);
+      expect(width(main), 1280);
+      workspace.back();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ListeningPane>(pane).pinned, isTrue);
+      expect(find.text('待播'), findsOneWidget);
+
       tester.view.physicalSize = const Size(660, 480);
       await tester.pumpAndSettle();
       expect(tester.widget<ListeningPane>(pane).pinned, isFalse);

@@ -52,6 +52,8 @@ fn apply(mut store: Store, owner: &str, action: Action) -> io::Result<Value> {
 }
 
 pub fn execute(directory: PathBuf, owner: &str, action: Action) -> Result<Value, BridgeError> {
+    static CHECKPOINT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = CHECKPOINT.lock().unwrap_or_else(|e| e.into_inner());
     apply(Store::new(directory.join("playback")), owner, action)
         .map_err(|e| BridgeError::io(&e, "无法读写播放记录"))
 }

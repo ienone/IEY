@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../design/color_mix.dart';
 import '../design/moving_label.dart';
 import '../design/scrolling_bars.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/page_deck.dart';
 
@@ -30,10 +31,7 @@ class CollectionHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final scale = math.max(
-        1,
-        MediaQuery.textScalerOf(context).scale(14) / 14,
-      );
+      final scale = layoutTextScale(context);
       final narrow = box.maxWidth < 580 * scale,
           split = box.maxWidth >= 820 * scale;
       final inset = narrow ? 14.0 : 22.0;
@@ -195,7 +193,7 @@ class _FrameState extends State<CollectionFrame> {
                   : .48,
             );
         final body = widget.content(dock.first, gutter);
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final scale = bodyTextScale(context);
         final count = box.maxWidth >= 420 * scale ? widget.count : null;
         return Stack(
           fit: StackFit.expand,

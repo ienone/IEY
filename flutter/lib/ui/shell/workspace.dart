@@ -25,6 +25,7 @@ class Workspace extends InheritedNotifier<Session> {
   const Workspace({
     super.key,
     required this.session,
+    required this.catalog,
     required this.player,
     required this.visit,
     required this.back,
@@ -41,6 +42,7 @@ class Workspace extends InheritedNotifier<Session> {
     required super.child,
   }) : super(notifier: session);
   final Session session;
+  final Catalog catalog;
   final Player player;
   final ValueChanged<Destination> visit;
   final VoidCallback back, files, queue, together;
@@ -52,6 +54,7 @@ class Workspace extends InheritedNotifier<Session> {
   final MultiSession? room;
   // Keep the outgoing route bound to its own visit until its exit finishes.
   Workspace at(PageVisit visit, Widget child) => Workspace(
+    catalog: catalog,
     session: session,
     player: player,
     visit: this.visit,
@@ -81,6 +84,7 @@ class Workspace extends InheritedNotifier<Session> {
   @override
   bool updateShouldNotify(Workspace oldWidget) =>
       session != oldWidget.session ||
+      catalog != oldWidget.catalog ||
       player != oldWidget.player ||
       entry != oldWidget.entry ||
       page != oldWidget.page ||

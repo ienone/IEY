@@ -51,7 +51,7 @@ class _Row {
 // Rust owns order and the playhead. The view holds track objects by occurrence,
 // including two copies of the same song and entries added outside the source.
 class PlaybackQueue {
-  static final _cleanup = Finalizer<int>(
+  static final _cleanup = nativeFinalizer(
     (session) => timeline(session, 'dispose'),
   );
   bool _attached = false;

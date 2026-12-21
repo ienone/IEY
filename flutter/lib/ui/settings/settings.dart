@@ -5,15 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../account/login_cover.dart';
-import '../design/appearance.dart';
 import '../design/avatar.dart';
 import '../design/glyph.dart';
 import '../design/palette.dart';
 import '../design/scrolling_bars.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart' show PageInsets;
 import '../shell/drawer_links.dart';
 import '../shell/pane_stack.dart';
 import '../shell/workspace.dart';
+import 'appearance.dart';
 import 'listening_settings.dart';
 import 'settings_group.dart';
 import 'settings_sections.dart';
@@ -34,6 +35,36 @@ enum _Pane {
   const _Pane(this.title, this.icon);
   final String title;
   final IconData icon;
+
+  Widget detail(Player player) => switch (this) {
+    _Pane.appearance => const AppearancePalette(),
+    _Pane.lyrics => LyricSettings(player),
+    _Pane.playback => PlaybackSettings(player),
+    _Pane.player => PlayerOptions(player, system: true),
+    _Pane.history => const HistorySettings(),
+    _Pane.storage => const StorageSettings(),
+    _Pane.keyboard => const KeyboardSettings(),
+    _Pane.about => const AboutSettings(),
+  };
+  String summary(Preferences p, Player player) => switch (this) {
+    _Pane.appearance => [
+      ['跟随系统', '浅色', '深色'][p.themeMode.index],
+      p.appPalette?.label ?? '自定义',
+      p.paletteStyle.label,
+    ].join('　'),
+    _Pane.lyrics => [
+      '${lyricSizes[p.lyricScale]}字号',
+      lyricAlignment[p.alignment],
+      if (player.romanization) '音译',
+      if (player.translations) '译文',
+    ].join('　'),
+    _Pane.playback => playbackSummary(p, player),
+    _Pane.player => '播放页、系统媒体控制与一起听',
+    _Pane.history => '播放与搜索',
+    _Pane.storage => '封面与头像缓存',
+    _Pane.keyboard => '桌面播放与导航',
+    _Pane.about => 'IEY',
+  };
 }
 
 class _Selection {
@@ -61,81 +92,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final selected = selection.pane;
     final current = selected ?? _Pane.appearance;
     final player = widget.player;
-    final p = Prefs.of(context);
     final theme = Theme.of(context), c = theme.colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     void choose(_Pane pane) => setState(() => selection.pane = pane);
-    Widget detail(_Pane pane) => switch (pane) {
-      _Pane.appearance => const AppearancePalette(),
-      _Pane.lyrics => LyricSettings(player),
-      _Pane.playback => PlaybackSettings(player),
-      _Pane.player => PlayerOptions(player, system: true),
-      _Pane.history => const HistorySettings(),
-      _Pane.storage => const StorageSettings(),
-      _Pane.keyboard => const KeyboardSettings(),
-      _Pane.about => const AboutSettings(),
-    };
-    String summary(_Pane pane) => switch (pane) {
-      _Pane.appearance => [
-        ['跟随系统', '浅色', '深色'][p.themeMode.index],
-        p.appPalette?.label ?? '自定义',
-        p.paletteStyle.label,
-      ].join('　'),
-      _Pane.lyrics => [
-        '${lyricSizes[p.lyricScale]}字号',
-        lyricAlignment[p.alignment],
-        if (player.romanization) '音译',
-        if (player.translations) '译文',
-      ].join('　'),
-      _Pane.playback => playbackSummary(p, player),
-      _Pane.player => '播放页、系统媒体控制与一起听',
-      _Pane.history => '播放与搜索',
-      _Pane.storage => '封面与头像缓存',
-      _Pane.keyboard => '桌面播放与导航',
-      _Pane.about => 'IEY',
-    };
-    Widget index(bool wide) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (wide) ...[
-          const SizedBox(height: 16),
-          const _AccountRow(),
-          const SizedBox(height: 16),
-          DrawerLinks(
-            selected: current.index,
-            onSelect: (i) => choose(_Pane.values[i]),
-            destinations: [
-              for (final pane in _Pane.values)
-                NavigationDrawerDestination(
-                  icon: Icon(pane.icon),
-                  label: Text(pane.title),
-                ),
-            ],
-          ),
-        ] else ...[
-          if (Workspace.of(context).session.id == null)
-            const LoginCover()
-          else
-            const SettingsGroup('账号', [_AccountRow()], joined: true),
-          SettingsGroup('偏好设置', [
-            for (final pane in _Pane.values)
-              SettingsRow(
-                pane.title,
-                detail: summary(pane),
-                icon: pane.icon,
-                onTap: () => choose(pane),
-              ),
-          ]),
-        ],
-      ],
-    );
     return LayoutBuilder(
       builder: (_, box) {
         final gutter = PageInsets.gutter(context, box.maxWidth);
@@ -147,7 +110,9 @@ class _SettingsPageState extends State<SettingsPage> {
           pane: pane,
           wide: wide,
           inset: wide ? 0 : math.max(gutter, (box.maxWidth - 600) / 2),
-          child: pane == null ? index(wide) : detail(pane),
+          child: pane == null
+              ? _SettingsIndex(player, current, wide, choose)
+              : pane.detail(player),
         );
         if (!wide) {
           return PaneStack(
@@ -193,6 +158,53 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SettingsIndex extends StatelessWidget {
+  const _SettingsIndex(this.player, this.current, this.wide, this.choose);
+  final Player player;
+  final _Pane current;
+  final bool wide;
+  final ValueChanged<_Pane> choose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (wide) ...[
+          const SizedBox(height: 16),
+          const _AccountRow(),
+          const SizedBox(height: 16),
+          DrawerLinks(
+            selected: current.index,
+            onSelect: (i) => choose(_Pane.values[i]),
+            destinations: [
+              for (final pane in _Pane.values)
+                NavigationDrawerDestination(
+                  icon: Icon(pane.icon),
+                  label: Text(pane.title),
+                ),
+            ],
+          ),
+        ] else ...[
+          if (Workspace.of(context).session.id == null)
+            const LoginCover()
+          else
+            const SettingsGroup('账号', [_AccountRow()], joined: true),
+          SettingsGroup('偏好设置', [
+            for (final pane in _Pane.values)
+              SettingsRow(
+                pane.title,
+                detail: pane.summary(Prefs.of(context), player),
+                icon: pane.icon,
+                onTap: () => choose(pane),
+              ),
+          ]),
+        ],
+      ],
     );
   }
 }

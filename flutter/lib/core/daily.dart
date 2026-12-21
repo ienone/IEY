@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'account.dart';
 import 'browse.dart';
 import 'cached_request.dart';
@@ -6,6 +8,39 @@ import 'native.dart';
 
 DateTime calendarDay(DateTime day) => DateTime(day.year, day.month, day.day);
 String dateKey(DateTime day) => day.toIso8601String().substring(0, 10);
+
+/// Replace the discovery feed and today's picks together across midnight,
+/// including when the window was hidden during the change of day.
+class DiscoveryCalendar {
+  DiscoveryCalendar(
+    this.catalog, {
+    required bool guest,
+    required this.onRollover,
+  }) {
+    reset(guest: guest);
+  }
+  final Catalog catalog;
+  final void Function() onRollover;
+  late DailySelections daily;
+  Timer? _midnight;
+
+  void reset({required bool guest}) {
+    daily = DailySelections(DiscoverFeed(catalog), guest: guest);
+  }
+
+  void resume() {
+    pause();
+    final now = DateTime.now();
+    if (daily.today != calendarDay(now)) {
+      reset(guest: daily.guest);
+      onRollover();
+    }
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), resume);
+  }
+
+  void pause() => _midnight?.cancel();
+}
 
 class DailyEdition {
   DailyEdition(this.songs, [this.reasons = const {}]);

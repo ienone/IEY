@@ -25,6 +25,7 @@ val requestedAbis = providers.gradleProperty("ieyAndroidAbis").orNull?.split(','
 require(requestedAbis.isNotEmpty() && requestedAbis.all(nativeTargets::containsKey)) { "Unsupported Android ABIs: $requestedAbis" }
 val androidNdkVersion = "28.2.13676358"
 val androidApiFloor = 29
+val uniffiDir = layout.buildDirectory.dir("generated/uniffi")
 val rustJniDir = layout.buildDirectory.dir("generated/ieyRust/jniLibs")
 android {
     buildFeatures {
@@ -70,7 +71,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
     sourceSets["main"].apply {
-        kotlin.directories.add("../../rust/bindings/kotlin")
+        kotlin.directories.add(uniffiDir.get().asFile.path)
         jniLibs.directories.add(rustJniDir.get().asFile.path)
     }
 }
@@ -109,8 +110,10 @@ val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 // Cache the linked library as well as Cargo dependencies. A fresh checkout
 // changes source timestamps even when only the Compose UI changed.
 fun Exec.nativeInputs() {
-    inputs.files(fileTree(rustRoot) { include("Cargo.*", "crates/**") })
-        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree(rustRoot) {
+        include("Cargo.*", "crates/iey-core/**", "crates/iey-ffi/**", "crates/iey-audio/**")
+        exclude("crates/*/tests/**", "crates/*/examples/**")
+    }).withPathSensitivity(PathSensitivity.RELATIVE)
     val compiler = providers.environmentVariable("IEY_RUST_TOOLCHAIN")
     inputs.property("compiler", compiler.orElse("local"))
     outputs.cacheIf { compiler.isPresent }
@@ -148,15 +151,31 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
     dependsOn(packageAndroidRust)
 }
 
-// JVM tests use the host library while the APK continues to use its NDK targets.
-val testRust = tasks.register<Exec>("buildTestRust") {
+// UniFFI and JVM tests share one host build. APKs only package the NDK targets.
+val hostLibrary = rustRoot.resolve("target/release").resolve(System.mapLibraryName("iey_ffi"))
+val hostRust = tasks.register<Exec>("buildHostRust") {
     nativeInputs()
     workingDir(rustRoot)
     commandLine("cargo", "build", "--locked", "--release", "-p", "iey-ffi")
     environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
-    outputs.file(rustRoot.resolve("target/release").resolve(System.mapLibraryName("iey_ffi")))
+    outputs.file(hostLibrary)
 }
+
+val generateBindings = tasks.register<Exec>("generateKotlinBindings") {
+    nativeInputs()
+    inputs.files(hostRust).withPathSensitivity(PathSensitivity.NAME_ONLY)
+    outputs.dir(uniffiDir)
+    workingDir(rustRoot)
+    environment("CARGO_TARGET_DIR", rustRoot.resolve("target"))
+    commandLine(
+        "cargo", "run", "--locked", "-p", "iey-ffi", "--features", "bindgen",
+        "--bin", "uniffi-bindgen", "--", "generate", "--library", hostLibrary,
+        "--language", "kotlin", "--out-dir", uniffiDir.get().asFile, "--no-format",
+    )
+}
+tasks.named("preBuild") { dependsOn(generateBindings) }
+
 tasks.withType<Test>().configureEach {
-    inputs.files(testRust)
+    inputs.files(hostRust)
     systemProperty("jna.library.path", rustRoot.resolve("target/release"))
 }

@@ -74,6 +74,7 @@ class TrackView extends ChangeNotifier {
   }
 
   void restore(String filter) {
+    if (filter.isEmpty) return close();
     final split = filter.indexOf('/');
     if (split < 0) return;
     final name = filter.substring(0, split);

@@ -38,6 +38,12 @@ pub enum IeyError {
     InvalidResponse(String),
     #[error("{hint}")]
     RoomRejected { code: i64, hint: String },
+    #[error("joined room does not match invitation")]
+    RoomMismatch,
+    #[error("unknown room operation")]
+    RoomOperation,
+    #[error("invalid room message length")]
+    RoomMessageLength,
     #[error("invalid stored credentials")]
     InvalidCredentials,
     #[error("login required")]

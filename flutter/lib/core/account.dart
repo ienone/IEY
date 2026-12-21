@@ -112,6 +112,7 @@ class Session extends ChangeNotifier {
   }
 
   final _recent = CachedRequest<List<Json>>();
+  List<Json>? get cachedRecent => _recent.value;
   Future<List<Json>> recent({bool refresh = false}) => _recent.read(
     () async => id == null
         ? const <Json>[]

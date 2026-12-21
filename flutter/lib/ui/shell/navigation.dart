@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show mapEquals, ChangeNotifier;
 import 'package:flutter/widgets.dart' show PageStorageBucket, VoidCallback;
 
 import '../../core/catalog.dart';
+import '../../core/catalog_search.dart';
 import '../../core/native.dart';
 import '../../core/timeline.dart';
 
@@ -25,6 +26,9 @@ class Destination {
   final String kind, title;
   final Json args;
 
+  bool get isArtist =>
+      const {'artist', 'artist_songs', 'artist_albums'}.contains(kind);
+
   bool sameRoute(Destination other) {
     if (kind != other.kind) return false;
     if (const {'artist', 'album', 'playlist', 'listener'}.contains(kind)) {
@@ -37,14 +41,42 @@ class Destination {
 /// Like PageVisit.kt, a visit survives while present in a tab or desktop history.
 /// Store scroll offsets and data here, never the detached widget or render tree.
 class PageVisit {
-  PageVisit(this.page, {this.listening}) : locate = page.locate;
+  PageVisit(this._page, {this.listening}) : locate = _page.locate;
   final ListeningReturn? listening;
   SongLocation? locate;
-  final Destination page;
+  Destination _page;
+  Destination get page => _page;
   final storage = PageStorageBucket();
   VoidCallback? onBack;
   final _data = <Type, Object>{};
   final _cleanup = <VoidCallback>[];
+
+  SearchVisit? get _search => _data[SearchVisit] as SearchVisit?;
+
+  void _relocate(Destination target) {
+    _page = target;
+    locate = target.locate;
+    if (target.kind == 'search') _search?.select(target.args['kind'] ?? 'all');
+  }
+
+  bool matches(Destination target) {
+    if (target.locate != null) {
+      // These pages can change section without changing their original route.
+      if (page.kind == 'search' && target.kind == 'search') {
+        return (_search?.query ?? page.args['query']) == target.args['query'];
+      }
+      if (page.isArtist && target.isArtist) {
+        return page.args['id'] == target.args['id'];
+      }
+      if (page.kind == 'record' && target.kind == 'record') return true;
+      const editions = {'daily', 'past', 'dates'};
+      if (editions.contains(page.kind) && editions.contains(target.kind)) {
+        return true;
+      }
+    }
+    return page.sameRoute(target);
+  }
+
   T remember<T extends Object>(
     T Function() create, {
     void Function(T)? release,
@@ -159,18 +191,28 @@ class MusicNavigation {
     history.add((owner: owner, visits: List.of(_current)));
   }
 
+  void _selectTab(String next) {
+    // Settings is global. History already captured it for Back/Forward, so
+    // another tab must resume the music page that was underneath it.
+    if (owner != next && _current.length > 1 && entry.page.kind == 'settings') {
+      _current.removeLast();
+    }
+    owner = next;
+  }
+
   void _restore(_Location location) {
-    owner = location.owner;
+    _selectTab(location.owner);
     _stacks[owner] = location.visits;
   }
 
   void open(Destination target, {ListeningReturn? listening}) {
     final tab = _stacks.containsKey(target.kind);
-    if (listening == null &&
-        target.locate == null &&
-        (tab
-            ? owner == target.kind && _current.length == 1
-            : entry.page.sameRoute(target))) {
+    final same = tab
+        ? owner == target.kind && _current.length == 1
+        : entry.matches(target);
+    if (listening == null && same) {
+      // A new location changes the visible rows, not the navigation history.
+      if (target.locate != null) entry._relocate(target);
       return;
     }
     _record(_past);
@@ -184,7 +226,7 @@ class MusicNavigation {
           ? PageMotion.nextTab
           : PageMotion.previousTab;
       if (owner == target.kind) _current.removeRange(1, _current.length);
-      owner = target.kind;
+      _selectTab(target.kind);
     } else {
       _current.add(PageVisit(target, listening: listening));
     }

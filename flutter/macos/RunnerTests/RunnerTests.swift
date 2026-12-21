@@ -4,7 +4,41 @@ import MediaPlayer
 import XCTest
 @testable import IEY
 
+private final class ArtworkProtocol: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let url = request.url!
+    let headers = url.path == "/declared" ? ["Content-Length": "5"] : [:]
+    let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: headers)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data([1, 2]))
+    client?.urlProtocol(self, didLoad: Data([3, 4]))
+    if url.path == "/streamed" { client?.urlProtocol(self, didLoad: Data([5])) }
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
 final class RunnerTests: XCTestCase {
+  func testArtworkSizeLimitIncludesResponsesWithoutContentLength() async throws {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [ArtworkProtocol.self]
+    let session = URLSession(configuration: config)
+    defer { session.invalidateAndCancel() }
+    let base = try XCTUnwrap(URL(string: "https://artwork.invalid/"))
+    let data = try await downloadArtwork(from: base, session: session, limit: 4)
+    XCTAssertEqual(data, Data([1, 2, 3, 4]))
+    for path in ["declared", "streamed"] {
+      do {
+        _ = try await downloadArtwork(from: base.appendingPathComponent(path), session: session, limit: 4)
+        XCTFail("Accepted oversized artwork: \(path)")
+      } catch let error as URLError {
+        XCTAssertEqual(error.code, .dataLengthExceedsMaximum)
+      }
+    }
+  }
+
   func testAppIdentity() throws {
     XCTAssertEqual(Bundle.main.bundleIdentifier, "studio.iey.music")
     let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "IEYProductVersion") as? String)
@@ -82,6 +116,40 @@ final class RunnerTests: XCTestCase {
       XCTAssertTrue(NSApp.sendAction(selector, to: item.target, from: item))
       XCTAssertTrue(window.isVisible)
     }
+  }
+
+  @MainActor
+  func testNowPlayingRetriesFailedArtworkOnTheNextUpdate() async throws {
+    let window = try XCTUnwrap(NSApp.windows.compactMap { $0 as? MainFlutterWindow }.first)
+    let original = window.fetchArtwork
+    defer {
+      window.updateMedia(nil)
+      window.fetchArtwork = original
+    }
+    let data: [String: Any] = [
+      "key": 1, "title": "测试", "playing": false, "canSeek": false, "duration": 1000,
+      "position": 0, "cover": "https://p1.music.126.net/test.jpg",
+    ]
+    let image = try XCTUnwrap(NSApp.applicationIconImage.tiffRepresentation)
+    var attempts = 0
+    window.fetchArtwork = { _ in
+      attempts += 1
+      if attempts == 1 { throw URLError(.notConnectedToInternet) }
+      if attempts == 2 { return Data() }
+      return image
+    }
+    let center = MPNowPlayingInfoCenter.default()
+    for _ in 0..<2 {
+      XCTAssertTrue(window.updateMedia(data))
+      await window.artworkTask?.value
+      XCTAssertNil(center.nowPlayingInfo?[MPMediaItemPropertyArtwork])
+    }
+    XCTAssertTrue(window.updateMedia(data))
+    await window.artworkTask?.value
+    XCTAssertNotNil(center.nowPlayingInfo?[MPMediaItemPropertyArtwork])
+    XCTAssertTrue(window.updateMedia(data))
+    XCTAssertNil(window.artworkTask)
+    XCTAssertEqual(attempts, 3)
   }
 
   @MainActor

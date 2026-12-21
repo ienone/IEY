@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/account.dart';
 import '../../core/catalog.dart';
 import '../../core/native.dart';
-import '../design/art_ink.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/moving_label.dart';
@@ -142,7 +141,8 @@ class _PickerState extends State<_Picker> {
     return Material(
       key: ValueKey(id),
       color: c.surfaceContainerHighest,
-      child: ArtInk(
+      child: IeyInk(
+        artwork: true,
         artworkUrl: list['cover'],
         onTap: pending == null ? () => add(list) : null,
         child: Container(

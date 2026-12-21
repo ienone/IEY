@@ -90,20 +90,29 @@ if (!$env:IEY_BUILD_NUMBER) {
 if ($build -lt 1 -or $build -gt 65535) { throw "MSI build number out of range: $build" }
 $env:IEY_INSTALLER_BUILD = $build
 $buildName = $ProductVersion.Split('-')[0]
-& ./windows/prepare.ps1
+& ./windows/prepare.ps1 -EnforceLockfile
 flutter.bat build windows --no-pub --release "--build-name=$buildName" "--build-number=$build" "--dart-define=IEY_PRODUCT_VERSION=$ProductVersion"
 if ($LASTEXITCODE) { throw 'Flutter Windows build failed' }
 
 $stage = Join-Path $dist ('.trial.' + [IO.Path]::GetRandomFileName())
 $bundle = Join-Path $stage 'bundle'
 try {
-    $release = 'build/windows/x64/runner/Release'
+    $buildDir = (Resolve-Path 'build/windows/x64').Path
+    $release = (Resolve-Path -LiteralPath "$buildDir/runner/Release").Path
     [void][IO.Directory]::CreateDirectory((Join-Path $bundle 'data'))
-    # Flutter refreshes flutter_assets on each build. The rest of Release may
-    # still contain debug files and old plugins from previous compilations.
-    foreach ($name in @('IEY.exe', 'flutter_windows.dll', 'iey_flutter.dll',
-            'file_selector_windows_plugin.dll', 'msvcp140.dll', 'vcruntime140.dll',
-            'vcruntime140_1.dll', 'data/app.so', 'data/icudtl.dat')) {
+    # CMake installs engine, plugin, CRT and native asset DLLs next to IEY.exe.
+    # Only copy this installation's files. Release can contain removed plugins.
+    $libraries = foreach ($file in Get-Content -LiteralPath "$buildDir/install_manifest.txt") {
+        if ([IO.Path]::GetExtension($file) -ne '.dll') { continue }
+        $path = [IO.Path]::GetFullPath($file)
+        if ([IO.Path]::GetDirectoryName($path) -eq $release) {
+            [IO.Path]::GetFileName($path)
+        }
+    }
+    foreach ($required in 'flutter_windows.dll', 'iey_flutter.dll') {
+        if ($required -notin $libraries) { throw "CMake did not install $required" }
+    }
+    foreach ($name in @('IEY.exe', 'data/app.so', 'data/icudtl.dat') + $libraries) {
         $source = Join-Path $release $name
         if (!(Get-Item -LiteralPath $source).Length) { throw "Empty file: $name" }
         Copy-Item -LiteralPath $source -Destination (Join-Path $bundle $name)

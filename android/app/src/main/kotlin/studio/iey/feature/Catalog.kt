@@ -93,7 +93,7 @@ internal fun SearchResultRow(
             shape = if (round) CircleShape else RoundedCornerShape(8.dp), listTint = true,
         )
         Column(Modifier.weight(1f)) {
-            HoverLabel(title, MaterialTheme.typography.titleSmall, maxLines = 2)
+            Label(title, MaterialTheme.typography.titleSmall, maxLines = 2)
             if (subtitle.isNotBlank())
                 Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
         }

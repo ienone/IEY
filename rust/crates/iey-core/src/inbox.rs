@@ -3,32 +3,44 @@ use crate::{invalid, ListenerDetails, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 
+#[derive(serde::Serialize)]
 pub struct Contact {
     pub id: u64,
     pub name: String,
     pub avatar: Option<String>,
 }
+#[derive(serde::Serialize)]
 pub struct PublicProfile {
+    #[serde(flatten)]
     pub contact: Contact,
+    #[serde(flatten)]
     pub details: ListenerDetails,
 }
+#[derive(serde::Serialize)]
 pub struct Attachment {
     pub title: String,
     pub caption: Option<String>,
     pub image: Option<String>,
 }
+#[derive(serde::Serialize)]
 pub struct Message {
+    #[serde(flatten)]
     pub sender: Option<Contact>,
     pub text: String,
     pub time: i64,
     pub unread: i32,
     pub link: Option<String>,
+    #[serde(rename = "messageId")]
     pub message_id: Option<String>,
+    #[serde(rename = "attachment")]
     pub shared: Option<Attachment>,
 }
+#[derive(serde::Serialize)]
 pub struct InboxPage {
+    #[serde(rename = "items")]
     pub messages: Vec<Message>,
     pub more: bool,
+    #[serde(skip_serializing)]
     pub counts: std::collections::HashMap<String, i32>,
 }
 
@@ -51,7 +63,7 @@ pub(crate) fn text(v: &Value, keys: &[&str]) -> Option<String> {
 fn number<T: std::str::FromStr>(v: &Value, keys: &[&str]) -> Option<T> {
     text(v, keys)?.parse().ok()
 }
-fn secure(url: String) -> String {
+pub(crate) fn secure(url: String) -> String {
     match url.strip_prefix("http://") {
         Some(rest) => format!("https://{rest}"),
         None => url,

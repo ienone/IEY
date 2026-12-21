@@ -9,14 +9,15 @@ import '../../core/native.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../account/login.dart';
-import '../design/art_ink.dart';
 import '../design/artwork_theme.dart' show artworkSamples;
 import '../design/color_mix.dart';
 import '../design/glyph.dart';
+import '../design/iey_ink.dart';
 import '../design/motion.dart';
 import '../design/moving_label.dart';
 import '../design/palette.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../library/actions.dart';
 import '../library/track_list.dart';
@@ -87,10 +88,7 @@ class _RecentMusicState extends State<RecentMusic> {
         );
         return LayoutBuilder(
           builder: (_, box) {
-            final scale = math.max(
-              1.0,
-              MediaQuery.textScalerOf(context).scale(14) / 14,
-            );
+            final scale = layoutTextScale(context);
             final sideBySide = box.maxWidth >= 650 * scale && rows.length >= 3;
             final radio = RadioShelf(
               height: sideBySide
@@ -397,7 +395,8 @@ class _DashboardState extends State<Dashboard> {
                             .surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(16),
                         clipBehavior: Clip.antiAlias,
-                        child: ArtInk(
+                        child: IeyInk(
+                          artwork: true,
                           artworkUrl: list['cover'],
                           focusNode: node,
                           onTap: () => w.go('playlist', list['title'], {

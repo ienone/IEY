@@ -15,7 +15,7 @@ pub use discovery::{NewRelease, PlaylistCategory, PlaylistPage};
 pub use listening::{PlayRecordEntry, RecentPlay};
 pub use playlist_edit::PlaylistAddition;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ArtistRef {
     pub id: u64,
     pub name: String,
@@ -33,16 +33,21 @@ fn artist_refs(artists: &[Named]) -> Vec<ArtistRef> {
         .collect()
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, serde::Serialize)]
 #[serde(from = "Track")]
 pub struct TrackSummary {
     pub id: u64,
+    #[serde(rename = "title")]
     pub name: String,
     pub artists: Vec<String>,
     pub album: String,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
+    #[serde(rename = "duration")]
     pub duration_ms: u64,
+    #[serde(rename = "artistRefs")]
     pub artist_refs: Vec<ArtistRef>,
+    #[serde(rename = "albumId")]
     pub album_id: Option<u64>,
 }
 
@@ -81,17 +86,31 @@ impl From<Track> for TrackSummary {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, serde::Serialize)]
 #[serde(from = "PlaylistFields")]
 pub struct PlaylistSummary {
     pub id: u64,
+    #[serde(rename = "title")]
     pub name: String,
+    #[serde(rename = "favorites", serialize_with = "serialize_favorites")]
     pub special_type: u32,
+    #[serde(rename = "size")]
     pub track_count: u64,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
+    #[serde(rename = "owner")]
     pub creator_id: Option<u64>,
+    #[serde(rename = "by")]
     pub creator_name: Option<String>,
+    #[serde(rename = "saved")]
     pub subscribed: Option<bool>,
+}
+
+fn serialize_favorites<S: serde::Serializer>(
+    kind: &u32,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    serializer.serialize_bool(*kind == 5)
 }
 
 #[derive(Deserialize)]
@@ -132,15 +151,20 @@ impl From<PlaylistFields> for PlaylistSummary {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PlaylistDetail {
     pub summary: PlaylistSummary,
+    #[serde(rename = "cover")]
     pub cover_url: Option<String>,
+    #[serde(rename = "total")]
     pub total_tracks: usize,
+    #[serde(skip_serializing)]
     pub offset: usize,
     pub tracks: Vec<TrackSummary>,
+    #[serde(rename = "by")]
     pub creator_name: Option<String>,
     pub description: Option<String>,
+    #[serde(rename = "ids")]
     pub track_ids: Option<Vec<u64>>,
 }
 
@@ -163,6 +187,19 @@ impl IeyCore {
         let (epoch, query) = self.snapshot()?;
         let mut body = self.response(epoch, self.client.toplist(&query).await)?;
         decode(body["list"].take())
+    }
+
+    pub async fn official_charts(&self) -> Result<Vec<PlaylistSummary>> {
+        let mut charts: HashMap<_, _> = self
+            .toplists()
+            .await?
+            .into_iter()
+            .map(|row| (row.id, row))
+            .collect();
+        Ok([19723756, 3779629, 3778678, 2884035]
+            .into_iter()
+            .filter_map(|id| charts.remove(&id))
+            .collect())
     }
 
     async fn search(&self, keywords: &str, kind: &str, offset: u32, limit: u32) -> Result<Value> {

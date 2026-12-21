@@ -76,6 +76,8 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
     }
 }
 
+private fun TrackSummary.hasAlbum() = (albumId ?: 0uL) > 0uL && album.isNotBlank()
+
 @Composable
 internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
     val library = s.savedCatalog ?: return
@@ -88,9 +90,15 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
             val hint = page.total ?: page.items.size.takeIf { page.complete }
             Column {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(if (hint == null) kind.title else "${kind.title}　${kind.count(hint)}", modifier = Modifier.testTag("library-${kind.route}")) { s.open(kind.route) }
+                    val empty = page.complete && page.items.isEmpty()
+                    val canBrowse = !empty || (kind == SavedMedia.Albums && s.recent.any { it.hasAlbum() })
+                    SectionTitle(
+                        if (hint == null) kind.title else "${kind.title}　${kind.count(hint)}",
+                        modifier = Modifier.testTag("library-${kind.route}"),
+                        action = if (canBrowse) ({ s.open(kind.route) }) else null,
+                    )
                     Spacer(Modifier.weight(1f))
-                    if (page.complete && page.items.isEmpty()) {
+                    if (empty) {
                         TextButton(onClick = { s.findMedia(kind) }) { Text("查找${kind.label}") }
                     }
                 }
@@ -127,7 +135,7 @@ internal fun ArtistTile(item: CatalogEntry, modifier: Modifier, small: Boolean =
                     color = colors.onSecondaryContainer)
             }
         } else AccountAvatar(item.coverUrl, portrait, if (small) 28.dp else 46.dp, sleeve)
-        HoverLabel(item.name, MaterialTheme.typography.titleSmall.copy(
+        Label(item.name, MaterialTheme.typography.titleSmall.copy(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center), maxLines = 2)
     }
 }
@@ -151,7 +159,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
         val recent = if (empty && !artists) s.recent else emptyList()
         val heard = remember(recent) {
             recent.mapNotNull { song ->
-                song.albumId?.takeIf { it > 0uL && song.album.isNotBlank() }?.let {
+                song.albumId?.takeIf { song.hasAlbum() }?.let {
                     CatalogEntry(it, song.album, song.coverUrl, song.artists)
                 }
             }.distinctBy { it.id }.take(6)

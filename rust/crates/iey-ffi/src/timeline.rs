@@ -1,5 +1,6 @@
 use crate::PlaybackMode;
 use iey_core::timeline::{Entry, Order, RowMove};
+use std::panic::catch_unwind;
 #[uniffi::remote(Record)]
 struct Entry {
     key: i64,
@@ -42,20 +43,23 @@ fn find(id: i64) -> Option<Arc<PlaybackQueue>> {
 }
 #[no_mangle]
 pub extern "C" fn iey_queue_select(id: i64, slot: i32) -> i32 {
-    i32::from(find(id).is_some_and(|q| q.select(slot)))
+    catch_unwind(|| i32::from(find(id).is_some_and(|q| q.select(slot)))).unwrap_or(0)
 }
 #[no_mangle]
 pub extern "C" fn iey_queue_step(id: i64, delta: i32) -> i32 {
-    find(id).map_or(-1, |q| q.step(delta))
+    catch_unwind(|| find(id).map_or(-1, |q| q.step(delta))).unwrap_or(-1)
 }
 // The two signed positions refer to the original pre-shuffle order. -1/-1
 // means no original order. No valid source index can set the high bit alone.
 #[no_mangle]
 pub extern "C" fn iey_queue_move(id: i64, from: i32, to: i32) -> i64 {
-    let Some(plan) = find(id).and_then(|q| q.move_pending(from, to)) else {
-        return i64::MIN;
-    };
-    ((plan.original_from as i64) << 32) | i64::from(plan.original_to as u32)
+    catch_unwind(|| {
+        let plan = find(id)?.move_pending(from, to)?;
+        Some(((plan.original_from as i64) << 32) | i64::from(plan.original_to as u32))
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(i64::MIN)
 }
 #[uniffi::export]
 impl PlaybackQueue {
@@ -140,4 +144,17 @@ fn scalar_commands_share_the_queue_and_expire_with_its_owner() {
     drop(q);
     assert_eq!(iey_queue_step(id, 1), -1);
     assert_eq!(iey_queue_move(id, 0, 2), i64::MIN);
+}
+
+#[test]
+fn a_poisoned_queue_returns_the_same_sentinels_as_an_expired_handle() {
+    let queue = PlaybackQueue::new();
+    let id = queue.handle();
+    let _ = catch_unwind(|| {
+        let _state = queue.0.lock().unwrap();
+        panic!("interrupted update");
+    });
+    assert_eq!(iey_queue_select(id, 0), 0);
+    assert_eq!(iey_queue_step(id, 1), -1);
+    assert_eq!(iey_queue_move(id, 0, 1), i64::MIN);
 }

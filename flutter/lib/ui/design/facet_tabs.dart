@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'text_scale.dart';
+
 /// Material primary tabs, shared by search and detail pages. Keep the
 /// indicator in sync when a "view all" button changes the section.
 class FacetTabs<T> extends StatefulWidget {
@@ -73,11 +75,7 @@ class _TabsState<T> extends State<FacetTabs<T>> with TickerProviderStateMixin {
     builder: (context, box) {
       final fill =
           widget.fill &&
-          box.maxWidth >=
-              58 *
-                  widget.labels.length *
-                  MediaQuery.textScalerOf(context).scale(14) /
-                  14;
+          box.maxWidth >= 58 * widget.labels.length * bodyTextScale(context);
       final theme = Theme.of(context);
       final colors = widget.colors ?? theme.colorScheme;
       final style = widget.labelStyle ?? theme.textTheme.titleSmall!;

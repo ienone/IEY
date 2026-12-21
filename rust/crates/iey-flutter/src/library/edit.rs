@@ -166,11 +166,10 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             name,
             private,
             draft,
-        } => list(
-            api.create_playlist(owner, &name, private, draft)
-                .await
-                .map_err(failure)?,
-        ),
+        } => json!(api
+            .create_playlist(owner, &name, private, draft)
+            .await
+            .map_err(failure)?),
         Edit {
             owner,
             id,

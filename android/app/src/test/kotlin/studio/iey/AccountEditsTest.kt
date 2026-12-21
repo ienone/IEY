@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import studio.iey.data.*
+import studio.iey.navigation.PageVisit
 import studio.iey.navigation.PlayerState
 
 class AccountEditsTest {
@@ -68,6 +69,21 @@ class AccountEditsTest {
         state.favorite(song)
         assertEquals("like" to next.id, library.writes.last())
         assertTrue(state.isLiked(song.id))
+    }
+
+    @Test
+    fun guestRecommendationsAndPersonalPagesUseTheRightSource() {
+        val state = PlayerState(repository = Library())
+        assertEquals("daily", state.newSongsRoute)
+        assertEquals("推荐新歌" to "daily", state.playbackOrigin())
+        state.completeLogin(LoginStatus.Authorized(listener))
+        assertEquals("new", state.newSongsRoute)
+        assertEquals("每日推荐", state.recommendationTitle)
+
+        state.openPerson(Correspondent(listener.id, listener.nickname))
+        assertIs<PageVisit.Profile>(state.currentVisit)
+        state.openPerson(Correspondent(88u, "听友"))
+        assertEquals(88uL, assertIs<PageVisit.Person>(state.currentVisit).user)
     }
 
     @Test

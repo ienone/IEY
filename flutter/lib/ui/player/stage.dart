@@ -272,7 +272,9 @@ class _Controls extends StatelessWidget {
         if (layout.spectrum)
           SizedBox(
             height: 26,
-            child: player.playing ? const LiveSpectrum() : null,
+            child: player.playing
+                ? LiveSpectrum(sample: player.spectrum)
+                : null,
           ),
         Tooltip(
           message: '歌曲详情',

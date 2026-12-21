@@ -46,6 +46,18 @@ class _ToolsState extends State<TrackTools> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(TrackTools oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final query = widget.view.query;
+    if (input.text != query) {
+      input.value = TextEditingValue(
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
+      );
+    }
+  }
+
   void change(String value) {
     widget.view.set(text: value);
     widget.changed();

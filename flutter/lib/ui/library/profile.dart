@@ -11,6 +11,7 @@ import '../design/color_mix.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/shelf.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/workspace.dart';
 import 'result_row.dart';
@@ -36,13 +37,9 @@ class _CoverState extends State<ProfileCover> {
   String? failedBackground;
   @override
   Widget build(BuildContext context) {
-    final w = Workspace.of(context), s = w.session;
-    final me = s.profile!, facts = widget.details;
+    final me = Workspace.of(context).session.profile!, facts = widget.details;
     final t = Theme.of(context), c = t.colorScheme;
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     return LayoutBuilder(
       builder: (context, box) {
         final compact = box.maxWidth < 600 * scale;
@@ -90,65 +87,51 @@ class _CoverState extends State<ProfileCover> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Tooltip(
-                      message: '我的主页',
-                      child: IeyInk(
-                        onTap: () => w.go('listener', me['name'], {
-                          'id': s.id,
-                          'avatar': me['avatar'],
-                        }),
-                        borderRadius: BorderRadius.circular(18),
-                        child: Row(
-                          spacing: compact ? 12 : 20,
-                          children: [
-                            SizedBox.square(key: widget.slot, dimension: size),
-                            Expanded(
-                              child: ListenableBuilder(
-                                listenable: widget.controller,
-                                builder: (_, child) {
-                                  final p = widget.controller.hasClients
-                                      ? widget.controller.offset
-                                      : 0.0;
-                                  return Opacity(
-                                    opacity:
-                                        1 -
-                                        Curves.easeInOut.transform(
-                                          ((p - 18) / (size * .68)).clamp(
-                                            0.0,
-                                            1.0,
-                                          ),
-                                        ),
-                                    child: child,
-                                  );
-                                },
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Semantics(
-                                      header: true,
-                                      child: Text(
-                                        me['name'],
-                                        style:
-                                            (compact
-                                                    ? t.textTheme.headlineMedium
-                                                    : t.textTheme.displaySmall)
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.bold,
-                                                  color: ink,
-                                                ),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                    Row(
+                      spacing: compact ? 12 : 20,
+                      children: [
+                        SizedBox.square(key: widget.slot, dimension: size),
+                        Expanded(
+                          child: ListenableBuilder(
+                            listenable: widget.controller,
+                            builder: (_, child) {
+                              final p = widget.controller.hasClients
+                                  ? widget.controller.offset
+                                  : 0.0;
+                              return Opacity(
+                                opacity:
+                                    1 -
+                                    Curves.easeInOut.transform(
+                                      ((p - 18) / (size * .68)).clamp(0.0, 1.0),
                                     ),
-                                    if (facts != null) _Facts(facts, ink),
-                                  ],
+                                child: child,
+                              );
+                            },
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    me['name'],
+                                    style:
+                                        (compact
+                                                ? t.textTheme.headlineMedium
+                                                : t.textTheme.displaySmall)
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                              color: ink,
+                                            ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
+                                if (facts != null) _Facts(facts, ink),
+                              ],
                             ),
-                            Icon(Glyph.forward, size: 18, color: ink),
-                          ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                     if (facts?.signature case final signature?
                         when signature.trim().isNotEmpty)
@@ -319,7 +302,6 @@ class _ProfileState extends State<UserProfilePage> {
   late final _ProfileVisit visit;
   String? failedBackground;
   late final int user;
-  late final bool me;
   late final Session session;
   bool loading = true;
   @override
@@ -329,17 +311,14 @@ class _ProfileState extends State<UserProfilePage> {
     visit = w.entry!.remember(_ProfileVisit.new);
     session = w.session;
     user = w.page.args['id'];
-    me = user == session.id;
     load();
   }
 
-  Future<void> load({bool retry = false}) async {
+  Future<void> load() async {
     if (!loading) setState(() => loading = true);
     Future<void> profile() async {
       try {
-        visit.facts = me
-            ? await session.music.profile(refresh: retry)
-            : await session.music.listener(user);
+        visit.facts = await session.music.listener(user);
       } on MusicError {
         visit.facts = null;
       }
@@ -357,8 +336,7 @@ class _ProfileState extends State<UserProfilePage> {
 
     await Future.wait([
       if (visit.facts == null) profile(),
-      if (!me && visit.lists == null) lists(),
-      if (me && retry && session.syncError != null) session.refresh(),
+      if (visit.lists == null) lists(),
     ]);
     if (mounted) setState(() => loading = false);
   }
@@ -370,20 +348,16 @@ class _ProfileState extends State<UserProfilePage> {
     final photo =
         cover != null && cover.isNotEmpty && cover != failedBackground;
     final ink = photo ? Colors.white : c.onSecondaryContainer;
-    final name = (me ? session.profile!['name'] : facts?.name) ?? w.page.title;
-    final avatar =
-        (me ? session.profile!['avatar'] : facts?.avatar) ??
-        w.page.args['avatar'];
-    final lists = me ? session.lists : visit.lists;
+    final name = facts?.name ?? w.page.title;
+    final avatar = facts?.avatar ?? w.page.args['avatar'];
+    final lists = visit.lists;
     bool created(Json item) =>
         item['owner'] == user || item['favorites'] == true;
     final own = lists?.where(created).toList() ?? const <Json>[];
     final collected =
         lists?.where((v) => !created(v)).toList() ?? const <Json>[];
     final shown = visit.saved ? collected : own;
-    final fetching = loading || me && session.syncing;
-    final error =
-        facts == null || lists == null || me && session.syncError != null;
+    final error = facts == null || lists == null;
     return PageColumn(
       child: Column(
         children: [
@@ -391,20 +365,14 @@ class _ProfileState extends State<UserProfilePage> {
             height: 56,
             child: Row(
               children: [
-                Expanded(
-                  child: Text(
-                    me ? '我的主页' : '个人主页',
-                    style: t.textTheme.titleMedium,
-                  ),
+                Expanded(child: Text('个人主页', style: t.textTheme.titleMedium)),
+                FilledButton.tonalIcon(
+                  onPressed: () => session.id == null
+                      ? login(context, session)
+                      : w.go('inbox', name, {'peer': user, 'avatar': avatar}),
+                  icon: const Icon(Glyph.comment, size: 18),
+                  label: const Text('私信'),
                 ),
-                if (!me)
-                  FilledButton.tonalIcon(
-                    onPressed: () => session.id == null
-                        ? login(context, session)
-                        : w.go('inbox', name, {'peer': user, 'avatar': avatar}),
-                    icon: const Icon(Glyph.comment, size: 18),
-                    label: const Text('私信'),
-                  ),
               ],
             ),
           ),
@@ -462,12 +430,12 @@ class _ProfileState extends State<UserProfilePage> {
                     ),
                   ),
                 ),
-                if (fetching)
+                if (loading)
                   const SliverToBoxAdapter(child: LinearProgressIndicator())
                 else if (error)
                   SliverToBoxAdapter(
                     child: TextButton(
-                      onPressed: () => load(retry: true),
+                      onPressed: load,
                       child: const Text('部分资料加载失败，点此重试'),
                     ),
                   ),
@@ -484,8 +452,8 @@ class _ProfileState extends State<UserProfilePage> {
                     ),
                   ),
                 ),
-                if (!fetching && shown.isEmpty)
-                  SliverToBoxAdapter(child: Notice(me ? '暂无歌单' : '暂无公开歌单')),
+                if (!loading && shown.isEmpty)
+                  SliverToBoxAdapter(child: Notice('暂无公开歌单')),
                 SliverList.builder(
                   itemCount: shown.length,
                   itemBuilder: (context, i) {

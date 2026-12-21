@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
@@ -12,6 +10,7 @@ import '../account/login_cover.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/scrolling_bars.dart';
+import '../design/text_scale.dart';
 import '../design/theme.dart';
 import '../shell/workspace.dart';
 import 'collection_accents.dart';
@@ -58,7 +57,7 @@ String _historyDay(DateTime? day, DateTime today) {
   return '${day.year == today.year ? '' : '${day.year}年'}${day.month}月${day.day}日';
 }
 
-class _TrackListState extends State<TrackList> {
+class _TrackListState extends State<TrackList> with RestoreSongLocation {
   final scroll = TrackScroll();
   late final collapse = HeaderProgress(scroll);
   late final TrackView view;
@@ -72,15 +71,12 @@ class _TrackListState extends State<TrackList> {
     final entry = context.getInheritedWidgetOfExactType<Workspace>()!.entry;
     ownsView = entry == null;
     view = entry?.remember(TrackView.new) ?? TrackView();
-    final locate = entry?.locate;
-    if (locate != null) {
-      if (locate.filter.isEmpty) {
-        view.close();
-      } else {
-        view.restore(locate.filter);
-      }
-    }
     view.show(widget.rows);
+  }
+
+  @override
+  void restoreLocation(Destination page, SongLocation target) {
+    view.restore(target.filter);
   }
 
   @override
@@ -121,10 +117,7 @@ class _TrackListState extends State<TrackList> {
         : recent
         ? '最近优先'
         : '默认顺序';
-    final scale = math.max(
-      1.0,
-      MediaQuery.textScalerOf(context).scale(14) / 14,
-    );
+    final scale = layoutTextScale(context);
     final fromDevice = recent && w.session.id == null;
     final local = fromDevice && Prefs.of(context).persistent;
     final today = w.daily?.today ?? calendarDay(DateTime.now());

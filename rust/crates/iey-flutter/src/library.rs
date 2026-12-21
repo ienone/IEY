@@ -1,5 +1,5 @@
-use super::{account::current, tracks, BridgeError, CORE};
-use iey_core::{CatalogEntry, CatalogKind, IeyError, PlaylistSummary};
+use super::{account::current, BridgeError, CORE};
+use iey_core::{CatalogKind, IeyError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -19,54 +19,9 @@ pub enum Library {
 }
 
 pub(crate) fn lyrics(doc: iey_core::LyricDocument) -> Value {
-    let lines = doc.lines.into_iter().map(|line| {
-        let words = line
-            .words
-            .into_iter()
-            .map(|word| json!([word.start_ms, word.duration_ms, word.text]))
-            .collect::<Vec<_>>();
-        json!({
-            "ms": line.start_ms,
-            "text": line.text,
-            "translation": line.translation,
-            "romanization": line.romanization,
-            "words": words
-        })
-    });
-    Value::Array(lines.collect())
+    json!(doc.lines)
 }
 
-fn list(p: PlaylistSummary) -> Value {
-    json!({
-        "id": p.id,
-        "title": p.name,
-        "cover": p.cover_url,
-        "size": p.track_count,
-        "owner": p.creator_id,
-        "by": p.creator_name,
-        "favorites": p.special_type == 5,
-        "saved": p.subscribed
-    })
-}
-fn lists(rows: Vec<PlaylistSummary>) -> Value {
-    Value::Array(rows.into_iter().map(list).collect())
-}
-fn entries(rows: Vec<CatalogEntry>) -> Value {
-    Value::Array(
-        rows.into_iter()
-            .map(|e| {
-                json!({
-                    "id": e.id,
-                    "title": e.name,
-                    "cover": e.cover_url,
-                    "by": e.artists.join(" / "),
-                    "artists": e.artists, "published": e.published_ms,
-                    "size": e.track_count
-                })
-            })
-            .collect(),
-    )
-}
 fn failure(e: IeyError) -> BridgeError {
     let message = match e {
         IeyError::LoginRequired => "请先登录",
@@ -77,24 +32,6 @@ fn failure(e: IeyError) -> BridgeError {
         _ => "暂时无法完成操作，请稍后重试",
     };
     BridgeError::core(&e, message)
-}
-fn saved_page(page: iey_core::SavedCatalogPage) -> Value {
-    json!({"items": entries(page.items), "total": page.total, "more": page.more})
-}
-
-fn facts(d: iey_core::ListenerDetails) -> Value {
-    json!({
-        "signature": d.signature,
-        "background": d.background_url,
-        "level": d.level,
-        "songs": d.listen_songs,
-        "follows": d.follows,
-        "fans": d.followeds
-    })
-}
-
-fn edition(selection: iey_core::DailySelection) -> Value {
-    json!({ "tracks": tracks(selection.tracks), "reasons": selection.reasons })
 }
 
 pub async fn execute(request: Library) -> Result<Value, BridgeError> {
@@ -107,8 +44,11 @@ pub async fn execute(request: Library) -> Result<Value, BridgeError> {
 }
 
 #[test]
-fn legacy_sections_keep_their_domain_and_fields() {
+fn sections_keep_their_domain_and_fields() {
     for payload in [
+        json!({"section":"charts"}),
+        json!({"section":"songs"}),
+        json!({"section":"search","query":"test","kind":"song","offset":0,"limit":50}),
         json!({"section":"playlist","id":9,"offset":0}),
         json!({"section":"likes"}),
         json!({"section":"counts"}),
@@ -119,4 +59,34 @@ fn legacy_sections_keep_their_domain_and_fields() {
             "{payload}"
         );
     }
+}
+
+#[test]
+fn upstream_pages_keep_their_client_field_names() {
+    let page: iey_core::PlaylistPage = serde_json::from_value(json!({
+        "playlists": [{"id": 1, "name": "收藏", "specialType": 5, "trackCount": 3,
+            "creator": {"userId": 7, "nickname": "听众"}, "subscribed": false}],
+        "more": true, "lasttime": 42,
+    }))
+    .unwrap();
+    assert_eq!(
+        json!(page),
+        json!({
+            "items": [{"id": 1, "title": "收藏", "favorites": true, "size": 3,
+                "owner": 7, "by": "听众", "saved": false, "cover": null}],
+            "more": true, "before": 42,
+        })
+    );
+
+    let comments: iey_core::SongComments = serde_json::from_value(json!({
+        "comments": [{"commentId": 9, "user": {"nickname": "听众", "userId": 7},
+            "content": "好听", "likedCount": 5, "time": 42}],
+        "totalCount": 1, "hasMore": false,
+    }))
+    .unwrap();
+    let response = json!(comments);
+    assert_eq!(response["items"][0]["author"], 7);
+    assert_eq!(response["items"][0]["name"], "听众");
+    assert_eq!(response["total"], 1);
+    assert_eq!(response["more"], false);
 }

@@ -183,18 +183,18 @@ internal fun SectionTitle(
     name: String,
     style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge,
     modifier: Modifier = Modifier,
-    action: () -> Unit,
+    action: (() -> Unit)?,
 ) {
     Row(
         modifier.clip(RoundedCornerShape(14.dp))
-            .clickable(role = Role.Button, onClick = action)
+            .then(if (action == null) Modifier else Modifier.clickable(role = Role.Button, onClick = action))
             .heightIn(min = 48.dp)
             .padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Label(name, style, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
-        Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        if (action != null) Symbol(Glyph.Forward, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -325,7 +325,7 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
             SongCover(s, sleeve, Modifier.size(if (album) 42.dp else if (compact) 44.dp else 52.dp), source, signal = compact, current = current)
             Column(Modifier.weight(1f)) {
                 TrackTitle(song.name, current, maxLines = if (compact) 2 else 1)
-                if (!subtitle.isNullOrBlank()) HoverLabel(subtitle, MaterialTheme.typography.bodySmall, muted = true)
+                if (!subtitle.isNullOrBlank()) Label(subtitle, MaterialTheme.typography.bodySmall, muted = true)
             }
             if (!compact) TimeLabel(song.seconds)
             TrackActions(s, song, menu)
@@ -358,10 +358,10 @@ internal fun CompactTrackRow(s: PlayerState, songs: List<TrackSummary>, index: I
                 val subtitle = MaterialTheme.typography.bodySmall
                 if (plays != null && plays > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HoverLabel(song.artist, subtitle, muted = true, modifier = Modifier.weight(1f, fill = false))
+                        Label(song.artist, subtitle, muted = true, modifier = Modifier.weight(1f, fill = false))
                         Label("$plays 次", subtitle, muted = true)
                     }
-                } else HoverLabel(song.artist, subtitle, muted = true)
+                } else Label(song.artist, subtitle, muted = true)
             }
             if (duration) TimeLabel(song.seconds)
             TrackActions(s, song, menu)
@@ -441,9 +441,9 @@ internal fun TrackRow(
                         {
                             Column {
                                 if (stackedTime) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    HoverLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
+                                    Label(song.artist, MaterialTheme.typography.bodySmall, muted = true, maxLines = 2)
                                     TimeLabel(song.seconds)
-                                } else if (!wideColumns) HoverLabel(song.artist, MaterialTheme.typography.bodySmall, muted = true)
+                                } else if (!wideColumns) Label(song.artist, MaterialTheme.typography.bodySmall, muted = true)
                                 if (recommendationReason != null) Label(recommendationReason, MaterialTheme.typography.labelMedium,
                                     color = colors.tertiary, maxLines = 2)
                             }
@@ -464,7 +464,7 @@ internal fun TrackRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TrackTitle(song.name, current, Modifier.weight(titleColumnWeight))
-                        HoverLabel(
+                        Label(
                             song.artist,
                             MaterialTheme.typography.bodySmall,
                             muted = true,
