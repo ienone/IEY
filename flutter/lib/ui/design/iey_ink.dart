@@ -190,12 +190,33 @@ class _ButtonLayerState extends State<_ButtonLayer>
   }
 }
 
+/// Play the first click immediately. The next click of a desktop double-click
+/// can land on a different row when the queue advances under the pointer.
+class MouseClickSequence {
+  PointerDownEvent? _last;
+
+  bool accept(PointerDownEvent down) {
+    final previous = _last;
+    _last = null;
+    if (down.kind != PointerDeviceKind.mouse) return true;
+    if (previous != null &&
+        previous.device == down.device &&
+        down.timeStamp - previous.timeStamp <= kDoubleTapTimeout &&
+        (down.position - previous.position).distance <= kDoubleTapSlop) {
+      return false;
+    }
+    _last = down;
+    return true;
+  }
+}
+
 class IeyInk extends StatefulWidget {
   const IeyInk({
     super.key,
     required this.child,
     required this.onTap,
     this.onLongPress,
+    this.mouseClicks,
     this.onSecondaryTap,
     this.onSecondaryTapUp,
     this.onHighlightChanged,
@@ -215,6 +236,7 @@ class IeyInk extends StatefulWidget {
   });
 
   final Widget child;
+  final MouseClickSequence? mouseClicks;
   final VoidCallback? onTap, onLongPress, onSecondaryTap;
   final GestureTapUpCallback? onSecondaryTapUp;
   final ValueChanged<bool>? onHover, onFocusChange, onHighlightChanged;
@@ -244,7 +266,7 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   final _motion = _Indication();
   bool hovered = false, focused = false, reduced = false;
   bool cancelled = false;
-  int? pointer;
+  PointerDownEvent? pointer;
   LogicalKeyboardKey? heldKey;
   Offset start = Offset.zero;
   String? requestedCover;
@@ -269,12 +291,12 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
     if (!_claim(event)) {
       // Even a disabled child owns this part of the row. If a parent
       // recognizer wins, it must not interpret the tap as a semantics action.
-      pointer = event.pointer;
+      pointer = event;
       cancelled = true;
       return;
     }
     if (!enabled) return;
-    pointer = event.pointer;
+    pointer = event;
     start = event.position;
     cancelled = false;
     _begin(event.localPosition);
@@ -295,7 +317,7 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   }
 
   void _move(PointerMoveEvent event) {
-    if (event.pointer != pointer || cancelled) return;
+    if (event.pointer != pointer?.pointer || cancelled) return;
     if (_leftTarget(event, start, context.size!)) _cancel();
   }
 
@@ -313,12 +335,12 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
   }
 
   void _up(PointerEvent event) {
-    if (event.pointer != pointer) return;
+    if (event.pointer != pointer?.pointer) return;
     _end();
     // The gesture recognizer resolves after the raw pointer up. Keep a
     // cancelled press cancelled until the rest of this dispatch completes.
     Future.microtask(() {
-      if (pointer == event.pointer) {
+      if (pointer?.pointer == event.pointer) {
         pointer = null;
         cancelled = false;
       }
@@ -327,6 +349,8 @@ class _IeyInkState extends State<IeyInk> with TickerProviderStateMixin {
 
   void _activate() {
     if (cancelled || heldKey != null) return;
+    final down = pointer;
+    if (down != null && widget.mouseClicks?.accept(down) == false) return;
     if (pointer == null) {
       // A semantics action does not send a pointer event.
       _begin(context.size!.center(Offset.zero));

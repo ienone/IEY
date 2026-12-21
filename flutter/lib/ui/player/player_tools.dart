@@ -58,7 +58,11 @@ class PlayerTools extends StatelessWidget {
       'volume': (
         player.volume == 0 ? Glyph.muted : Glyph.volume,
         '调节音量',
-        () => showSongPopup(context, width: 210, child: VolumeMenu(player)),
+        () => showSongPopup(
+          context,
+          width: VolumeMenu.width,
+          child: VolumeMenu(player),
+        ),
       ),
       'settings': (
         Icons.display_settings_rounded,

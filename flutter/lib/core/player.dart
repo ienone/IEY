@@ -44,7 +44,11 @@ class Player extends ChangeNotifier {
   int _seekTarget(int absolute, {bool loading = false}) => format
       .decoderPosition(absolute, _output.sample?.duration, loading: loading);
 
-  double volume = .65;
+  double _audibleVolume = .65;
+  bool _muted = false;
+  double get volume => _muted ? 0 : _audibleVolume;
+  double get audibleVolume => _audibleVolume;
+  void toggleMute() => setVolume(_muted ? _audibleVolume : 0);
   String quality = 'standard';
   final bands = List<int>.filled(5, 0);
   int balance = 0;
@@ -103,7 +107,15 @@ class Player extends ChangeNotifier {
     ].contains(data['subtitle'])) {
       subtitle = data['subtitle'];
     }
-    if (data['volume'] case num v) volume = v.clamp(0.0, 1.0).toDouble();
+    if (data['volume'] case num v) {
+      _muted = v <= 0;
+      if (!_muted) {
+        _audibleVolume = v.clamp(0.0, 1.0).toDouble();
+      } else if (data['unmuteVolume'] case num saved
+          when saved > 0 && saved <= 1) {
+        _audibleVolume = saved.toDouble();
+      }
+    }
     if (data['bands'] case List values
         when values.length == bands.length && values.every((v) => v is int)) {
       for (var i = 0; i < bands.length; i++) {
@@ -659,7 +671,11 @@ class Player extends ChangeNotifier {
   }
 
   Future<void> setVolume(double level) async {
-    volume = level;
+    if (!level.isFinite) return;
+    level = level.clamp(0.0, 1.0);
+    if (level == volume) return;
+    _muted = level == 0;
+    if (!_muted) _audibleVolume = level;
     notifyListeners();
     if (!_ready) return;
     try {

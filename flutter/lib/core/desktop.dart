@@ -104,6 +104,7 @@ class Desktop {
     'remember': player.remember,
     'subtitle': player.subtitle,
     'volume': player.volume,
+    if (player.volume == 0) 'unmuteVolume': player.audibleVolume,
     'bands': player.bands,
     'balance': player.balance,
   });

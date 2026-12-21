@@ -372,25 +372,66 @@ class _KeyProgress extends CustomPainter {
       old.clock != clock || old.shape != shape || old.ink != ink;
 }
 
-class VolumeMenu extends StatefulWidget {
+class VolumeMenu extends StatelessWidget {
   const VolumeMenu(this.player, {super.key});
+  static const width = 228.0;
   final Player player;
-  @override
-  State<VolumeMenu> createState() => _VolumeState();
-}
 
-class _VolumeState extends State<VolumeMenu> {
-  late double level = widget.player.volume;
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 190,
-    child: SliderFeedback(
-      child: Slider(
-        value: level,
-        label: '${(level * 100).round()}%',
-        onChanged: (v) => setState(() => level = v),
-        onChangeEnd: widget.player.setVolume,
-      ),
+    width: width,
+    child: ListenableBuilder(
+      listenable: player,
+      builder: (context, _) {
+        final muted = player.volume == 0;
+        final percent = '${(player.volume * 100).round()}%';
+        final theme = Theme.of(context);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 6, 16, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('音量', style: theme.textTheme.titleSmall),
+                  Text(
+                    percent,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, right: 4),
+              child: Row(
+                children: [
+                  QuietIconButton(
+                    tooltip: muted ? '取消静音' : '静音',
+                    onPressed: player.toggleMute,
+                    icon: Icon(muted ? Glyph.muted : Glyph.volume),
+                  ),
+                  Expanded(
+                    child: Semantics(
+                      label: '播放音量',
+                      child: SliderFeedback(
+                        child: Slider(
+                          autofocus: true,
+                          value: player.volume,
+                          onChanged: player.setVolume,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
     ),
   );
 }

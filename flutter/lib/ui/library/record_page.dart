@@ -57,7 +57,7 @@ class _RecordState extends State<RecordPage> {
   }
 
   void close() {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     data.view.close();
   }
 

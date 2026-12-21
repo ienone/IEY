@@ -21,7 +21,7 @@ import '../library/record_page.dart';
 import '../library/saved_media.dart';
 import '../library/saved_playlists.dart';
 import '../library/track_list.dart';
-import '../player/queue.dart';
+import '../player/queue_view.dart';
 import '../settings/settings.dart';
 import 'workspace.dart';
 
@@ -110,7 +110,7 @@ class WorkspacePage extends StatelessWidget {
       case 'mine':
         return const Collection();
       case 'queue':
-        return const QueuePanel();
+        return const QueueView();
       case 'likes':
         return TrackList(
           title: page.title,

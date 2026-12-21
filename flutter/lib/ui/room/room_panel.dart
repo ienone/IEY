@@ -113,7 +113,7 @@ class RoomPanelState extends State<RoomPanel> {
   void _reading() =>
       m.setReading(m.live && _tab == _Tab.chat && _page == null && m.visible);
   void _navigate(_Page? target) {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     setState(() => _page = target);
     if (target == _Page.members) m.refreshMembers();
     _reading();

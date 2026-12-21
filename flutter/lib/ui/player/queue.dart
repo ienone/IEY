@@ -18,8 +18,7 @@ import '../shell/workspace.dart';
 import 'transport.dart';
 
 class QueuePanel extends StatefulWidget {
-  const QueuePanel({super.key, this.pinned = false});
-  final bool pinned;
+  const QueuePanel({super.key});
   @override
   State<QueuePanel> createState() => _QueuePanelState();
 }
@@ -31,6 +30,7 @@ class _QueuePanelState extends State<QueuePanel> {
   final filtered = ScrollController();
   ScrollController get scroll => searching ? filtered : unfiltered;
   final wheelAxis = RowWheelAxis();
+  final clicks = MouseClickSequence();
   @override
   void dispose() {
     unfiltered.dispose();
@@ -130,6 +130,7 @@ class _QueuePanelState extends State<QueuePanel> {
           shape: shape,
           child: ArtInk(
             artworkUrl: t.cover,
+            mouseClicks: sorting ? null : clicks,
             onSecondaryTapUp: (e) => menu(e.globalPosition),
             onLongPress: () => menu(),
             onTap: () {

@@ -120,7 +120,7 @@ class RoomPickerState extends State<RoomPicker> {
   }
 
   void _selectSource(_Source value) {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     setState(() => _source = value);
     if (value == _Source.albums && albums.items.isEmpty && !albums.complete) {
       albums.loadMore();
@@ -128,7 +128,7 @@ class RoomPickerState extends State<RoomPicker> {
   }
 
   void open(BuildContext context, Json item, String name) {
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     reveal.capture(context);
     final target = RecordVisit(
       m.pair.session,
@@ -143,7 +143,7 @@ class RoomPickerState extends State<RoomPicker> {
 
   bool up() {
     if (record == null) return false;
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     setState(() {
       record = null;
       title = null;
@@ -166,7 +166,7 @@ class RoomPickerState extends State<RoomPicker> {
 
   Future<void> submit(List<Track> songs) async {
     if (adding || m.busy || songs.isEmpty) return;
-    FocusScope.of(context).unfocus();
+    FocusScope.of(context).focusedChild?.unfocus();
     setState(() {
       adding = true;
       stopping = false;

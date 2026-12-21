@@ -78,7 +78,7 @@ class _HomeState extends State<Home> {
       login(context, session);
       return;
     }
-    FocusManager.instance.primaryFocus?.unfocus();
+    if (editing) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       roomInvitation = invitation;
       inspected = null;
@@ -572,7 +572,8 @@ class _HomeState extends State<Home> {
           back();
         }
       },
-      child: Focus(
+      // Releasing a text field must keep the focus inside DesktopShortcuts.
+      child: FocusScope(
         autofocus: true,
         child: Scaffold(
           body: PlaybackScope(

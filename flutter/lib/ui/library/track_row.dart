@@ -57,6 +57,7 @@ class TrackRow extends StatefulWidget {
 
 class _RowState extends State<TrackRow> {
   final menu = GlobalKey<SongActionState>();
+  final clicks = MouseClickSequence();
   bool hover = false, focus = false, menuOpen = false;
   void actions() => menu.currentState?.open();
 
@@ -133,6 +134,7 @@ class _RowState extends State<TrackRow> {
                 clipBehavior: Clip.antiAlias,
                 child: ArtInk(
                   segmented: segmented,
+                  mouseClicks: clicks,
                   borderRadius: shape,
                   accent: menuOpen || useTrackTheme ? accent : null,
                   artworkUrl: song.cover ?? widget.fallbackCover,

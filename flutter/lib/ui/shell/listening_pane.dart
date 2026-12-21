@@ -3,20 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/catalog.dart';
 import '../../core/discussion.dart';
 import '../../core/inbox.dart';
-import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../design/action_button.dart';
 import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../design/motion.dart';
-import '../design/shelf.dart';
 import '../design/theme.dart';
 import '../library/song_details.dart';
-import '../library/track_row.dart';
 import '../messages/comments.dart';
 import '../messages/inbox.dart';
 import '../player/lyrics.dart';
-import '../player/queue.dart';
+import '../player/queue_view.dart';
 import 'window_header.dart';
 import 'workspace.dart';
 
@@ -66,10 +63,7 @@ class ListeningPane extends StatelessWidget {
       'inbox' => InboxPanel(mail!),
       'comments' => CommentsPanel(song!, discussion!, key: ValueKey(song!.id)),
       'details' => SongDetails(key: ObjectKey(song), song: song!),
-      _ =>
-        w.room?.active == true
-            ? const QueuePanel(pinned: true)
-            : const _Queue(),
+      _ => const QueueView(),
     };
     final inbox = selected == 'inbox';
     final toolbar = SizedBox(
@@ -271,73 +265,6 @@ class _ListeningTabs extends StatelessWidget {
             ],
           ),
         ),
-      );
-    },
-  );
-}
-
-class _Queue extends StatefulWidget {
-  const _Queue();
-  @override
-  State<_Queue> createState() => _QueueState();
-}
-
-class _QueueState extends State<_Queue> {
-  static const _tab = 'listening-queue-history';
-  late bool history;
-  @override
-  void initState() {
-    super.initState();
-    history =
-        PageStorage.of(context).readState(context, identifier: _tab) == true;
-  }
-
-  void select(bool next) {
-    PageStorage.of(context).writeState(context, next, identifier: _tab);
-    setState(() => history = next);
-  }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: listeningInset,
-          vertical: 8,
-        ),
-        child: ConnectedChoices<bool>(
-          choices: const {false: '待播', true: '历史'},
-          selected: history,
-          onSelect: select,
-        ),
-      ),
-      Expanded(
-        child: history ? const _History() : const QueuePanel(pinned: true),
-      ),
-    ],
-  );
-}
-
-class _History extends StatelessWidget {
-  const _History();
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: Workspace.of(context).session.recent(),
-    builder: (context, snap) {
-      final songs = Prefs.of(context).plays
-          .merge(snap.data ?? const [], Workspace.of(context).local)
-          .songs;
-      if (songs.isEmpty) {
-        return snap.connectionState == ConnectionState.done
-            ? const Notice('暂无播放记录')
-            : const Busy();
-      }
-      return ListView.builder(
-        itemCount: songs.length,
-        key: const PageStorageKey('listening-history'),
-        padding: const EdgeInsets.symmetric(horizontal: listeningInset),
-        itemBuilder: (_, i) =>
-            TrackRow(songs, i, const PlaySource('recent', '最近播放')),
       );
     },
   );

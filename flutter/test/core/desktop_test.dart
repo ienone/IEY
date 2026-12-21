@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -204,6 +205,21 @@ void main() {
       expect(controls.state, isNull);
       expect(files.restored, isEmpty);
       expect(await files.resume('3'), isNull);
+    });
+
+    test('A muted restart keeps the last audible system volume', () async {
+      files.audioRead.complete('{"volume":0.2}');
+      await resume.switchAccount(3);
+      await controls.handler!(MediaAction.volume, .37);
+      player.toggleMute();
+      expect(controls.state?.volume, 0);
+      await desktop.flush();
+      final stored = await File('${files.root.path}/audio.json').readAsString();
+      final restarted = Player()..restoreSettings(jsonDecode(stored));
+      addTearDown(restarted.dispose);
+      expect(restarted.volume, 0);
+      restarted.toggleMute();
+      expect(restarted.volume, .37);
     });
 
     test('A failed settings read leaves the checkpoint alone', () async {

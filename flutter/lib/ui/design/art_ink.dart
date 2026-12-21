@@ -12,6 +12,7 @@ class ArtInk extends IeyInk {
     super.onFocusChange,
     super.onHighlightChanged,
     super.onLongPress,
+    super.mouseClicks,
     super.onSecondaryTapUp,
     super.borderRadius,
     super.accent,

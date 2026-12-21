@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/account.dart' show Session;
@@ -372,6 +373,44 @@ void main() {
     player.clear();
     await tester.pump(const Duration(milliseconds: 300));
   });
+
+  testWidgets(
+    'The player bar queue takes one selection per mouse double-click',
+    (tester) async {
+      final paths = <String>[];
+      for (final name in ['云海', '星辰', '落日']) {
+        final wave = File((await fixture()).path!);
+        paths.add((await wave.rename('${wave.parent.path}/$name.wav')).path);
+      }
+      final catalog = FixtureCatalog()..selection = paths;
+      await tester.pumpWidget(IeyApp(catalog: catalog));
+      final player = tester
+          .widget<Workspace>(find.byType(Workspace).first)
+          .player;
+      await tester.tap(find.bySemanticsLabel('打开本地音乐'));
+      for (var i = 0; i < 50 && !player.playing; i++) {
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      await tester.pump(const Duration(milliseconds: 550));
+      expect(player.track?.path, paths.first);
+      final position = tester.getCenter(find.text('星辰').first);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      for (final ms in [20, 120]) {
+        await mouse.down(position, timeStamp: Duration(milliseconds: ms));
+        await mouse.up(timeStamp: Duration(milliseconds: ms + 30));
+        await tester.pump(const Duration(milliseconds: 80));
+        expect(player.track?.path, paths[1]);
+      }
+      await tester.pump(const Duration(milliseconds: 380));
+      await mouse.down(position, timeStamp: const Duration(milliseconds: 600));
+      await mouse.up(timeStamp: const Duration(milliseconds: 640));
+      await tester.pump();
+      expect(player.track?.path, paths[2]);
+      await mouse.removePointer();
+      player.clear();
+      await tester.pump(const Duration(milliseconds: 300));
+    },
+  );
 
   testWidgets('The player bar controls the running decoder', (tester) async {
     await tester.pumpWidget(IeyApp(catalog: FixtureCatalog()));

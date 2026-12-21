@@ -16,6 +16,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/test_catalog.dart';
 
+Future<void> command(WidgetTester tester, LogicalKeyboardKey key) async {
+  final keyModifier = Platform.isMacOS
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(keyModifier);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(keyModifier);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('Shared links, user preferences and search history stay scoped', () {
     expect(
@@ -132,6 +142,53 @@ void main() {
     },
   );
 
+  testWidgets('The full queue can open history even without a current song', (
+    tester,
+  ) async {
+    await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
+    await tester.pumpAndSettle();
+    final prefs = tester.widget<Prefs>(find.byType(Prefs)).notifier!;
+    prefs.record(const Track(id: 9, title: '刚才听过', artist: '歌手'));
+    final w = tester.widget<Workspace>(find.byType(Workspace).first);
+    w.go('queue', '播放队列');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史'));
+    await tester.pumpAndSettle();
+    expect(find.text('刚才听过'), findsOneWidget);
+    await tester.tap(find.text('待播'));
+    await tester.pumpAndSettle();
+    expect(find.text('队列还是空的'), findsOneWidget);
+  });
+
+  testWidgets('Submitting or leaving search releases desktop shortcuts', (
+    tester,
+  ) async {
+    final catalog = TestCatalog()..result.complete([]);
+    await tester.pumpWidget(IeyApp(catalog: catalog));
+    await tester.pumpAndSettle();
+    final player = tester
+        .widget<Workspace>(find.byType(Workspace).first)
+        .player;
+    final initial = player.volume;
+    await command(tester, LogicalKeyboardKey.keyK);
+    await tester.enterText(find.byType(EditableText), '晴天');
+    await command(tester, LogicalKeyboardKey.arrowDown);
+    expect(player.volume, initial, reason: 'Typing must not adjust the player');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await command(tester, LogicalKeyboardKey.arrowDown);
+    expect(player.volume, closeTo(initial - .05, .001));
+    await command(tester, LogicalKeyboardKey.keyK);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await command(tester, LogicalKeyboardKey.comma);
+    expect(find.text('外观与动效'), findsOneWidget);
+  });
+
   testWidgets(
     'Keyboard history and controls at the minimum desktop window size',
     (tester) async {
@@ -141,21 +198,11 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       await tester.pumpWidget(IeyApp(catalog: TestCatalog()));
       await tester.pumpAndSettle();
-      Future<void> command(LogicalKeyboardKey key) async {
-        final keyModifier = Platform.isMacOS
-            ? LogicalKeyboardKey.metaLeft
-            : LogicalKeyboardKey.controlLeft;
-        await tester.sendKeyDownEvent(keyModifier);
-        await tester.sendKeyEvent(key);
-        await tester.sendKeyUpEvent(keyModifier);
-        await tester.pumpAndSettle();
-      }
-
-      await command(LogicalKeyboardKey.comma);
+      await command(tester, LogicalKeyboardKey.comma);
       expect(find.text('外观与动效'), findsOneWidget);
-      await command(LogicalKeyboardKey.bracketLeft);
+      await command(tester, LogicalKeyboardKey.bracketLeft);
       expect(find.text('测试歌曲'), findsOneWidget);
-      await command(LogicalKeyboardKey.bracketRight);
+      await command(tester, LogicalKeyboardKey.bracketRight);
       expect(find.text('外观与动效'), findsOneWidget);
       final w = tester.widget<Workspace>(find.byType(Workspace).first);
       w.go('local', '本地音乐');
