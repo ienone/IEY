@@ -46,7 +46,8 @@ class DesktopShortcuts extends StatelessWidget {
           meta: mac,
           control: !mac,
         ): forward,
-        SingleActivator(LogicalKeyboardKey.escape): escape,
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            escape,
         if (!editing) ...{
           SingleActivator(
             LogicalKeyboardKey.arrowLeft,

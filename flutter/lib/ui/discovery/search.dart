@@ -111,10 +111,8 @@ class _SearchInputState extends State<SearchInput> {
   String query = '';
   List<String> terms = const [];
   int selected = -1;
-  bool dismissed = false;
   bool get composing => !widget.controller.value.composing.isCollapsed;
-  bool get expanded =>
-      widget.focus.hasFocus && !dismissed && !composing && terms.isNotEmpty;
+  bool get expanded => widget.focus.hasFocus && !composing && terms.isNotEmpty;
   @override
   void initState() {
     super.initState();
@@ -134,7 +132,6 @@ class _SearchInputState extends State<SearchInput> {
   }
 
   void focusChanged() {
-    dismissed = false;
     selected = -1;
     if (widget.focus.hasFocus) {
       update(refresh: true);
@@ -168,13 +165,12 @@ class _SearchInputState extends State<SearchInput> {
     query = text;
     terms = const [];
     selected = -1;
-    dismissed = false;
     sync();
     if (text.isEmpty || text.contains('://') || musicLink(text) != null) return;
     timer = Timer(const Duration(milliseconds: 250), () async {
       try {
         final rows = await widget.visit.results.catalog.suggestions(text);
-        if (!mounted || !widget.focus.hasFocus || text != query || dismissed) {
+        if (!mounted || !widget.focus.hasFocus || text != query) {
           return;
         }
         terms = rows;
@@ -198,12 +194,7 @@ class _SearchInputState extends State<SearchInput> {
     }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
-      if (expanded) {
-        dismissed = true;
-        sync();
-      } else {
-        widget.focus.unfocus();
-      }
+      widget.focus.unfocus();
       return KeyEventResult.handled;
     }
     if (!expanded) return KeyEventResult.ignored;
@@ -241,6 +232,18 @@ class _SearchInputState extends State<SearchInput> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep composing Esc out of the shell shortcuts and pass it back to the IME.
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) =>
+          composing && event.logicalKey == LogicalKeyboardKey.escape
+          ? KeyEventResult.skipRemainingHandlers
+          : KeyEventResult.ignored,
+      child: input(context),
+    );
+  }
+
+  Widget input(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final body = theme.textTheme.bodyLarge!;

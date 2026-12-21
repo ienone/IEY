@@ -210,6 +210,52 @@ void main() {
     expect(find.text('队列还是空的'), findsOneWidget);
   });
 
+  testWidgets('Escape leaves suggestions and returns Space to playback', (
+    tester,
+  ) async {
+    final catalog = TestCatalog(
+      request: (section, _) async => section == 'terms' ? ['晴天伴奏'] : [],
+    )..result.complete([]);
+    await tester.pumpWidget(IeyApp(catalog: catalog));
+    await tester.pumpAndSettle();
+    final player = tester
+        .widget<Workspace>(find.byType(Workspace).first)
+        .player;
+    var toggles = 0;
+    player.roomToggle = () async {
+      toggles++;
+    };
+    await command(tester, LogicalKeyboardKey.keyK);
+    final field = find.byType(EditableText);
+    final editor = tester.widget<EditableText>(field);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'qing',
+        composing: TextRange(start: 0, end: 4),
+      ),
+    );
+    await tester.pump();
+    expect(await tester.sendKeyDownEvent(LogicalKeyboardKey.escape), isFalse);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(editor.focusNode.hasFocus, isTrue);
+    expect(editor.controller.value.composing.isCollapsed, isFalse);
+
+    await tester.enterText(field, '晴天');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('晴天伴奏'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('晴天伴奏'), findsNothing);
+    expect(editor.focusNode.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(toggles, 1);
+    expect(field, findsOneWidget);
+    expect(editor.controller.text, '晴天');
+  });
+
   testWidgets('Submitting or leaving search releases desktop shortcuts', (
     tester,
   ) async {
