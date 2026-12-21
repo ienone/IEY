@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CPackWiXPatch>
+  <CPackWiXFragment Id="#PRODUCT">
+    <Property Id="IEY_DESKTOP_SHORTCUT" Secure="yes" />
+    <DirectoryRef Id="TARGETDIR">
+      <Directory Id="DesktopFolder" Name="Desktop">
+        <Component Id="IeyDesktopLink" Guid="D53A9B3D-64A4-44E7-B121-385B9C2F8E88" Win64="yes">
+          <Condition>IEY_DESKTOP_SHORTCUT = "1"</Condition>
+          <Shortcut Id="IeyDesktopShortcut" Name="IEY" Target="[INSTALL_ROOT]IEY.exe" WorkingDirectory="INSTALL_ROOT" />
+          <RegistryValue Root="HKCU" Key="Software\IEY\IEY" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </DirectoryRef>
+
+    <!-- Only the successful, full-UI Finish button can launch the installed file. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="启动 IEY" />
+    <Property Id="WixShellExecTarget" Value="[#CM_FP_IEY.exe]" />
+    <CustomAction Id="LaunchIEY" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" Return="ignore" />
+  </CPackWiXFragment>
+  <CPackWiXFragment Id="#PRODUCTFEATURE">
+    <ComponentRef Id="IeyDesktopLink" />
+  </CPackWiXFragment>
+</CPackWiXPatch>
