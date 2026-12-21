@@ -1,19 +1,25 @@
 //! Keep session serialization, verification and file access inside Rust.
 //! The Dart client receives display fields only.
 use super::{BridgeError, CORE, RUNTIME};
-use crate::session_store::{read, remove, stage};
+use crate::session_store::{credentials, discard_corrupt, remove, stage};
 use crate::storage::directory;
-use iey_core::{Credentials, IeyCore, IeyError, QrChallenge, QrLoginState, UserProfile};
+use iey_core::{IeyCore, IeyError, QrChallenge, QrLoginState, UserProfile};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io;
 use std::sync::{Arc, Mutex};
 
 const STORAGE: &str = "无法读写本机登录信息";
+fn restore_error(error: io::Error) -> BridgeError {
+    if error.kind() == io::ErrorKind::InvalidData {
+        BridgeError::corrupt_session()
+    } else {
+        storage_error(error)
+    }
+}
+
 fn storage_error(error: io::Error) -> BridgeError {
-    let hint = if error.kind() == io::ErrorKind::InvalidData {
-        "本机登录信息不可用，请重新登录"
-    } else if cfg!(target_os = "macos") && error.raw_os_error().is_some_and(|code| code < 0) {
+    let hint = if cfg!(target_os = "macos") && error.raw_os_error().is_some_and(|code| code < 0) {
         "无法访问钥匙串，请解锁或允许 IEY 访问后重试"
     } else if cfg!(target_os = "linux") && error.kind() == io::ErrorKind::Unsupported {
         "找不到系统密钥环，请启用后重试"
@@ -51,6 +57,7 @@ fn active(scan: &mut Option<Scan>, ticket: u64) -> Result<&mut Scan, BridgeError
 #[serde(tag = "method", rename_all = "snake_case")]
 pub enum Account {
     Restore,
+    DiscardCorrupt,
     Regions,
     Logout,
     Qr {
@@ -117,14 +124,16 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             if let Some(p) = CORE.profile().map_err(|e| BridgeError::core(&e, LOGIN))? {
                 return Ok(profile(p));
             }
-            let Some(data) = read(&dir).map_err(storage_error)? else {
+            let Some(stored) = credentials(&dir).map_err(restore_error)? else {
                 return Ok(Value::Null);
             };
-            let stored = Credentials::deserialize(&data)
-                .map_err(|e| BridgeError::core(&e, "本机登录信息不可用，请重新登录"))?;
             RUNTIME
                 .block_on(client.restore(stored))
                 .map_err(|e| BridgeError::core(&e, "恢复登录失败，请重试或重新登录"))?;
+        }
+        DiscardCorrupt => {
+            discard_corrupt(&dir).map_err(storage_error)?;
+            return Ok(Value::Null);
         }
         Logout => {
             let retired;
@@ -249,6 +258,21 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session_store::read;
+
+    #[test]
+    fn only_invalid_local_data_is_dismissible() {
+        use io::ErrorKind::*;
+        for (kind, expected) in [
+            (InvalidData, "corrupt_session"),
+            (PermissionDenied, "storage"),
+            (Unsupported, "storage"),
+            (TimedOut, "storage"),
+        ] {
+            let error = restore_error(kind.into());
+            assert_eq!(serde_json::to_value(error).unwrap()["kind"], expected);
+        }
+    }
     #[test]
     fn cancelled_or_replaced_scan_cannot_commit() {
         let mut scan = Some(Scan {

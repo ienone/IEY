@@ -63,6 +63,55 @@ void main() {
     },
   );
 
+  test(
+    'Guest dismissal distinguishes local corruption from temporary failures',
+    () async {
+      for (final kind in ['storage', 'network', 'login', 'corrupt_session']) {
+        final calls = <String>[];
+        final session = Session(
+          authenticate: (method, _) async {
+            calls.add(method);
+            if (method == 'restore') throw MusicError('same hint', kind: kind);
+            return null;
+          },
+        );
+        addTearDown(session.dispose);
+        await session.restore();
+        await session.restore();
+        expect(calls, ['restore', 'restore']);
+        await session.continueAsGuest();
+        expect(session.error, isNull);
+        expect(calls, [
+          'restore',
+          'restore',
+          if (kind == 'corrupt_session') 'discard_corrupt',
+        ]);
+      }
+    },
+  );
+
+  test('A late dismissal failure cannot replace a new login', () async {
+    final pending = Completer<Object?>();
+    final session = Session(
+      authenticate: (method, _) async {
+        if (method == 'restore') {
+          throw const MusicError('bad', kind: 'corrupt_session');
+        }
+        return pending.future;
+      },
+      request: (section, _) async =>
+          section == 'lists' ? <Json>[] : _emptyLikes,
+    );
+    addTearDown(session.dispose);
+    await session.restore();
+    final dismissed = session.continueAsGuest();
+    session.adopt({'id': 9});
+    pending.completeError(const MusicError('late'));
+    await dismissed;
+    expect(session.id, 9);
+    expect(session.error, isNull);
+  });
+
   test('An earlier restore cannot replace a manual login', () async {
     final login = Completer<Json>();
     final session = Session(

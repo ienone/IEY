@@ -114,8 +114,46 @@ fn previous_marker(directory: &Path) -> io::Result<Option<String>> {
     }
 }
 
+// Serialize publication with a different process dismissing an old error.
+// Lock a stable file, since publication replaces the session file itself.
+fn publication_lock(directory: &Path) -> io::Result<fs::File> {
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(directory.join("session.lock"))?;
+    file.try_lock()?;
+    Ok(file)
+}
+
+pub fn credentials(directory: &Path) -> io::Result<Option<iey_core::Credentials>> {
+    read(directory)?
+        .map(|data| {
+            iey_core::Credentials::deserialize(&data)
+                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+        })
+        .transpose()
+}
+
+// A retry or a new login may have won while the error banner was visible.
+// Revalidate locally, never clear a parseable session or depend on the network.
+pub fn discard_corrupt(directory: &Path) -> io::Result<()> {
+    let _lock = publication_lock(directory)?;
+    match credentials(directory) {
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            let retired = remove(directory)?;
+            drop(_lock);
+            drop(retired);
+            Ok(())
+        }
+        Err(e) => Err(e),
+        Ok(_) => Ok(()),
+    }
+}
+
 impl Pending {
     pub fn publish(&mut self, directory: &Path) -> io::Result<()> {
+        let _lock = publication_lock(directory)?;
         #[cfg(unix)]
         let previous = previous_marker(directory)?;
         // Do not downgrade an existing keyring session even if another
@@ -232,6 +270,22 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn dismissal_rechecks_the_current_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    stage(dir, "invalid").unwrap().publish(dir).unwrap();
+    assert!(matches!(credentials(dir), Err(e) if e.kind() == io::ErrorKind::InvalidData));
+    let valid = r#"{"cookie":"MUSIC_U=fixture"}"#;
+    stage(dir, valid).unwrap().publish(dir).unwrap();
+    discard_corrupt(dir).unwrap();
+    assert_eq!(read(dir).unwrap().as_deref(), Some(valid));
+    stage(dir, "invalid").unwrap().publish(dir).unwrap();
+    discard_corrupt(dir).unwrap();
+    assert!(read(dir).unwrap().is_none());
+}
+
 #[cfg(all(test, windows))]
 #[test]
 fn corrupted_dpapi_session_requires_login() {
@@ -249,5 +303,7 @@ fn corrupted_dpapi_session_requires_login() {
             "session length {}",
             invalid.len()
         );
+        discard_corrupt(dir.path()).unwrap();
+        assert!(!path.exists());
     }
 }

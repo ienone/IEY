@@ -33,6 +33,10 @@ class Authentication {
   final _smsSent = Stopwatch();
 
   Future<Json?> restore() async => await _request('restore', const {}) as Json?;
+  Future<void> discardCorrupt() async {
+    await _request('discard_corrupt', const {});
+  }
+
   Future<void> logout() async {
     await _request('logout', const {});
   }

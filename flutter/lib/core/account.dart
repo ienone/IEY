@@ -44,6 +44,7 @@ class Session extends ChangeNotifier {
   Json? profile;
   int? get id => profile?['id'] as int?;
   bool restoring = false;
+  bool _corruptSession = false;
   String? error;
   String? syncError;
   List<Json> lists = const [];
@@ -195,6 +196,7 @@ class Session extends ChangeNotifier {
     if (restoring) return;
     final ticket = ++_epoch;
     restoring = true;
+    _corruptSession = false;
     error = null;
     notifyListeners();
     try {
@@ -202,6 +204,7 @@ class Session extends ChangeNotifier {
       if (ticket == _epoch) adopt(data);
     } catch (e) {
       if (ticket == _epoch) {
+        _corruptSession = e is MusicError && e.kind == 'corrupt_session';
         error = e is MusicError ? e.message : '恢复登录失败';
         restoring = false;
         notifyListeners();
@@ -209,12 +212,20 @@ class Session extends ChangeNotifier {
     }
   }
 
-  // Dismissing a transient restore failure keeps the saved credential for
-  // the next launch. An explicit logout is the only request to forget it.
-  void continueAsGuest() {
-    if (id != null || error == null) return;
+  Future<void> continueAsGuest() async {
+    if (_disposed || id != null || error == null) return;
     error = null;
     notifyListeners();
+    // Transient failures must remain recoverable on the next launch.
+    if (!_corruptSession) return;
+    final ticket = _epoch;
+    try {
+      await auth.discardCorrupt();
+    } on MusicError catch (e) {
+      if (ticket != _epoch) return;
+      error = e.message;
+      notifyListeners();
+    }
   }
 
   void adopt(Json? user) {

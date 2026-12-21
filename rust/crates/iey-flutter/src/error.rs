@@ -9,6 +9,14 @@ pub struct BridgeError {
 }
 
 impl BridgeError {
+    pub fn corrupt_session() -> Self {
+        Self {
+            kind: "corrupt_session",
+            code: None,
+            message: "本机登录信息不可用，请重新登录".into(),
+        }
+    }
+
     pub fn core(error: &IeyError, message: &str) -> Self {
         use IeyError::*;
         let (kind, code) = match error {
