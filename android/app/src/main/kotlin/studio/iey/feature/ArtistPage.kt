@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 
 import androidx.compose.animation.SharedTransitionScope
@@ -114,7 +115,7 @@ internal fun SharedTransitionScope.ArtistSections(
     val header = browser.header
     val bar = with(LocalDensity.current) { collapsed.roundToPx() }
     val covered by remember(header) {
-        thresholdStateOf { header.heightOffsetLimit < 0f && header.heightOffset.roundToInt() <= header.heightOffsetLimit }
+        computedStateOf { header.heightOffsetLimit < 0f && header.heightOffset.roundToInt() <= header.heightOffsetLimit }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = constraints.maxWidth
@@ -173,9 +174,9 @@ private fun SharedTransitionScope.WideArtistPage(s: PlayerState, detail: Catalog
         ArtistSections(s, detail, browser, select, tokens, dockInset, 56.dp, stacked = false, panel = panel) {
             ArtistHeader(s, detail, photo, "artist/${detail.entry.id}", tokens, panel, photoColors, onPalette)
         }
-        val pinned by remember(browser) { thresholdStateOf { browser.header.collapsedFraction >= .99f } }
+        val pinned by remember(browser) { computedStateOf { browser.header.collapsedFraction >= .99f } }
         val scope = rememberCoroutineScope()
-        SnapshotVisibility(pinned, Modifier.align(Alignment.TopCenter), fadeIn(), fadeOut()) {
+        CapturedAnimatedVisibility(pinned, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
             Surface(color = photoColors?.toolbar ?: MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
@@ -383,7 +384,7 @@ internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String
     Box(Modifier.fillMaxWidth().testTag("artist-actions"), contentAlignment = if (spread) Alignment.Center else Alignment.CenterStart) {
         CollectionActions(spread = spread) { width ->
             if (detail.tracks.isNotEmpty()) CollectionPlayback(s, detail.tracks, source, "热门歌曲", startLabel = "播放热门歌曲",
-                available = width - if (s.repository is studio.iey.data.SavedCatalogRepository) 56.dp else 0.dp)
+                available = width - 56.dp)
             SaveCatalogButton(s, SavedMedia.Artists, detail.entry)
             MusicLinkButton(s, MusicLinkKind.Artist, detail.entry.id, detail.entry.name)
         }

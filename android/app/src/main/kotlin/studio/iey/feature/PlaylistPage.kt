@@ -230,7 +230,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     if (list != null) {
                         if (showCount && progress > .8f && !filtered)
                             Label(count, MaterialTheme.typography.labelLarge, muted = true)
-                        if (s.repository is PlaylistManagement && s.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
+                        if (s.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
                             TextButton(onClick = { editor = list }) { Text("管理") }
                         Action(Glyph.Search, "歌单内查找和排序", { tools = true }, ActionTone.Ghost, size = 48.dp)
                     }
@@ -298,7 +298,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
             val cover: @Composable () -> Unit = {
                 Artwork(sleeve, LocalDock.current.origin(sharedArt("cover${entry.id}").size(side).testTag("playlist-cover")), radius = 18.dp,
                     decodePixels = 640, previewUrl = s.playlistPreview?.takeIf { it.id == entry.id }?.coverUrl,
-                    sampleFallback = false, onPalette = { s.cacheTrackPalette(sleeve, it) })
+                    onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val heading: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

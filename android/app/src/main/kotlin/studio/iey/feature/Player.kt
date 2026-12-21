@@ -304,7 +304,6 @@ internal fun NowPlayingStage(
     expandedHeight: Dp = viewportHeight,
     bottomInset: Dp = 0.dp,
     outerInsets: PaddingValues = PaddingValues(0.dp),
-    warmup: PlayerWarmup? = null,
     pageBack: Float? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -388,9 +387,9 @@ internal fun NowPlayingStage(
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = if (pager == null) focus.coerceIn(0f, 1f) else 0f
-        val showCover by remember(pager) { thresholdStateOf { pager == null || abs(pager.page) < 1f } }
-        val showLyrics by remember(pager) { thresholdStateOf { pager != null && pager.page > 0f && pager.page < 2f } }
-        val inRoom = s.together?.room != null
+        val showCover by remember(pager) { computedStateOf { pager == null || abs(pager.page) < 1f } }
+        val showLyrics by remember(pager) { computedStateOf { pager != null && pager.page > 0f && pager.page < 2f } }
+        val inRoom = s.together.room != null
         val roomSpace = if (singlePhone && inRoom && !landscape) 64.dp else 0.dp
         val stageHeight = expandedHeight - roomSpace
         val short = stageHeight < 660.dp
@@ -456,11 +455,6 @@ internal fun NowPlayingStage(
         val flight = if (!s.reduced && p > 0f && expandedAlpha < 1f && !showFocusedLyrics)
             remember { TransportFlight() } else null
         val focusLyrics = showFocusedLyrics && expandedAlpha > 0f
-        warmup?.Prepare(s, p > 0f || s.expansionTarget > 0f, split,
-            controls = { StageControls(s, current, morph, phase, fraction, short, landscape, false, toolsBelow, null,
-                compactLandscape = compactLandscape) },
-            tools = { PlayerTools(s, current, short) },
-            backdrop = { AmbientFlowBackground(palette, s.dark, s.style, true, true, false) })
         // Prepare the controls during cover travel, before the lyrics enter. Keep the
         // invisible controls out of hit testing and accessibility until the fade begins.
         if (pager != null) {
@@ -617,8 +611,8 @@ internal fun NowPlayingStage(
         }
         if (pager != null) {
             PreparePhoneQueue(s, pager)
-            val queueVisible by remember(pager) { thresholdStateOf { pager.page < 0f } }
-            val detailVisible by remember(pager) { thresholdStateOf { pager.page > 1f } }
+            val queueVisible by remember(pager) { computedStateOf { pager.page < 0f } }
+            val detailVisible by remember(pager) { computedStateOf { pager.page > 1f } }
             val area = Modifier.fillMaxSize().padding(top = safeTop + 48.dp, bottom = bottomInset + roomSpace)
             if (queueVisible) phoneState?.SaveableStateProvider("queue") {
                 QueueContent(s, area.pageLayer(pager, -1, pagePixels), phone = true)
@@ -963,7 +957,7 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
         })
         if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.inspected = null; s.showPane(ListeningPane.Comments) })
         put(PlayerTool.Info, ToolAction(Glyph.Quality, "音质") { quality = true })
-        s.together?.takeIf { it.room == null }?.let {
+        s.together.takeIf { it.room == null }?.let {
             put(PlayerTool.Together, ToolAction(Glyph.Together, "一起听", it::open))
         }
         put(PlayerTool.Timer, ToolAction(Glyph.Timer, remaining?.let { "定时停止播放，$it" } ?: "定时停止播放") { timer = true })
@@ -1209,7 +1203,7 @@ private fun MiniPlayer(
                 )
             }
         }
-        s.together?.takeIf { it.room != null }?.let { session ->
+        s.together.takeIf { it.room != null }?.let { session ->
             BadgedBox(badge = { if (session.unread > 0) Badge() }) {
                 Action(Glyph.Together, "返回一起听", session::open, ActionTone.Primary, size = 48.dp)
             }

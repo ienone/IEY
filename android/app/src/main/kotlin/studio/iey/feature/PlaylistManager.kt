@@ -45,7 +45,7 @@ internal fun PlaylistManager(s: PlayerState, initial: PlaylistDetail, close: () 
             all.toList()
         }, { original = it; tracks = it }, { failed = true })
     }
-    fun submit(deleting: Boolean = false, action: suspend PlaylistManagement.(ULong) -> Unit) {
+    fun submit(deleting: Boolean = false, action: suspend IeyRepository.(ULong) -> Unit) {
         if (busy) return
         busy = true
         scope.launch {

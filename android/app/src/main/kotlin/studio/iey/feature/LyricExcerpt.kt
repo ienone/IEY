@@ -57,6 +57,6 @@ internal fun LyricExcerpt(s: PlayerState, share: MusicLinkAction, lines: List<Ly
         Button(enabled = selected.isNotEmpty(), onClick = {
             share.excerpt(s, excerptText(song, lines, selected, translated), song.name)
             close()
-        }) { Text(if (share.copy) "复制歌词" else "分享歌词") }
+        }) { Text("分享歌词") }
     })
 }

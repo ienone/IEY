@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.data.IeyRepository
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -16,7 +17,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import studio.iey.data.CommentEditor
 import studio.iey.data.SongComment
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.request
@@ -32,7 +32,7 @@ internal class CommentDrafts(val song: ULong) {
 internal class CommentActions(
     val owner: ULong,
     private val state: CommentDrafts,
-    private val api: CommentEditor,
+    private val api: IeyRepository,
     private val scope: CoroutineScope,
 ) {
     private val drafts = state.saved
@@ -117,9 +117,9 @@ internal class CommentActions(
 
 @Composable
 internal fun EditableComments(s: PlayerState, drafts: CommentDrafts, content: @Composable () -> Unit) {
-    val api = s.repository as? CommentEditor
+    val api = s.repository
     val owner = s.account?.id
-    val actions = if (api != null && owner != null) {
+    val actions = if (owner != null) {
         val scope = rememberCoroutineScope()
         remember(api, owner, drafts) { CommentActions(owner, drafts, api, scope) }
     } else null

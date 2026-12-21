@@ -37,7 +37,7 @@ import studio.iey.navigation.PlayerState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LoginDialog(s: PlayerState) {
-    val repo = s.repository as? QrLoginRepository
+    val repo = s.repository
     val colors = MaterialTheme.colorScheme
     var submitting by remember { mutableStateOf(false) }
     var showScan by remember { mutableStateOf(false) }
@@ -48,7 +48,7 @@ internal fun LoginDialog(s: PlayerState) {
         properties = overlayDialog,
     ) {
         BoxWithConstraints(Modifier.padding(16.dp).widthIn(max = 740.dp).fillMaxWidth()) {
-            val split = maxWidth >= 628.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) && repo is AccountLoginRepository
+            val split = maxWidth >= 628.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val inset = if (split) 28.dp else 20.dp
             Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh) {
                 Column(
@@ -69,45 +69,42 @@ internal fun LoginDialog(s: PlayerState) {
                         }
                     }
                     val scan: @Composable (Modifier) -> Unit = { modifier ->
-                        if (repo != null) Box(modifier.testTag("login-scan")
+                        Box(modifier.testTag("login-scan")
                             .clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainer),
                             contentAlignment = Alignment.Center) {
                             ScanLogin(repo, { !submitting }, s::completeLogin)
                         }
                     }
                     val form: @Composable (Modifier) -> Unit = { modifier ->
-                        if (repo is AccountLoginRepository)
-                            Column(
-                                modifier.testTag("login-form"),
-                                verticalArrangement = Arrangement.spacedBy(18.dp),
-                            ) {
-                                ConnectedButtonGroup(listOf("验证码", "密码"), if (useCode) 0 else 1,
-                                    enabled = !submitting) { useCode = it == 0 }
-                                key(useCode) {
-                                    CredentialForm(repo, s, useCode, accountFields, submitting) {
-                                        submitting = it
-                                    }
+                        Column(
+                            modifier.testTag("login-form"),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                        ) {
+                            ConnectedButtonGroup(listOf("验证码", "密码"), if (useCode) 0 else 1,
+                                enabled = !submitting) { useCode = it == 0 }
+                            key(useCode) {
+                                CredentialForm(repo, s, useCode, accountFields, submitting) {
+                                    submitting = it
                                 }
                             }
+                        }
                     }
                     Column(
                         Modifier.verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         when {
-                            repo == null -> Text("当前为离线模式，无法连接网易云音乐")
                             split -> LoginColumns(scan, form)
                             else -> {
-                                if (showScan || repo !is AccountLoginRepository)
+                                if (showScan)
                                     scan(Modifier.widthIn(max = 268.dp).fillMaxWidth().aspectRatio(1f))
                                 else form(Modifier.fillMaxWidth())
-                                if (repo is AccountLoginRepository)
-                                    TextButton(
-                                        onClick = { showScan = !showScan },
-                                        enabled = !submitting,
-                                    ) {
-                                        Text(if (showScan) "账号登录" else "扫码登录")
-                                    }
+                                TextButton(
+                                    onClick = { showScan = !showScan },
+                                    enabled = !submitting,
+                                ) {
+                                    Text(if (showScan) "账号登录" else "扫码登录")
+                                }
                             }
                         }
                     }
@@ -142,7 +139,7 @@ private class LoginAccounts {
 
 @Composable
 private fun ScanLogin(
-    repo: QrLoginRepository,
+    repo: IeyRepository,
     canPoll: () -> Boolean,
     complete: (LoginStatus.Authorized) -> Unit,
 ) {
@@ -222,7 +219,7 @@ private fun LoginCode(modules: List<BooleanArray>) {
 
 @Composable
 private fun CredentialForm(
-    repo: AccountLoginRepository,
+    repo: IeyRepository,
     s: PlayerState,
     useCode: Boolean,
     fields: LoginAccounts,

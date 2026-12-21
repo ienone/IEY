@@ -117,7 +117,7 @@ class IeyApplication : Application() {
                     searchHistoryStore = AndroidSearchHistory(searchPrefs),
                     sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
                 ).apply {
-                    together?.pairChat = NimPairChat(this@IeyApplication)
+                    together.pairChat = NimPairChat(this@IeyApplication)
                     sessionChecked = guest
                 }
             }
@@ -179,7 +179,7 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
             val musicLinks = remember {
-                MusicLinkAction(copy = false) { url, title ->
+                MusicLinkAction { url, title ->
                     val share = Intent(Intent.ACTION_SEND).setType("text/plain")
                         .putExtra(Intent.EXTRA_TITLE, title).putExtra(Intent.EXTRA_TEXT, url)
                     startActivity(Intent.createChooser(share, null))

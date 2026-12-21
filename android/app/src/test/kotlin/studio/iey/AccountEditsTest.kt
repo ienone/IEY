@@ -14,7 +14,7 @@ class AccountEditsTest {
     private val song = TrackSummary(12u, "歌", listOf("歌手"), "专辑", 120_000)
     private val playlist = PlaylistSummary(35u, "收藏", 2)
 
-    private class Library : IeyRepository by LocalIeyRepository, QrLoginRepository {
+    private class Library : IeyRepository by LocalIeyRepository {
         val writes = mutableListOf<Pair<String, ULong>>()
         var likeReply: CompletableDeferred<Unit>? = null
 
@@ -39,7 +39,7 @@ class AccountEditsTest {
     fun restoredAccountCanEditBeforeAnyLibraryPageLoads() = runBlocking {
         val library = Library()
         val state = PlayerState(repository = library)
-        AccountRestoration(state, false, { listener }, {}, { error("unexpected unlock") }).run()
+        AccountRestoration(state, false, { listener }, {}).run()
         assertEquals(listener, state.account)
         assertEquals(listener.nickname, state.nickname)
         state.favorite(song)
@@ -87,7 +87,7 @@ class AccountEditsTest {
     }
 
     @Test
-    fun aGuestMustSignInWhileTheOfflineLibraryCanStillEditLocally() = runBlocking {
+    fun guestEditsRequireLoginAndNeverReachTheRepository() = runBlocking {
         val library = Library()
         val guest = PlayerState(repository = library)
         guest.favorite(song)
@@ -98,11 +98,5 @@ class AccountEditsTest {
         assertTrue(guest.loginVisible)
         assertFalse(guest.isPlaylistSaved(playlist))
         assertTrue(library.writes.isEmpty())
-
-        val offline = PlayerState()
-        offline.favorite(song)
-        offline.savePlaylist(playlist, true)
-        assertTrue(offline.isLiked(song.id))
-        assertTrue(offline.isPlaylistSaved(playlist))
     }
 }

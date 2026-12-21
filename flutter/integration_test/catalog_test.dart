@@ -22,9 +22,10 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'desktop_binding.dart';
 
-// Four seconds of silent, mono 16-bit PCM exercise the real decoder and clock.
-Future<Track> fixture({String name = 'silence'}) async {
-  const bytes = 4 * 16000;
+// The real decoder keeps running while a debug runner waits for UI frames.
+// Queue gestures need longer clips so natural track ends cannot move the rows.
+Future<Track> fixture({String name = 'silence', int seconds = 4}) async {
+  final bytes = seconds * 16000;
   final wav = ByteData(bytes + 44);
   void label(int offset, String value) =>
       wav.buffer.asUint8List().setAll(offset, value.codeUnits);
@@ -332,8 +333,8 @@ void main() {
   testWidgets('The player bar opens each file selection as a distinct queue', (
     tester,
   ) async {
-    final a = (await fixture()).path!;
-    final b = (await fixture()).path!;
+    final a = (await fixture(seconds: 60)).path!;
+    final b = (await fixture(seconds: 60)).path!;
     final catalog = FixtureCatalog();
     await tester.pumpWidget(IeyApp(catalog: catalog));
     Workspace workspace() =>
@@ -388,7 +389,7 @@ void main() {
     (tester) async {
       final paths = <String>[];
       for (final name in ['云海', '星辰', '落日', '远山', '晨雾']) {
-        paths.add((await fixture(name: name)).path!);
+        paths.add((await fixture(name: name, seconds: 60)).path!);
       }
       final catalog = FixtureCatalog()..selection = paths;
       await tester.pumpWidget(IeyApp(catalog: catalog));

@@ -31,7 +31,6 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import studio.iey.data.AccountLoginRepository
 import studio.iey.data.Quality
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.PageVisit
@@ -192,14 +191,10 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
             }
             val system = LocalSystemMediaSettings.current
             if (system != null) SegmentedSettings("系统媒体控制") {
-                if (system.notifications == null) toggle("在控制中心显示播放信息", s.systemMedia,
-                    "显示歌曲与封面，支持键盘媒体键和进度控制") { s.systemMedia = it }
-                else action("系统播放通知", "管理通知栏与锁屏上的媒体控件", system.notifications)
+                action("系统播放通知", "管理通知栏与锁屏上的媒体控件", system.notifications)
             }
-            s.together?.let { session ->
-                SegmentedSettings("一起听") {
-                    action("一起听房间", if (session.room == null) "创建房间或加入好友的邀请" else "查看成员与邀请链接", session::open)
-                }
+            SegmentedSettings("一起听") {
+                action("一起听房间", if (s.together.room == null) "创建房间或加入好友的邀请" else "查看成员与邀请链接", s.together::open)
             }
         }
         SettingsPane.About -> AboutSettings()
@@ -248,7 +243,6 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
                     }
                 }
             }
-            if (s.audio is studio.iey.navigation.EqualizerOutput) EqualizerControls(s)
             if (s.audio != null) SegmentedSettings("播放") {
                 choice("首选音质", Quality.entries, s.preferredQuality, { it.label },
                     description = "从下一首歌开始生效", optionContent = { QualityLabel(it) }, choose = s::preferQuality)
@@ -262,8 +256,7 @@ private fun LocalHistorySettings(s: PlayerState) {
     val history = s.history
     val count = history.value.plays.size + history.value.older.size
     SegmentedSettings("播放记录") {
-        if (s.repository is studio.iey.data.ListeningServices)
-            toggle("同步到网易云", s.syncListens, "歌曲自然播完后同步实际收听时长") { s.syncListens = it }
+        toggle("同步到网易云", s.syncListens, "歌曲自然播完后同步实际收听时长") { s.syncListens = it }
         if (!history.ready) {
             item { StatusLine(if (history.readFailed) "加载失败" else "正在读取本机记录") { history.retry++ } }
         } else {
@@ -357,7 +350,7 @@ private fun AccountRow(s: PlayerState) {
             Label(name ?: "本地曲库", MaterialTheme.typography.titleMedium)
             if (name != null) Label("网易云音乐账号", MaterialTheme.typography.bodySmall, muted = true)
         }
-        if (name != null && s.repository is AccountLoginRepository) {
+        if (name != null) {
             TextButton(onClick = { confirm = true }) { Text("退出登录") }
         }
     }
@@ -394,7 +387,7 @@ private fun AccountRow(s: PlayerState) {
     }
 }
 
-internal class SystemMediaSettings(val notifications: (() -> Unit)? = null)
+internal class SystemMediaSettings(val notifications: () -> Unit)
 internal val LocalSystemMediaSettings = staticCompositionLocalOf<SystemMediaSettings?> { null }
 
 @Composable

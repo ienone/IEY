@@ -10,21 +10,16 @@ import studio.iey.navigation.*
 class PlayerFlowTest {
     @Test
     fun sharedSongsKeepArtworkAndLinks() {
-        fun json(raw: String) = raw
-        fun String.letter(owner: ULong, contacts: Boolean) =
-            studio.iey.bindings.parseMessage(this, owner, contacts).toLetter()
-        val card = json("""{"time":120,"msg":{"msg":"晚安","song":{"id":13,"name":"月光",
-            "ar":[{"name":"甲"},{"name":"乙"}],"al":{"picUrl":"http://p2.music.126.net/b.jpg"}}}}""").letter(1u, false)
+        val card = studio.iey.bindings.Message(
+            sender = null, text = "晚安", time = 120, unread = 0,
+            link = "https://music.163.com/song?id=13", messageId = null,
+            shared = studio.iey.bindings.Attachment("月光", "甲 / 乙", "https://p2.music.126.net/b.jpg"),
+        ).toLetter()
         assertEquals("晚安", card.text)
         assertEquals("月光", card.shared?.title)
         assertEquals("甲 / 乙", card.shared?.caption)
         assertEquals("https://p2.music.126.net/b.jpg", card.shared?.image)
         assertEquals("shared-song/13", sharedMusic(card.link!!)!!.route)
-        val contact = json("""{"fromUser":{"userId":8},"toUser":{"userId":91,"nickname":"小叶"},
-            "lastMsg":{"msg":"试试","song":{"id":23,"name":"雨"}},"newMsgCount":1}""").letter(8u, true)
-        assertEquals(91uL, contact.sender?.id)
-        assertEquals(1, contact.unread)
-        assertEquals("https://music.163.com/song?id=23", contact.link)
     }
 
     @Test

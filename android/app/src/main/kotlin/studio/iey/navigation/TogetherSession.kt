@@ -9,6 +9,10 @@ import studio.iey.data.*
 import kotlin.time.Clock
 import studio.iey.bindings.Multi
 import studio.iey.bindings.MultiReply
+import studio.iey.bindings.MultiSample
+import studio.iey.bindings.RoomSession
+import studio.iey.bindings.heartbeat
+import studio.iey.bindings.remotePosition
 import studio.iey.bindings.RoomHistory
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
@@ -31,7 +35,7 @@ internal class RoomHeartbeat {
     }
 
     fun nextDelay(interval: Long, awaitingEntry: Boolean): Long {
-        val result = heartbeatPlan(interval, deadline?.let { -it.elapsedNow().inWholeMilliseconds }, awaitingEntry, retries)
+        val result = heartbeat(interval, deadline?.let { -it.elapsedNow().inWholeMilliseconds }, awaitingEntry, retries)
         retries = result.retries
         checkingBoundary = result.checking
         return result.delayMs
@@ -45,7 +49,8 @@ internal data class RoomInvitation(val room: String, val inviter: ULong, val mul
     }
 }
 
-internal class TogetherSession(private val s: PlayerState, private val api: TogetherRepository) {
+internal class TogetherSession(private val s: PlayerState) {
+    private val api = s.repository
     var visible: Boolean
         get() = s.pane == ListeningPane.Room
         set(value) {
@@ -59,8 +64,6 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     var message by mutableStateOf<String?>(null)
         private set
     var pairChat: PairChat? = null
-    private val service = s.repository as? CompanionRepository
-    val extended get() = service != null
     var invitation by mutableStateOf<RoomInvitation?>(null)
     var multi by mutableStateOf<MultiRoom?>(null)
         private set
@@ -86,7 +89,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     var voteError by mutableStateOf<String?>(null)
         private set
     private val nextRequests = Channel<Pair<String, RoomTrack>>(Channel.CONFLATED)
-    private val sync = createRoomSession()
+    private val sync = RoomSession()
     private var historyCursor by mutableStateOf<String?>(null)
     val moreMessages get() = historyCursor != null && messages.size < 500
 
@@ -172,7 +175,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
 
     suspend fun refresh() = operation { id ->
         if (matching || room != null) return@operation
-        val existing = service?.let { optional { status(id).multiRoom() } }
+        val existing = optional { status(id).multiRoom() }
         if (existing != null) attach(id, existing)
         else {
             val result = api.room(id)
@@ -220,7 +223,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
         val me = owner ?: return@coroutineScope
         val current = room?.id ?: return@coroutineScope
         val outgoing = changes
-        if (service != null) chatJob = launch {
+        chatJob = launch {
             if (multi == null) followPair(me, current) else followChat(me, current)
         }
         if (multi != null) {
@@ -245,8 +248,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             for (command in outgoing) {
                 if (!active()) break
                 try {
-                    if (sync.pending() > 1 && s.track?.id != command.song) continue
-                    val outgoingPlan = sync.outgoing(command.song, s.upcoming, Clock.System.now().toEpochMilliseconds().toULong())
+                    if (sync.pending() > 1u && s.track?.id != command.song) continue
+                    val outgoingPlan = sync.outgoing(command.song, s.upcoming.map { it.id }, Clock.System.now().toEpochMilliseconds().toULong())
                     outgoingPlan.queue?.let { order ->
                         api.publishQueue(me, current, command.song, order, outgoingPlan.sequence - 1u)
                         if (!active()) return@launch
@@ -262,8 +265,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                         }
                     }
                     if (!active()) break
-                    if (sync.pending() > 1 && s.track?.id != command.song) continue
-                    val report = if (opening && s.playing && sync.pending() == 1 && s.track?.id == command.song)
+                    if (sync.pending() > 1u && s.track?.id != command.song) continue
+                    val report = if (opening && s.playing && sync.pending() == 1u && s.track?.id == command.song)
                         command.copy(position = s.roomPosition()) else command
                     api.reportRoomPlayback(me, current, report, outgoingPlan.sequence)
                 } catch (cancel: CancellationException) { throw cancel }
@@ -289,7 +292,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 if (applicable()) {
                     val command = snapshot.playback
                     val incoming = snapshot.order
-                    val plan = sync.poll(input, snapshot)
+                    val plan = sync.poll(input, incoming, command?.sender ?: 0uL, command?.sequence ?: 0uL)
                     val changed = plan?.changed == true
                     val applyPlay = command != null && plan?.play == true
                     if (changed || applyPlay) {
@@ -305,7 +308,8 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                             }
                             if (applyPlay) {
                                 val song = known[command.song] ?: error("房间歌曲暂不可用")
-                                val position = sync.position(command, song.durationMs)
+                                val position = remotePosition(command.sequence, command.position,
+                                    roomEpochMillis(), command.playing, song.durationMs)
                                 applying = true
                                 try { s.applyRoomPlayback(song, command.playing, position) }
                                 finally { applying = false }
@@ -325,7 +329,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
     }
     private suspend fun call(id: ULong, action: Multi): MultiReply {
         check(id == s.account?.id)
-        val response = checkNotNull(service).roomRequest(id, action)
+        val response = s.repository.roomRequest(id, action)
         currentCoroutineContext().ensureActive()
         check(id == s.account?.id)
         return response
@@ -414,7 +418,7 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
             val now = s.track ?: error("请先播放一首在线歌曲")
             val original = s.upcoming
             check(!now.id.isDeviceSong && original.none { it.id.isDeviceSong }) { "双人房队列仅支持在线歌曲" }
-            check(sync.pending() == 0) { "正在同步播放队列，请稍后再试" }
+            check(sync.pending() == 0u) { "正在同步播放队列，请稍后再试" }
             val present = original.mapTo(hashSetOf()) { it.id }
             val base = if (present.add(now.id)) listOf(now) + original else original
             val next = base + unique.filter { present.add(it.id) }
@@ -568,9 +572,9 @@ internal class TogetherSession(private val s: PlayerState, private val api: Toge
                 val sampled = info.position?.toLong()
                 val time = sampled ?: live.playedMs
                 val duration = info.duration?.toLong()?.takeIf { it > 0 && sampled != null }
-                val decision = sync.sample(currentTrack?.businessId, version, time, elapsed, duration, s.roomPosition(),
+                val decision = sync.sample(MultiSample(currentTrack?.businessId, version, time, elapsed, duration, s.roomPosition(),
                     s.stream?.trialRange != null && live.count > 1, s.playing, s.track?.id != currentTrack?.song,
-                    info.force) ?: continue
+                    info.force)) ?: continue
                 val changed = decision.changed
                 heartbeat.update(decision.endAfterMs?.let { start + it.milliseconds }, decision.newEntry)
                 multi = live.copy(current = currentTrack, playedMs = time, version = version)

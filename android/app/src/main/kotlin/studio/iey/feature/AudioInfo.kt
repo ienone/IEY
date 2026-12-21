@@ -30,7 +30,7 @@ internal fun rememberQualities(s: PlayerState, id: ULong): Set<Quality>? {
     LaunchedEffect(s, id, s.accountGeneration) {
         if (levels == null) levels = try { s.loadQualities(id) }
             catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { Quality.entries.toSet() }
+            catch (_: Exception) { emptySet() }
     }
     return levels
 }
@@ -156,6 +156,10 @@ private fun PlaybackQualities(s: PlayerState, available: Set<Quality>, current: 
     Spacer(Modifier.height(if (current) 8.dp else 4.dp))
     val message = if (current && s.qualityChange == null) s.qualityMessage else null
     if (message != null) Text(message, color = colors.primary, style = MaterialTheme.typography.bodySmall)
+    if (available.isEmpty()) {
+        Label("暂未获取到可用音质", MaterialTheme.typography.bodySmall, muted = true,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+    }
     Column(Modifier.selectableGroup()) {
         Quality.entries.forEach { quality ->
             val selected = active == quality

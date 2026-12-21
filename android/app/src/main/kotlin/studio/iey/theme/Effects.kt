@@ -64,10 +64,10 @@ half4 main(float2 p) {
 }
 """
 
-internal fun Modifier.progressiveBottomBlur(palette: AmbientPalette, prefiltered: Boolean = false): Modifier {
+internal fun Modifier.progressiveBottomBlur(palette: AmbientPalette): Modifier {
     val light = palette.colors.maxOf { it.luminance() }
     val shade = lerp(Color.Black, palette.c0, .14f).copy(alpha = .69f + .16f * light)
-    return if (prefiltered) artworkScrim(ArtworkFade.Caption, shade) else artworkFade(ArtworkFade.Caption, shade)
+    return artworkFade(ArtworkFade.Caption, shade)
 }
 
 internal fun Modifier.artworkFade(

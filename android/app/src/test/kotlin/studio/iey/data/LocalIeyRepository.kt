@@ -1,6 +1,61 @@
 package studio.iey.data
 
-object LocalIeyRepository : IeyRepository {
+import studio.iey.bindings.Multi
+import studio.iey.bindings.MultiReply
+
+object LocalIeyRepository : TestCatalog() {
+    override suspend fun room(owner: ULong): ListeningRoom? = null
+    override suspend fun connectPair(owner: ULong, room: String?, inviter: ULong?): RoomConnection = error("Unexpected connectPair")
+    override suspend fun leaveRoom(owner: ULong, room: String): Unit = error("Unexpected leaveRoom")
+    override suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>): RoomSnapshot = error("Unexpected roomPlayback")
+    override suspend fun publishQueue(owner: ULong, room: String, song: ULong, order: List<ULong>, sequence: ULong): Unit = error("Unexpected publishQueue")
+    override suspend fun roomHeartbeat(owner: ULong, room: String, song: ULong, playing: Boolean, position: Long): Unit = error("Unexpected roomHeartbeat")
+    override suspend fun reportRoomPlayback(owner: ULong, room: String, command: RoomCommand, sequence: ULong): Unit = error("Unexpected reportRoomPlayback")
+    override suspend fun roomTracks(owner: ULong, ids: List<ULong>): List<TrackSummary> = error("Unexpected roomTracks")
+    override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply = error("Unexpected roomRequest")
+    override suspend fun messages(owner: ULong, section: String, peer: ULong, cursor: Long, message: String): InboxPage = InboxPage()
+    override suspend fun songContext(id: ULong, section: String): SongInfo = SongInfo()
+}
+
+abstract class TestCatalog : IeyRepository {
+    override suspend fun songQualities(id: ULong): Set<Quality> = error("Unexpected songQualities")
+    override suspend fun editInfo(owner: ULong, id: ULong, name: String, description: String): Unit = error("Unexpected editInfo")
+    override suspend fun deleteList(owner: ULong, id: ULong): Unit = error("Unexpected deleteList")
+    override suspend fun editTracks(owner: ULong, id: ULong, edit: TrackEdit, songs: List<ULong>): Unit = error("Unexpected editTracks")
+    override suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition = error("Unexpected addPlaylistSong")
+    override suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean, draftId: String): PlaylistSummary = error("Unexpected createPlaylist")
+    override suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary> = error("Unexpected playlistSongs")
+    override suspend fun todaySelection(): DailySelection? = DailySelection(dailySongs())
+    override suspend fun recommendationDates(): List<kotlinx.datetime.LocalDate> = error("Unexpected recommendationDates")
+    override suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection = error("Unexpected pastSelection")
+    override suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry> = error("Unexpected savedCatalog")
+    override suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean = error("Unexpected catalogSaved")
+    override suspend fun setCatalogSaved(owner: ULong, kind: SavedMedia, id: ULong, saved: Boolean): Unit = error("Unexpected setCatalogSaved")
+    override suspend fun allTimeRanking(): List<ListeningRank> = error("Unexpected allTimeRanking")
+    override suspend fun lyricSearch(query: String, offset: Int, limit: Int): List<TrackSummary> = error("Unexpected lyricSearch")
+    override suspend fun radioMode(owner: ULong, mode: RadioMode): List<TrackSummary> = error("Unexpected radioMode")
+    override suspend fun dislikeDaily(owner: ULong, song: ULong): Unit = error("Unexpected dislikeDaily")
+    override suspend fun reportListen(owner: ULong, song: ULong, source: ULong?, seconds: UInt): Unit = Unit
+    override suspend fun heartTracks(owner: ULong, playlist: ULong, song: ULong): List<TrackSummary> = error("Unexpected heartTracks")
+    override suspend fun cloudLyrics(owner: ULong, song: ULong): LyricDocument = error("Unexpected cloudLyrics")
+    override suspend fun trackDetail(song: ULong): TrackSummary = error("Unexpected trackDetail")
+    override suspend fun cloudTracks(owner: ULong): CloudContents = error("Unexpected cloudTracks")
+    override suspend fun deleteCloudSong(owner: ULong, song: ULong): Unit = error("Unexpected deleteCloudSong")
+    override suspend fun matchCloudSong(owner: ULong, song: ULong, target: ULong): Unit = error("Unexpected matchCloudSong")
+    override suspend fun similarTracks(song: ULong): List<TrackSummary> = error("Unexpected similarTracks")
+    override suspend fun publicProfile(id: ULong): PublicProfile = error("Unexpected publicProfile")
+    override suspend fun profilePlaylists(id: ULong): List<PlaylistSummary> = error("Unexpected profilePlaylists")
+    override suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String): Unit = error("Unexpected changeComment")
+    override suspend fun searchTerms(query: String): List<String> = emptyList()
+    override suspend fun startQrLogin(): LoginQrCode = error("Unexpected startQrLogin")
+    override suspend fun pollQrLogin(): LoginStatus = error("Unexpected pollQrLogin")
+    override suspend fun signOut(): Unit = Unit
+    override suspend fun dialingRegions(): List<DialingRegion> = error("Unexpected dialingRegions")
+    override suspend fun sendLoginCode(phone: String, country: String): Unit = error("Unexpected sendLoginCode")
+    override suspend fun loginPhoneCode(phone: String, country: String, code: String): LoginStatus.Authorized = error("Unexpected loginPhoneCode")
+    override suspend fun loginPhonePassword(phone: String, country: String, password: String): LoginStatus.Authorized = error("Unexpected loginPhonePassword")
+    override suspend fun loginEmail(email: String, password: String): LoginStatus.Authorized = error("Unexpected loginEmail")
+
     override val defaultQuality = Quality.Lossless
 
     private fun song(
@@ -119,7 +174,7 @@ object LocalIeyRepository : IeyRepository {
                 listOf(instrumental, local)
             }
 
-    override suspend fun dailySongs() = daily
+    fun dailySongs() = daily
 
     private val charts =
         listOf(

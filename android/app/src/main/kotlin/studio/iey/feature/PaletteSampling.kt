@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.BitmapImage
-import coil3.transform.Transformation
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 
@@ -13,7 +12,6 @@ internal fun ImageRequest.Builder.enablePaletteSampling() {
     allowHardware(false)
 }
 
-internal fun captionArtworkTransformation(radius: Float, sample: (suspend (Painter) -> Unit)?): Transformation? = null
 
 // Called on the palette worker. The quantizer already draws into a small
 // software canvas. Only hardware images need a readable copy. Coil owns the source.

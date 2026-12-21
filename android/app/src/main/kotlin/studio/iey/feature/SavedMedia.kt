@@ -31,7 +31,6 @@ private fun SavedMedia.count(number: Int) = "$number " + if (this == SavedMedia.
 
 @Composable
 internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry) {
-    if (s.repository !is SavedCatalogRepository) return
     val library = s.savedCatalog
     val id = item.id
     val saved = library?.isSaved(kind, id)

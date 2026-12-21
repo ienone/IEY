@@ -31,7 +31,7 @@ private fun songFacts(info: SongInfo): Map<String, String> = buildMap {
 @Composable
 internal fun QueueContent(s: PlayerState, modifier: Modifier, phone: Boolean = false) {
     val session = s.together
-    if (session?.multi != null) {
+    if (session.multi != null) {
         RoomQueue(s, session, modifier)
         return
     }
@@ -61,8 +61,7 @@ internal fun QueueHistory(s: PlayerState, modifier: Modifier, selected: () -> Un
 @Composable
 internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier, load: Boolean = true,
     preview: ListeningReturn? = null) = key(song.id, s.accountGeneration) {
-    val api = s.repository as? CompanionRepository
-    val catalogue = s.repository as? TrackCollections
+    val api = s.repository
     val cache = remember { s.songContext(song.id) }
     val facts by remember(cache) {
         derivedStateOf { buildMap { factSections.forEach { putAll(cache.sections[it].orEmpty()) } } }
@@ -78,19 +77,17 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
         failed = false
         try {
             coroutineScope {
-                if (api != null) {
-                    for (section in factSections) if (section !in cache.sections) launch {
-                        if (section == "metadata") loading = true
-                        val data = optional { songFacts(api.songContext(song.id, section)) }
-                        if (data != null) cache.sections[section] = data else if (section == "metadata") failed = true
-                    }
-                    if (cache.lists == null) launch {
-                        cache.lists = optional { api.songContext(song.id, "playlists").playlists }
-                    }
+                for (section in factSections) if (section !in cache.sections) launch {
+                    if (section == "metadata") loading = true
+                    val data = optional { songFacts(api.songContext(song.id, section)) }
+                    if (data != null) cache.sections[section] = data else if (section == "metadata") failed = true
+                }
+                if (cache.lists == null) launch {
+                    cache.lists = optional { api.songContext(song.id, "playlists").playlists }
                 }
                 launch { s.loadAllTimeRanking() }
-                if (catalogue != null && cache.similar == null) launch {
-                    cache.similar = optional { catalogue.similarTracks(song.id) }?.take(6)
+                if (cache.similar == null) launch {
+                    cache.similar = optional { api.similarTracks(song.id) }?.take(6)
                 }
                 if (cache.albums == null) song.artistRefs.firstOrNull()?.let { artist -> launch {
                     cache.albums = optional { s.repository.artistAlbums(artist.id, 0, 5) }

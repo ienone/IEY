@@ -77,7 +77,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                         modifier = Modifier.weight(1f), maxLines = 2)
                 }
                 if (inline) Categories()
-                if (s.repository is PlaylistEditor && !editing) {
+                if (!editing) {
                     if (compact || short) Action(Glyph.Add, "新建歌单", { s.startPlaylist() }, ActionTone.Primary, size = 48.dp)
                     else Button(onClick = { s.startPlaylist() }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Symbol(Glyph.Add, Modifier.size(18.dp))

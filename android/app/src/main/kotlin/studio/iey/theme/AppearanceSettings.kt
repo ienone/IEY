@@ -82,7 +82,6 @@ data class AppearanceSettings(
     val lyricSize: LyricSize = LyricSize.Standard,
     val lyricTranslations: Boolean = true,
     val lyricRomanization: Boolean = false,
-    val systemMedia: Boolean = true,
     val autoResume: Boolean = false,
     val lyricAlignment: LyricAlignment = LyricAlignment.Center,
     val lyricBlur: Boolean = true,
@@ -91,7 +90,6 @@ data class AppearanceSettings(
     val showPlayerTools: Boolean = true,
     val showSideLyrics: Boolean = true,
     val lyricWordTiming: Boolean = true,
-    val equalizer: String = "",
     val pinnedLists: String = "",
     val compactRail: Boolean = false,
     val syncListens: Boolean = false,
@@ -136,8 +134,6 @@ internal fun readAppearance(
     lyricSize = AppearanceSettings.restoredLyricSize(text("lyricSize")),
     lyricTranslations = flag("lyricTranslations", true),
     lyricRomanization = flag("lyricRomanization", false),
-    systemMedia = flag("systemMedia", true),
-    equalizer = text("equalizer").orEmpty(),
     compactRail = flag("compactRail", false),
     pinnedLists = text("pinnedLists").orEmpty(),
     syncListens = flag("syncListens", false),
@@ -167,8 +163,6 @@ internal fun AppearanceSettings.writeAppearance(
     text("lyricSize", lyricSize.name)
     flag("lyricTranslations", lyricTranslations)
     flag("lyricRomanization", lyricRomanization)
-    flag("systemMedia", systemMedia)
-    text("equalizer", equalizer)
     flag("squareArtistPhoto", squareArtistPhoto)
     flag("systemColors", systemColors)
     flag("highContrastDark", highContrastDark)

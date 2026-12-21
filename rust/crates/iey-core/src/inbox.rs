@@ -136,7 +136,7 @@ fn resource(payload: &Value) -> Option<(String, Attachment)> {
     }
     None
 }
-pub fn message(row: &Value, owner: u64, contacts: bool) -> Message {
+fn message(row: &Value, owner: u64, contacts: bool) -> Message {
     let payload = ["lastMsg", "msg", "notice", "json"]
         .iter()
         .map(|k| object(&row[*k]))
@@ -247,7 +247,40 @@ fn reads_encoded_messages_and_preserves_count_absence() {
     assert!(profile(&serde_json::json!({"profile":{"userId":7}}), 8).is_err());
 }
 
-pub fn parse_message(row: &str, owner: u64, contacts: bool) -> Result<Message> {
-    let row = serde_json::from_str(row).map_err(|_| invalid("bad message"))?;
-    Ok(message(&row, owner, contacts))
+#[test]
+fn shared_songs_keep_artwork_and_recipient_links() {
+    let card = message(
+        &serde_json::json!({
+            "time":120, "msg":{"msg":"晚安","song":{"id":13,"name":"月光",
+            "ar":[{"name":"甲"},{"name":"乙"}],"al":{"picUrl":"http://p2.music.126.net/b.jpg"}}}
+        }),
+        1,
+        false,
+    );
+    assert_eq!(card.text, "晚安");
+    let song = card.shared.unwrap();
+    assert_eq!(song.title, "月光");
+    assert_eq!(song.caption.as_deref(), Some("甲 / 乙"));
+    assert_eq!(
+        song.image.as_deref(),
+        Some("https://p2.music.126.net/b.jpg")
+    );
+    assert_eq!(
+        card.link.as_deref(),
+        Some("https://music.163.com/song?id=13")
+    );
+    let contact = message(
+        &serde_json::json!({
+            "fromUser":{"userId":8},"toUser":{"userId":91,"nickname":"小叶"},
+            "lastMsg":{"msg":"试试","song":{"id":23,"name":"雨"}},"newMsgCount":1
+        }),
+        8,
+        true,
+    );
+    assert_eq!(contact.sender.unwrap().id, 91);
+    assert_eq!(contact.unread, 1);
+    assert_eq!(
+        contact.link.as_deref(),
+        Some("https://music.163.com/song?id=23")
+    );
 }

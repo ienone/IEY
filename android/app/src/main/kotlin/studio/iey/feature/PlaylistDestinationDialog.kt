@@ -96,9 +96,9 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
             }
         }
     }
-    if (compact) ActionSheet(close, scrimColor = Color.Black.copy(alpha = .46f)) { HoverHost(s, content) }
+    if (compact) ActionSheet(close, scrimColor = Color.Black.copy(alpha = .46f)) { ArtworkSamplingHost(s, content) }
     else Dialog(onDismissRequest = close, properties = overlayDialog) {
         Surface(Modifier.padding(16.dp).widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh) { HoverHost(s, content) }
+            color = colors.surfaceContainerHigh) { ArtworkSamplingHost(s, content) }
     }
 }

@@ -40,7 +40,7 @@ internal fun ListenerFacts(details: ListenerDetails, ink: Color) {
 
 @Composable
 internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDensityTokens, inset: Dp) {
-    val api = s.repository as? PublicProfiles
+    val api = s.repository
     val cs = MaterialTheme.colorScheme
     val contact = visit.profile?.contact ?: visit.seed ?: Correspondent(visit.user, "听友")
     val facts = visit.profile?.details
@@ -48,7 +48,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(visit, retry) {
         loading = true
-        if (api != null) kotlinx.coroutines.coroutineScope {
+        kotlinx.coroutines.coroutineScope {
             if (visit.profile == null) launch {
                 visit.profile = optional { api.publicProfile(visit.user) }
             }
@@ -65,7 +65,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             DetailBack(s)
             Label("个人主页", MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            if (s.repository is CompanionRepository) FilledTonalButton({
+            FilledTonalButton({
                 s.chatPeer = contact
                 s.showPane(ListeningPane.Inbox)
             }) {
@@ -97,7 +97,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
                 }
             }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (!loading && api != null && (facts == null || lists == null)) item {
+            if (!loading && (facts == null || lists == null)) item {
                 TextButton({ retry++ }) { Text("部分资料加载失败，点此重试") }
             }
             item {

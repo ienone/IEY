@@ -285,8 +285,8 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                 val reveal = list.id == (hovered ?: if (touch) selected.playlist.id else focused)
                 val palette = s.artworkPalette(list.sleeve)
                 val tones = paletteScheme(palette, s.dark)
-                val tabInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
-                val arrowInteractions = rememberWithoutHoverIndication(remember { MutableInteractionSource() })
+                val tabInteractions = remember { MutableInteractionSource() }
+                val arrowInteractions = remember { MutableInteractionSource() }
                 val ink by animateColorAsState(when {
                     active -> tones.onTertiary
                     reveal -> tones.onTertiaryContainer

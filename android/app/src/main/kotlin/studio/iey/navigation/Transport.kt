@@ -12,10 +12,6 @@ import studio.iey.data.*
 import studio.iey.navigation.RequestedAudioController.Request
 import studio.iey.navigation.RequestedAudioController.Selection
 
-internal enum class TransportAction { STOP_TIMER, FOLLOW_ROOM, REPLAY, STOP, REFILL_RADIO, NEXT }
-internal enum class QualityDecision { SWITCH, UNAVAILABLE, KEEP_FULL, KEEP_QUALITY }
-internal data class Completion(val action: TransportAction, val report: ListenReport?)
-
 internal fun PlaybackMode.native() = when (this) {
     PlaybackMode.InOrder -> NativeMode.IN_ORDER
     PlaybackMode.RepeatTrack -> NativeMode.REPEAT_TRACK
@@ -23,19 +19,14 @@ internal fun PlaybackMode.native() = when (this) {
     PlaybackMode.Shuffle -> NativeMode.SHUFFLE
 }
 
-internal fun PlayerState.completion(song: ULong, seconds: UInt): Completion {
+internal fun PlayerState.completion(song: ULong, seconds: UInt): studio.iey.bindings.Completion {
     val timer = sleepTimer
-    val result = studio.iey.bindings.finishTrack(TrackEnd(
+    return studio.iey.bindings.finishTrack(TrackEnd(
         song, account?.id, seconds, syncListens, stream?.trialRange != null, queueSource,
         (timer as? SleepTimer.AfterSong)?.id, (timer as? SleepTimer.Deadline)?.remaining()?.inWholeNanoseconds,
-        together?.multi != null, fmActive, playbackMode.native(), nextInQueue.isNotEmpty(),
+        together.multi != null, fmActive, playbackMode.native(), nextInQueue.isNotEmpty(),
     ))
-    return Completion(TransportAction.valueOf(result.action.name),
-        result.report?.let { ListenReport(it.owner, it.song, it.source, it.seconds) })
 }
-
-internal fun restartAction(afterSong: Boolean, hasNext: Boolean, radio: Boolean, mode: PlaybackMode) =
-    TransportAction.valueOf(studio.iey.bindings.restart(afterSong, hasNext, radio, mode.native()).name)
 
 private fun Availability.native() = when (this) {
     Availability.TrialOnly -> NativeAvailability.TRIAL_ONLY
@@ -46,8 +37,8 @@ private fun Availability.native() = when (this) {
 
 private fun Quality.native() = NativeQuality.valueOf(name.uppercase())
 internal fun qualityDecision(old: StreamResolution?, next: StreamResolution, requested: Quality, usable: Boolean) =
-    QualityDecision.valueOf(studio.iey.bindings.changeQuality(old?.availability?.native(), old?.actualQuality?.native(),
-        next.availability.native(), next.actualQuality?.native(), requested.native(), usable).name)
+    studio.iey.bindings.changeQuality(old?.availability?.native(), old?.actualQuality?.native(),
+        next.availability.native(), next.actualQuality?.native(), requested.native(), usable)
 
 internal fun radioBatch(
     batch: List<TrackSummary>, discarded: Set<ULong>, current: ULong? = null,

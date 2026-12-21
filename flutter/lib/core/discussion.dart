@@ -48,7 +48,7 @@ class CommentFeed extends ChangeNotifier {
     int next = reset ? 1 : page + 1;
     String? after = reset ? null : cursor;
     final result = reset ? <SongComment>[] : [...rows];
-    final known = reset ? PageIndex() : _seen;
+    final known = reset ? <int>{} : _seen;
     busy = true;
     failed = false;
     notifyListeners();
@@ -63,29 +63,26 @@ class CommentFeed extends ChangeNotifier {
         }) as Json;
         if (ticket != _ticket) return;
         final entries = (data['items'] as List).cast<Json>();
-        final indices = known.accept([
-          for (final item in entries) item['id'] as int,
-        ]);
-        result.addAll(indices.map((i) => SongComment(entries[i])));
+        final before = result.length;
+        for (final item in entries) {
+          if (known.add(item['id'] as int)) result.add(SongComment(item));
+        }
         final following = data['cursor'] as String?;
         final hasMore =
             data['more'] == true &&
-            indices.isNotEmpty &&
+            result.length > before &&
             !((latest || parent != null) &&
                 (following == null || following == after));
         after = following;
         if (!hasMore || next >= target) {
-          if (reset) {
-            _seen.dispose();
-            _seen = known;
-          }
+          _seen = known;
           _retryRefresh = false;
           more = hasMore;
           rows = result;
           total = data['total'];
           cursor = following;
           page = next;
-          if (!more) _seen.dispose();
+          if (!more) _seen.clear();
           return;
         }
         next++;
@@ -96,7 +93,6 @@ class CommentFeed extends ChangeNotifier {
         _retryRefresh = reset;
       }
     } finally {
-      if (reset && !identical(_seen, known)) known.dispose();
       if (ticket == _ticket) {
         busy = false;
         notifyListeners();
@@ -104,11 +100,11 @@ class CommentFeed extends ChangeNotifier {
     }
   }
 
-  PageIndex _seen = PageIndex();
+  Set<int> _seen = {};
   @override
   void dispose() {
     _ticket++;
-    _seen.dispose();
+    _seen.clear();
     super.dispose();
   }
 }

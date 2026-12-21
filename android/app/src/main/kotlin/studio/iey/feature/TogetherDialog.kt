@@ -42,7 +42,7 @@ internal fun RoomChip(
     modifier: Modifier = Modifier,
     indicator: (@Composable () -> Unit)? = null,
 ) {
-    val session = s.together ?: return
+    val session = s.together
     val room = session.room ?: return
     val count = maxOf(1, session.multi?.count ?: room.members.size, session.members.size)
     val colors = MaterialTheme.colorScheme
@@ -78,7 +78,7 @@ private enum class RoomPage(val title: String) {
 
 @Composable
 internal fun RoomContent(s: PlayerState) {
-    val session = s.together ?: return
+    val session = s.together
     val owner = s.account?.id ?: return
     val room = session.room
     val scope = rememberCoroutineScope()
@@ -222,7 +222,7 @@ private fun RoomHeader(s: PlayerState, session: TogetherSession, phone: Boolean,
             }
             if (multi == null) Action(Glyph.Add, "点歌", { pick() }, ActionTone.Ghost, size = 48.dp, enabled = !session.busy)
             multi?.current?.let { RoomVoteButton(s, session, it, queue = false) }
-            if (share != null) Action(share.icon, if (share.copy) "复制邀请" else "邀请好友", {
+            if (share != null) Action(share.icon, "邀请好友", {
                 share.invite(s, RoomInvitation(room.id, owner.id, multi != null).url())
             }, ActionTone.Ghost, size = 48.dp)
             Action(Glyph.Leave, "退出房间", leave, ActionTone.Ghost, size = 48.dp, enabled = !session.busy)
@@ -244,7 +244,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
     }
     val ime = WindowInsets.ime
     val density = LocalDensity.current
-    val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
+    val typing by remember(ime, density) { computedStateOf { ime.getBottom(density) > 0 } }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
             if (!typing && this@BoxWithConstraints.maxHeight > 310.dp && (!LocalSpaciousWindow.current || s.expansionTarget == 0f))
@@ -262,7 +262,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
             }
             if (multi && queue) {
                 RoomSongList(s, session, Modifier.weight(1f), queueScroll)
-            } else if (session.extended) {
+            } else {
                 val problem = session.chatError
                 if (problem != null && messages.isNotEmpty()) Label(problem, MaterialTheme.typography.bodySmall, muted = true)
                 val older: (() -> Unit)? = if (session.moreMessages && !session.busy) ({
@@ -291,11 +291,11 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
                     }
                 } else ChatList(s, messages, Modifier.weight(1f).fillMaxWidth(), older,
                     list = if (activity) activityScroll else chatScroll, room = true)
-            } else RoomMembers(s, session)
+            }
         }
     }
     // Keep the text input in the same layout node while the IME changes the height of the feed.
-    if (session.extended && !queue && !activity && (multi || session.pairChat != null)) {
+    if (!queue && !activity && (multi || session.pairChat != null)) {
         Composer(session.draft, { session.draft = it }, session.busy || !session.canChat, if (multi) 100 else 20) {
             scope.launch { session.sendChat() }
         }
@@ -341,28 +341,24 @@ private fun RoomLobby(session: TogetherSession, phone: Boolean) {
         .testTag("room-lobby"),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (session.extended) {
-                LobbyAction(Glyph.Groups, "创建多人房间", first = true, enabled = ready && online,
-                    action = { scope.launch { session.createMulti(public) } }) {
-                    Row(Modifier.clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
-                        .toggleable(public, enabled = ready && online, role = Role.Switch) { public = it }
-                        .semantics { contentDescription = "允许陌生人匹配加入" }.heightIn(min = 56.dp)
-                        .padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Label("公开", MaterialTheme.typography.labelMedium, muted = true)
-                        Switch(public, onCheckedChange = null, enabled = ready && online)
-                    }
+            LobbyAction(Glyph.Groups, "创建多人房间", first = true, enabled = ready && online,
+                action = { scope.launch { session.createMulti(public) } }) {
+                Row(Modifier.clip(RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp))
+                    .toggleable(public, enabled = ready && online, role = Role.Switch) { public = it }
+                    .semantics { contentDescription = "允许陌生人匹配加入" }.heightIn(min = 56.dp)
+                    .padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Label("公开", MaterialTheme.typography.labelMedium, muted = true)
+                    Switch(public, onCheckedChange = null, enabled = ready && online)
                 }
             }
-            LobbyAction(Glyph.PairListen, "创建双人房间", first = !session.extended,
+            LobbyAction(Glyph.PairListen, "创建双人房间", first = false,
                 enabled = ready, action = { scope.launch { session.enter(null) } })
-            if (session.extended) {
-                LobbyAction(Glyph.Shuffle, "匹配听友", first = false, enabled = ready && online,
-                    action = { scope.launch { session.match() } })
-            }
+            LobbyAction(Glyph.Shuffle, "匹配听友", first = false, enabled = ready && online,
+                action = { scope.launch { session.match() } })
             JoinRoom(session)
         }
-        if (session.extended && !online) Label("多人建房和匹配需要先播放一首在线歌曲", muted = true, maxLines = 2)
+        if (!online) Label("多人建房和匹配需要先播放一首在线歌曲", muted = true, maxLines = 2)
     }
 }
 

@@ -1,9 +1,9 @@
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
-    DialingRegion, ListenerDetails, LyricDocument, LyricLine, NewRelease, PlayRecordEntry,
-    PlaylistAddition, PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay,
-    RoomSnapshot, SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay,
-    TogetherRoom, TrackSummary, TrialRange, UserProfile, WordTiming,
+    DialingRegion, ListenerDetails, LyricDocument, LyricLine, PlayRecordEntry, PlaylistAddition,
+    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, RoomSnapshot,
+    SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay, TogetherRoom,
+    TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -28,11 +28,6 @@ struct TrackSummary {
     duration_ms: u64,
     artist_refs: Vec<ArtistRef>,
     album_id: Option<u64>,
-}
-#[uniffi::remote(Record)]
-struct NewRelease {
-    song: TrackSummary,
-    album_published_ms: Option<i64>,
 }
 #[uniffi::remote(Record)]
 struct DailySelection {
@@ -297,7 +292,7 @@ struct RoomSnapshot {
     order: Vec<u64>,
 }
 
-pub use iey_core::{history::RecentOrder, SongFact, SongInfo};
+pub use iey_core::{SongFact, SongInfo};
 #[uniffi::remote(Record)]
 struct SongFact {
     title: String,
@@ -310,11 +305,6 @@ struct SongInfo {
     aliases: Vec<String>,
     credits: Vec<SongFact>,
     playlists: Vec<PlaylistSummary>,
-}
-#[uniffi::remote(Record)]
-struct RecentOrder {
-    current: Vec<u32>,
-    archived: Vec<u32>,
 }
 
 pub use iey_core::queue::{QueueRestore, ResumePoint};
@@ -445,7 +435,7 @@ struct LocalEntry {
     location: String,
     song: LocalSong,
 }
-pub use iey_core::room::{Alignment, Heartbeat, Invitation, PairEnvelope, PairLine, RoomSample};
+pub use iey_core::room::{Heartbeat, Invitation, PairEnvelope, PairLine};
 #[uniffi::remote(Record)]
 struct Invitation {
     room: String,
@@ -457,24 +447,6 @@ struct Heartbeat {
     delay_ms: i64,
     retries: u32,
     checking: bool,
-}
-#[uniffi::remote(Record)]
-struct RoomSample {
-    time: i64,
-    elapsed: i64,
-    duration: Option<i64>,
-    position: i64,
-    ended: bool,
-    preview_with_others: bool,
-    paused: bool,
-    playing: bool,
-    changed: bool,
-    force: bool,
-}
-#[uniffi::remote(Record)]
-struct Alignment {
-    end_after_ms: Option<i64>,
-    align: bool,
 }
 #[uniffi::remote(Record)]
 struct PairEnvelope {
@@ -497,7 +469,7 @@ struct PairLine {
 }
 
 pub use iey_core::{
-    intent::{Command, Intent, RequestPlan},
+    intent::{Command, Intent},
     receipts::Receipts,
 };
 #[uniffi::remote(Record)]
@@ -519,12 +491,6 @@ struct Intent {
     playing: bool,
     seek_ms: Option<i64>,
     seek_version: i64,
-}
-#[uniffi::remote(Record)]
-struct RequestPlan {
-    intent: Intent,
-    new_selection: bool,
-    advance_clock: bool,
 }
 
 pub use iey_core::Favorites;

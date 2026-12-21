@@ -199,49 +199,18 @@ Object? timeline(int session, String kind, [Json fields = const {}]) =>
       'action': {'kind': kind, ...fields},
     });
 
-List<String> searchHistory(List<String> terms, [String? query]) => (_invoke({
-  'op': 'history',
-  'action': {'kind': 'search', 'terms': terms, 'query': query},
-}) as List).cast<String>();
-
 ({List<int> current, List<int> archived}) recentOrder(
   List<int> ids,
   List<int> times,
 ) {
   final order = _invoke({
-    'op': 'history',
-    'action': {'kind': 'order', 'ids': ids, 'times': times},
+    'op': 'recent_order',
+    'ids': ids,
+    'times': times,
   }) as Json;
   return (
     current: (order['current'] as List).cast<int>(),
     archived: (order['archived'] as List).cast<int>(),
-  );
-}
-
-typedef SongStats = ({int count, int? firstAt, int heardMs, int? at});
-
-({int count, int firstAt}) recordStats(
-  int at,
-  SongStats? previous, {
-  required bool resumed,
-}) {
-  final result = _invoke({
-    'op': 'history',
-    'action': {
-      'kind': 'record',
-      'at': at,
-      'resumed': resumed,
-      if (previous != null)
-        'previous': {
-          'firstLocalPlayMs': previous.firstAt ?? previous.at ?? at,
-          'localPlays': previous.count,
-          'heardSeconds': previous.heardMs ~/ 1000,
-        },
-    },
-  }) as Json;
-  return (
-    count: result['localPlays'] as int,
-    firstAt: result['firstLocalPlayMs'] as int,
   );
 }
 
@@ -260,31 +229,6 @@ Finalizer<int> nativeFinalizer(void Function(int) release) =>
         );
       }
     });
-
-/// One Rust PageIndex per distinct result stream. Completed streams release it
-/// immediately. An abandoned page's visit can be collected with its history.
-class PageIndex {
-  static void _release(int key) => _invoke({'op': 'page', 'key': key});
-  static final _cleanup = nativeFinalizer(_release);
-  int? _key;
-
-  List<int> accept(List<int> ids) {
-    final reply = _invoke({'op': 'page', 'key': _key, 'ids': ids}) as Json;
-    if (_key == null) {
-      _key = reply['key'];
-      _cleanup.attach(this, _key!, detach: this);
-    }
-    return (reply['indices'] as List).cast<int>();
-  }
-
-  void dispose() {
-    if (_key case final key?) {
-      _cleanup.detach(this);
-      _key = null;
-      _release(key);
-    }
-  }
-}
 
 Json receipts(Json marks, Json counts, Json action) => _invoke({
   'op': 'receipts',

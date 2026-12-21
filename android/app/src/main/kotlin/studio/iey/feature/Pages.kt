@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
@@ -38,7 +37,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import kotlinx.coroutines.flow.filterNot
 import studio.iey.data.*
 import studio.iey.navigation.*
 import studio.iey.theme.*
@@ -162,7 +160,7 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
                 }
             }
         }
-        if (!inlineTabs && s.repository is studio.iey.data.CompanionRepository) InboxButton(s, inboxModifier)
+        if (!inlineTabs) InboxButton(s, inboxModifier)
         if (inlineTabs) Box(Modifier.weight(1.35f)) { SearchFacetTabs(s) }
     }
 }
@@ -251,15 +249,6 @@ private fun playbackShape(current: Boolean): Shape {
     return playingCoverShape(progress)
 }
 
-// Components painting their own hover feedback still forward presses, drags and keyboard focus to Material.
-@Composable
-internal fun rememberWithoutHoverIndication(source: MutableInteractionSource): MutableInteractionSource =
-    remember(source) {
-        object : MutableInteractionSource by source {
-            override val interactions = source.interactions.filterNot { it is HoverInteraction }
-        }
-    }
-
 @Composable
 internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
     preview: Boolean? = null, signal: Boolean = false, onClick: (() -> Unit)? = null,
@@ -269,7 +258,7 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
     val interactions = if (preview == null || onClick != null) remember { MutableInteractionSource() } else null
     val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
     Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
-        interactionSource = if (preview == false) interactions else rememberWithoutHoverIndication(checkNotNull(interactions)),
+        interactionSource = interactions,
         indication = artRipple(sleeve),
         role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}")
         .then(if (onClick == null && interactions != null) Modifier.hoverable(interactions) else Modifier),
@@ -395,7 +384,6 @@ internal fun TrackRow(
     val sleeve = song.sleeve
     val accent by remember(s, sleeve) { derivedStateOf(structuralEqualityPolicy()) { s.artworkPalette(sleeve).c0 } }
     val interactions = remember { MutableInteractionSource() }
-    val itemInteractions = rememberWithoutHoverIndication(interactions)
     val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val fontScale = LocalDensity.current.fontScale
@@ -421,8 +409,8 @@ internal fun TrackRow(
                         .clip(shape)
                         .drawBehind {
                             drawRect(if (light == null) base else lerp(base, accent, light.value * if (current) .15f else .26f))
-                        }.artHover(sleeve),
-                interactionSource = itemInteractions,
+                        }.sampleOnTap(sleeve),
+                interactionSource = interactions,
                 verticalAlignment = Alignment.CenterVertically,
                 colors = ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
                 contentPadding = PaddingValues(horizontal = if (compact && fontScale > 1.2f) 4.dp else if (segmented || ordinal != null) 10.dp else 4.dp,

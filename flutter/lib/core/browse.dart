@@ -13,7 +13,7 @@ class CatalogPage<T> extends ChangeNotifier {
   CatalogPage(this.id, this.fetch);
   final int Function(T) id;
   final Future<Slice<T>> Function(int offset) fetch;
-  final _seen = PageIndex();
+  final _seen = <int>{};
   final items = <T>[];
   int offset = 0;
   int? total;
@@ -24,7 +24,7 @@ class CatalogPage<T> extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _seen.dispose();
+    _seen.clear();
     super.dispose();
   }
 
@@ -36,12 +36,12 @@ class CatalogPage<T> extends ChangeNotifier {
     try {
       final page = await fetch(offset);
       if (_disposed) return;
-      final accepted = _seen.accept(page.items.map(id).toList(growable: false));
-      items.addAll(accepted.map((i) => page.items[i]));
+      final before = items.length;
+      items.addAll(page.items.where((item) => _seen.add(id(item))));
       offset += page.items.length;
       total = page.total ?? total;
-      complete = !page.more || accepted.isEmpty;
-      if (complete) _seen.dispose();
+      complete = !page.more || items.length == before;
+      if (complete) _seen.clear();
     } on MusicError catch (e) {
       error = e.message;
     } finally {

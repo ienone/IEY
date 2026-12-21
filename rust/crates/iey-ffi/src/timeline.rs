@@ -1,5 +1,5 @@
 use crate::PlaybackMode;
-use iey_core::timeline::{Entry, Order, RowMove};
+use iey_core::timeline::{Entry, Order};
 use std::panic::catch_unwind;
 #[uniffi::remote(Record)]
 struct Entry {
@@ -11,12 +11,6 @@ struct Order {
     keys: Vec<i64>,
     original: Option<Vec<i64>>,
     slot: i32,
-}
-#[uniffi::remote(Record)]
-struct RowMove {
-    start: i32,
-    original_from: i32,
-    original_to: i32,
 }
 // The JVM client sends a command on every drag step. Use scalar calls on the
 // same Timeline to avoid allocating UniFFI object guards and records per step.
@@ -41,20 +35,13 @@ impl Drop for PlaybackQueue {
 fn find(id: i64) -> Option<Arc<PlaybackQueue>> {
     QUEUES.lock().ok()?.get(&id)?.upgrade()
 }
-#[no_mangle]
-pub extern "C" fn iey_queue_select(id: i64, slot: i32) -> i32 {
-    catch_unwind(|| i32::from(find(id).is_some_and(|q| q.select(slot)))).unwrap_or(0)
-}
-#[no_mangle]
-pub extern "C" fn iey_queue_step(id: i64, delta: i32) -> i32 {
-    catch_unwind(|| find(id).map_or(-1, |q| q.step(delta))).unwrap_or(-1)
-}
 // The two signed positions refer to the original pre-shuffle order. -1/-1
 // means no original order. No valid source index can set the high bit alone.
 #[no_mangle]
 pub extern "C" fn iey_queue_move(id: i64, from: i32, to: i32) -> i64 {
     catch_unwind(|| {
-        let plan = find(id)?.move_pending(from, to)?;
+        let queue = find(id)?;
+        let plan = queue.0.lock().ok()?.move_pending(from, to)?;
         Some(((plan.original_from as i64) << 32) | i64::from(plan.original_to as u32))
     })
     .ok()
@@ -72,9 +59,6 @@ impl PlaybackQueue {
     }
     pub fn handle(&self) -> i64 {
         self.1
-    }
-    pub fn order(&self) -> Order {
-        self.0.lock().unwrap().order()
     }
     pub fn replace(
         &self,
@@ -114,13 +98,10 @@ impl PlaybackQueue {
     pub fn undo(&self, key: i64) -> Option<Order> {
         self.0.lock().unwrap().undo(key)
     }
-    pub fn move_pending(&self, from: i32, to: i32) -> Option<RowMove> {
-        self.0.lock().unwrap().move_pending(from, to)
-    }
 }
 
 #[test]
-fn scalar_commands_share_the_queue_and_expire_with_its_owner() {
+fn scalar_move_shares_the_queue_and_expires_with_its_owner() {
     let q = PlaybackQueue::new();
     let id = q.handle();
     q.replace(
@@ -136,25 +117,22 @@ fn scalar_commands_share_the_queue_and_expire_with_its_owner() {
         Some(vec![0, 1, 2, 3]),
         vec![],
     );
-    assert_eq!(iey_queue_select(id, 1), 1);
-    assert_eq!(iey_queue_step(id, -1), 0);
+    assert!(q.select(1));
+    assert_eq!(q.step(-1), 0);
     let result = iey_queue_move(id, 0, 2);
     assert_eq!((result >> 32, result as i32), (1, 3));
-    assert_eq!(q.order().keys, vec![0, 2, 3, 1]);
+    assert_eq!(q.0.lock().unwrap().order().keys, vec![0, 2, 3, 1]);
     drop(q);
-    assert_eq!(iey_queue_step(id, 1), -1);
     assert_eq!(iey_queue_move(id, 0, 2), i64::MIN);
 }
 
 #[test]
-fn a_poisoned_queue_returns_the_same_sentinels_as_an_expired_handle() {
+fn a_poisoned_queue_returns_the_same_move_sentinel_as_an_expired_handle() {
     let queue = PlaybackQueue::new();
     let id = queue.handle();
     let _ = catch_unwind(|| {
         let _state = queue.0.lock().unwrap();
         panic!("interrupted update");
     });
-    assert_eq!(iey_queue_select(id, 0), 0);
-    assert_eq!(iey_queue_step(id, 1), -1);
     assert_eq!(iey_queue_move(id, 0, 1), i64::MIN);
 }

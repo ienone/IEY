@@ -12,6 +12,6 @@ internal class PlaylistDraft(val destination: PlaylistDestination?) {
     @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
     private val draftId = Uuid.random().toString()
 
-    suspend fun submit(owner: ULong, editor: PlaylistEditor) =
+    suspend fun submit(owner: ULong, editor: IeyRepository) =
         editor.createPlaylist(owner, name, privateList, draftId)
 }

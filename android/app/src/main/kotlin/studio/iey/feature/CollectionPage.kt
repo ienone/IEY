@@ -26,7 +26,6 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.DeviceMusicSource
 import studio.iey.data.artist
-import studio.iey.data.TrackCollections
 import studio.iey.data.TrackSummary
 import studio.iey.navigation.request
 import studio.iey.navigation.Feed
@@ -71,7 +70,7 @@ internal fun DeviceTracks(source: DeviceMusicSource, content: @Composable (List<
 
 @Composable
 internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, visit: PageVisit.Remote, inset: Dp) {
-    val api = s.repository as? TrackCollections ?: return
+    val api = s.repository
     val owner = s.account?.id
     val route = visit.route
     val cloud = visit is PageVisit.Cloud
@@ -92,7 +91,7 @@ internal fun RemoteCollectionPage(s: PlayerState, t: IeyDensityTokens, visit: Pa
         LaunchedEffect(api, retry) {
             request({
                 when (visit) {
-                    is PageVisit.Heart -> (api as studio.iey.data.ListeningServices).heartTracks(requireNotNull(owner),
+                    is PageVisit.Heart -> api.heartTracks(requireNotNull(owner),
                         visit.playlistId, visit.songId)
                     is PageVisit.Cloud -> api.cloudTracks(requireNotNull(owner))
                         .also { contents = it }.tracks
@@ -162,7 +161,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             filtered = needle.isNotBlank(), iconOnly = iconOnly,
                             modifier = if (compact && !iconOnly) Modifier.weight(1f) else Modifier)
                     }
-                    if (!small && liked && tracks.isNotEmpty() && !editing && s.repository is studio.iey.data.ListeningServices) {
+                    if (!small && liked && tracks.isNotEmpty() && !editing) {
                         s.userLists.firstOrNull { it.isLikedPlaylist }?.let { list ->
                             FilledTonalButton(onClick = {
                                 val seed = tracks.firstOrNull { it.id == s.track?.id } ?: tracks.first()
@@ -196,9 +195,8 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             }
                         }
                         if (wide) {
-                            val demo = LocalDemoArtwork.current
-                            val covers = remember(tracks, demo) {
-                                tracks.asSequence().filter { demo || !it.coverUrl.isNullOrBlank() }
+                            val covers = remember(tracks) {
+                                tracks.asSequence().filter { !it.coverUrl.isNullOrBlank() }
                                     .distinctBy { it.coverUrl ?: it.album }.take(2).toList()
                             }
                             covers.forEachIndexed { index, song ->

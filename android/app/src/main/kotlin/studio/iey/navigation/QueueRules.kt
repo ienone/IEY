@@ -16,33 +16,30 @@ internal fun restoreQueue(saved: PlaybackSession): RestoredQueue? {
     return RestoredQueue(order.slot, order.originals, point.position, point.ended)
 }
 
-internal fun skipSlot(size: Int, current: Int, delta: Int, radio: Boolean, inOrder: Boolean) =
-    studio.iey.bindings.skipSlot(size, current, delta, radio, inOrder)
-
 private fun QueueRow.entry() = Entry(key, song.id)
 private fun Order.project(input: List<QueueRow>): QueueOrder {
     val entries = input.associateBy { it.key }
     return QueueOrder(keys.map(entries::getValue), original?.map(entries::getValue), slot)
 }
 
-internal fun createTimeline(): Timeline = object : Timeline {
+internal class Timeline {
     private val queue = PlaybackQueue()
     private val handle = queue.handle()
-    override fun replace(rows: List<QueueRow>, slot: Int, mode: PlaybackMode, radio: Boolean,
-                         original: List<Int>?, manual: List<ULong>) =
+    fun replace(rows: List<QueueRow>, slot: Int, mode: PlaybackMode, radio: Boolean,
+                original: List<Int>? = null, manual: List<ULong> = emptyList()) =
         queue.replace(rows.map { it.entry() }, slot, mode.native(), radio, original, manual).project(rows)
-    override fun mode(rows: List<QueueRow>, mode: PlaybackMode) = queue.changeMode(mode.native()).project(rows)
-    override fun select(slot: Int) = QueueCommands.iey_queue_select(handle, slot) != 0
-    override fun step(delta: Int) = QueueCommands.iey_queue_step(handle, delta)
-    override fun append(rows: List<QueueRow>, batch: List<QueueRow>) =
+    fun mode(rows: List<QueueRow>, mode: PlaybackMode) = queue.changeMode(mode.native()).project(rows)
+    fun select(slot: Int) = queue.select(slot)
+    fun step(delta: Int) = queue.step(delta)
+    fun append(rows: List<QueueRow>, batch: List<QueueRow>) =
         queue.append(batch.map { it.entry() }).project(rows + batch)
-    override fun enqueue(rows: List<QueueRow>, added: QueueRow, next: Boolean, detached: QueueRow?) =
+    fun enqueue(rows: List<QueueRow>, added: QueueRow, next: Boolean, detached: QueueRow?) =
         queue.enqueue(added.entry(), next, detached?.entry())?.project(rows + listOfNotNull(added, detached))
-    override fun clear(rows: List<QueueRow>, detached: QueueRow?) =
+    fun clear(rows: List<QueueRow>, detached: QueueRow?) =
         queue.clearPending(detached?.entry())?.project(if (detached == null) rows else rows + detached)
-    override fun remove(rows: List<QueueRow>, pending: Int) = queue.remove(pending)?.project(rows)
-    override fun undo(rows: List<QueueRow>, removed: QueueRow) = queue.undo(removed.key)?.project(rows + removed)
-    override fun move(from: Int, to: Int): QueueMove? {
+    fun remove(rows: List<QueueRow>, pending: Int) = queue.remove(pending)?.project(rows)
+    fun undo(rows: List<QueueRow>, removed: QueueRow) = queue.undo(removed.key)?.project(rows + removed)
+    fun move(from: Int, to: Int): QueueMove? {
         val result = QueueCommands.iey_queue_move(handle, from, to)
         return if (result == Long.MIN_VALUE) null else QueueMove((result shr 32).toInt(), result.toInt())
     }

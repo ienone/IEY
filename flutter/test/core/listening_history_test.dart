@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/desktop_platform.dart';
+import 'package:iey_flutter/core/listening_history.dart';
 import 'package:iey_flutter/core/preferences.dart';
 
 class _Store extends DesktopPlatform {
@@ -17,6 +18,15 @@ class _Store extends DesktopPlatform {
 Track _track(int id) => Track(id: id, title: '歌曲 $id', artist: '测试歌手');
 
 void main() {
+  test('A saturated play count preserves first play and millisecond credit', () {
+    final track = _track(1);
+    final history = ListeningHistory([
+      {...track.toJson(), 'count': 0x7fffffff, 'at': 20, 'firstAt': 10, 'heardMs': 1234},
+    ], null);
+    history.record(track, 30, selection: 1);
+    expect(history.stats(1), (count: 0x7fffffff, firstAt: 10, heardMs: 1234, at: 30));
+  });
+
   test('Search terms use the same normalization and limit as Android', () {
     final prefs = Preferences(false);
     addTearDown(prefs.dispose);

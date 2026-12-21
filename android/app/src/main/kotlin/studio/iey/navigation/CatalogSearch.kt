@@ -12,7 +12,7 @@ internal class CatalogSearch(val query: String, repository: IeyRepository) {
     val overviewScroll by lazy { LazyListState() }
     val lyricScroll by lazy { LazyListState() }
     val lyricSongs = catalogList(TrackSummary::id) { offset, limit ->
-        (repository as MoreDiscovery).lyricSearch(query, offset, limit)
+        repository.lyricSearch(query, offset, limit)
     }
     val songScroll by lazy { LazyListState() }
     val playlistScroll by lazy { LazyStaggeredGridState() }
@@ -38,7 +38,7 @@ internal fun <T> catalogList(id: (T) -> ULong, fetch: suspend (Int, Int) -> List
     CatalogSlice(items, items.size == limit)
 }
 
-internal class SavedCatalogLibrary(val owner: ULong, private val repository: SavedCatalogRepository) {
+internal class SavedCatalogLibrary(val owner: ULong, private val repository: IeyRepository) {
     private fun newPage(kind: SavedMedia) =
         CatalogPage(CatalogEntry::id) { offset, limit -> repository.savedCatalog(kind, offset, limit) }
     val pages = SavedMedia.entries.map { it to newPage(it) }.toMutableStateMap()
@@ -87,16 +87,12 @@ internal class SavedCatalogLibrary(val owner: ULong, private val repository: Sav
     }
 }
 
-internal interface PageIndex {
-    fun accept(ids: List<ULong>): List<UInt>
-}
-
 internal class DistinctRows<T>(private val id: (T) -> ULong) {
     private val rows = mutableStateListOf<T>()
-    private val seen = createPageIndex()
+    private val seen = hashSetOf<ULong>()
     val items: List<T> get() = rows.toList()
 
-    fun append(batch: List<T>): Boolean = rows.addAll(seen.accept(batch.map(id)).map { batch[it.toInt()] })
+    fun append(batch: List<T>): Boolean = rows.addAll(batch.filter { seen.add(id(it)) })
 }
 
 internal class CatalogPage<T>(

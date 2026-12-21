@@ -49,7 +49,7 @@ private enum class LibrarySource(val label: String, val icon: Glyph, val route: 
 @Composable
 internal fun SharedTransitionScope.LibraryCollections(s: PlayerState, needsLogin: Boolean) {
     val sources = buildList {
-        if (s.repository is TrackCollections) add(LibrarySource.Cloud)
+        add(LibrarySource.Cloud)
         if (s.deviceMusic != null) add(LibrarySource.Device)
         add(LibrarySource.Stats)
     }

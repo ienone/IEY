@@ -49,7 +49,6 @@ internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
     var draft by remember(s) { mutableStateOf(s.playerTools) }
     var minimal by remember(s) { mutableStateOf(!s.showPlayerTools) }
     val (shown, hidden) = (draft + PlayerTool.entries).distinct()
-        .filterNot { it == PlayerTool.Together && s.together == null }
         .partition { it in draft }
     val cs = MaterialTheme.colorScheme
     DetailOptions("编辑快捷按钮", "确认", close, confirm = {
@@ -96,14 +95,7 @@ internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
             fun move(item: PlayerTool, index: Int?) {
                 val order = (shown - item).toMutableList()
                 if (index != null) order.add(index, item)
-                // Preserve temporarily unavailable actions, such as Together.
-                val next = order.iterator()
-                draft = buildList {
-                    for (old in draft) {
-                        if (old !in shown) add(old) else if (next.hasNext()) add(next.next())
-                    }
-                    addAll(next.asSequence())
-                }
+                draft = order
             }
             val drag = Modifier.pointerInput(shown, hidden, w, h, title) {
                 detectDragGestures(orientationLock = null, shouldAwaitTouchSlop = { true },

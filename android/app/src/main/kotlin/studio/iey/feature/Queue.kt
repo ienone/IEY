@@ -59,7 +59,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
     // A reorder changes the list, but not the heading or the player controls.
     val count by remember(s) { derivedStateOf(structuralEqualityPolicy()) { s.pendingRows.size } }
     val editable = !s.fmActive && count > 0
-    val room = s.together?.takeIf { it.multi != null }
+    val room = s.together.takeIf { it.multi != null }
     var history by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable(editable, s.queueSource) { mutableStateOf(false) }
     var searching by rememberSaveable(s.queueSource) { mutableStateOf(false) }
@@ -87,7 +87,6 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
             showQueueStart = false
         }
     }
-    val wheelAxis = remember(list) { RowWheelAxis() }
     val sorting = remember(editing, s.queueSource, list) { QueueDrag(list, s) }
     val edge = with(LocalDensity.current) { 48.dp.toPx() }
     val speed = with(LocalDensity.current) { 680.dp.toPx() }
@@ -156,7 +155,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                     else -> "没有待播歌曲"
                 }
                 if (!wide || !searching) BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val canSave = editing && s.repository is studio.iey.data.PlaylistManagement &&
+                    val canSave = editing &&
                         s.account != null && s.upcoming.none { it.id.isDeviceSong }
                     val stacked = maxWidth < (if (canSave) 310.dp else 256.dp) * LocalDensity.current.fontScale
                     Column(Modifier.fillMaxWidth().padding(start = 6.dp)) {
@@ -186,7 +185,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                     items(visibleCount, key = { index -> upcoming[queueSlot(index)].key }) { index ->
                         val slot = queueSlot(index)
                         QueueEntry(s, upcoming[slot], rememberUpdatedState(slot), index == 0, index == visibleCount - 1,
-                            compact, editable, editing, sorting, wheelAxis, showStart = { showQueueStart = true }) {
+                            compact, editable, editing, sorting, showStart = { showQueueStart = true }) {
                             if (searching) {
                                 searching = false
                                 showQueueStart = true
@@ -202,7 +201,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
 // Keep the moving position out of composition. Only an action or an open menu needs it.
 @Composable
 private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: State<Int>, first: Boolean,
-    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag, wheelAxis: RowWheelAxis,
+    last: Boolean, compact: Boolean, editable: Boolean, editing: Boolean, sorting: QueueDrag,
     showStart: () -> Unit, chosen: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val track = row.song
@@ -222,7 +221,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
             val next = s.pendingRows
             return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
         }
-        RowSwipe(wheelAxis, editable && !editing, itemShape, s.reduced,
+        RowSwipe(editable && !editing, itemShape, s.reduced,
             towardStart = SwipeAction.Remove, towardEnd = SwipeAction.PlayNext, onAction = { action ->
                 if (action == SwipeAction.Remove) s.removeQueuedSong(queuePosition())
                 else {

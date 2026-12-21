@@ -99,7 +99,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
             val art: @Composable () -> Unit = {
                 Artwork(sleeve, LocalDock.current.origin(sharedArt("album-art/${release.id}").size(side).testTag("album-cover")), radius = 18.dp,
                     decodePixels = 640, previewUrl = s.albumPreview?.takeIf { it.id == release.id }?.coverUrl,
-                    sampleFallback = false, onPalette = { s.cacheTrackPalette(sleeve, it) })
+                    onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val details: @Composable () -> Unit = {
                 Column {
@@ -128,12 +128,10 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                 }
             }
             val actions: @Composable (Dp) -> Unit = { width ->
-                if (data.isNotEmpty() || s.repository is SavedCatalogRepository) {
-                    if (data.isNotEmpty()) CollectionPlayback(s, data, source, "专辑",
-                        available = width - if (s.repository is SavedCatalogRepository) 56.dp else 0.dp)
-                    SaveCatalogButton(s, SavedMedia.Albums, release)
-                    MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSurface)
-                }
+                if (data.isNotEmpty()) CollectionPlayback(s, data, source, "专辑",
+                    available = width - 56.dp)
+                SaveCatalogButton(s, SavedMedia.Albums, release)
+                MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSurface)
             }
             CollectionHero(t, colors, art, actions, details)
     }

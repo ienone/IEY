@@ -130,12 +130,12 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                 PaneToolbar(s, active, canPin, pinned, close)
             }
             val roomSheet = sheet && active == ListeningPane.Room
-            val lobby = roomSheet && s.together?.room == null
+            val lobby = roomSheet && s.together.room == null
             // Keep the lobby within thumb reach. Let the conversation expand into the full sheet.
             val panel = if (roomSheet && !s.reduced) {
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val ime = WindowInsets.ime
-                val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
+                val typing by remember(ime, density) { computedStateOf { ime.getBottom(density) > 0 } }
                 if (typing) side else side.animateContentSize(MaterialTheme.motionScheme.defaultEffectsSpec())
             } else side
             Column(panel) {
@@ -207,7 +207,7 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
                 add(ListeningPane.Queue)
                 if (s.track != null) add(ListeningPane.Lyrics)
                 if (song != null && !song.id.isDeviceSong) add(ListeningPane.Comments)
-                if (s.together != null) add(ListeningPane.Room)
+                add(ListeningPane.Room)
                 if (song != null) add(ListeningPane.Details)
             }
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -225,7 +225,7 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
                                 Text(pane.label)
                             }
                         } else BadgedBox(badge = {
-                            if (pane == ListeningPane.Room && (s.together?.unread ?: 0) > 0) Badge()
+                            if (pane == ListeningPane.Room && s.together.unread > 0) Badge()
                         }) {
                             Action(pane.icon, pane.label, pick, if (active) ActionTone.Primary else ActionTone.Ghost,
                                 size = targetSize, iconSize = 22.dp, modifier = Modifier.semantics { this.selected = active })

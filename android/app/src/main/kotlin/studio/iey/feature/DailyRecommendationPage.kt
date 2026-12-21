@@ -27,7 +27,7 @@ import studio.iey.theme.*
 @Composable
 internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
     val guest = s.isGuest
-    val archive = if (guest) null else s.repository as? RecommendationArchive
+    val archive = if (guest) null else s.repository
     var chosen by rememberSaveable(s.nickname, s.date) { mutableStateOf<String?>(null) }
     RestoreSource { chosen = it.substringAfter('/', "").ifEmpty { null } }
     val day = recordedDate(chosen)
@@ -94,7 +94,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
 }
 
 @Composable
-private fun ArchiveDates(archive: RecommendationArchive, today: LocalDate, selected: LocalDate?, choose: (LocalDate?) -> Unit) {
+private fun ArchiveDates(archive: IeyRepository, today: LocalDate, selected: LocalDate?, choose: (LocalDate?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var dates by remember(today, archive) { mutableStateOf<List<LocalDate>?>(null) }
     var failed by remember { mutableStateOf(false) }

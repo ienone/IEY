@@ -7,7 +7,6 @@ import studio.iey.bindings.Multi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.datetime.toLocalDateTime
 import studio.iey.bindings.Availability as RustAvailability
 import studio.iey.bindings.BridgeException
 import studio.iey.bindings.CatalogEntry as RustEntry
@@ -24,7 +23,7 @@ class RustIeyRepository(
     private val core: IeyCore,
     private val saveSession: ((String) -> Unit)? = null,
     private val removeSession: (() -> Unit)? = null,
-) : IeyRepository, PlaylistSongReader, MoreDiscovery, SearchSuggestions, CommentEditor, ListeningServices, PlaylistManagement, TrackCollections, AccountLoginRepository, SavedCatalogRepository, ListeningRankRepository, PlaylistEditor, RecommendationArchive, NewReleaseRepository, TogetherRepository, CompanionRepository, PublicProfiles, AutoCloseable {
+) : IeyRepository, AutoCloseable {
     override suspend fun publicProfile(id: ULong) = withContext(Dispatchers.IO) {
         val profile = core.publicProfile(id)
         val details = profile.details
@@ -105,7 +104,6 @@ class RustIeyRepository(
     private suspend fun accountTracks(owner: ULong, ids: List<ULong>) =
         if (ids.isEmpty()) emptyList() else core.togetherTracks(owner, ids).map { it.toTrack() }
 
-    override suspend fun dailySongs() = todaySelection()?.tracks ?: newSongs()
 
     override suspend fun todaySelection() = withContext(Dispatchers.IO) {
         if (core.profile() == null) null
@@ -124,16 +122,6 @@ class RustIeyRepository(
 
     override suspend fun newSongs() =
         withContext(Dispatchers.IO) { core.personalizedNewSongs(18u).map { it.toTrack() } }
-
-    override suspend fun newReleases(region: ReleaseRegion): List<NewRelease> {
-        val area = region.areaId ?: return newSongs().map { NewRelease(it) }
-        return withContext(Dispatchers.IO) {
-            val zone = kotlinx.datetime.TimeZone.of("Asia/Shanghai")
-            core.newReleases(area).map { item ->
-                NewRelease(item.song.toTrack(), item.albumPublishedMs?.let { kotlin.time.Instant.fromEpochMilliseconds(it).toLocalDateTime(zone).date })
-            }
-        }
-    }
 
     override suspend fun lyricSearch(query: String, offset: Int, limit: Int) =
         withContext(Dispatchers.IO) { core.lyricSearch(query, offset.toUInt(), limit.toUInt()).map { it.toTrack() } }

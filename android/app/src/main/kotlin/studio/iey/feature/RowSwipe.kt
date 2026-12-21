@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -36,9 +35,8 @@ internal enum class SwipeAction(val label: String) {
     Remove("从队列移除"), PlayNext("下一首播放"), Hide("隐藏"), Read("标为已读")
 }
 
-// Touch and trackpad use the same displacement for both feedback and commit.
 @Composable
-internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCornerShape, reduced: Boolean,
+internal fun RowSwipe(enabled: Boolean, shape: RoundedCornerShape, reduced: Boolean,
     towardStart: SwipeAction, towardEnd: SwipeAction?, modifier: Modifier = Modifier,
     onAction: (SwipeAction) -> Unit, row: @Composable () -> Unit) {
     if (!enabled) { row(); return }
@@ -48,11 +46,10 @@ internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCorner
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val direction = if (rtl) -1f else 1f
-    val owner = remember { Any() }
     var fraction by remember { mutableFloatStateOf(0f) }
     var settling by remember { mutableStateOf<Job?>(null) }
 
-    val armed by remember { thresholdStateOf { abs(fraction) >= ActionThreshold } }
+    val armed by remember { computedStateOf { abs(fraction) >= ActionThreshold } }
     val progress by animateFloatAsState(if (armed) 1f else 0f,
         if (reduced) snap() else spring(dampingRatio = .88f, stiffness = 220f))
     val colors = MaterialTheme.colorScheme
@@ -63,10 +60,9 @@ internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCorner
         fraction = to.coerceIn(-1f, if (endAction == null) 0f else 1f)
     }
 
-    fun finish(commit: Boolean, wheel: Boolean = false) {
+    fun finish(commit: Boolean) {
         settling?.cancel()
         settling = scope.launch {
-            if (wheel) delay(170)
             val action = if (!commit || !armed) null else if (fraction < 0f) towardStart else endAction
             // Marking a message read leaves it in place. Return from the
             // release point instead of sliding it offscreen then snapping back.
@@ -82,7 +78,7 @@ internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCorner
         }
     }
 
-    val gestures = Modifier.pointerInput(axis, rtl) {
+    val gestures = Modifier.pointerInput(rtl) {
         val slop = maxOf(viewConfiguration.touchSlop, 9.dp.toPx())
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -114,20 +110,6 @@ internal fun RowSwipe(axis: RowWheelAxis, enabled: Boolean, shape: RoundedCorner
                 move(origin + direction * delta.x / width)
             }
             if (origin != null) finish(released)
-        }
-    }.pointerInput(axis, rtl) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type != PointerEventType.Scroll) continue
-                val change = event.changes.firstOrNull() ?: continue
-                if (change.isConsumed) continue
-                val delta = change.scrollDelta
-                if (axis.route(change.uptimeMillis, delta.x, delta.y, owner) { dx ->
-                    move(fraction - direction * dx * 24.dp.toPx() / size.width.coerceAtLeast(1))
-                    finish(true, wheel = true)
-                }) change.consume()
-            }
         }
     }
 
@@ -231,23 +213,5 @@ private fun DrawScope.next(ink: Color, lift: Float, direction: Float, triangle: 
             drawPath(triangle, ink, style = Stroke(2.3f, join = StrokeJoin.Round))
         }
         drawLine(ink, Offset(7f + 2f * lift, -7f), Offset(7f + 2f * lift, 7f), 2.5f, StrokeCap.Round)
-    }
-}
-
-// Trackpads send diagonal deltas and momentum across several rows. Choose one
-// axis for the burst, and keep a horizontal gesture on the row where it began.
-internal class RowWheelAxis {
-    private var last = Long.MIN_VALUE
-    private var horizontal = false
-    private var owner: Any? = null
-
-    fun route(time: Long, x: Float, y: Float, row: Any, move: (Float) -> Unit): Boolean {
-        if (time < last || last == Long.MIN_VALUE || time - last > 170L) {
-            horizontal = abs(x) > abs(y) * 1.35f
-            owner = if (horizontal) row else null
-        }
-        last = time
-        if (horizontal && owner === row) move(x)
-        return horizontal
     }
 }

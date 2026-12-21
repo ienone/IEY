@@ -2,6 +2,7 @@
 
 package studio.iey.feature
 
+import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -188,7 +189,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                 ) { s.open("daily") }
                 if (guest && !compact) LoginButton(s, "登录看每日推荐")
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
-                if (LocalHomeInbox.current && s.repository is CompanionRepository) InboxButton(s)
+                if (LocalHomeInbox.current) InboxButton(s)
             }
             // Leave room for the section heading and a gap above the dock in landscape.
             val height = when {
@@ -235,7 +236,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                                 captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
                             )
-                            SnapshotVisibility(
+                            CapturedAnimatedVisibility(
                                 visible = s.isCurrentRow(index, songs, "daily"),
                                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                                 enter = androidx.compose.animation.scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),

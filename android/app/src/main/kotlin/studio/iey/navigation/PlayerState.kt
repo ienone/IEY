@@ -17,6 +17,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import studio.iey.bindings.QualityDecision
+import studio.iey.bindings.Report
+import studio.iey.bindings.TransportAction
 import studio.iey.data.*
 import studio.iey.feature.Glyph
 import studio.iey.feature.CommentDrafts
@@ -116,7 +119,7 @@ class PlayerState(
     darkMode: Boolean = true,
     expanded: Float = 0f,
     root: Tab? = null,
-    val repository: IeyRepository = LocalIeyRepository,
+    val repository: IeyRepository,
     initialPositionSeconds: Int = 0,
     val audio: AudioController? = null,
     val deviceMusic: DeviceMusicSource? = null,
@@ -175,7 +178,7 @@ class PlayerState(
     val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
-    internal val together = (repository as? TogetherRepository)?.let { TogetherSession(this, it) }
+    internal val together = TogetherSession(this)
     internal fun adoptRoomQueue(tracks: List<TrackSummary>) {
         if (tracks.isEmpty()) return
         publish(timeline.replace(tracks.mapIndexed(::sourceRow), tracks.indexOfFirst { it.id == track?.id },
@@ -221,7 +224,7 @@ class PlayerState(
         private set
 
     internal var draggingQueue by mutableStateOf(false)
-    private val timeline = createTimeline()
+    private val timeline = Timeline()
 
     private fun publish(order: QueueOrder) {
         rows = order.rows
@@ -255,12 +258,7 @@ class PlayerState(
         private set
     internal val canRememberPlayback get() = sessionStore != null
     internal val resumeOwner get() = listenerOwner.takeIf { sessionStore != null }
-    internal val listenerOwner: String?
-        get() = when {
-            repository !is QrLoginRepository -> "local"
-            nickname == null -> "guest"
-            else -> account?.id?.toString()
-        }
+    internal val listenerOwner: String get() = account?.id?.toString() ?: "guest"
 
     private val savedQueue by derivedStateOf {
         val slots = originalOrder?.let { original ->
@@ -310,7 +308,7 @@ class PlayerState(
         trackPalettes[sleeve.sampleKey]
 
     internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
-        trackPalette(sleeve) ?: if (repository === LocalIeyRepository) sleeve.palette else basePalette
+        trackPalette(sleeve) ?: basePalette
 
     private val paletteOrder = ArrayDeque<String>()
 
@@ -367,7 +365,7 @@ class PlayerState(
     val nickname: String? get() = account?.nickname
 
     internal val isGuest: Boolean
-        get() = nickname == null && repository is QrLoginRepository
+        get() = account == null
 
     var account by mutableStateOf<Listener?>(null)
         private set
@@ -455,7 +453,6 @@ class PlayerState(
     // A missing status means the request succeeded, including a genuinely empty result.
     private val initialFeedStatus = Feed.entries.associateWith { "正在加载" }
     internal val feedStatus = mutableStateMapOf<Feed, String>().apply { putAll(initialFeedStatus) }
-    private val favoriteEdits = mutableMapOf<ULong, Boolean>()
     private val likesLock = Mutex()
     private var likedIds by mutableStateOf(emptySet<ULong>())
     val likedCount
@@ -509,12 +506,8 @@ class PlayerState(
         accept: () -> Unit,
         failure: () -> Unit,
     ) {
-        val owner = account?.id
-        when {
-            owner != null -> sessionRequest({ write(owner) }, { accept() }, failure)
-            isGuest -> requestLogin()
-            else -> accept() // The offline demo edits only its in-memory library.
-        }
+        val owner = account?.id ?: return requestLogin()
+        sessionRequest({ write(owner) }, { accept() }, failure)
     }
 
     private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
@@ -540,8 +533,8 @@ class PlayerState(
             playlistLock.withLock {
                 if (generation != accountGeneration) return@withLock
                 load(Feed.Lists, repository::userPlaylists) { fetched ->
-                    if (repository is QrLoginRepository) playlistEdits.clear()
-                    userLists = fetched.filterNot { it.id in playlistEdits } + playlistEdits.values.filterNotNull()
+                    playlistEdits.clear()
+                    userLists = fetched
                     libraryListsReady = true
                 }
             }
@@ -551,17 +544,9 @@ class PlayerState(
             likesLock.withLock {
                 if (generation != accountGeneration) return@withLock
                 load(Feed.Likes, repository::likedSongs) { collection ->
-                    val offline = repository !is QrLoginRepository
-                    val merged =
-                        if (offline)
-                            (favorites + collection.tracks)
-                                .distinctBy { it.id }
-                                .filter { favoriteEdits[it.id] != false }
-                        else collection.tracks
                     favorites.clear()
-                    favorites.addAll(merged)
-                    likedIds =
-                        if (offline) merged.mapTo(mutableSetOf()) { it.id } else collection.ids
+                    favorites.addAll(collection.tracks)
+                    likedIds = collection.ids
                 }
             }
         },
@@ -584,7 +569,7 @@ class PlayerState(
     internal suspend fun cloudContents(owner: ULong): CloudContents {
         cloudDetails[owner]?.let { return it }
         val generation = accountGeneration
-        return (repository as TrackCollections).cloudTracks(owner).also {
+        return repository.cloudTracks(owner).also {
             if (generation == accountGeneration) cloudDetails.put(owner, it)
         }
     }
@@ -599,8 +584,7 @@ class PlayerState(
     }
 
     internal suspend fun loadAllTimeRanking() {
-        val source = repository as? ListeningRankRepository ?: return
-        if (nickname != null && allTimeRanking == null) load(Feed.AllTimeRanking, source::allTimeRanking) { allTimeRanking = it }
+        if (nickname != null && allTimeRanking == null) load(Feed.AllTimeRanking, repository::allTimeRanking) { allTimeRanking = it }
     }
 
     private var chartsRequest: Pair<Long, LocalDate>? = null
@@ -663,10 +647,9 @@ class PlayerState(
 
     private suspend fun nextRadioBatch(): List<TrackSummary> =
         if (radioMode == RadioMode.DEFAULT) repository.personalFm()
-        else (repository as MoreDiscovery).radioMode(checkNotNull(account).id, radioMode)
+        else repository.radioMode(checkNotNull(account).id, radioMode)
 
     internal suspend fun chooseRadio(mode: RadioMode) {
-        val api = repository as? MoreDiscovery ?: return
         val owner = account?.id ?: return
         val version = selectionVersion
         fmLock.withLock {
@@ -674,7 +657,7 @@ class PlayerState(
             fmLoading = true
             try {
                 sessionRequest({
-                    if (mode == RadioMode.DEFAULT) repository.personalFm() else api.radioMode(owner, mode)
+                    if (mode == RadioMode.DEFAULT) repository.personalFm() else repository.radioMode(owner, mode)
                 }, { batch ->
                     val fresh = radioBatch(batch, discardedFm)
                     if (fresh.isEmpty()) notice = PlayerNotice("这个模式暂时没有推荐")
@@ -692,10 +675,9 @@ class PlayerState(
     }
 
     internal suspend fun dislikeDaily(song: TrackSummary) {
-        val api = repository as? MoreDiscovery ?: return
         val owner = account?.id ?: return
         if (daily.none { it.id == song.id }) return
-        sessionRequest({ api.dislikeDaily(owner, song.id) }, {
+        sessionRequest({ repository.dislikeDaily(owner, song.id) }, {
             daily = daily.filterNot { it.id == song.id }
             notice = PlayerNotice("已向每日推荐反馈")
         }, { notice = PlayerNotice("每日推荐反馈失败") })
@@ -849,7 +831,7 @@ class PlayerState(
 
     internal suspend fun loadQualities(id: ULong): Set<Quality> {
         val generation = accountGeneration
-        val levels = repository.songQualities(id) ?: Quality.entries.toSet()
+        val levels = repository.songQualities(id)
         if (generation == accountGeneration) qualityOptions.put(id, levels)
         return levels
     }
@@ -904,17 +886,7 @@ class PlayerState(
     var volume by mutableFloatStateOf(if (playbackPreferences?.muted == true) 0f else lastAudibleVolume)
         private set
 
-    internal var equalizer by mutableStateOf(EqualizerSettings.decode(appearance.equalizer))
-        private set
-
-    internal fun equalize(value: EqualizerSettings, save: Boolean = true) {
-        equalizer = value
-        (audio as? EqualizerOutput)?.equalize(value.bands, value.balance)
-        if (save) updateAppearance(appearance.copy(equalizer = value.encode()))
-    }
-
     init {
-        equalize(equalizer, save = false)
         if (volume != 1f) audio?.setVolume(volume)
     }
 
@@ -1085,7 +1057,6 @@ class PlayerState(
     var lyricSize by preference(AppearanceSettings::lyricSize) { copy(lyricSize = it) }
     var lyricTranslations by preference(AppearanceSettings::lyricTranslations) { copy(lyricTranslations = it) }
     var lyricRomanization by preference(AppearanceSettings::lyricRomanization) { copy(lyricRomanization = it) }
-    var systemMedia by preference(AppearanceSettings::systemMedia) { copy(systemMedia = it) }
     var autoResume by preference(AppearanceSettings::autoResume) { copy(autoResume = it) }
     var lyricAlignment by preference(AppearanceSettings::lyricAlignment) { copy(lyricAlignment = it) }
     var lyricBlur by preference(AppearanceSettings::lyricBlur) { copy(lyricBlur = it) }
@@ -1254,8 +1225,7 @@ class PlayerState(
         val editionDate = date
         sessionRequest(
             {
-                if (repository is RecommendationArchive) repository.todaySelection() ?: DailySelection(recommendedSongs())
-                else DailySelection(repository.dailySongs())
+                repository.todaySelection() ?: DailySelection(recommendedSongs())
             },
             { edition ->
                 daily = edition.tracks
@@ -1330,7 +1300,7 @@ class PlayerState(
                     previewOrder.add(id)
                     // Keep large ID lists only in the bounded detail cache. Opening a
                     // preview or starting its queue can continue from that same order.
-                    if (cached == null && repository is PlaylistSongReader) cachePlaylist(it, revision)
+                    if (cached == null) cachePlaylist(it, revision)
                     previews[id] = it.copy(tracks = it.tracks.take(5), trackIds = null)
                     if (previewOrder.size > 12) previews.remove(previewOrder.removeAt(0))
                 }
@@ -1373,9 +1343,8 @@ class PlayerState(
         sessionRequest(
             {
                 val owner = account?.id
-                val api = repository as? ListeningServices
-                if (queueSource?.substringBefore('/') == "cloud" && owner != null && api != null) {
-                    val cloud = try { api.cloudLyrics(owner, id) }
+                if (queueSource?.substringBefore('/') == "cloud" && owner != null) {
+                    val cloud = try { repository.cloudLyrics(owner, id) }
                         catch (cancel: CancellationException) { throw cancel }
                         catch (_: Exception) { null }
                     cloud?.takeIf { it.lines.isNotEmpty() } ?: repository.lyrics(id)
@@ -1589,7 +1558,7 @@ class PlayerState(
         song: TrackSummary, sequence: List<TrackSummary>, source: String?, replaceQueue: Boolean, slot: Int = -1, sourceIndex: Int = -1,
         fromRoom: Boolean = false,
     ) {
-        if (!fromRoom && together?.multi != null) {
+        if (!fromRoom && together.multi != null) {
             notice = PlayerNotice("多人一起听中，可从歌曲菜单加入房间队列")
             return
         }
@@ -1657,7 +1626,7 @@ class PlayerState(
         }
         // A waiting consumer can run inline on Main.immediate. It must see
         // the new selection's playback state, never the previous playhead.
-        together?.record("GOTO", song.id, true, 0, former)
+        together.record("GOTO", song.id, true, 0, former)
     }
 
     private fun matchingPage(id: ULong, order: List<TrackSummary>): PlaylistDetail? {
@@ -1689,7 +1658,7 @@ class PlayerState(
                     when {
                         cached != null && offset < cached.tracks.size && cached.trackIds == known ->
                             QueuePage(cached.tracks.drop(offset), cached.pendingOrder(cached.tracks.size))
-                        known != null && offset in known.indices && repository is PlaylistSongReader -> {
+                        known != null && offset in known.indices -> {
                             val songs = repository.playlistSongs(known.subList(offset, minOf(offset + 500, known.size)))
                             QueuePage(songs, if (offset + songs.size >= known.size) emptyList() else known)
                         }
@@ -1766,7 +1735,7 @@ class PlayerState(
             val source = queueSource ?: return
             facet = when {
                 source.startsWith("combined-search/") -> 4
-                source.startsWith("lyric-search/") && repository is MoreDiscovery -> 5
+                source.startsWith("lyric-search/") -> 5
                 else -> 0
             }
             query = source.substringAfter('/')
@@ -1829,15 +1798,15 @@ class PlayerState(
     }
 
     fun togglePlayback() {
-        if (together?.multi != null) together.pauseLocally(playing)
+        if (together.multi != null) together.pauseLocally(playing)
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
-            val action = restartAction(stoppedAfterSong, nextInQueue.isNotEmpty(), fmActive, playbackMode)
+            val action = studio.iey.bindings.restart(stoppedAfterSong, nextInQueue.isNotEmpty(), fmActive, playbackMode.native())
             track?.let { applyTransition(action, it) }
             return
         }
-        track?.let { together?.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
+        track?.let { together.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
         if (audio == null) {
             if (playing || canPlay()) playing = !playing
         } else
@@ -1858,17 +1827,17 @@ class PlayerState(
         // boundary requires the core's loop, stop or radio decision.
         val position = current.toLong() + delta
         if (position >= 0 && position < size) return position.toInt()
-        return skipSlot(size, current, delta, fmActive, playbackMode == PlaybackMode.InOrder).takeIf { it >= 0 }
+        return studio.iey.bindings.skipSlot(size, current, delta, fmActive, playbackMode == PlaybackMode.InOrder).takeIf { it >= 0 }
     }
 
     internal fun adjacent(delta: Int): TrackSummary? =
-        if (together?.multi != null) null else skipTarget(delta)?.takeIf { it != queueIndex }?.let { upcoming[it] }
+        if (together.multi != null) null else skipTarget(delta)?.takeIf { it != queueIndex }?.let { upcoming[it] }
 
     internal fun canSwipeTrack(delta: Int): Boolean =
-        together?.multi == null && delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
+        together.multi == null && delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
 
     fun skip(delta: Int) {
-        if (together?.multi != null) { together.requestSkip(delta); return }
+        if (together.multi != null) { together.requestSkip(delta); return }
         val target = timeline.step(delta).takeIf { it >= 0 } ?: run {
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
@@ -1876,8 +1845,8 @@ class PlayerState(
         playSelection(upcoming[target], upcoming, queueSource, replaceQueue = false, slot = target)
     }
 
-    internal val reports = kotlinx.coroutines.channels.Channel<ListenReport>(16)
-    private val heard = createHeardTime()
+    internal val reports = kotlinx.coroutines.channels.Channel<Report>(16)
+    private val heard = studio.iey.bindings.ListenClock()
 
     internal fun finishTrack() {
         val song = track ?: return
@@ -1893,7 +1862,7 @@ class PlayerState(
                 // The next entry may be another request for this same song.
                 audio?.stop()
                 playing = false
-                together?.trackEnded(song.id)
+                together.trackEnded(song.id)
             }
             TransportAction.REPLAY -> play(song, upcoming, queueSource)
             TransportAction.STOP, TransportAction.REFILL_RADIO -> {
@@ -1916,7 +1885,7 @@ class PlayerState(
     fun seek(time: Int) = seekMs(time * 1000L)
 
     fun seekMs(time: Long) {
-        if (together?.multi != null) {
+        if (together.multi != null) {
             notice = PlayerNotice("多人一起听的进度跟随房间")
             return
         }
@@ -1926,7 +1895,7 @@ class PlayerState(
         stoppedAtQueueEnd = false
         stoppedAfterSong = false
         resumeSeek = null
-        together?.record("PROGRESS", song.id, playing, target)
+        together.record("PROGRESS", song.id, playing, target)
         heard.discontinuity()
         if (audio == null) positionMs = target else audio.seek(song.id, target)
     }
@@ -1942,7 +1911,7 @@ class PlayerState(
 
     internal fun syncPlayback(position: Long, isPlaying: Boolean) {
         if (syncListens) heard.sample(selectionVersion, account?.id, position, isPlaying)
-        roomSample = if (isPlaying && together?.room != null) kotlin.time.TimeSource.Monotonic.markNow() else null
+        roomSample = if (isPlaying && together.room != null) kotlin.time.TimeSource.Monotonic.markNow() else null
         positionMs = position
         playing = isPlaying
     }
@@ -1972,9 +1941,9 @@ class PlayerState(
     private fun changeListener(listener: Listener?) {
         account = listener
         listenerDetails = null
-        savedCatalog = if (listener != null && repository is SavedCatalogRepository)
+        savedCatalog = if (listener != null)
             SavedCatalogLibrary(listener.id, repository) else null
-        together?.reset()
+        together.reset()
         closePane()
         phonePage = 0
         songContexts.clear()
@@ -1990,7 +1959,6 @@ class PlayerState(
         invalidatePlaylistCache()
         likedIds = emptySet()
         favorites.clear()
-        favoriteEdits.clear()
         recorded = emptyList()
         history = ListeningHistory(historyStore)
         weekly = null
@@ -2023,10 +1991,9 @@ class PlayerState(
     }
 
     internal suspend fun signOut() {
-        val sessions = repository as? AccountLoginRepository ?: return
         // Finish clearing both layers even if the settings pane leaves composition.
         withContext(NonCancellable) {
-            sessions.signOut()
+            repository.signOut()
             try { history.flush() } catch (_: okio.IOException) { }
             val previousOwner = resumeOwner
             resumeReadyOwner = null
@@ -2086,16 +2053,15 @@ class PlayerState(
 
     internal fun choosePlaylist(song: TrackSummary) {
         if (nickname == null) requestLogin()
-        else if (repository is PlaylistEditor) playlistDestination = PlaylistDestination(song)
+        else playlistDestination = PlaylistDestination(song)
     }
 
     internal fun startPlaylist(destination: PlaylistDestination? = null) {
         if (nickname == null) requestLogin()
-        else if (repository is PlaylistEditor && destination?.pending == null) playlistDraft = PlaylistDraft(destination)
+        else if (destination?.pending == null) playlistDraft = PlaylistDraft(destination)
     }
 
     internal suspend fun createPlaylist(draft: PlaylistDraft) {
-        val editor = repository as? PlaylistEditor ?: return
         val owner = account?.id ?: return
         if (playlistDraft !== draft || draft.saving || draft.name.isBlank()) return
         val generation = accountGeneration
@@ -2106,7 +2072,7 @@ class PlayerState(
                 val created = playlistLock.withLock {
                     if (accountGeneration != generation) return@withLock null
                     var result: PlaylistSummary? = null
-                    sessionRequest({ draft.submit(owner, editor) }, { list ->
+                    sessionRequest({ draft.submit(owner, repository) }, { list ->
                         playlistEdits[list.id] = list
                         userLists = listOf(list) + userLists.filterNot { it.id == list.id }
                         result = list
@@ -2128,15 +2094,14 @@ class PlayerState(
     }
 
     internal suspend fun managePlaylist(id: ULong, deleting: Boolean = false,
-        edit: suspend PlaylistManagement.(ULong) -> Unit): Boolean {
-        val api = repository as? PlaylistManagement ?: return false
+        edit: suspend IeyRepository.(ULong) -> Unit): Boolean {
         val owner = account?.id ?: return false
         val generation = accountGeneration
         return withContext(NonCancellable) {
             playlistLock.withLock {
                 if (generation != accountGeneration) return@withLock false
                 var success = false
-                sessionRequest({ api.edit(owner) }, { success = true }, {})
+                sessionRequest({ repository.edit(owner) }, { success = true }, {})
                 if (generation != accountGeneration) return@withLock false
                 val removed = deleting && success
                 val visits = tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>().filter { it.playlistId == id }
@@ -2160,7 +2125,6 @@ class PlayerState(
     }
 
     internal suspend fun addToPlaylist(target: PlaylistDestination, list: PlaylistSummary) {
-        val api = repository as? PlaylistEditor ?: return
         val owner = account?.id ?: return
         if (playlistDestination !== target || target.pending != null || editablePlaylists.none { it.id == list.id }) return
         val generation = accountGeneration
@@ -2170,7 +2134,7 @@ class PlayerState(
             withContext(NonCancellable) {
                 playlistLock.withLock {
                     if (accountGeneration != generation) return@withLock
-                    sessionRequest({ api.addPlaylistSong(owner, list.id, target.song.id) }, { result ->
+                    sessionRequest({ repository.addPlaylistSong(owner, list.id, target.song.id) }, { result ->
                         val updated = list.copy(trackCount = result.trackCount)
                         userLists = userLists.map { if (it.id == list.id) updated else it }
                         playlistEdits[list.id] = updated
@@ -2225,7 +2189,6 @@ class PlayerState(
                     likedIds = if (added) likedIds + song.id else likedIds - song.id
                     favorites.removeAll { it.id == song.id }
                     if (added) favorites.add(0, song)
-                    if (repository !is QrLoginRepository) favoriteEdits[song.id] = added
                     notice = PlayerNotice(if (added) "已加入我喜欢的音乐" else "已移出我喜欢的音乐")
                 },
                 { notice = PlayerNotice("收藏更新失败，请重试") },

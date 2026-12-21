@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iey_flutter/core/account.dart';
+import 'package:iey_flutter/core/browse.dart';
 import 'package:iey_flutter/core/catalog.dart';
 import 'package:iey_flutter/core/catalog_search.dart';
 import 'package:iey_flutter/core/discussion.dart';
@@ -15,6 +16,22 @@ void main() {
   const peer = (id: 7, name: 'user', avatar: null);
   const first = Track(id: 1, title: 'Z', artist: 'Artist', duration: 3);
   const second = Track(id: 2, title: 'A', artist: 'Artist', duration: 8);
+
+  test('Catalog offsets count duplicates and a repeated page ends the feed', () async {
+    final offsets = <int>[];
+    final page = CatalogPage<int>((id) => id, (offset) async {
+      offsets.add(offset);
+      final rows = offset == 0 ? [1, 1, 2] : [2, 3];
+      return (items: rows, more: true, total: null);
+    });
+    addTearDown(page.dispose);
+    for (var i = 0; i < 4; i++) {
+      await page.loadMore();
+    }
+    expect(page.items, [1, 2, 3]);
+    expect(offsets, [0, 3, 5]);
+    expect(page.complete, isTrue);
+  });
 
   test('Reopening a failed playlist preview or lyric retries and shares the result', () async {
     final calls = <String, int>{};

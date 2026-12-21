@@ -146,9 +146,6 @@ private fun SharedTransitionScope.StackedDeck(
                 .pointerInput(depth, threshold) {
                     if (depth == 0) return@pointerInput
                     awaitPointerEventScope {
-                        var lastWheel = Long.MIN_VALUE
-                        var stepped = false
-                        var wheelTravel = 0f
                         var pressedId: PointerId? = null
                         var origin = 0f
                         var carried = 0f
@@ -157,23 +154,7 @@ private fun SharedTransitionScope.StackedDeck(
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val change = event.changes.firstOrNull() ?: continue
-                            if (event.type == PointerEventType.Scroll) {
-                                val delta = change.scrollDelta
-                                val travel = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
-                                if (travel == 0f || change.isConsumed) continue
-                                val now = change.uptimeMillis
-                                if (lastWheel == Long.MIN_VALUE || now - lastWheel > 220) {
-                                    wheelTravel = 0f
-                                    stepped = false
-                                }
-                                lastWheel = now
-                                wheelTravel += travel
-                                if (!stepped && abs(wheelTravel) >= 3f) {
-                                    step(if (wheelTravel > 0) 1 else -1)
-                                    stepped = true
-                                }
-                                change.consume()
-                            } else if (change.pressed && !change.previousPressed) {
+                            if (change.pressed && !change.previousPressed) {
                                 pressedId = change.id
                                 origin = change.position.y
                                 carried = 0f

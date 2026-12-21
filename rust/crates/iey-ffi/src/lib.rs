@@ -138,7 +138,6 @@ forward_core! {
     fn listener_details(owner: u64) -> ListenerDetails;
     fn lyrics(id: u64) -> LyricDocument;
     fn match_cloud_song(owner: u64, song: u64, target: u64) -> ();
-    fn new_releases(region: u32) -> Vec<NewRelease>;
     fn personal_fm() -> Vec<TrackSummary>;
     fn playlist_categories() -> Vec<PlaylistCategory>;
     fn playlist_songs(ids: Vec<u64>) -> Vec<TrackSummary>;
@@ -411,10 +410,6 @@ impl IeyCore {
 pub fn local_lyrics(source: String) -> LyricDocument {
     iey_core::local_lyrics(&source)
 }
-#[uniffi::export]
-pub fn recent_order(ids: Vec<u64>, times: Vec<i64>) -> RecentOrder {
-    iey_core::history::recent_order(&ids, &times)
-}
 #[derive(uniffi::Object, Default)]
 pub struct ListenClock(std::sync::Mutex<iey_core::history::HeardTime>);
 #[uniffi::export]
@@ -440,34 +435,12 @@ impl ListenClock {
     }
 }
 
+mod library;
 mod playback;
 mod queue;
-
-#[derive(Default, uniffi::Object)]
-pub struct PageIndex(std::sync::Mutex<iey_core::PageIndex>);
-#[uniffi::export]
-impl PageIndex {
-    #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
-        Arc::default()
-    }
-    pub fn accept(&self, ids: Vec<u64>) -> Vec<u32> {
-        self.0.lock().unwrap().accept(ids)
-    }
-}
-
-#[uniffi::export]
-pub fn parse_message(row: String, owner: u64, contacts: bool) -> Result<Message, BridgeError> {
-    Ok(iey_core::inbox::parse_message(&row, owner, contacts)?)
-}
-mod library;
 mod receipts;
 mod room;
 
-#[uniffi::export]
-pub fn search_history(terms: Vec<String>, query: Option<String>) -> Vec<String> {
-    iey_core::search_history(terms, query)
-}
 mod storage;
 mod sync;
 mod timeline;

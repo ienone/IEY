@@ -48,7 +48,7 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val manager = LocalFocusManager.current
-    val api = s.repository as? studio.iey.data.SearchSuggestions
+    val api = s.repository
     var focused by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
@@ -71,7 +71,7 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
     var terms by remember(query, focused, api) { mutableStateOf(emptyList<String>()) }
     var selected by remember(terms) { mutableIntStateOf(-1) }
     LaunchedEffect(query, focused, api) {
-        if (focused && query.isNotEmpty() && api != null && sharedMusic(query) == null) {
+        if (focused && query.isNotEmpty() && sharedMusic(query) == null) {
             kotlinx.coroutines.delay(250)
             studio.iey.navigation.request({ api.searchTerms(query) }, { words ->
                 terms = words.map { it.trim() }.filter { it.isNotEmpty() && it != query }.distinct().take(6)
@@ -172,7 +172,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
         if (compact) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             SearchFacetTabs(s)
         }
-        if (link != null && (link.kind != MusicLinkKind.Song || s.repository is studio.iey.data.TrackCollections)) {
+        if (link != null) {
             FilledTonalButton(onClick = { s.open(link.route) }, modifier = Modifier.testTag("open-music-link")) {
                 Text("打开分享的${link.kind.label}")
             }
@@ -193,7 +193,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
 // Facet IDs are also used by saved playback origins.
 @Composable
 internal fun SearchFacetTabs(s: PlayerState) {
-    val order = if (s.repository is studio.iey.data.MoreDiscovery) listOf(4, 0, 1, 2, 3, 5) else listOf(4, 0, 1, 2, 3)
+    val order = listOf(4, 0, 1, 2, 3, 5)
     val active = order.indexOf(s.facet).coerceAtLeast(0)
     PrimaryScrollableTabRow(active, edgePadding = 0.dp, minTabWidth = 64.dp,
         containerColor = Color.Transparent, divider = {}) {

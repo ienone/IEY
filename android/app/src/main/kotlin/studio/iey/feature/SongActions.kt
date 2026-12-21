@@ -31,19 +31,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import studio.iey.navigation.request
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import studio.iey.data.CatalogEntry
-import studio.iey.data.PlaylistEditor
 import studio.iey.data.TrackSummary
 import studio.iey.data.artist
 import studio.iey.data.isDeviceSong
@@ -53,10 +49,7 @@ import studio.iey.navigation.PlayerState
 internal class SongMenuTrigger : () -> Unit {
     var expanded by mutableStateOf(false)
         private set
-    var point by mutableStateOf<Offset?>(null)
-        private set
-    fun show(at: Offset?) { point = at; expanded = true }
-    override fun invoke() = show(null)
+    override fun invoke() { expanded = true }
     fun close() { expanded = false }
 }
 
@@ -181,7 +174,7 @@ internal fun TrackActions(s: PlayerState, song: TrackSummary, open: SongMenuTrig
             SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
                 if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
                 { scope.launch { s.favorite(song) } }, checked = liked, trackId = song.id)
-        } else if (s.together?.multi == null && s.track?.id != song.id) {
+        } else if (s.together.multi == null && s.track?.id != song.id) {
             QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
                 contentDescription = "下一首播放《${song.name}》"
             }) {
@@ -302,16 +295,6 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             open()
             true
         } else false
-    }.pointerInput(song.id) {
-        awaitPointerEventScope {
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                    open.show(event.changes.first().position)
-                    event.changes.forEach { it.consume() }
-                }
-            }
-        }
     }) {
         content(open)
         if (open.expanded) {
@@ -355,7 +338,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                 } else {
                     val current = s.track?.id == song.id
                     if (origin == SongMenuOrigin.Radio) {
-                        if (s.repository is studio.iey.data.MoreDiscovery && s.account != null) {
+                        if (s.account != null) {
                             IeyMenuItem(text = { Text("调频") }, leadingIcon = { Symbol(Glyph.Radio) },
                                 trailingIcon = { Text(s.radioMode.label) }, enabled = !s.fmLoading,
                                 onClick = { page = SongMenuPage.Tuning })
@@ -377,7 +360,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                                 s.returnToOrigin(route, song.id)
                             }
                         }
-                    } else if (s.together?.multi == null) {
+                    } else if (s.together.multi == null) {
                         val queued = s.upcoming.any { it.id == song.id }
                         IeyMenuItem(text = { Text("下一首播放") }, enabled = !current,
                             leadingIcon = { PlayNextIcon(LocalContentColor.current) },
@@ -386,7 +369,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                             close(); s.queueSong(song, playNext = false)
                         }
                     }
-                    if (s.together?.multi != null && !song.id.isDeviceSong) MenuAction("加入房间队列", Glyph.Together) {
+                    if (s.together.multi != null && !song.id.isDeviceSong) MenuAction("加入房间队列", Glyph.Together) {
                         close()
                         scope.launch { s.together.recommend(song) }
                     }
@@ -407,11 +390,9 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         MenuAction(if (liked) "取消喜欢" else "喜欢这首歌", Glyph.Heart, filled = liked, count = rememberHearts(s, song.id)) {
                             close(); scope.launch { s.favorite(song) }
                         }
-                        if (s.repository is PlaylistEditor) MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
-                        if (s.repository is studio.iey.data.TrackCollections) {
-                            MenuAction("相似歌曲", Glyph.Discover) { close(); s.open("similar/${song.id}") }
-                        }
-                        if (s.repository is studio.iey.data.MoreDiscovery && s.account != null && s.daily.any { it.id == song.id }) {
+                        MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
+                        MenuAction("相似歌曲", Glyph.Discover) { close(); s.open("similar/${song.id}") }
+                        if (s.account != null && s.daily.any { it.id == song.id }) {
                             MenuAction("日推减少此类推荐", Glyph.Discard) {
                                 close()
                                 scope.launch { s.dislikeDaily(song) }
@@ -442,10 +423,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     }
                 }
             } else {
-                val at = open.point
-                val anchor = if (at == null) Modifier.align(Alignment.BottomEnd).offset(x = (-24).dp)
-                    else Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }
-                Box(anchor.size(1.dp)) {
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = (-24).dp).size(1.dp)) {
                     SongMenuPopup(true, close, navigateUp, target, s.reduced,
                         Modifier.testTag("song-actions"), radius = 18.dp, content = entries)
                 }

@@ -1,8 +1,6 @@
 package studio.iey.feature
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -10,12 +8,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.*
 import studio.iey.data.CatalogEntry
 import studio.iey.data.TrackSummary
@@ -89,11 +84,7 @@ private fun SearchSongMetadata(s: PlayerState, song: TrackSummary) {
 
 @Composable
 private fun SearchMetadataLink(label: String, action: String, tag: String, open: (() -> Unit)?) {
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val modifier = if (open == null) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand)
-    InlineAction(open, modifier.testTag(tag), actionLabel = action, interactions = source) {
-        Label(label, MaterialTheme.typography.bodyMedium.copy(textDecoration = if (hovered) TextDecoration.Underline else null),
-            muted = true, color = if (hovered) MaterialTheme.colorScheme.primary else null)
+    InlineAction(open, Modifier.testTag(tag), actionLabel = action) {
+        Label(label, MaterialTheme.typography.bodyMedium, muted = true)
     }
 }

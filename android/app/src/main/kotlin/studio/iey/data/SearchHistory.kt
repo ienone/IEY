@@ -14,4 +14,11 @@ interface SearchHistoryStore {
     fun save(value: SearchHistory)
 }
 
-internal fun searchHistory(terms: List<String>, query: String?) = studio.iey.bindings.searchHistory(terms, query)
+private val whitespace = Regex("""\p{IsWhite_Space}+""")
+
+private fun searchHistory(terms: List<String>, query: String?): List<String> =
+    (listOfNotNull(query) + terms.take(12))
+        .map { it.replace(whitespace, " ").trim() }
+        .filter { it.length in 1..160 }
+        .distinctBy { it.lowercase() }
+        .take(12)

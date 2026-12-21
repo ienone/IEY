@@ -18,11 +18,6 @@ data class InboxPage(
     val counts: Map<InboxSection, Int> = emptyMap(),
 )
 
-interface PublicProfiles {
-    suspend fun publicProfile(id: ULong): PublicProfile
-    suspend fun profilePlaylists(id: ULong): List<PlaylistSummary>
-}
-
 internal fun String.secureArtwork() = if (startsWith("http://")) "https://" + removePrefix("http://") else this
 data class SongInfo(
     val publishedMs: Long? = null,

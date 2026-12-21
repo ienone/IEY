@@ -42,9 +42,9 @@ import studio.iey.feature.*
 import studio.iey.theme.*
 
 @Composable
-fun IeyApp(s: PlayerState = remember { PlayerState() }, runClock: Boolean = true, playbackHosted: Boolean = false, warmPlayer: Boolean = false) {
+fun IeyApp(s: PlayerState, runClock: Boolean = true, playbackHosted: Boolean = false) {
     PlayerEffects(s, runClock, playbackHosted)
-    PlayerContent(s, warmPlayer)
+    PlayerContent(s)
 }
 
 @Composable
@@ -65,8 +65,7 @@ internal fun PlayerEffects(s: PlayerState, runClock: Boolean = true, playbackHos
 }
 
 @Composable
-internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
-    val warmup = if (warmPlayer) remember(s) { PlayerWarmup() } else null
+internal fun PlayerContent(s: PlayerState) {
     val song = s.track
     val artworkContext = LocalPlatformContext.current
     AppThemes(s) { palette ->
@@ -78,7 +77,6 @@ internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
             LocalSpaciousWindow provides workspace.spacious,
             LocalReducedMotion provides s.reduced,
             LocalMotionClock provides rememberWindowMotionClock(),
-            LocalDemoArtwork provides (s.repository === LocalIeyRepository),
             LocalArtworkPalettes provides remember(s, artworkContext) {
                 ArtworkPaletteCache { loadPaletteCover(artworkContext, it) }
             }
@@ -89,7 +87,7 @@ internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
             else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
             ObserveInbox(s)
             if (s.loginVisible) LoginDialog(s)
-            HoverTransitionLayout(s) {
+            ArtworkTransitionLayout(s) {
                 val shared = this
                 ListeningWorkspace(s, workspace) { docked, panelOpen ->
                     val sheetQueue = workspace.phone
@@ -101,7 +99,7 @@ internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
                     val bars = WindowInsets.safeDrawing.exclude(WindowInsets.ime)
                     val pageInsets = if (maxWidth < 600.dp) bars.only(WindowInsetsSides.Horizontal) else bars
                     BoxWithConstraints(
-                        Modifier.fillMaxSize().then(if (song != null) warmup?.input ?: Modifier else Modifier)
+                        Modifier.fillMaxSize()
                             .imePadding().windowInsetsPadding(pageInsets)
                     ) {
                         val t = IeyDensityTokens.at(maxWidth)
@@ -301,7 +299,6 @@ internal fun PlayerContent(s: PlayerState, warmPlayer: Boolean) {
                                     dock,
                                     transport,
                                     expansionProgress,
-                                    warmup = warmup,
                                     pageBack = stageEvent.transitionState.backEvent?.progress.takeIf { s.phonePage != 0 },
                                     coverPixels = coverPixels,
                                     viewportWidth = stageWidth,
@@ -468,8 +465,8 @@ internal fun interactiveFraction(target: Float, dragged: Float?, settle: Animati
 }
 
 @Composable
-private fun HoverTransitionLayout(s: PlayerState, content: @Composable SharedTransitionScope.() -> Unit) {
-    HoverHost(s) { SharedTransitionLayout(content = content) }
+private fun ArtworkTransitionLayout(s: PlayerState, content: @Composable SharedTransitionScope.() -> Unit) {
+    ArtworkSamplingHost(s) { SharedTransitionLayout(content = content) }
 }
 
 @Composable
@@ -623,9 +620,8 @@ private fun RailPlaylist(list: PlaylistSummary, selected: Boolean, progress: Flo
             .alpha(progress * 2f - 1f)
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) selectionSurface(cs.surfaceContainerLow, cs.primary) else Color.Transparent)
-            .artHover(list.sleeve)
-            .selectable(selected, interactionSource = rememberWithoutHoverIndication(
-                remember { androidx.compose.foundation.interaction.MutableInteractionSource() }),
+            .sampleOnTap(list.sleeve)
+            .selectable(selected, interactionSource = null,
                 indication = artRipple(list.sleeve), role = Role.Tab, onClick = open)
             .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 5.dp),

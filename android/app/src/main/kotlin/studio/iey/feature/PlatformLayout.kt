@@ -45,8 +45,6 @@ internal fun ContentList(
         }, content = content)
 }
 
-internal fun thresholdStateOf(test: () -> Boolean) = computedStateOf(calculation = test)
-
 private val chipLayout = FlexBoxConfig { wrap(FlexWrap.Wrap); columnGap(8.dp) }
 
 @Composable
@@ -70,13 +68,6 @@ private val perLine = LineHeightStyle(LineHeightStyle.Alignment.Proportional, Li
 internal fun TextStyle.multilingual() = copy(lineHeightStyle = perLine)
 
 internal val overlayDialog = DialogProperties(usePlatformDefaultWidth = false, blurBehindRadius = 12.dp)
-
-@Composable
-internal fun SnapshotVisibility(
-    visible: Boolean, modifier: Modifier, enter: EnterTransition, exit: ExitTransition, content: @Composable () -> Unit,
-) {
-    CapturedAnimatedVisibility(visible, modifier, enter = enter, exit = exit, content = content)
-}
 
 @Composable
 internal fun EmoticonGrid(item: @Composable (String, String) -> Unit) {

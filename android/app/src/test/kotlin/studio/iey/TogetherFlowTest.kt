@@ -102,7 +102,7 @@ class TogetherFlowTest {
         val gate = CompletableDeferred<Unit>()
         val called = mutableListOf<String>()
         val snapshot = status("R", beat(song(songs.first().id, "now", 11u)))
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
+        val repo = object : TestCatalog(), TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
             override suspend fun roomRequest(owner: ULong, action: Multi) = when (action) {
                 Multi.Status -> MultiReply.Status(snapshot)
                 is Multi.Beat -> MultiReply.Beat(snapshot.play)
@@ -172,7 +172,7 @@ class TogetherFlowTest {
         val invite = RoomInvitation("abc_1700000000000", 8_000_000_001uL, multi = true)
         val joins = mutableListOf<Multi.Join>()
         val rooms = Rooms(LocalIeyRepository.dailySongs())
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
+        val repo = object : TestCatalog(), TogetherRepository by rooms, CompanionRepository by emptyCompanion {
             override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
                 joins += assertIs<Multi.Join>(action)
                 return when (joins.size) {
@@ -213,7 +213,7 @@ class TogetherFlowTest {
         fun snapshot(track: TrackSummary, entry: Int) = status("solo",
             beat(song(track.id, entry.toString())).copy(position = 100u, version = entry.toString(), force = true)
         ).copy(count = 1u)
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
+        val repo = object : TestCatalog(), TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
             override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply =
                 when (action) {
                     is Multi.Create, Multi.Status -> MultiReply.Status(snapshot(first, 1))
@@ -262,7 +262,7 @@ class TogetherFlowTest {
             fun reply(key: String, online: Int?) = status("solo",
                 beat(song(song.id, key)).copy(position = 30000u, duration = 180000u)
             ).copy(count = online?.toULong())
-            val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
+            val repo = object : TestCatalog(), TogetherRepository by Rooms(songs), CompanionRepository by emptyCompanion {
                 override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply =
                     when (action) {
                         is Multi.Create -> MultiReply.Status(reply("A", 1))
@@ -312,7 +312,7 @@ class TogetherFlowTest {
             .copy(chat = "900", members = listOf(Contact(8u, "我", null)))
         var joined = false
         val calls = mutableListOf<Multi>()
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
+        val repo = object : TestCatalog(), TogetherRepository by rooms, CompanionRepository by emptyCompanion {
             override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
                 calls += action
                 return when (action) {
@@ -418,7 +418,7 @@ class TogetherFlowTest {
             override fun setVolume(volume: Float) {}
             override suspend fun synchronize(player: PlayerState) {}
         }
-        val state = PlayerState(audio = audio, sessionStore = store).apply { autoResume = false }
+        val state = PlayerState(repository = LocalIeyRepository, audio = audio, sessionStore = store).apply { autoResume = false }
         val observer = launch { state.observePlaybackSession() }
         try {
             yield()
@@ -438,7 +438,7 @@ class TogetherFlowTest {
     fun pairSkipDoesNotPublishThePreviousPlayheadToAnInlineReceiver() = runBlocking<Unit> {
         val songs = LocalIeyRepository.dailySongs()
         val rooms = Rooms(songs)
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms {
+        val repo = object : TestCatalog(), TogetherRepository by rooms, CompanionRepository by emptyCompanion {
         }
         val audio = object : RequestedAudioController() {
             override fun setVolume(volume: Float) = Unit
@@ -469,7 +469,7 @@ class TogetherFlowTest {
         val tracks = LocalIeyRepository.dailySongs()
         val rooms = Rooms(tracks)
         val calls = mutableListOf<String>()
-        val repo = object : IeyRepository by LocalIeyRepository, TogetherRepository by rooms, CompanionRepository by emptyCompanion {
+        val repo = object : TestCatalog(), TogetherRepository by rooms, CompanionRepository by emptyCompanion {
             override suspend fun roomRequest(owner: ULong, action: Multi): MultiReply {
                 if (action == Multi.PairAccess) {
                     calls += "pairAccess"

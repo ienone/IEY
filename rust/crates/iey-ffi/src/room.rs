@@ -1,4 +1,4 @@
-use crate::{Alignment, Heartbeat, Invitation, PairEnvelope, PairLine, RoomSample};
+use crate::{Heartbeat, Invitation, PairEnvelope, PairLine};
 use iey_core::room;
 #[uniffi::export]
 pub fn invitation_link(invite: Invitation) -> String {
@@ -15,14 +15,6 @@ pub fn heartbeat(interval: i64, remaining: Option<i64>, awaiting: bool, retries:
 #[uniffi::export]
 pub fn participant_slots(ids: Vec<u64>, self_slot: u32, count: i32, reported: bool) -> Vec<u32> {
     room::participant_slots(ids, self_slot, count, reported)
-}
-#[uniffi::export]
-pub fn alignment(sample: RoomSample) -> Alignment {
-    sample.alignment()
-}
-#[uniffi::export]
-pub fn accept_command(seq: u64, last: u64, sender: u64, me: u64, has_input: bool) -> bool {
-    room::accept_command(seq, last, sender, me, has_input)
 }
 #[uniffi::export]
 pub fn solo_skip(

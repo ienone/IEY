@@ -18,16 +18,14 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
     }
     launch {
         snapshotFlow { Triple(history, listenerOwner, history.retry) }.collectLatest { (local, owner, _) ->
-            if (owner != null) local.observe(owner) { notice = PlayerNotice(it) }
+            local.observe(owner) { notice = PlayerNotice(it) }
         }
     }
-    (repository as? studio.iey.data.ListeningServices)?.let { api ->
-        launch {
-            for (report in reports) {
-                if (syncListens && account?.id == report.owner) {
-                    request({ api.reportListen(report.owner, report.song, report.source, report.seconds) }, {},
-                        { if (account?.id == report.owner) notice = PlayerNotice("听歌记录同步失败") })
-                }
+    launch {
+        for (report in reports) {
+            if (syncListens && account?.id == report.owner) {
+                request({ repository.reportListen(report.owner, report.song, report.source, report.seconds) }, {},
+                    { if (account?.id == report.owner) notice = PlayerNotice("听歌记录同步失败") })
             }
         }
     }
@@ -67,7 +65,7 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
             }
         }
     }
-    together?.let { session ->
+    together.let { session ->
         launch { snapshotFlow { session.matching }.collectLatest { if (it) session.awaitMatch() } }
         launch { snapshotFlow { account?.id to session.room?.id }.collectLatest { session.follow() } }
     }
@@ -80,7 +78,7 @@ internal suspend fun PlayerState.followPlayback(runClock: Boolean = true): Unit 
         launch {
             snapshotFlow {
                 val remaining = (track?.durationMs ?: 0L) - positionMs
-                if (playing && together?.multi == null && remaining in 1..30_000 && playbackMode != studio.iey.data.PlaybackMode.RepeatTrack &&
+                if (playing && together.multi == null && remaining in 1..30_000 && playbackMode != studio.iey.data.PlaybackMode.RepeatTrack &&
                     sleepTimer !is SleepTimer.AfterSong) nextInQueue.firstOrNull()?.id else null
             }.collectLatest { id -> if (id != null) prepareNext(id) }
         }

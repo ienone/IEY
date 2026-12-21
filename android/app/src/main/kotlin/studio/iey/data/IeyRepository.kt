@@ -1,8 +1,5 @@
 package studio.iey.data
 
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -36,17 +33,6 @@ data class PlaylistAddition(val alreadyPresent: Boolean, val trackCount: Long)
 
 enum class TrackEdit(val wire: String) { Add("add"), Remove("del"), Reorder("order") }
 
-interface PlaylistManagement {
-    suspend fun editInfo(owner: ULong, id: ULong, name: String, description: String)
-    suspend fun deleteList(owner: ULong, id: ULong)
-    suspend fun editTracks(owner: ULong, id: ULong, edit: TrackEdit, songs: List<ULong>)
-}
-
-interface PlaylistEditor {
-    suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
-    suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean, draftId: String): PlaylistSummary
-}
-
 data class PlaylistDetail(
     val summary: PlaylistSummary,
     val coverUrl: String?,
@@ -58,17 +44,13 @@ data class PlaylistDetail(
     val trackIds: List<ULong>? = null,
 )
 
-interface PlaylistSongReader {
-    suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary>
-}
-
 // Continue in the order returned by the first page. Re-reading the playlist for
 // each offset can skip or duplicate songs if the upstream order changes mid-scroll.
 internal suspend fun IeyRepository.playlistPage(
     id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int, loaded: List<TrackSummary> = emptyList(),
 ): PlaylistDetail {
     val ids = snapshot?.trackIds
-    if (this !is PlaylistSongReader || ids == null || snapshot.summary.id != id || ids.size != snapshot.totalTracks) {
+    if (ids == null || snapshot.summary.id != id || ids.size != snapshot.totalTracks) {
         return playlistDetail(id, offset, limit)
     }
     val start = offset.coerceIn(0, ids.size)
@@ -145,8 +127,6 @@ data class StreamResolution(
     val format: StreamFormat = StreamFormat(),
 )
 
-data class SearchResult(val tracks: List<TrackSummary>, val playlists: List<PlaylistSummary>)
-
 data class CatalogEntry(
     val id: ULong,
     val name: String,
@@ -164,29 +144,6 @@ enum class SavedMedia(val label: String, val route: String, val facet: Int) {
 data class CatalogSlice<T>(val items: List<T>, val more: Boolean, val total: Int? = null)
 
 data class DailySelection(val tracks: List<TrackSummary>, val reasons: Map<ULong, String> = emptyMap())
-
-interface RecommendationArchive {
-    // Guests have no personal edition and share the discovery feed.
-    suspend fun todaySelection(): DailySelection?
-    suspend fun recommendationDates(): List<kotlinx.datetime.LocalDate>
-    suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection
-}
-
-enum class ReleaseRegion(val label: String, val areaId: UInt?) {
-    Recommended("推荐", null), All("全部", 0u), Chinese("华语", 7u), Western("欧美", 96u), Japan("日本", 8u), Korea("韩国", 16u)
-}
-
-data class NewRelease(val song: TrackSummary, val albumDate: kotlinx.datetime.LocalDate? = null)
-
-interface NewReleaseRepository {
-    suspend fun newReleases(region: ReleaseRegion): List<NewRelease>
-}
-
-interface SavedCatalogRepository {
-    suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
-    suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean
-    suspend fun setCatalogSaved(owner: ULong, kind: SavedMedia, id: ULong, saved: Boolean)
-}
 
 data class CatalogDetail(
     val entry: CatalogEntry,
@@ -210,10 +167,6 @@ data class RecentPlay(
 )
 
 data class ListeningRank(val track: TrackSummary, val plays: Long)
-
-interface ListeningRankRepository {
-    suspend fun allTimeRanking(): List<ListeningRank>
-}
 
 data class PlayStats(val secondsByDay: List<Long>, val ranking: List<ListeningRank> = emptyList()) {
     init {
@@ -239,37 +192,77 @@ enum class RadioMode(val label: String) {
     DEFAULT("默认"), FAMILIAR("熟悉"), EXPLORE("探索"), EXERCISE("运动"), FOCUS("专注"), NIGHT_EMO("深夜")
 }
 
-interface MoreDiscovery {
+data class CloudContents(val tracks: List<TrackSummary>, val used: ULong?, val capacity: ULong?)
+
+interface IeyRepository : TogetherRepository, CompanionRepository {
+    val defaultQuality: Quality
+        get() = Quality.Standard
+
+    suspend fun editInfo(owner: ULong, id: ULong, name: String, description: String)
+    suspend fun deleteList(owner: ULong, id: ULong)
+    suspend fun editTracks(owner: ULong, id: ULong, edit: TrackEdit, songs: List<ULong>)
+
+    suspend fun addPlaylistSong(owner: ULong, playlist: ULong, song: ULong): PlaylistAddition
+    suspend fun createPlaylist(owner: ULong, name: String, privateList: Boolean, draftId: String): PlaylistSummary
+
+    suspend fun playlistSongs(ids: List<ULong>): List<TrackSummary>
+
+    // Guests have no personal edition and share the discovery feed.
+    suspend fun todaySelection(): DailySelection?
+    suspend fun recommendationDates(): List<kotlinx.datetime.LocalDate>
+    suspend fun pastSelection(date: kotlinx.datetime.LocalDate): DailySelection
+
+    suspend fun savedCatalog(kind: SavedMedia, offset: Int, limit: Int): CatalogSlice<CatalogEntry>
+    suspend fun catalogSaved(kind: SavedMedia, id: ULong): Boolean
+    suspend fun setCatalogSaved(owner: ULong, kind: SavedMedia, id: ULong, saved: Boolean)
+
+    suspend fun allTimeRanking(): List<ListeningRank>
+
     suspend fun lyricSearch(query: String, offset: Int, limit: Int): List<TrackSummary>
     suspend fun radioMode(owner: ULong, mode: RadioMode): List<TrackSummary>
     suspend fun dislikeDaily(owner: ULong, song: ULong)
-}
 
-interface ListeningServices {
     suspend fun reportListen(owner: ULong, song: ULong, source: ULong?, seconds: UInt)
     suspend fun heartTracks(owner: ULong, playlist: ULong, song: ULong): List<TrackSummary>
     suspend fun cloudLyrics(owner: ULong, song: ULong): LyricDocument
-}
 
-data class CloudContents(val tracks: List<TrackSummary>, val used: ULong?, val capacity: ULong?)
-
-interface TrackCollections {
     suspend fun trackDetail(song: ULong): TrackSummary
     suspend fun cloudTracks(owner: ULong): CloudContents
     suspend fun deleteCloudSong(owner: ULong, song: ULong)
     suspend fun matchCloudSong(owner: ULong, song: ULong, target: ULong)
     suspend fun similarTracks(song: ULong): List<TrackSummary>
-}
 
-interface IeyRepository {
-    val defaultQuality: Quality
-        get() = Quality.Standard
+    suspend fun publicProfile(id: ULong): PublicProfile
+    suspend fun profilePlaylists(id: ULong): List<PlaylistSummary>
+
+    suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String)
+
+    suspend fun searchTerms(query: String): List<String>
+
+    suspend fun startQrLogin(): LoginQrCode
+
+    suspend fun pollQrLogin(): LoginStatus
+
+    suspend fun signOut()
+
+    suspend fun dialingRegions(): List<DialingRegion>
+
+    suspend fun sendLoginCode(phone: String, country: String)
+
+    suspend fun loginPhoneCode(phone: String, country: String, code: String): LoginStatus.Authorized
+
+    suspend fun loginPhonePassword(
+        phone: String,
+        country: String,
+        password: String,
+    ): LoginStatus.Authorized
+
+    suspend fun loginEmail(email: String, password: String): LoginStatus.Authorized
 
     suspend fun personalizedPlaylists(limit: Int = 12): List<PlaylistSummary>
     suspend fun playlistCategories(): List<PlaylistTag>
     suspend fun browsePlaylists(category: String, featured: Boolean, offset: Int, before: ULong, limit: Int): PlaylistBatch
 
-    suspend fun dailySongs(): List<TrackSummary>
 
     suspend fun newSongs(): List<TrackSummary>
 
@@ -280,10 +273,6 @@ interface IeyRepository {
     suspend fun chartCatalog(): List<PlaylistSummary>
 
     suspend fun chartTracks(id: ULong): List<TrackSummary> = playlistDetail(id, 0, 3).tracks
-
-    suspend fun toplists(): List<ChartPreview> = coroutineScope {
-        chartCatalog().map { async { ChartPreview(it, chartTracks(it.id)) } }.awaitAll()
-    }
 
     suspend fun recentSongs(): List<TrackSummary>
 
@@ -316,13 +305,6 @@ interface IeyRepository {
 
     suspend fun albumDetail(id: ULong): CatalogDetail
 
-    suspend fun search(keywords: String, offset: Int = 0, limit: Int = 32): SearchResult =
-        coroutineScope {
-            val tracks = async { searchTracks(keywords, offset, limit) }
-            val playlists = searchPlaylists(keywords, offset, limit)
-            SearchResult(tracks.await(), playlists)
-        }
-
     suspend fun playlistDetail(id: ULong, offset: Int = 0, limit: Int = 50): PlaylistDetail
 
     suspend fun songHearts(id: ULong): Long? = null
@@ -336,7 +318,7 @@ interface IeyRepository {
 
     suspend fun lyrics(id: ULong): LyricDocument
 
-    suspend fun songQualities(id: ULong): Set<Quality>? = null
+    suspend fun songQualities(id: ULong): Set<Quality>
     suspend fun prepareStream(id: ULong, quality: Quality) {}
     suspend fun playbackStream(id: ULong, quality: Quality) = streamInfo(id, quality)
     suspend fun streamInfo(id: ULong, quality: Quality = defaultQuality): StreamResolution

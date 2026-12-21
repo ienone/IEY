@@ -1,6 +1,7 @@
 import 'catalog.dart';
 import 'native.dart';
 
+typedef SongStats = ({int count, int? firstAt, int heardMs, int? at});
 typedef PlayHistory = ({List<Track> songs, Map<int, DateTime> days});
 
 /// A per-listener view of the persisted rows. Only the most recent entries
@@ -90,16 +91,15 @@ class ListeningHistory {
     final id = song.historyId!;
     final previous = stats(id);
     final key = selection == null ? null : (id, selection);
-    final updated = recordStats(
-      at,
-      previous,
-      resumed: key != null && key == _lastSelection,
-    );
+    final resumed = key != null && key == _lastSelection;
+    final count = previous?.count ?? 0;
     final entry = <String, dynamic>{
       if (song.deviceId != null) 'deviceId': id else ...song.toJson(),
       'at': at,
-      'firstAt': updated.firstAt,
-      'count': updated.count,
+      'firstAt': previous?.firstAt ?? previous?.at ?? at,
+      'count': resumed && previous != null
+          ? count
+          : (count + 1).clamp(1, 0x7fffffff),
       'heardMs': previous?.heardMs ?? 0,
     };
     final rows = [entry, ..._recent];

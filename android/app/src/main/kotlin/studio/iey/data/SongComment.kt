@@ -13,14 +13,6 @@ data class SongComment(
     val liked: Boolean = false,
 )
 
-interface CommentEditor {
-    suspend fun changeComment(owner: ULong, song: ULong, comment: ULong?, action: String, content: String)
-}
-
-interface SearchSuggestions {
-    suspend fun searchTerms(query: String): List<String>
-}
-
 data class CommentPage(
     val comments: List<SongComment>,
     val total: Long,

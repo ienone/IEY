@@ -39,7 +39,7 @@ import studio.iey.theme.LocalVisualActivity
 
 @Composable
 internal fun ObserveInbox(s: PlayerState) {
-    val source = s.repository as? CompanionRepository ?: return
+    val source = s.repository
     val owner = s.account?.id ?: return
     val inbox = s.inbox
     LaunchedEffect(owner, inbox) {
@@ -101,7 +101,7 @@ internal fun Composer(value: String, change: (String) -> Unit, busy: Boolean, li
     val field = if (editing.text == value) editing else TextFieldValue(value, TextRange(value.length))
     val density = LocalDensity.current
     val ime = WindowInsets.ime
-    val typing by remember(ime, density) { thresholdStateOf { ime.getBottom(density) > 0 } }
+    val typing by remember(ime, density) { computedStateOf { ime.getBottom(density) > 0 } }
     val event = rememberNavigationEventState(NavigationEventInfo.None)
     NavigationBackHandler(event, isBackEnabled = expanded, onBackCompleted = { expanded = false })
     // This panel lives below the field in the same window. A popup takes IME focus on Android.
@@ -191,7 +191,7 @@ private fun MessageBody(s: PlayerState, letter: Letter, mine: Boolean) {
     val music = remember(link) { sharedMusic(link) }
     val cs = MaterialTheme.colorScheme
     val card = letter.shared
-    if ((invite != null && s.together != null) || music != null) {
+    if (invite != null || music != null) {
         val kind = music?.kind?.label ?: "一起听"
         val title = card?.title?.takeIf(String::isNotBlank)
             ?: if (invite != null) "邀请你一起听" else "查看$kind"
@@ -204,7 +204,7 @@ private fun MessageBody(s: PlayerState, letter: Letter, mine: Boolean) {
             null -> Glyph.Together
         }
         Surface(onClick = {
-            if (invite != null && s.together != null) {
+            if (invite != null) {
                 s.together.invitation = invite
                 s.together.open()
             } else if (music != null) s.openFromListening(music.route, docked)
@@ -255,7 +255,7 @@ internal fun InboxHeader(s: PlayerState, peer: Correspondent?, docked: Boolean) 
 
 @Composable
 internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
-    val api = s.repository as? CompanionRepository ?: return
+    val api = s.repository
     val owner = s.account?.id ?: return
     val inbox = s.inbox
     if (!inbox.ready) return
@@ -383,7 +383,6 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
                 Label("暂无${tab.label}", MaterialTheme.typography.titleMedium)
             }
         }
-        val wheelAxis = remember(page) { RowWheelAxis() }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (contacts) 2.dp else 8.dp)) {
             itemsIndexed(letters, key = { i, item -> if (contacts) item.sender?.id?.toString() ?: "other/$i" else i }) { i, letter ->
                 val person = letter.sender
@@ -392,7 +391,7 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
                 val cs = MaterialTheme.colorScheme
                 val row = if (contacts) remember { ListRowBounds() } else null
                 val motion = if (contacts && !s.reduced) Modifier.animateItem() else Modifier
-                RowSwipe(wheelAxis, contacts && person != null, shape, s.reduced,
+                RowSwipe(contacts && person != null, shape, s.reduced,
                     towardStart = SwipeAction.Hide, towardEnd = SwipeAction.Read.takeIf { unread > 0 },
                     modifier = motion.then(row?.modifier ?: Modifier), onAction = { action ->
                         if (person != null) inbox.readContact(person.id, letter.time, hide = action == SwipeAction.Hide)

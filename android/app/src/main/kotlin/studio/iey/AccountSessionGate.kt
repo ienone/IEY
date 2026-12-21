@@ -21,11 +21,9 @@ import studio.iey.theme.IeyTheme
 
 internal class SessionStorageFailure(cause: Exception) : Exception(cause)
 
-internal class SessionUnlockRequired(cause: Exception) : Exception(cause)
-
-private enum class StartupAction { Restore, Unlock, Browse, Login }
+private enum class StartupAction { Restore, Browse, Login }
 private enum class StartupFailure(val title: String) {
-    Locked("需要授权才能恢复已保存的账号"), Expired("登录状态已过期"), Storage("无法读取已保存的账号"), Service("暂时无法恢复网易云账号"),
+    Expired("登录状态已过期"), Storage("无法读取已保存的账号"), Service("暂时无法恢复网易云账号"),
 }
 
 @Composable
@@ -34,14 +32,13 @@ internal fun AccountSessionGate(
     loginRequested: Boolean,
     restore: suspend () -> Listener?,
     discardInMemory: suspend () -> Unit,
-    unlock: suspend () -> Listener? = restore,
     content: @Composable () -> Unit,
 ) {
     if (state.sessionChecked) {
         content()
         return
     }
-    val session = remember(state) { AccountRestoration(state, loginRequested, restore, discardInMemory, unlock) }
+    val session = remember(state) { AccountRestoration(state, loginRequested, restore, discardInMemory) }
     LaunchedEffect(session) { session.run() }
     session.Content(content)
 }
@@ -51,7 +48,6 @@ internal class AccountRestoration(
     private val loginRequested: Boolean,
     private val restore: suspend () -> Listener?,
     private val discardInMemory: suspend () -> Unit,
-    private val unlock: suspend () -> Listener?,
 ) {
     private val actions = Channel<StartupAction>(Channel.CONFLATED).apply { trySend(StartupAction.Restore) }
     private var failure by mutableStateOf<StartupFailure?>(null)
@@ -60,8 +56,8 @@ internal class AccountRestoration(
         actions.consumeAsFlow().collectLatest { action ->
             failure = null
             try {
-                if (action == StartupAction.Restore || action == StartupAction.Unlock) {
-                    val listener = if (action == StartupAction.Unlock) unlock() else restore()
+                if (action == StartupAction.Restore) {
+                    val listener = restore()
                     if (listener != null) state.signedIn(listener) else if (loginRequested) state.requestLogin()
                 } else {
                     // collectLatest has joined the cancelled verification. Invalidate its Rust epoch
@@ -76,7 +72,6 @@ internal class AccountRestoration(
             } catch (error: Exception) {
                 failure = when (error) {
                     is BridgeException.InvalidCredentials, is BridgeException.LoginRequired -> StartupFailure.Expired
-                    is SessionUnlockRequired -> StartupFailure.Locked
                     is SessionStorageFailure -> StartupFailure.Storage
                     else -> StartupFailure.Service
                 }
@@ -106,7 +101,6 @@ internal class AccountRestoration(
                             if (problem != null) {
                                 val (action, label) = when (problem) {
                                     StartupFailure.Expired -> StartupAction.Login to "重新登录"
-                                    StartupFailure.Locked -> StartupAction.Unlock to "授权恢复"
                                     else -> StartupAction.Restore to "重试"
                                 }
                                 Button(onClick = { actions.trySend(action) }) { Text(label) }

@@ -47,7 +47,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     var allTime by rememberSaveable(s.nickname) { mutableStateOf(false) }
     RestoreSource { allTime = it == "stats/all" }
     val guest = s.isGuest
-    val periods = !guest && s.repository is ListeningRankRepository
+    val periods = !guest
     val lifetime = periods && allTime
     LaunchedEffect(s, lifetime, s.date, s.nickname, s.feedVersion(Feed.AllTimeRanking)) { if (lifetime) s.loadAllTimeRanking() }
     val ranks = if (lifetime) s.allTimeRanking.orEmpty() else s.weeklyRanking

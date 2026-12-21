@@ -163,10 +163,19 @@ class Preferences extends ChangeNotifier {
     final List values => values.whereType<String>().toList(),
     _ => const [],
   };
+  static final _whitespace = RegExp(r'\p{White_Space}+', unicode: true);
+
   void remember(String term) {
-    if (get('storeSearch') != false) {
-      save('terms', searchHistory(terms, term));
+    if (get('storeSearch') == false) return;
+    final seen = <String>{};
+    final recent = <String>[];
+    for (final raw in [term, ...terms.take(12)]) {
+      final value = raw.replaceAll(_whitespace, ' ').trim();
+      if (value.isEmpty || value.length > 160) continue;
+      if (seen.add(value.toLowerCase())) recent.add(value);
+      if (recent.length == 12) break;
     }
+    save('terms', recent);
   }
 
   List<int> get pins => switch (own('pins')) {

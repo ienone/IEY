@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.data.IeyRepository
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,13 +16,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import studio.iey.data.AccountLoginRepository
 import studio.iey.data.DialingRegion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DialingRegionPicker(
-    repository: AccountLoginRepository,
+    repository: IeyRepository,
     selected: DialingRegion,
     enabled: Boolean,
     onSelect: (DialingRegion) -> Unit,

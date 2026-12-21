@@ -24,7 +24,7 @@ internal fun storageLabel(bytes: ULong): String {
 
 @Composable
 internal fun CloudTools(s: PlayerState, cloud: CloudContents, refresh: () -> Unit) {
-    val api = s.repository as? TrackCollections ?: return
+    val api = s.repository
     val owner = s.account?.id ?: return
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

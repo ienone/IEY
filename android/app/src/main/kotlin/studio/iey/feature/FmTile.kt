@@ -133,7 +133,7 @@ private fun FmTrackActions(
     colors: ColorScheme,
 ) {
     val liked = s.isLiked(song.id)
-    if (s.repository is studio.iey.data.MoreDiscovery && s.account != null) {
+    if (s.account != null) {
         var choosing by remember { mutableStateOf(false) }
         Box {
             FmAction(Glyph.More, "调频", "调频　${s.radioMode.label}", colors, enabled = !s.fmLoading) {
@@ -200,7 +200,7 @@ private fun FmAction(
 @Composable
 private fun FmCover(sleeve: Sleeve, size: Dp, sampled: (AmbientPalette) -> Unit) {
     Artwork(sleeve, Modifier.size(size).testTag("fm-cover"), radius = size * .20f,
-        decodePixels = if (size > 48.dp) 256 else 96, sampleFallback = false, onPalette = sampled)
+        decodePixels = if (size > 48.dp) 256 else 96, onPalette = sampled)
 }
 
 @Composable

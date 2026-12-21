@@ -123,7 +123,7 @@ internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: Laz
             }
             DetailBack(s)
             dock.Slot { modifier -> if (sleeve != null) Artwork(sleeve, modifier, radius = 18.dp,
-                decodePixels = 640, sampleFallback = false) }
+                decodePixels = 640) }
             val reveal = ((p - .22f) / .68f).ease()
             if (reveal == 0f) Spacer(Modifier.weight(1f))
             else Column(Modifier.weight(1f).padding(start = dock.titleInset()).arrive(reveal)) {

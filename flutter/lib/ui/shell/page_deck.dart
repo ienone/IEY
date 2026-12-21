@@ -174,35 +174,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
     Color surface, {
     required bool exiting,
   }) {
-    final underDock = const {
-      'home',
-      'mine',
-      'settings',
-      'daily',
-      'dates',
-      'past',
-      'discovery',
-      'discover',
-      'recommended',
-      'search',
-      ...ArtworkPageSurface.pages,
-      'new',
-      'recent',
-      'userplaylists',
-      'artists',
-      'albums',
-      'cloud',
-      'listener',
-      'record',
-      'single',
-      'similar',
-      'releases',
-      'smart',
-      'local',
-      'local_history',
-      'likes',
-    }.contains(page.visit.page.kind);
-    final inset = underDock ? page.inset : 0.0;
+    final inset = page.visit.page.kind == 'queue' ? 0.0 : page.inset;
     return AnimatedBuilder(
       key: ObjectKey(page.visit),
       animation: clock,

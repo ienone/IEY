@@ -5,7 +5,6 @@ mod bridge;
 mod checkpoint;
 mod device;
 mod error;
-mod history;
 mod library;
 mod local_lyrics;
 mod multi;
@@ -78,8 +77,9 @@ enum Request {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum SyncRequest {
-    History {
-        action: history::Action,
+    RecentOrder {
+        ids: Vec<u64>,
+        times: Vec<i64>,
     },
     RoomState {
         session: u64,
@@ -95,10 +95,6 @@ enum SyncRequest {
         session: i64,
         action: timeline::Action,
     },
-    Page {
-        key: Option<u64>,
-        ids: Option<Vec<u64>>,
-    },
 }
 
 fn player() -> Result<&'static DesktopAudioEngine, BridgeError> {
@@ -107,31 +103,10 @@ fn player() -> Result<&'static DesktopAudioEngine, BridgeError> {
     })
 }
 
-// CatalogPage requests send only the new IDs, never the preceding result set.
-fn page_accept(key: Option<u64>, ids: Option<Vec<u64>>) -> JsonResult {
-    use std::collections::HashMap;
-    use std::sync::{
-        atomic::{AtomicU64, Ordering},
-        Mutex,
-    };
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    static PAGES: LazyLock<Mutex<HashMap<u64, iey_core::PageIndex>>> =
-        LazyLock::new(Default::default);
-    let mut pages = PAGES.lock().map_err(|_| "分页状态不可用")?;
-    let key = key.unwrap_or_else(|| NEXT.fetch_add(1, Ordering::Relaxed));
-    if let Some(ids) = ids {
-        let indices = pages.entry(key).or_default().accept(ids);
-        Ok(json!({"key":key,"indices":indices}))
-    } else {
-        pages.remove(&key);
-        Ok(Value::Null)
-    }
-}
-
 fn dispatch_sync(request: SyncRequest) -> Result<Value, BridgeError> {
     use SyncRequest::*;
     let result: JsonResult = match request {
-        History { action } => Ok(history::execute(action)),
+        RecentOrder { ids, times } => Ok(json!(iey_core::history::recent_order(&ids, &times))),
         RoomState { session, action } => room_state::execute(session, action),
         Invitation { raw } => Ok(iey_core::room::Invitation::parse(&raw)
             .map(|v| {
@@ -143,7 +118,6 @@ fn dispatch_sync(request: SyncRequest) -> Result<Value, BridgeError> {
             .unwrap_or(Value::Null)),
         Receipts { snapshot } => Ok(receipts::apply(snapshot)),
         Timeline { session, action } => timeline::execute(session, action),
-        Page { key, ids } => page_accept(key, ids),
     };
     result.map_err(BridgeError::from)
 }

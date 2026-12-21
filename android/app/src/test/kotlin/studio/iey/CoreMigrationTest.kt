@@ -17,6 +17,24 @@ import studio.iey.navigation.*
 
 class CoreMigrationTest {
     @Test
+    fun pageIdsAreDistinctWithinAndAcrossBatches() {
+        val rows = DistinctRows<ULong> { it }
+        assertTrue(rows.append(listOf(2uL, 2uL, 7uL)))
+        val first = rows.items
+        assertTrue(rows.append(listOf(7uL, 9uL)))
+        assertFalse(rows.append(listOf(7uL, 9uL)))
+        assertEquals(listOf(2uL, 7uL), first)
+        assertEquals(listOf(2uL, 7uL, 9uL), rows.items)
+    }
+
+    @Test
+    fun searchTermsNormalizeWhitespaceAndPromoteWithoutDuplicates() {
+        val terms = SearchHistory.restore(true, "Artist\n B \t C \n" + "🎤".repeat(81))
+        assertEquals(listOf("artist", "B C"), terms.adding(" artist  ").terms)
+        assertEquals(12, (1..15).fold(terms) { history, n -> history.adding("$n") }.terms.size)
+    }
+
+    @Test
     fun checkpointsAndHistoryWorkInBothDirections() = runBlocking<Unit> {
         val dir = Files.createTempDirectory("iey-session")
         try {
@@ -62,7 +80,7 @@ class CoreMigrationTest {
             val files = FilePlaybackSessions(dir.toOkioPath())
             val song = TrackSummary(4u, "A", emptyList(), "", 5000)
             val saved = PlaybackSession(SavedQueue(listOf(song, song.copy(id = 8u), song)), Playhead(4u, 500, 2))
-            files.save("local", saved)
+            files.save("guest", saved)
             val restored = CompletableDeferred<Playhead>()
             val store = object : PlaybackSessionStore by files {
                 override suspend fun save(owner: String, value: PlaybackSession) {
@@ -70,7 +88,7 @@ class CoreMigrationTest {
                     restored.complete(value.head)
                 }
             }
-            val player = PlayerState(sessionStore = store)
+            val player = PlayerState(repository = LocalIeyRepository, sessionStore = store)
             val observer = launch { player.observePlaybackSession() }
             try {
                 assertEquals(saved.head, withTimeout(5_000) { restored.await() })
@@ -82,7 +100,7 @@ class CoreMigrationTest {
             player.skip(1)
             player.seekMs(850)
             player.savePlaybackOnExit()
-            assertEquals(Playhead(4u, 850, 0), files.read("local")?.head)
+            assertEquals(Playhead(4u, 850, 0), files.read("guest")?.head)
         } finally { dir.toFile().deleteRecursively() }
     }
 
@@ -112,7 +130,7 @@ class CoreMigrationTest {
     @Test
     fun skipObeysModeAtBothEdges() = runBlocking {
         val songs = LocalIeyRepository.dailySongs().take(3)
-        val player = PlayerState()
+        val player = PlayerState(repository = LocalIeyRepository)
         player.play(songs.first(), songs)
         player.changePlaybackMode(PlaybackMode.ListLoop)
         player.skip(-1)

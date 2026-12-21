@@ -40,15 +40,3 @@ pub fn radio_candidates(
 ) -> Vec<u32> {
     playback::radio_candidates(batch, discarded, current, played, fallback)
 }
-
-use crate::{Command, Intent, RequestPlan};
-#[uniffi::export]
-pub fn dispatch(
-    old: Option<Intent>,
-    command: Command,
-    song: u64,
-    seek_ms: Option<i64>,
-    room_playing: bool,
-) -> RequestPlan {
-    iey_core::intent::dispatch(old, command, song, seek_ms, room_playing)
-}
