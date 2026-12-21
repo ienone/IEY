@@ -9,11 +9,13 @@ import 'package:iey_flutter/main.dart';
 import 'package:iey_flutter/ui/discovery/search.dart';
 import 'package:iey_flutter/ui/player/seek_bar.dart';
 import 'package:iey_flutter/ui/player/stage.dart';
+import 'package:iey_flutter/ui/player/transport.dart';
 import 'package:iey_flutter/ui/shell/listening_pane.dart';
 import 'package:iey_flutter/ui/shell/workspace.dart';
 import 'package:iey_flutter/ui/shell/workspace_viewport.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/desktop_finders.dart';
 import 'support/test_catalog.dart';
 
 Future<void> command(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -27,6 +29,31 @@ Future<void> command(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 void main() {
+  testWidgets('Dragging to zero keeps the pre-drag volume for unmute', (
+    tester,
+  ) async {
+    final player = Player();
+    addTearDown(player.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Material(child: Center(child: VolumeMenu(player))),
+      ),
+    );
+    final slider = find.byType(Slider);
+    final center = tester.getCenter(slider);
+    final drag = await tester.startGesture(center);
+    await drag.moveBy(const Offset(-42, 0));
+    await tester.pump();
+    expect(player.volume, inExclusiveRange(0, .5));
+    await drag.moveBy(const Offset(-50, 0));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(player.volume, 0);
+    await tester.tap(tooltip('取消静音'));
+    await tester.pumpAndSettle();
+    expect(player.volume, .65);
+  });
+
   test('Shared links, user preferences and search history stay scoped', () {
     expect(
       musicLink('分享 https://music.163.com/#/song?id=234&userid=5')?.kind,

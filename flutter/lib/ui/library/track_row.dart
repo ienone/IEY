@@ -264,7 +264,8 @@ class _RowState extends State<TrackRow> {
                                   song.cover ?? widget.fallbackCover,
                                   size: compact && artist ? 44 : imageSize,
                                   current: current,
-                                  playing: playing && p.owns(source),
+                                  playing: playing,
+                                  pauseOnTap: p.owns(source),
                                   preview: preview || artist || album
                                       ? null
                                       : cue,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/native.dart' show Json;
 import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../design/shelf.dart';
@@ -31,7 +32,8 @@ class _QueueViewState extends State<QueueView> {
 
   @override
   Widget build(BuildContext context) {
-    if (Workspace.listening(context).room?.active == true) {
+    final w = Workspace.listening(context);
+    if (w.room?.active == true) {
       return const QueuePanel();
     }
     return Column(
@@ -47,22 +49,39 @@ class _QueueViewState extends State<QueueView> {
             onSelect: select,
           ),
         ),
-        Expanded(child: history ? const _History() : const QueuePanel()),
+        Expanded(
+          child: history
+              ? _History(key: ObjectKey(w.session.music))
+              : const QueuePanel(),
+        ),
       ],
     );
   }
 }
 
-class _History extends StatelessWidget {
-  const _History();
+class _History extends StatefulWidget {
+  const _History({required super.key});
+  @override
+  State<_History> createState() => _HistoryState();
+}
+
+class _HistoryState extends State<_History> {
+  Future<List<Json>>? recent;
   @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: Workspace.of(context).session.recent(),
+    future: recent ??= Workspace.of(context).session.recent(),
     builder: (context, snap) {
       final songs = Prefs.of(context).plays
           .merge(snap.data ?? const [], Workspace.of(context).local)
           .songs;
       if (songs.isEmpty) {
+        if (snap.hasError) {
+          return Notice(
+            '无法加载播放记录',
+            action: '重试',
+            onTap: () => setState(() => recent = null),
+          );
+        }
         return snap.connectionState == ConnectionState.done
             ? const Notice('暂无播放记录')
             : const Busy();

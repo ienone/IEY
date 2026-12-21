@@ -108,11 +108,11 @@ class Player extends ChangeNotifier {
       subtitle = data['subtitle'];
     }
     if (data['volume'] case num v) {
-      _muted = v <= 0;
+      _muted = v < precisionErrorTolerance;
       if (!_muted) {
         _audibleVolume = v.clamp(0.0, 1.0).toDouble();
       } else if (data['unmuteVolume'] case num saved
-          when saved > 0 && saved <= 1) {
+          when saved >= precisionErrorTolerance && saved <= 1) {
         _audibleVolume = saved.toDouble();
       }
     }
@@ -136,7 +136,19 @@ class Player extends ChangeNotifier {
     ].contains(data['quality'])) {
       quality = data['quality'];
     }
+    if (_ready) {
+      try {
+        _applyAudioSettings();
+      } on MusicError catch (e) {
+        error = e.message;
+      }
+    }
     notifyListeners();
+  }
+
+  void _applyAudioSettings() {
+    _output.volume(volume);
+    _output.equalizer(bands, balance);
   }
 
   void preferQuality(String value) {
@@ -558,8 +570,7 @@ class Player extends ChangeNotifier {
     bool play,
   ) async {
     format = next;
-    _output.volume(volume);
-    _output.equalizer(bands, balance);
+    _applyAudioSettings();
     _ready = true;
     _jumped = true;
     final target = _seekTarget(position, loading: true);
@@ -670,12 +681,17 @@ class Player extends ChangeNotifier {
     }
   }
 
-  Future<void> setVolume(double level) async {
+  Future<void> setVolume(double level, {double? beforeDrag}) async {
     if (!level.isFinite) return;
-    level = level.clamp(0.0, 1.0);
+    level = level < precisionErrorTolerance ? 0 : level.clamp(0.0, 1.0);
     if (level == volume) return;
     _muted = level == 0;
-    if (!_muted) _audibleVolume = level;
+    if (!_muted) {
+      _audibleVolume = level;
+    } else if (beforeDrag != null) {
+      // A drag to silence should restore its starting volume, not its last tick.
+      _audibleVolume = beforeDrag;
+    }
     notifyListeners();
     if (!_ready) return;
     try {

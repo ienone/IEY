@@ -359,6 +359,15 @@ void main() {
     await open([a, b]);
     await open([b]);
     expect(player.source, isNull);
+    // Opening files starts an independent queue. The matching library row
+    // still reports actual playback even though a tap would switch queues.
+    workspace().go('local', '本地音乐');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(find.bySemanticsLabel(RegExp('正在播放')), findsWidgets);
+    await player.toggle();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.bySemanticsLabel(RegExp('已暂停')), findsWidgets);
     const all = PlaySource('local', '本地音乐');
     await player.fromSource(all, workspace().local);
     expect(player.queue.map((song) => song.path), [a, b]);
@@ -378,7 +387,7 @@ void main() {
     'The player bar queue takes one selection per mouse double-click',
     (tester) async {
       final paths = <String>[];
-      for (final name in ['云海', '星辰', '落日']) {
+      for (final name in ['云海', '星辰', '落日', '远山', '晨雾']) {
         final wave = File((await fixture()).path!);
         paths.add((await wave.rename('${wave.parent.path}/$name.wav')).path);
       }
@@ -404,8 +413,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 380));
       await mouse.down(position, timeStamp: const Duration(milliseconds: 600));
       await mouse.up(timeStamp: const Duration(milliseconds: 640));
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 85));
       expect(player.track?.path, paths[2]);
+      // A rapid move to the next row is a distinct selection.
+      final adjacent = tester.getCenter(find.text('晨雾').first);
+      await mouse.down(adjacent, timeStamp: const Duration(milliseconds: 760));
+      await mouse.up(timeStamp: const Duration(milliseconds: 800));
+      await tester.pump();
+      expect(player.track?.path, paths[4]);
       await mouse.removePointer();
       player.clear();
       await tester.pump(const Duration(milliseconds: 300));

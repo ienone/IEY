@@ -14,6 +14,7 @@ class SongCover extends StatefulWidget {
     required this.size,
     this.current = false,
     this.playing = false,
+    this.pauseOnTap = true,
     this.preview,
     this.signal = false,
     this.onTap,
@@ -21,7 +22,7 @@ class SongCover extends StatefulWidget {
   });
   final String? cover;
   final double size;
-  final bool current, playing, signal;
+  final bool current, playing, pauseOnTap, signal;
   final bool? preview;
   final VoidCallback? onTap;
   final String? label;
@@ -50,7 +51,9 @@ class _CoverState extends State<SongCover> {
                 color: Colors.black.withValues(alpha: .55),
                 child: Center(
                   child: Icon(
-                    widget.playing ? Glyph.pause : Glyph.play,
+                    widget.playing && widget.pauseOnTap
+                        ? Glyph.pause
+                        : Glyph.play,
                     color: Colors.white,
                     size: 23,
                   ),

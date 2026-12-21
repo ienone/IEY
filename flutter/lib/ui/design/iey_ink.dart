@@ -202,7 +202,7 @@ class MouseClickSequence {
     if (previous != null &&
         previous.device == down.device &&
         down.timeStamp - previous.timeStamp <= kDoubleTapTimeout &&
-        (down.position - previous.position).distance <= kDoubleTapSlop) {
+        (down.position - previous.position).distance <= kDoubleTapTouchSlop) {
       return false;
     }
     _last = down;

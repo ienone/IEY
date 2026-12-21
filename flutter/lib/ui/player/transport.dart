@@ -372,14 +372,21 @@ class _KeyProgress extends CustomPainter {
       old.clock != clock || old.shape != shape || old.ink != ink;
 }
 
-class VolumeMenu extends StatelessWidget {
+class VolumeMenu extends StatefulWidget {
   const VolumeMenu(this.player, {super.key});
   static const width = 228.0;
   final Player player;
+  @override
+  State<VolumeMenu> createState() => _VolumeMenuState();
+}
+
+class _VolumeMenuState extends State<VolumeMenu> {
+  Player get player => widget.player;
+  double? beforeDrag;
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: width,
+    width: VolumeMenu.width,
     child: ListenableBuilder(
       listenable: player,
       builder: (context, _) {
@@ -421,7 +428,11 @@ class VolumeMenu extends StatelessWidget {
                         child: Slider(
                           autofocus: true,
                           value: player.volume,
-                          onChanged: player.setVolume,
+                          onChangeStart: (_) =>
+                              beforeDrag = player.audibleVolume,
+                          onChanged: (v) =>
+                              player.setVolume(v, beforeDrag: beforeDrag),
+                          onChangeEnd: (_) => beforeDrag = null,
                         ),
                       ),
                     ),

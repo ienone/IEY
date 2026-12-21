@@ -32,7 +32,7 @@ final _songs = [
 ];
 
 class _Library extends Catalog {
-  _Library() : super(request: _fetch);
+  _Library({SessionRequest? request}) : super(request: request ?? _fetch);
   @override
   Future<List<Chart>> charts() async => [];
   @override
@@ -87,6 +87,7 @@ Future<Workspace> _start(
   WidgetTester tester, {
   int page = 2,
   SessionRequest? authenticate,
+  SessionRequest? request,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(1280, 900);
@@ -104,7 +105,7 @@ Future<Workspace> _start(
           variant: prefs.paletteStyle,
         ),
         home: Home(
-          catalog: _Library(),
+          catalog: _Library(request: request),
           prefs: prefs,
           restore: true,
           resume: false,
@@ -147,6 +148,32 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('History retries a failed request only on demand', (
+    tester,
+  ) async {
+    var attempts = 0;
+    final w = await _start(
+      tester,
+      request: (section, fields) async {
+        if (section == 'recent' && ++attempts == 1) {
+          throw const MusicError('离线');
+        }
+        return _Library._fetch(section, fields);
+      },
+    );
+    w.go('queue', '播放队列');
+    await _settle(tester);
+    await _tap(tester, find.text('历史'));
+    expect(find.text('无法加载播放记录'), findsOneWidget);
+    await w.player.setVolume(.4);
+    await _settle(tester);
+    expect(attempts, 1);
+    await _tap(tester, find.text('重试'));
+    expect(attempts, 2);
+    expect(find.text('歌曲1'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets(
     'Settings retains QR login when resizing replaces the login button',
     (tester) async {
