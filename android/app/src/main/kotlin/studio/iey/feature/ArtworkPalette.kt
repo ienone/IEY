@@ -1,16 +1,13 @@
 package studio.iey.feature
 
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Canvas
+import coil3.request.allowHardware
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import coil3.BitmapImage
+import coil3.Image
+import coil3.toBitmap
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.size.Precision
@@ -29,24 +26,32 @@ internal fun paletteUrl(url: String?): String? {
     return url.substringBefore('?') + "?param=${sampleSide}y${sampleSide}"
 }
 
-internal suspend fun loadPaletteCover(context: PlatformContext, url: String): Painter? {
+internal suspend fun loadPaletteCover(context: PlatformContext, url: String): Image? {
     val request = ImageRequest.Builder(context).data(url)
         .size(sampleSide, sampleSide).precision(Precision.EXACT)
-        .apply { enablePaletteSampling() }.build()
+        .apply { allowHardware(false) }.build()
     val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
-    return result?.image?.asPainter(context)
+    return result?.image
 }
 
 // Average each 4x4 block before quantization so thin details contribute by area.
-private fun artworkPixels(image: Painter): IntArray {
+private fun artworkPixels(image: Image): IntArray? {
     val side = sampleSide
-    val sample = ImageBitmap(side, side)
-    val size = Size(side.toFloat(), side.toFloat())
-    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(sample), size) {
-        with(image) { draw(size) }
-    }
+    val source = (image as? BitmapImage)?.bitmap ?: image.toBitmap(side, side)
+    // A hardware cache hit may predate the software request. Leave Coil's
+    // original untouched and copy only when the pixels aren't CPU-readable.
+    val readable = if (source.config == Bitmap.Config.HARDWARE)
+        source.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+    else source
+    val sample = if (readable.width == side && readable.height == side) readable
+        else Bitmap.createScaledBitmap(readable, side, side, true)
     val pixels = IntArray(side * side)
-    sample.readPixels(pixels)
+    try {
+        sample.getPixels(pixels, 0, side, 0, 0, side, side)
+    } finally {
+        if (sample !== readable) sample.recycle()
+        if (readable !== source) readable.recycle()
+    }
     val output = IntArray(outputSide * outputSide)
     for (i in output.indices) {
         val start = (i / outputSide * side + i % outputSide) * block
@@ -70,8 +75,8 @@ private fun artworkPixels(image: Painter): IntArray {
     return output
 }
 
-internal fun extractAmbientPalette(image: Painter): AmbientPalette? {
-    val pixels = artworkPixels(image)
+internal fun extractAmbientPalette(image: Image): AmbientPalette? {
+    val pixels = artworkPixels(image) ?: return null
     var count = 0
     for (pixel in pixels) if (pixel ushr 24 == 255) pixels[count++] = pixel
     if (count == 0) return null

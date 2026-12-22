@@ -27,32 +27,35 @@ class _FeedState extends State<Feed> {
     SongCollection create() => SongCollection(
       workspace.session.request,
       widget.page.kind,
-      widget.page.args,
+      widget.page.source,
     );
     visit = workspace.entry?.remember(create) ?? create();
   }
 
   void refresh() => setState(visit.load);
 
-  Widget choices<T extends Object>(String key, Map<T, String> values) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 104.0 * values.length),
-            child: ConnectedChoices<T>(
-              choices: values,
-              selected: visit.args[key],
-              onSelect: (value) {
-                if (visit.args[key] == value) return;
-                visit.args[key] = value;
-                refresh();
-              },
-            ),
-          ),
+  Widget choices<T extends Object>(
+    T selected,
+    MusicSource Function(T) filter,
+    Map<T, String> values,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 104.0 * values.length),
+        child: ConnectedChoices<T>(
+          choices: values,
+          selected: selected,
+          onSelect: (value) {
+            if (selected == value) return;
+            visit.args = filter(value);
+            refresh();
+          },
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +73,8 @@ class _FeedState extends State<Feed> {
             if (kind == 'single')
               QuietIconButton(
                 tooltip: '复制歌曲链接',
-                onPressed: () => copyLink(context, 'song', visit.args['id']),
+                onPressed: () =>
+                    copyLink(context, 'song', widget.page.media.id),
                 icon: const Icon(Glyph.link),
               ),
             if (kind == 'fm' || kind == 'smart')
@@ -81,21 +85,23 @@ class _FeedState extends State<Feed> {
               ),
           ],
           header: switch (kind) {
-            'releases' => choices<int>('region', const {
-              0: '全部',
-              7: '华语',
-              96: '欧美',
-              8: '日本',
-              16: '韩国',
-            }),
-            'fm' => choices<String>('mode', const {
-              'default': '默认',
-              'FAMILIAR': '熟悉',
-              'EXPLORE': '探索',
-              'FOCUS': '专注',
-              'EXERCISE': '运动',
-              'NIGHT_EMO': '深夜',
-            }),
+            'releases' => choices<int>(
+              (visit.args as ReleaseRegion).region,
+              ReleaseRegion.new,
+              const {0: '全部', 7: '华语', 96: '欧美', 8: '日本', 16: '韩国'},
+            ),
+            'fm' => choices<String>(
+              (visit.args as RadioMode).mode,
+              RadioMode.new,
+              const {
+                'default': '默认',
+                'FAMILIAR': '熟悉',
+                'EXPLORE': '探索',
+                'FOCUS': '专注',
+                'EXERCISE': '运动',
+                'NIGHT_EMO': '深夜',
+              },
+            ),
             _ => null,
           },
           empty: !ready

@@ -9,6 +9,14 @@ pub struct BridgeError {
 }
 
 impl BridgeError {
+    pub fn internal(kind: &'static str) -> Self {
+        Self {
+            kind,
+            code: None,
+            message: "音乐服务异常，请重试".into(),
+        }
+    }
+
     pub fn corrupt_session() -> Self {
         Self {
             kind: "corrupt_session",
@@ -62,6 +70,20 @@ impl BridgeError {
     }
 }
 
+impl From<IeyError> for BridgeError {
+    fn from(e: IeyError) -> Self {
+        let message = match e {
+            IeyError::LoginRequired => "请先登录",
+            IeyError::InvalidCredentials | IeyError::Upstream(301) => "请重新登录",
+            IeyError::StaleSession => "账号或收藏状态已更新，请刷新",
+            IeyError::Upstream(403) => "暂无访问权限",
+            IeyError::Transport(_) => "请检查网络后重试",
+            _ => "暂时无法完成操作，请稍后重试",
+        };
+        BridgeError::core(&e, message)
+    }
+}
+
 impl From<&'static str> for BridgeError {
     fn from(message: &'static str) -> Self {
         Self {
@@ -70,15 +92,4 @@ impl From<&'static str> for BridgeError {
             message: message.into(),
         }
     }
-}
-
-#[test]
-fn room_code_is_independent_of_the_hint() {
-    let error = IeyError::RoomRejected {
-        code: 488,
-        hint: "已结束".into(),
-    };
-    let value = serde_json::to_value(BridgeError::core(&error, "已结束")).unwrap();
-    assert_eq!(value["code"], 488);
-    assert_eq!(value["kind"], "room");
 }

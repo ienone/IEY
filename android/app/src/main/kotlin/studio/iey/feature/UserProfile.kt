@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -61,7 +60,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
     val created = remember(lists) { lists.orEmpty().filter { it.libraryKind != PlaylistKind.Saved } }
     val collected = remember(lists) { lists.orEmpty().filter { it.libraryKind == PlaylistKind.Saved } }
     val showing = if (saved) collected else created
-    Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter).testTag("user-profile")) {
+    Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             DetailBack(s)
             Label("个人主页", MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

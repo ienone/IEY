@@ -63,13 +63,9 @@ class ListeningPanels {
   }
 
   void openInbox(Destination target) {
-    final id = target.args['peer'] as int?;
+    final id = target.id;
     if (id != null && id != 0) {
-      mail!.chat((
-        id: id,
-        name: target.title,
-        avatar: target.args['avatar'] as String?,
-      ));
+      mail!.chat((id: id, name: target.title, avatar: target.media.avatar));
     }
     show('inbox');
   }

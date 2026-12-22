@@ -14,7 +14,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.abs
@@ -65,7 +64,7 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
                     lists,
                     index,
                     detail?.totalTracks,
-                    s.reduced,
+                    s.settings.reduced,
                     coverSize,
                     advance = { delta -> selection = (selection + delta).mod(lists.size) },
                     open = { s.openPlaylist(selected) },
@@ -73,13 +72,13 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
             }
             val preview: @Composable () -> Unit = {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = t.row * 5).testTag("playlist-preview"),
+                    Modifier.fillMaxWidth().heightIn(min = t.row * 5),
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
                         failed -> StatusLine("歌单加载失败") { retry++ }
                         detail == null ->
-                            Box(Modifier.testTag("playlist-loading")) { LoadingTracks("正在加载歌单曲目") }
+                            Box(Modifier) { LoadingTracks("正在加载歌单曲目") }
                         songs.isEmpty() -> Label("暂无曲目", muted = true)
                         else ->
                             TrackRows(
@@ -142,7 +141,6 @@ private fun SharedTransitionScope.StackedDeck(
         Box(
             Modifier.fillMaxWidth()
                 .height(cover + reveal * depth)
-                .testTag("playlist-deck")
                 .pointerInput(depth, threshold) {
                     if (depth == 0) return@pointerInput
                     awaitPointerEventScope {
@@ -239,7 +237,7 @@ private fun SharedTransitionScope.StackedDeck(
                 ) { list ->
                     Artwork(
                         list.sleeve,
-                        sharedArt("cover${list.id}").size(cover).testTag("deck-cover-${list.id}"),
+                        sharedArt("cover${list.id}").size(cover),
                         radius = 14.dp,
                         listTint = true,
                     )

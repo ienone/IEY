@@ -20,10 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,9 +46,9 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
     val guest = s.isGuest
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     val dock = remember(list) { DockedImage(list) }
-    var tint by remember(s.listenerDetails?.backgroundUrl, s.dark, LocalPaletteStyle.current) { mutableStateOf<Color?>(null) }
+    var tint by remember(s.listenerDetails?.backgroundUrl, s.settings.dark, LocalPaletteStyle.current) { mutableStateOf<Color?>(null) }
     Box(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("listener-page"), state = list,
+        LazyColumn(Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(start = t.gutter, end = t.gutter, top = minOf(t.gutter, gap), bottom = t.gutter + dockInset),
             verticalArrangement = Arrangement.spacedBy(gap)) {
             if (!guest) item("identity") { ProfileCover(s, compact, dock) { tint = it } }
@@ -63,7 +61,7 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
         val cs = MaterialTheme.colorScheme
         val bar = tint ?: lerp(cs.surfaceContainer, cs.secondaryContainer, .32f)
         Row(Modifier.fillMaxWidth().topBarBackground(bar.copy(alpha = (p * 2f).ease()))
-            .padding(horizontal = t.gutter).testTag("listener-toolbar")) {
+            .padding(horizontal = t.gutter)) {
             if (s.stack.size > 1) DetailBack(s)
             Row(Modifier.weight(1f).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!guest) dock.Slot { AccountAvatar(s.account?.avatarUrl, it, if (compact) 28.dp else 37.dp) }
@@ -79,7 +77,7 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
                 if (!LocalGlobalSearchVisible.current) Action(Glyph.Search, "搜索音乐", s::openSearch,
                     ActionTone.Ghost, modifier = button)
                 if (!LocalNavigationRailVisible.current) Action(Glyph.Settings, "设置", s::showSettings, ActionTone.Ghost,
-                    modifier = button.testTag("profile-settings-button"))
+                    modifier = button)
             }
         }
     }
@@ -96,38 +94,38 @@ private fun ProfileCover(s: PlayerState, compact: Boolean, dock: DockedImage, on
     val pad = if (compact || LocalSpaciousWindow.current) 16.dp else 28.dp
     val panel = if (compact) colors.secondaryContainer else colors.surfaceContainerHigh
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-        .background(panel).testTag("listener-cover")) {
+        .background(panel)) {
         val gutter = pad
         // Leave room for the identity and its actions even on a narrow window or with enlarged type.
         val photoWidth = if (photo && !compact)
             minOf(maxWidth * .49f, (maxWidth - gutter - 284.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).coerceAtLeast(0.dp))
         else 0.dp
         val cache = LocalArtworkPalettes.current
-        var painter by remember(cover) { mutableStateOf<Painter?>(null) }
+        var coverImage by remember(cover) { mutableStateOf<coil3.Image?>(null) }
         var palette by remember(cover) { mutableStateOf<AmbientPalette?>(null) }
         val source = Sleeve(s.account?.id ?: 0uL, cover)
-        LaunchedEffect(cache, source, painter) {
-            painter?.let { palette = cache.sample(source, it) }
+        LaunchedEffect(cache, source, coverImage) {
+            coverImage?.let { palette = cache.sample(source, it) }
         }
         val style = LocalPaletteStyle.current
-        LaunchedEffect(palette, s.dark, style) {
-            palette?.let { onTint(artistPhotoColors(it, s.dark, style).toolbar) }
+        LaunchedEffect(palette, s.settings.dark, style) {
+            palette?.let { onTint(artistPhotoColors(it, s.settings.dark, style).toolbar) }
         }
         if (photo && compact) {
             val context = LocalPlatformContext.current
             val request = remember(context, cover) { profileImage(context, requireNotNull(cover), true) }
-            AsyncImage(request, null, Modifier.matchParentSize().testTag("listener-background"), contentScale = ContentScale.Crop, onSuccess = { painter = it.painter })
+            AsyncImage(request, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, onSuccess = { coverImage = it.result.image })
             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .58f)))))
         } else if (photoWidth > 0.dp) {
             val context = LocalPlatformContext.current
             val request = remember(context, cover) {
                 profileImage(context, requireNotNull(cover), true)
             }
-            val tint = palette?.let { artistPhotoColors(it, s.dark, LocalPaletteStyle.current).seed } ?: panel
-            val bridge = lerp(panel, tint, if (s.dark) .35f else .38f)
+            val tint = palette?.let { artistPhotoColors(it, s.settings.dark, LocalPaletteStyle.current).seed } ?: panel
+            val bridge = lerp(panel, tint, if (s.settings.dark) .35f else .38f)
             FeatheredHeaderCover(photoWidth, panel, bridge) { image ->
-                AsyncImage(request, null, image.testTag("listener-background"), contentScale = ContentScale.Crop,
-                    onSuccess = { painter = it.painter })
+                AsyncImage(request, null, image, contentScale = ContentScale.Crop,
+                    onSuccess = { coverImage = it.result.image })
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = gutter, end = if (compact) pad else maxOf(112.dp, photoWidth))

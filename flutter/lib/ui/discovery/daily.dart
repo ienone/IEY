@@ -41,7 +41,7 @@ class _DailyState extends State<DailyPage> with RestoreSongLocation {
   void initState() {
     super.initState();
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
-    final date = w.page.args['date'] as String?;
+    final date = (w.page.args as DailyDate?)?.date;
     visit = w.entry!.remember(
       () => _EditionVisit(
         feed.today,
@@ -62,7 +62,7 @@ class _DailyState extends State<DailyPage> with RestoreSongLocation {
 
   @override
   void restoreLocation(Destination page, SongLocation target) {
-    final date = page.args['date'] as String?;
+    final date = (page.args as DailyDate?)?.date;
     visit.selected = feed.guest || date == null
         ? null
         : DateTime.tryParse(date);
@@ -79,7 +79,7 @@ class _DailyState extends State<DailyPage> with RestoreSongLocation {
     final date = feed.guest ? null : selected ?? feed.today;
     final source = selected == null
         ? PlaySource('daily', title)
-        : PlaySource('past', title, {'date': dateKey(selected)});
+        : PlaySource('past', title, DailyDate(dateKey(selected)));
     return LayoutBuilder(
       builder: (context, box) {
         final gutter = PageInsets.gutter(context, box.maxWidth);

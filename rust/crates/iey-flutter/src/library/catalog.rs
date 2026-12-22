@@ -89,113 +89,85 @@ pub enum Request {
     },
 }
 
-pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
+pub(super) async fn execute(request: Request) -> Response {
     use Request::*;
     let api = &*CORE;
-    let result = match request {
-        Charts => json!(api.official_charts().await.map_err(failure)?),
-        Songs => json!(api.personalized_new_songs(18).await.map_err(failure)?),
-        Recommended => json!(api.personalized_playlists(24).await.map_err(failure)?),
-        Categories => json!(api.playlist_categories().await.map_err(failure)?),
+    match request {
+        Charts => data(api.official_charts().await?),
+        Songs => data(api.personalized_new_songs(18).await?),
+        Recommended => data(api.personalized_playlists(24).await?),
+        Categories => data(api.playlist_categories().await?),
         Discover {
             category,
             offset,
             featured,
             before,
-        } => json!(api
-            .browse_playlists(&category, featured, offset, before, 24)
-            .await
-            .map_err(failure)?),
-        New { region } => json!(api
-            .new_releases(region)
-            .await
-            .map_err(failure)?
-            .into_iter()
-            .map(|e| e.song)
-            .collect::<Vec<_>>()),
-        Albums { offset } => json!(api
-            .saved_catalog(CatalogKind::Album, offset, 24)
-            .await
-            .map_err(failure)?),
-        Artists { offset } => json!(api
-            .saved_catalog(CatalogKind::Artist, offset, 24)
-            .await
-            .map_err(failure)?),
-        Album { id } => json!(api.album_detail(id).await.map_err(failure)?),
+        } => data(
+            api.browse_playlists(&category, featured, offset, before, 24)
+                .await?,
+        ),
+        New { region } => data(
+            api.new_releases(region)
+                .await?
+                .into_iter()
+                .map(|e| e.song)
+                .collect::<Vec<_>>(),
+        ),
+        Albums { offset } => data(api.saved_catalog(CatalogKind::Album, offset, 24).await?),
+        Artists { offset } => data(api.saved_catalog(CatalogKind::Artist, offset, 24).await?),
+        Album { id } => data(api.album_detail(id).await?),
         Portrait { id } => {
-            let d = api.artist_top_songs(id).await.map_err(failure)?;
-            json!(d.portrait_url.or(d.cover_url))
+            let d = api.artist_top_songs(id).await?;
+            data(d.portrait_url.or(d.cover_url))
         }
-        Artist { id } => json!(api.artist_top_songs(id).await.map_err(failure)?),
-        ArtistAlbums { id, offset } => {
-            json!(api.artist_albums(id, offset, 24).await.map_err(failure)?)
-        }
+        Artist { id } => data(api.artist_top_songs(id).await?),
+        ArtistAlbums { id, offset } => data(api.artist_albums(id, offset, 24).await?),
         Search {
             kind,
             query,
             offset,
             limit,
         } => match kind.as_str() {
-            "lyrics" => json!(api
-                .lyric_search(&query, offset, 24)
-                .await
-                .map_err(failure)?),
-            "artist" => json!(api
-                .search_artists(&query, offset, 24)
-                .await
-                .map_err(failure)?),
-            "album" => json!(api
-                .search_albums(&query, offset, 24)
-                .await
-                .map_err(failure)?),
-            "playlist" => json!(api
-                .search_playlists(&query, offset, 24)
-                .await
-                .map_err(failure)?),
-            _ => json!(api
-                .search_tracks(&query, offset, limit.unwrap_or(24))
-                .await
-                .map_err(failure)?),
+            "lyrics" => data(api.lyric_search(&query, offset, 24).await?),
+            "artist" => data(api.search_artists(&query, offset, 24).await?),
+            "album" => data(api.search_albums(&query, offset, 24).await?),
+            "playlist" => data(api.search_playlists(&query, offset, 24).await?),
+            _ => data(
+                api.search_tracks(&query, offset, limit.unwrap_or(24))
+                    .await?,
+            ),
         },
-        PlaylistSongs { ids } => json!(api.playlist_songs(ids).await.map_err(failure)?),
-        Playlist { id, offset, limit } => json!(api
-            .playlist_detail(id, offset, limit.unwrap_or(100))
-            .await
-            .map_err(failure)?),
-        Lyrics { id } => lyrics(api.lyrics(id).await.map_err(failure)?),
-        Terms { query } => json!(api.search_terms(query).await.map_err(failure)?),
-        Single { id } => json!([api.track_detail(id).await.map_err(failure)?]),
-        ArtistSongs { id, offset } => {
-            json!(api.artist_songs(id, offset, 24).await.map_err(failure)?)
-        }
-        Hearts { id } => json!(api.song_hearts(id).await.map_err(failure)?),
-        Qualities { id } => json!(api.song_qualities(id).await.map_err(failure)?),
-        CommentCount { id } => json!(api.song_comment_count(id).await.map_err(failure)?),
+        PlaylistSongs { ids } => data(api.playlist_songs(ids).await?),
+        Playlist { id, offset, limit } => data(
+            api.playlist_detail(id, offset, limit.unwrap_or(100))
+                .await?,
+        ),
+        Lyrics { id } => data(api.lyrics(id).await?.lines),
+        Terms { query } => data(api.search_terms(query).await?),
+        Single { id } => data([api.track_detail(id).await?]),
+        ArtistSongs { id, offset } => data(api.artist_songs(id, offset, 24).await?),
+        Hearts { id } => data(api.song_hearts(id).await?),
+        Qualities { id } => data(api.song_qualities(id).await?),
+        CommentCount { id } => data(api.song_comment_count(id).await?),
         // A playlist's own artwork can return 403 even for its owner.
         TrackCover { id } => {
-            let page = api.playlist_detail(id, 0, 1).await.map_err(failure)?;
-            json!(page.tracks.into_iter().find_map(|song| song.cover_url))
+            let page = api.playlist_detail(id, 0, 1).await?;
+            data(page.tracks.into_iter().find_map(|song| song.cover_url))
         }
-        Context { id } => json!(
-            api.song_context(id, "playlists".into())
-                .await
-                .map_err(failure)?
-                .playlists
-        ),
+        Context { id } => data(api.song_context(id, "playlists".into()).await?.playlists),
         Metadata { id } => {
-            let d = api
-                .song_context(id, "metadata".into())
-                .await
-                .map_err(failure)?;
-            json!({"aliases":d.aliases,"published":d.published_ms})
+            let d = api.song_context(id, "metadata".into()).await?;
+            #[derive(Serialize)]
+            struct Metadata {
+                aliases: Vec<String>,
+                published: Option<i64>,
+            }
+            data(Metadata {
+                aliases: d.aliases,
+                published: d.published_ms,
+            })
         }
-        Similar { id } => json!(api.similar_tracks(id).await.map_err(failure)?),
-        Info { id } => json!(
-            api.song_context(id, "credits".into())
-                .await
-                .map_err(failure)?
-                .credits
-        ),
-    };
-    Ok(result)
+        Similar { id } => data(api.similar_tracks(id).await?),
+        Info { id } => data(api.song_context(id, "credits".into()).await?.credits),
+    }
 }

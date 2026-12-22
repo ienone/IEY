@@ -37,7 +37,7 @@ class PlaybackSettings extends StatelessWidget {
             player.setRemember,
             detail: '在本机保存队列与进度',
           ),
-          if (player.remember) p.toggle('auto', '启动时继续播放', false),
+          if (player.remember) p.toggle(PreferenceFlag.auto, '启动时继续播放'),
         ]),
         SettingsGroup('均衡器', [EqualizerControls(player)], joined: true),
         SettingsGroup('播放', [
@@ -171,11 +171,11 @@ class PlayerOptions extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           SettingsGroup('播放页', [
-            p.toggle('credits', '歌手与专辑', true),
-            p.toggle('side', '宽屏并排显示歌词', true),
-            if (p.get('side') == false)
-              p.choices('openOnLyrics', '展开播放器时显示', {false: '封面', true: '歌词'}),
-            p.toggle('spectrum', '显示频谱', false),
+            p.toggle(PreferenceFlag.credits, '歌手与专辑'),
+            p.toggle(PreferenceFlag.side, '宽屏并排显示歌词'),
+            if (!p[PreferenceFlag.side])
+              p.flagChoice(PreferenceFlag.openOnLyrics, '展开播放器时显示', {false: '封面', true: '歌词'}),
+            p.toggle(PreferenceFlag.spectrum, '显示频谱'),
             Builder(
               builder: (ctx) => SettingsRow(
                 '编辑快捷按钮',
@@ -186,10 +186,7 @@ class PlayerOptions extends StatelessWidget {
           ]),
           if (system) ...[
             SettingsGroup('系统媒体控制', [
-              p.toggle(
-                'media',
-                '在系统中显示播放信息',
-                true,
+              p.toggle(PreferenceFlag.media, '在系统中显示播放信息',
                 detail: '显示歌曲与封面，支持键盘媒体键和进度控制',
               ),
             ]),
@@ -218,7 +215,7 @@ class _LyricChoices extends StatelessWidget {
     final p = Prefs.of(context);
     return SettingsGroup('排版', [
       p.choices('align', '歌词对齐', lyricAlignment, fallback: 1),
-      p.toggle('blur', '柔化远处歌词', true),
+      p.toggle(PreferenceFlag.blur, '柔化远处歌词'),
       p.choices('size', '歌词字号', lyricSizes, fallback: 1.0),
       SettingSwitch(
         '显示译文',
@@ -230,7 +227,7 @@ class _LyricChoices extends StatelessWidget {
         player.romanization,
         (v) => player.setDetails(reading: v),
       ),
-      p.toggle('word', '逐字高亮', true),
+      p.toggle(PreferenceFlag.word, '逐字高亮'),
     ]);
   }
 }
@@ -248,7 +245,7 @@ class LyricSettings extends StatelessWidget {
       TextAlign.right,
     ][p.alignment];
     final blur =
-        p.get('blur') != false && !MediaQuery.disableAnimationsOf(context);
+        p[PreferenceFlag.blur] && !MediaQuery.disableAnimationsOf(context);
     return Column(
       children: [
         SettingsGroup('歌词预览', [
@@ -299,7 +296,7 @@ class LyricSettings extends StatelessWidget {
                               TextSpan(
                                 text: '笑わないで',
                                 style: TextStyle(
-                                  color: p.get('word') == false
+                                  color: !p[PreferenceFlag.word]
                                       ? color
                                       : c.onSurface,
                                 ),

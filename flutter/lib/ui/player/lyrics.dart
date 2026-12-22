@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../core/lyrics.dart';
-import '../../core/native.dart';
 import '../../core/player.dart';
 import '../../core/preferences.dart';
 import '../design/iey_ink.dart';
@@ -33,8 +32,8 @@ class Lyrics extends StatefulWidget {
 }
 
 class _LyricsState extends State<Lyrics> {
-  late Future<List<Json>> request = widget.player.lyrics.load(widget.track);
-  List<Json>? raw;
+  late Future<List<LyricCue>> request = widget.player.lyrics.load(widget.track);
+  List<LyricCue>? raw;
   List<LyricCue> cues = [];
   (int, bool, bool)? options;
 
@@ -135,7 +134,6 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   bool scheduled = false;
   bool jump = true;
   int pivot = 0, active = -1, offset = 0;
-  late final List<Json> rows;
   Size? layout;
   late double scale;
   bool reduced = false;
@@ -146,7 +144,6 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
   void initState() {
     super.initState();
     player.clock.addListener(tick);
-    rows = [for (final cue in widget.cues) cue.line];
   }
 
   @override
@@ -156,13 +153,13 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
     offset = prefs.offset(widget.panel.track);
     scale = prefs.lyricScale;
     reduced = MediaQuery.disableAnimationsOf(context);
-    active = lyricIndex(rows, player.clock.value.position + offset);
+    active = lyricIndex(widget.cues, player.clock.value.position + offset);
     if (!scroll.hasClients) pivot = target;
     schedule(immediate: true);
   }
 
   void tick() {
-    final next = lyricIndex(rows, player.clock.value.position + offset);
+    final next = lyricIndex(widget.cues, player.clock.value.position + offset);
     if (active == next) return;
     setState(() => active = next);
     if (following) schedule();
@@ -253,7 +250,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
       TextAlign.right,
     ][prefs.alignment];
     final blur =
-        following && !reduced && active >= 0 && prefs.get('blur') != false;
+        following && !reduced && active >= 0 && prefs[PreferenceFlag.blur];
     final panel = widget.panel;
     final trial = player.format;
     Widget row(int i) {
@@ -300,7 +297,7 @@ class _SyncedLyricsState extends State<_SyncedLyrics> {
                 align: align,
                 offset: offset,
                 panel: panel,
-                word: prefs.get('word') != false,
+                word: prefs[PreferenceFlag.word],
                 blur: blur,
                 following: following && active >= 0,
                 reduced: reduced,
@@ -487,7 +484,7 @@ class _Line extends StatelessWidget {
                   ink: muted,
                   accent: colors.primary,
                 )
-              else if (hasLyricText(cue.text))
+              else if (cue.text.isNotEmpty)
                 AnimatedDefaultTextStyle(
                   curve: MotionCurve.effects,
                   duration: duration,
@@ -500,7 +497,7 @@ class _Line extends StatelessWidget {
                   ),
                   child: Text(cue.text, textAlign: align),
                 ),
-              if (p.romanization && hasLyricText(cue.reading))
+              if (p.romanization && cue.reading != null)
                 detail(
                   cue.reading!,
                   pinned
@@ -512,7 +509,7 @@ class _Line extends StatelessWidget {
                   reading: true,
                 ),
               if (p.translations &&
-                  hasLyricText(cue.translation) &&
+                  cue.translation != null &&
                   cue.translation!.trim() != cue.text.trim())
                 detail(
                   cue.translation!,
@@ -552,7 +549,7 @@ Future<void> copyLines(
   );
   final chosen = {index};
   var translated = translations;
-  final canTranslate = lines.any((line) => hasLyricText(line.translation));
+  final canTranslate = lines.any((line) => line.translation != null);
   String excerpt() {
     final text = <String>[];
     for (final i in chosen.toList()..sort()) {
@@ -560,8 +557,8 @@ Future<void> copyLines(
       final original = line.caption.trim();
       final translation = line.translation?.trim();
       text.add(original);
-      if (translated && hasLyricText(translation) && original != translation) {
-        text.add(translation!);
+      if (translated && translation != null && original != translation) {
+        text.add(translation);
       }
     }
     text.add('');

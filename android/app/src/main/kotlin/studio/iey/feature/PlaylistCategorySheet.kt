@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,7 +36,7 @@ internal fun PlaylistCategorySheet(
     ActionSheet(close, sheetMaxWidth = 560.dp,
         containerColor = colors.surfaceContainerLow, contentColor = colors.onSurface) {
         Column(Modifier.fillMaxWidth().heightIn(max = window.height * .76f)
-            .testTag("discovery-categories").semantics { paneTitle = "歌单分类" }) {
+            .semantics { paneTitle = "歌单分类" }) {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val all = browse.category == "全部"
@@ -116,7 +115,7 @@ private fun CategoryDirectory(
                                     row.forEach { tag ->
                                         val chosen = tag.name == selected
                                         Surface(selected = chosen, onClick = { select(tag.name) },
-                                            modifier = Modifier.weight(1f).testTag("playlist-tag-${tag.name}"),
+                                            modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(14.dp), color = if (chosen) colors.primary else colors.surfaceContainerHighest,
                                             contentColor = if (chosen) colors.onPrimary else colors.onSurface) {
                                             Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 6.dp, vertical = 6.dp),

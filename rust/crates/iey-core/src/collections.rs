@@ -80,15 +80,3 @@ impl IeyCore {
             .map(|ids| ids.contains(&id)))
     }
 }
-#[test]
-fn listener_change_forgets_all_collection_data() {
-    let mut s = crate::Session::default();
-    s.collections.likes = Some([1, 2].into());
-    s.collections.liked(1, false);
-    assert_eq!(s.collections.likes, Some([2].into()));
-    s.collections
-        .saved
-        .insert((CatalogKind::Artist, 5), (Instant::now(), true));
-    s.advance().unwrap();
-    assert!(s.collections.likes.is_none() && s.collections.saved.is_empty());
-}

@@ -65,7 +65,7 @@ class WorkspacePage extends StatelessWidget {
               tab: page.kind == 'recommended'
                   ? PlaylistTab.recommended
                   : PlaylistTab.popular,
-              category: page.args['category'] ?? '全部',
+              category: (page.args as PlaylistCategory?)?.category ?? '全部',
             ),
             release: (value) => value.dispose(),
           ),
@@ -102,7 +102,7 @@ class WorkspacePage extends StatelessWidget {
         return const SavedMediaPage(SavedMedia.artists);
       case 'listener':
         // A profile link has its own Back destination, independent of the library tab's saved scroll.
-        if (session.id != null && page.args['id'] == session.id) {
+        if (session.id != null && page.id == session.id) {
           return const Collection();
         }
         return const UserProfilePage();

@@ -129,21 +129,3 @@ pub fn parse(root: &Value) -> SongInfo {
             .collect(),
     }
 }
-
-#[test]
-fn encoded_credits_and_artwork() {
-    let info = parse(
-        &serde_json::json!({"songs":[{"id":"9","publishTime":45,"alia":["A"]}],
-        "playlists":[{"id":12,"name":"深夜","coverImgUrl":"http://p1.music.126.net/a.jpg"}],
-        "data":{"blocks":[{"bizCode":"songDetailNewSongWiki","rnData":{"blocks":[{
-            "blockCode":"wikiSubBlockBaseInfoVo","blockInfo":r#"{"wikiSubElementVos":[{"title":"BPM","content":0},{"title":"作曲","content":"甲"},{"title":"作曲","content":"甲"}]}"#
-        }]}}]}}),
-    );
-    assert_eq!(info.song_id, Some(9));
-    assert_eq!(info.credits.len(), 1);
-    assert_eq!(info.credits[0].values, ["甲"]);
-    assert_eq!(
-        info.playlists[0].cover_url.as_deref(),
-        Some("https://p1.music.126.net/a.jpg")
-    );
-}

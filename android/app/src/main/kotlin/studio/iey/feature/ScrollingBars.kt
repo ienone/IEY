@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import studio.iey.navigation.PlayerState
@@ -70,7 +69,7 @@ internal class DockedImage(private val list: LazyListState, private val fixed: B
         }) {
             if (fixed && progress > 0f) {
                 // Keep moving artwork out of the playlist filter field.
-                image(Modifier.size(34.dp).graphicsLayer { alpha = progress }.testTag("docked-image"))
+                image(Modifier.size(34.dp).graphicsLayer { alpha = progress })
             } else if (progress > 0f && !target.isEmpty) {
                 val side = with(LocalDensity.current) { source.width.coerceAtLeast(target.width).toDp() }
                 image(Modifier.wrapContentSize(Alignment.TopStart, unbounded = true).size(side).graphicsLayer {
@@ -82,7 +81,7 @@ internal class DockedImage(private val list: LazyListState, private val fixed: B
                     translationX = (source.left - target.left) * (1f - p)
                     // Interpolate from the crossing point, not the still-scrolling source.
                     translationY = target.width * 1.35f * (1f - p)
-                }.testTag("docked-image"))
+                })
             }
         }
     }
@@ -115,7 +114,7 @@ internal fun CollectionFrame(s: PlayerState, tokens: IeyDensityTokens, list: Laz
         }
         val insetContent = !joined
         Row(Modifier.align(Alignment.TopCenter).widthIn(max = tokens.maxContent).fillMaxWidth().height(bar)
-            .padding(horizontal = if (insetContent) tokens.gutter else 8.dp).testTag("collection-toolbar"),
+            .padding(horizontal = if (insetContent) tokens.gutter else 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (filtering && filterBar != null) {
                 filterBar()

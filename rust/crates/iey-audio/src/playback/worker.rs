@@ -8,6 +8,7 @@ use std::{
 
 #[derive(Default)]
 struct DecodeState {
+    device: Option<native::Device>,
     track: Option<Track>,
     request: Option<AudioRequest>,
     http: Option<Arc<source::HttpClient>>,
@@ -66,7 +67,9 @@ impl DecodeState {
             Input::Stream(url) => {
                 let client = match &self.http {
                     Some(client) => client,
-                    None => self.http.insert(Arc::new(source::HttpClient::new()?)),
+                    None => self
+                        .http
+                        .insert(Arc::new(source::HttpClient::new(shared.runtime.clone())?)),
                 };
                 Track::open(Box::new(source::HttpSource::open(
                     client.clone(),
@@ -130,6 +133,12 @@ impl DecodeState {
     }
     fn command(&mut self, shared: &Shared, command: Command) {
         match command {
+            Command::Wake => (),
+            Command::Open(renderer, wake, reply) => {
+                let result =
+                    native::Device::new(renderer, wake).map(|device| self.device = Some(device));
+                let _ = reply.send(result);
+            }
             Command::Load(input, request, reply) => {
                 // Check again after dequeue, before touching the current track.
                 if request.is_cancelled() {
@@ -192,26 +201,41 @@ pub(super) fn run(
 ) {
     let mut state = DecodeState::default();
     while !shared.stop.load(Ordering::Relaxed) {
-        let command = if state.track.is_none() || state.drained {
-            commands.recv().ok()
-        } else if producer.slots() == 0 {
-            match commands.recv_timeout(Duration::from_millis(3)) {
-                Ok(command) => Some(command),
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => None,
-            }
-        } else {
-            match commands.try_recv() {
-                Ok(command) => Some(command),
-                Err(TryRecvError::Disconnected) => None,
-                Err(TryRecvError::Empty) => {
-                    if let Err(error) = state.pump(&mut producer) {
-                        state.fail(&shared, error);
-                    }
-                    continue;
+        let full = producer.slots() == 0;
+        let playing = shared.signals.gate.load(Ordering::SeqCst) & 1 != 0;
+        let disconnected = playing
+            && state
+                .device
+                .as_mut()
+                .is_some_and(|d| d.ensure_running().is_err());
+        let command =
+            if !disconnected && (state.track.is_none() || state.drained || (full && !playing)) {
+                commands.recv().ok()
+            } else if full || disconnected {
+                // A full ring holds 170 ms. If hardware is unavailable, retain
+                // buffered audio and retry only while playback is requested.
+                let delay = if disconnected {
+                    Duration::from_secs(1)
+                } else {
+                    Duration::from_millis(16)
+                };
+                match commands.recv_timeout(delay) {
+                    Ok(command) => Some(command),
+                    Err(RecvTimeoutError::Timeout) => continue,
+                    Err(RecvTimeoutError::Disconnected) => None,
                 }
-            }
-        };
+            } else {
+                match commands.try_recv() {
+                    Ok(command) => Some(command),
+                    Err(TryRecvError::Disconnected) => None,
+                    Err(TryRecvError::Empty) => {
+                        if let Err(error) = state.pump(&mut producer) {
+                            state.fail(&shared, error);
+                        }
+                        continue;
+                    }
+                }
+            };
         match command {
             Some(command) => state.command(&shared, command),
             None => break,

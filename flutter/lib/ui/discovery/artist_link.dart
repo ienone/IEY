@@ -58,6 +58,6 @@ Future<void> openArtist(BuildContext context, Track song) async {
     );
   }
   if (person != null && context.mounted) {
-    w.go('artist', person['name'], {'id': person['id']});
+    w.go('artist', person['name'], MediaRef(person['id']));
   }
 }

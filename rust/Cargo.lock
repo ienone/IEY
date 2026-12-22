@@ -1089,13 +1089,15 @@ dependencies = [
 name = "iey-core"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "fastrand",
+ "icu_properties",
  "ncm-api-rs",
+ "regex-lite",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
- "tokio",
  "url",
 ]
 
@@ -1114,7 +1116,6 @@ name = "iey-flutter"
 version = "0.1.0"
 dependencies = [
  "allo-isolate",
- "encoding_rs",
  "futures-util",
  "getrandom 0.4.3",
  "gio",

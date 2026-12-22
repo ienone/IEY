@@ -92,7 +92,7 @@ class _RowState extends State<TrackRow> {
             top: Radius.circular((widget.first ?? i == 0) ? endRadius : 4),
             bottom: Radius.circular(last ? endRadius : 4),
           );
-    final useTrackTheme = current && Prefs.of(context).get('ambient') != 0;
+    final useTrackTheme = current && Prefs.of(context).ambient != AmbientMode.off;
     return TrackTone(
       menuOpen || useTrackTheme ? song.cover ?? widget.fallbackCover : null,
       builder: (coverTheme, accent) {

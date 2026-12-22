@@ -17,7 +17,6 @@ import 'player_tools.dart';
 import 'seek_bar.dart';
 import 'spectrum.dart';
 
-export '../../core/lyrics.dart' show lyricIndex;
 export '../settings/playback_options.dart' show qualities;
 export 'lyrics.dart' show Lyrics;
 
@@ -30,16 +29,16 @@ class StageLayout {
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     landscape = w >= 600 && h <= 540 && w >= h * 1.35;
     short = h < 660;
-    final tools = prefs.get('showTools') != false;
-    credits = tools && prefs.get('credits') != false;
+    final tools = prefs[PreferenceFlag.showTools];
+    credits = tools && prefs[PreferenceFlag.credits];
     split =
         !pinned &&
         !landscape &&
         w >= 780 &&
-        (prefs.get('side') != false || !tools);
+        (prefs[PreferenceFlag.side] || !tools);
     canFocus = !split && !pinned;
     spectrum =
-        prefs.get('spectrum') == true &&
+        prefs[PreferenceFlag.spectrum] &&
         !MediaQuery.disableAnimationsOf(context);
     final stageWidth = landscape
         ? math.min(w - 48, 1000.0)
@@ -237,7 +236,7 @@ class _Controls extends StatelessWidget {
               ? null
               : artist
               ? () => openArtist(context, song)
-              : () => w.go('album', text, {'id': id}),
+              : () => w.go('album', text, MediaRef(id)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 32),
             child: Row(
@@ -279,7 +278,7 @@ class _Controls extends StatelessWidget {
         Tooltip(
           message: '歌曲详情',
           child: IeyInk(
-            onTap: () => w.go('details', song.title, {'song': song}),
+            onTap: () => w.go('details', song.title, SongPanel(song)),
             borderRadius: BorderRadius.circular(16),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),

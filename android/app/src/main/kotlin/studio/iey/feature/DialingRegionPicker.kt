@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -68,8 +67,7 @@ internal fun DialingRegionPicker(
                 { query = it },
                 Modifier.fillMaxWidth()
                     .padding(horizontal = 10.dp)
-                    .focusRequester(focus)
-                    .testTag("region-search"),
+                    .focusRequester(focus),
                 singleLine = true,
                 label = { Text("搜索国家、地区或区号") },
                 shape = RoundedCornerShape(12.dp),

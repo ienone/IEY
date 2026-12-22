@@ -12,7 +12,7 @@ import studio.iey.bindings.QueueData
 import studio.iey.bindings.SessionFiles
 
 /** Serialize disk access per store. Only an edited queue needs a metadata transfer. */
-internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore, PlaybackHistoryStore, InboxReadStore {
+internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore {
     private val files = SessionFiles(directory.toString())
     private val lock = Mutex()
     private var listener: String? = null
@@ -20,7 +20,7 @@ internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore, Pla
 
     private suspend fun <T> access(block: () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
-            try { block() } catch (error: BridgeException.Storage) {
+            try { block() } catch (error: BridgeException) {
                 throw IOException(error.message, error)
             }
         }

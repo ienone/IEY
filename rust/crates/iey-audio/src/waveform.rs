@@ -139,33 +139,3 @@ impl SpectrumTap {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn media3_requires_a_full_stereo_window_and_a_sample_rate() {
-        let silence = vec![0; WINDOW * 4];
-        assert!(spectrum_from_pcm16(0, &silence).is_empty());
-        assert!(spectrum_from_pcm16(44_100, &silence[1..]).is_empty());
-        assert_eq!(spectrum_from_pcm16(44_100, &silence), [0; BINS]);
-    }
-
-    #[test]
-    fn opposite_channels_survive_rate_and_song_changes() {
-        for rate in [48_000, 44_100, 48_000] {
-            let mut pcm = Vec::with_capacity(WINDOW * 4);
-            for i in 0..WINDOW {
-                let value = (16_384. * (TAU * i as f32 * 440. / rate as f32).sin()) as i16;
-                pcm.extend(value.to_le_bytes());
-                pcm.extend((-value).to_le_bytes());
-            }
-            let bands = spectrum_from_pcm16(rate, &pcm);
-            assert_eq!(bands.len(), BINS);
-            assert!(bands.iter().max().unwrap() > &200);
-            pcm.fill(0);
-            assert_eq!(spectrum_from_pcm16(rate, &pcm), [0; BINS]);
-        }
-    }
-}

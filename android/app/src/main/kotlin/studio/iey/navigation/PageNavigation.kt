@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
@@ -59,7 +58,7 @@ internal val LocalShortTabMotion = compositionLocalOf { false }
 
 @Composable
 internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State<IeyDensityTokens>, inset: State<Dp>) {
-    val reduced = s.reduced
+    val reduced = s.settings.reduced
     val scheme = MaterialTheme.motionScheme
     val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
     val distance = with(LocalDensity.current) {
@@ -78,7 +77,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                 transitionSpec = {
                     tween(RouteTravelMillis, easing = LinearEasing)
                 }, label = "详情圆角",
-            ) { if (it == EnterExitState.Visible || s.reduced) 0.dp else 24.dp }
+            ) { if (it == EnterExitState.Visible || s.settings.reduced) 0.dp else 24.dp }
             // Wide layouts already inset the workspace. Artwork headers draw under
             // the status bar themselves and apply the same inset inside the header.
             val topInsets = if (phone) pageTopInsets() else WindowInsets(0)
@@ -86,7 +85,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                 it.fromDetails && s.tabStacks.getValue(s.tab).let { stack -> stack.getOrNull(stack.lastIndex - 1) == visit }
             } else null
             val artworkHeader = origin != null || visit is PageVisit.Artist || visit is PageVisit.Album || visit is PageVisit.Playlist
-            Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit).testTag("route-$route")
+            Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit)
                 .graphicsLayer {
                     val radius = corners.value.coerceIn(0.dp, 24.dp)
                     clip = radius > 0.dp
@@ -99,10 +98,10 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
                 .then(if (artworkHeader) Modifier else Modifier.windowInsetsPadding(topInsets)),
                 contentAlignment = Alignment.TopCenter) {
                 CompositionLocalProvider(LocalPageTop provides topInsets,
-                    LocalShortTabMotion provides shortTabMotion, LocalInteractiveRoute provides !s.reduced) {
+                    LocalShortTabMotion provides shortTabMotion, LocalInteractiveRoute provides !s.settings.reduced) {
                     if (origin == null) Pages(visit, s, density.value, inset.value)
                     else PlaybackTheme { palette ->
-                        AmbientFlowBackground(palette, s.dark, s.style, s.reduced, stage = true, playing = false,
+                        AmbientFlowBackground(palette, s.settings.dark, s.settings.style, s.settings.reduced, stage = true, playing = false,
                             modifier = Modifier.fillMaxSize())
                         SongDetails(s, requireNotNull(origin.song), Modifier.fillMaxSize().windowInsetsPadding(topInsets)
                             .padding(top = 48.dp), load = false, preview = origin)

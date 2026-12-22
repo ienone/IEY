@@ -2,6 +2,12 @@ package studio.iey.data
 
 import androidx.compose.runtime.*
 import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.*
+import okio.buffer
+import okio.source
+import studio.iey.bindings.localLyrics
 import studio.iey.bindings.LocalEntry
 import studio.iey.bindings.LocalSong
 import studio.iey.bindings.editLibrary
@@ -28,13 +34,15 @@ private fun List<LocalEntry>.toIndex() = associate { entry ->
     ))
 }
 
-internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
+private const val MaxLyricBytes = 2_000_000L
+
+internal class FileMusicLibrary(private val dir: File) {
     private val lock = Mutex()
     private var entries by mutableStateOf(readLibrary(dir.absolutePath).toIndex())
-    override val songs by derivedStateOf { entries.values.map { it.song } }
-    override fun location(id: ULong) = entries[id]?.location
+    val songs by derivedStateOf { entries.values.map { it.song } }
+    fun location(id: ULong) = entries[id]?.location
 
-    override suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int = lock.withLock {
+    suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int = lock.withLock {
         withContext(Dispatchers.IO) {
             check(dir.isDirectory || dir.mkdirs())
             val updates = mutableListOf<LocalEntry>()
@@ -60,16 +68,42 @@ internal class FileMusicLibrary(private val dir: File) : DeviceMusic {
         }
     }
 
-    override suspend fun remove(id: ULong) = lock.withLock {
+    suspend fun remove(id: ULong) = lock.withLock {
         if (id in entries) withContext(Dispatchers.IO) {
             entries = editLibrary(dir.absolutePath, emptyList(), id).toIndex()
+            attachment(id).delete()
         }
     }
 
-    override suspend fun lyrics(id: ULong): LyricDocument = withContext(Dispatchers.IO) {
-        val file = location(id)?.let(::File)?.takeIf { it.isAbsolute } ?: return@withContext LyricDocument(emptyList())
-        val lrc = file.resolveSibling(file.nameWithoutExtension + ".lrc")
-        if (!lrc.isFile || lrc.length() > 2_000_000) return@withContext LyricDocument(emptyList())
-        studio.iey.bindings.localLyrics(lrc.readText()).toDocument()
+    private fun attachment(id: ULong) = dir.resolve("$id.lrc")
+
+    // SAF grants access to one document, not its siblings. Keep only the
+    // selected text in the private library, keyed by song rather than title.
+    suspend fun attachLyrics(id: ULong, open: () -> InputStream): LyricDocument? = withContext(Dispatchers.IO) {
+        val bytes = open().source().buffer().use { input ->
+            if (input.request(MaxLyricBytes + 1)) return@withContext null
+            input.readByteArray()
+        }
+        val document = localLyrics(bytes)?.toDocument()?.takeIf { doc -> doc.lines.any { it.text.isNotBlank() } }
+            ?: return@withContext null
+        lock.withLock {
+            check(id in entries)
+            val temp = Files.createTempFile(dir.toPath(), "lyrics-", ".tmp")
+            try {
+                Files.write(temp, bytes)
+                Files.move(temp, attachment(id).toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(temp)
+            }
+        }
+        document
+    }
+
+    suspend fun lyrics(id: ULong): LyricDocument = withContext(Dispatchers.IO) {
+        val location = location(id) ?: return@withContext LyricDocument(emptyList())
+        val file = attachment(id).takeIf { it.isFile } ?: File(location).takeIf { it.isAbsolute }
+            ?.let { it.resolveSibling(it.nameWithoutExtension + ".lrc") }
+        if (file == null || !file.isFile || file.length() > MaxLyricBytes) return@withContext LyricDocument(emptyList())
+        localLyrics(file.readBytes())?.toDocument() ?: LyricDocument(emptyList())
     }
 }

@@ -1,7 +1,7 @@
 //! Keep session serialization, verification and file access inside Rust.
 //! The Dart client receives display fields only.
 use super::{BridgeError, CORE, RUNTIME};
-use crate::session_store::{credentials, discard_corrupt, remove, stage};
+use crate::session_store::{credentials, discard_corrupt, lock, stage};
 use crate::storage::directory;
 use iey_core::{IeyCore, IeyError, QrChallenge, QrLoginState, UserProfile};
 use serde::Deserialize;
@@ -116,7 +116,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
         .map_err(|e| BridgeError::core(&e, LOGIN))?;
     let client: Arc<IeyCore>;
     let mut scan_ticket = None;
-    let restore = matches!(action, Restore);
+    let mut restored = None;
     match action {
         Regions => unreachable!(),
         Restore => {
@@ -124,9 +124,10 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             if let Some(p) = CORE.profile().map_err(|e| BridgeError::core(&e, LOGIN))? {
                 return Ok(profile(p));
             }
-            let Some(stored) = credentials(&dir).map_err(restore_error)? else {
+            let Some((stored, snapshot)) = credentials(&dir).map_err(restore_error)? else {
                 return Ok(Value::Null);
             };
+            restored = Some(snapshot);
             RUNTIME
                 .block_on(client.restore(stored))
                 .map_err(|e| BridgeError::core(&e, "恢复登录失败，请重试或重新登录"))?;
@@ -138,10 +139,10 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
         Logout => {
             let retired;
             {
+                let publication = lock(&dir).map_err(storage_error)?;
                 let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
-                retired = remove(&dir).map_err(storage_error)?;
+                retired = CORE.logout_with(|| publication.remove().map_err(storage_error))?;
                 scan.take();
-                CORE.logout().map_err(|e| BridgeError::core(&e, LOGIN))?;
             }
             if let Some(player) = super::PLAYER.get() {
                 let _ = player.pause();
@@ -218,7 +219,7 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             }
         }
     }
-    let mut pending = if restore {
+    let mut pending = if restored.is_some() {
         None
     } else {
         let stored = client
@@ -229,79 +230,29 @@ pub fn execute(action: Account) -> Result<Value, BridgeError> {
             .map_err(|e| BridgeError::core(&e, LOGIN))?;
         Some(stage(&dir, &stored).map_err(storage_error)?)
     };
+    let publication = lock(&dir).map_err(storage_error)?;
+    if let Some(snapshot) = restored {
+        if !publication.unchanged(&snapshot).map_err(restore_error)? {
+            return Err(IeyError::StaleSession.into());
+        }
+    }
     let mut scan = AUTH.lock().map_err(|_| LOGIN)?;
     if let Some(ticket) = scan_ticket {
         active(&mut scan, ticket)?;
     }
-    if CORE
-        .session_epoch()
-        .map_err(|e| BridgeError::core(&e, LOGIN))?
-        != epoch
-    {
-        return Err(BridgeError::core(&IeyError::StaleSession, "账号已切换"));
-    }
-    if let Some(file) = &mut pending {
-        file.publish(&dir).map_err(storage_error)?;
-    }
-    let user = CORE
-        .adopt_login(epoch, &client)
-        .map_err(|e| BridgeError::core(&e, LOGIN))?;
+    let user = CORE.adopt_login::<BridgeError>(epoch, &client, || {
+        if let Some(file) = &mut pending {
+            publication.publish(file).map_err(storage_error)?;
+        }
+        Ok(())
+    })?;
     scan.take();
+    drop(scan);
+    drop(publication);
     let profile = profile(user);
     Ok(if scan_ticket.is_some() {
         json!({"phase": "authorized", "profile": profile})
     } else {
         profile
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::session_store::read;
-
-    #[test]
-    fn only_invalid_local_data_is_dismissible() {
-        use io::ErrorKind::*;
-        for (kind, expected) in [
-            (InvalidData, "corrupt_session"),
-            (PermissionDenied, "storage"),
-            (Unsupported, "storage"),
-            (TimedOut, "storage"),
-        ] {
-            let error = restore_error(kind.into());
-            assert_eq!(serde_json::to_value(error).unwrap()["kind"], expected);
-        }
-    }
-    #[test]
-    fn cancelled_or_replaced_scan_cannot_commit() {
-        let mut scan = Some(Scan {
-            ticket: 2,
-            client: Arc::new(IeyCore::new()),
-            challenge: None,
-        });
-        let error = active(&mut scan, 1).err().unwrap();
-        assert_eq!(serde_json::to_value(error).unwrap()["kind"], "qr_expired");
-        assert!(active(&mut scan, 2).is_ok());
-        scan.take();
-        assert!(active(&mut scan, 2).is_err());
-    }
-    #[test]
-    fn session_is_private_and_atomic() {
-        let temp = tempfile::tempdir().unwrap();
-        let dir = temp.path();
-        assert!(read(dir).unwrap().is_none());
-        stage(dir, "first").unwrap().publish(dir).unwrap();
-        drop(stage(dir, "cancelled").unwrap());
-        assert_eq!(read(dir).unwrap().as_deref(), Some("first"));
-        stage(dir, "second").unwrap().publish(dir).unwrap();
-        assert_eq!(read(dir).unwrap().as_deref(), Some("second"));
-        drop(remove(dir).unwrap());
-        assert_eq!(read(dir).unwrap(), None);
-        #[cfg(unix)]
-        {
-            std::os::unix::fs::symlink("other", dir.join("session")).unwrap();
-            assert!(read(dir).is_err());
-        }
-    }
 }

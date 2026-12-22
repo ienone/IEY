@@ -8,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.delay
@@ -42,7 +41,7 @@ internal fun SleepTimerOptions(s: PlayerState, close: () -> Unit) {
     val choose: (SleepTimer?) -> Unit = { s.changeSleepTimer(it); close() }
     ActionSheet(close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(start = 12.dp, end = 12.dp, bottom = 16.dp).testTag("sleep-timer-options")) {
+            .padding(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
             val rowPadding = PaddingValues(horizontal = 16.dp)
             Label("定时停止播放", MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp))

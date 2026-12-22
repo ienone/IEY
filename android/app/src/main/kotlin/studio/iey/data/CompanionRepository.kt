@@ -32,11 +32,17 @@ interface CompanionRepository {
     suspend fun songContext(id: ULong, section: String): SongInfo
 }
 
+// Keep private URLs, paths and message contents out of logs.
+internal fun Exception.reportFailure(operation: String) {
+    java.util.logging.Logger.getLogger("studio.iey").warning("$operation (${javaClass.simpleName})")
+}
+
 internal suspend fun <T> optional(load: suspend () -> T): T? = try {
     load()
 } catch (cancel: CancellationException) {
     throw cancel
-} catch (_: Exception) {
+} catch (error: Exception) {
+    error.reportFailure("可选数据加载失败")
     null
 }
 

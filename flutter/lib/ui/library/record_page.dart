@@ -38,7 +38,7 @@ class _RecordState extends State<RecordPage> with RestoreSongLocation {
     super.initState();
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
     data = w.entry!.remember(
-      () => RecordVisit(w.session, w.page.args['id'], w.page.kind == 'album'),
+      () => RecordVisit(w.session, w.page.media.id, w.page.kind == 'album'),
     );
     if (w.entry!.locate == null) data.resume();
   }
@@ -102,7 +102,7 @@ class _RecordState extends State<RecordPage> with RestoreSongLocation {
       builder: (context, _) {
         final page = w.page, detail = data.detail;
         final album = data.album, id = data.id;
-        final sample = page.args['item'] as Json?;
+        final sample = page.media.item;
         final entry = (album ? detail : detail?['summary'] as Json?) ?? sample;
         final cover =
             (detail?['cover'] ?? entry?['cover'] ?? sample?['cover'])
@@ -130,7 +130,7 @@ class _RecordState extends State<RecordPage> with RestoreSongLocation {
             : filtered
             ? '${songs.length} / ${data.total} 首'
             : '${data.total} 首';
-        final origin = PlaySource(page.kind, title, page.args, view.identity);
+        final origin = PlaySource(page.kind, title, page.media, view.identity);
         final p = w.player;
         final resume = p.owns(origin);
         final pinned = Prefs.of(context);
@@ -472,7 +472,8 @@ class _RecordDetails extends StatelessWidget {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         textStyle: t.textTheme.titleMedium,
                       ),
-                      onPressed: () => w.go('artist', name, {'id': ref['id']}),
+                      onPressed: () =>
+                          w.go('artist', name, MediaRef(ref['id'])),
                       child: Text(name),
                     )
                   else
@@ -496,7 +497,7 @@ class _RecordDetails extends StatelessWidget {
             IeyInk(
               onTap: entry['owner'] == null
                   ? null
-                  : () => w.go('listener', curator, {'id': entry['owner']}),
+                  : () => w.go('listener', curator, MediaRef(entry['owner'])),
               child: Text(
                 '$curator 创建',
                 maxLines: 2,

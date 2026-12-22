@@ -46,10 +46,11 @@ class _ChartState extends State<DiscoveryCharts> {
       .getInheritedWidgetOfExactType<Workspace>()!
       .entry!
       .remember(_Selection.new);
-  void open(Chart c) => Workspace.of(context).go('playlist', c.title, {
-    'id': c.id,
-    'item': {'id': c.id, 'title': c.title, 'cover': c.cover},
-  });
+  void open(Chart c) => Workspace.of(context).go(
+    'playlist',
+    c.title,
+    MediaRef(c.id, item: {'id': c.id, 'title': c.title, 'cover': c.cover}),
+  );
   @override
   Widget build(BuildContext context) {
     final charts = widget.charts;
@@ -219,7 +220,7 @@ class _ChartEntry extends StatelessWidget {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final player = Workspace.listening(context).player;
     final track = data.rows[i];
-    final source = PlaySource('playlist', chart.title, {'id': chart.id});
+    final source = PlaySource('playlist', chart.title, MediaRef(chart.id));
     final current = player.currentRow(source, data.rows, i);
     final playback = (
       current: current,

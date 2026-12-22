@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -27,7 +28,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import kotlin.time.TimeSource
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.datetime.TimeZone
@@ -43,9 +43,9 @@ internal fun ObserveInbox(s: PlayerState) {
     val owner = s.account?.id ?: return
     val inbox = s.inbox
     LaunchedEffect(owner, inbox) {
-        if (!inbox.ready) inbox.restore(optional { s.inboxStore?.readReceipts(owner) }.orEmpty())
+        if (!inbox.ready) inbox.restore(optional { s.inboxStore.readReceipts(owner) }.orEmpty())
         snapshotFlow { inbox.marks }.collect { marks ->
-            optional { s.inboxStore?.saveReceipts(owner, marks) }
+            optional { s.inboxStore.saveReceipts(owner, marks) }
         }
     }
     if (!LocalVisualActivity.current || !inbox.ready) return
@@ -114,7 +114,7 @@ internal fun Composer(value: String, change: (String) -> Unit, busy: Boolean, li
                     editing = next
                     if (value != next.text) change(next.text)
                 }
-            }, modifier = Modifier.weight(1f).testTag("chat-draft"),
+            }, modifier = Modifier.weight(1f),
                 maxLines = if (expanded && typing) 2 else 4, placeholder = { Text("说点什么…", maxLines = 1) },
                 shape = RoundedCornerShape(24.dp), colors = TextFieldDefaults.colors(
                     focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -125,7 +125,7 @@ internal fun Composer(value: String, change: (String) -> Unit, busy: Boolean, li
         }
         androidx.compose.animation.AnimatedVisibility(expanded) {
             LazyVerticalGrid(GridCells.Adaptive(44.dp), Modifier.fillMaxWidth()
-                .height(if (typing) 104.dp else 200.dp).testTag("chat-emoticons")
+                .height(if (typing) 104.dp else 200.dp)
                 .clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
                 contentPadding = PaddingValues(4.dp)) {
                 val entries = emoticons.entries.toList()
@@ -139,7 +139,7 @@ internal fun Composer(value: String, change: (String) -> Unit, busy: Boolean, li
                             editing = TextFieldValue(text, TextRange(range.min + insert.length))
                             change(text)
                         }
-                    }, Modifier.size(48.dp).testTag("insert-emoticon-$name"), enabled = !busy) {
+                    }, Modifier.size(48.dp), enabled = !busy) {
                         Text(symbol, fontSize = 24.sp, lineHeight = 30.sp)
                     }
                 }
@@ -197,10 +197,10 @@ private fun MessageBody(s: PlayerState, letter: Letter, mine: Boolean) {
             ?: if (invite != null) "邀请你一起听" else "查看$kind"
         val comment = letter.text.takeUnless { it == title || it == link || it.startsWith("分享$kind") && title in it }
         val icon = when (music?.kind) {
-            MusicLinkKind.Album -> Glyph.Cover
-            MusicLinkKind.Playlist -> Glyph.Playlist
-            MusicLinkKind.Artist -> Glyph.Profile
-            MusicLinkKind.Song -> Glyph.Play
+            MusicLinkKind.ALBUM -> Glyph.Cover
+            MusicLinkKind.PLAYLIST -> Glyph.Playlist
+            MusicLinkKind.ARTIST -> Glyph.Profile
+            MusicLinkKind.SONG -> Glyph.Play
             null -> Glyph.Together
         }
         Surface(onClick = {
@@ -208,13 +208,13 @@ private fun MessageBody(s: PlayerState, letter: Letter, mine: Boolean) {
                 s.together.invitation = invite
                 s.together.open()
             } else if (music != null) s.openFromListening(music.route, docked)
-        }, modifier = Modifier.fillMaxWidth().testTag("message-resource"), shape = RoundedCornerShape(20.dp),
+        }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
             color = if (mine) cs.primaryContainer else cs.surfaceContainerHigh) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!comment.isNullOrBlank()) CommentBody(comment)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (music != null && card?.image != null) Artwork(Sleeve(music.id, card.image), Modifier.size(56.dp),
-                        shape = if (music.kind == MusicLinkKind.Artist) CircleShape else RoundedCornerShape(13.dp))
+                        shape = if (music.kind == MusicLinkKind.ARTIST) CircleShape else RoundedCornerShape(13.dp))
                     else Box(Modifier.size(52.dp).background(cs.secondaryContainer, RoundedCornerShape(14.dp)),
                         contentAlignment = Alignment.Center) { Symbol(icon, color = cs.onSecondaryContainer) }
                     Column(Modifier.weight(1f)) {
@@ -263,7 +263,7 @@ internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
     val tab = InboxSection.entries[section]
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val reveal = remember(owner) { RowReveal() }
-    PaneStack(s.chatPeer, back, s.reduced, Modifier.fillMaxSize().testTag("inbox"), reveal, main = {
+    PaneStack(s.chatPeer, back, s.settings.reduced, Modifier.fillMaxSize(), reveal, main = {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (phone) Action(Glyph.Back, "返回", s::closePane, ActionTone.Ghost, size = 48.dp)
@@ -273,9 +273,11 @@ internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
                 if (inbox.hasHidden) TextButton(inbox::unhide) { Text("取消隐藏") }
                 FilledTonalButton({ inbox.readAll() }, enabled = s.messageCount > 0) { Text("全部已读") }
             }
-            ConnectedButtonGroup(InboxSection.entries.map {
-                if ((inbox.counts[it] ?: 0) > 0) "${it.label} •" else it.label
-            }, section, Modifier.fillMaxWidth().padding(vertical = 10.dp), "inbox-tabs") { section = it }
+            ConnectedButtonGroup(InboxSection.entries.map { it.label }, section,
+                Modifier.fillMaxWidth().padding(vertical = 10.dp), badge = { index ->
+                    val count = inbox.counts[InboxSection.entries[index]] ?: 0
+                    if (count > 0) Badge(Modifier.clearAndSetSemantics { contentDescription = "$count 条未读消息" })
+                }) { section = it }
             holder.SaveableStateProvider(tab.name) {
                 MessageList(s, api, owner, tab, null, reveal)
             }
@@ -390,8 +392,8 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
                 val shape = groupedRowShape(!contacts || i == 0, !contacts || i == letters.lastIndex)
                 val cs = MaterialTheme.colorScheme
                 val row = if (contacts) remember { ListRowBounds() } else null
-                val motion = if (contacts && !s.reduced) Modifier.animateItem() else Modifier
-                RowSwipe(contacts && person != null, shape, s.reduced,
+                val motion = if (contacts && !s.settings.reduced) Modifier.animateItem() else Modifier
+                RowSwipe(contacts && person != null, shape, s.settings.reduced,
                     towardStart = SwipeAction.Hide, towardEnd = SwipeAction.Read.takeIf { unread > 0 },
                     modifier = motion.then(row?.modifier ?: Modifier), onAction = { action ->
                         if (person != null) inbox.readContact(person.id, letter.time, hide = action == SwipeAction.Hide)

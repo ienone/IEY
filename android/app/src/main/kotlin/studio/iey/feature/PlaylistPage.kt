@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.ui.draw.clip
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -19,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.font.FontWeight
@@ -210,7 +210,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
             val wide = minOf(t.maxContent, maxWidth) - gutter * 2 >= 840.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val cover = entry?.let { Sleeve(it.id, list?.coverUrl ?: it.coverUrl) }
             val sampled = cover?.let(s::trackPalette) ?: entry?.let { s.trackPalette(it.sleeve) }
-            val colors = collectionColors(sampled, s.dark)
+            val colors = collectionColors(sampled, s.settings.dark)
             SurfaceTheme(colors) {
                 val count = when {
                     list == null -> ""
@@ -220,7 +220,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                 }
                 val showCount = maxWidth >= 420.dp * LocalDensity.current.fontScale
                 CollectionFrame(s, t, scroll, cover, entry?.name.orEmpty(), filtering = tools, filterBar = {
-                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"),
+                    ListFilter(inputFilter, Modifier.weight(1f),
                         "歌名、歌手或专辑", "退出歌单查找", exitSearch)
                     SortMenu(order, TrackOrder.entries, TrackOrder::label, { order = it }) { open ->
                         Action(Glyph.Sort, order.label, open,
@@ -236,7 +236,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     }
                 }) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ContentList(Modifier.fillMaxSize().testTag("playlist-scroll"), kind = ListContent.Tracks, state = scroll,
+                        ContentList(Modifier.fillMaxSize(), kind = ListContent.Tracks, state = scroll,
                             horizontalAlignment = Alignment.CenterHorizontally,
                             contentPadding = PaddingValues(bottom = gutter + inset)) {
                             item(key = "header") {
@@ -296,13 +296,13 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
             val compact = maxWidth < 540.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val side = if (compact) (maxWidth * .31f).coerceAtMost(136.dp) else (maxWidth * .23f).coerceIn(130.dp, 164.dp)
             val cover: @Composable () -> Unit = {
-                Artwork(sleeve, LocalDock.current.origin(sharedArt("cover${entry.id}").size(side).testTag("playlist-cover")), radius = 18.dp,
+                Artwork(sleeve, LocalDock.current.origin(sharedArt("cover${entry.id}").size(side)), radius = 18.dp,
                     decodePixels = 640, previewUrl = s.playlistPreview?.takeIf { it.id == entry.id }?.coverUrl,
                     onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val heading: @Composable () -> Unit = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(entry.name, sharedArt("title${entry.id}").testTag("playlist-title"),
+                    Text(entry.name, sharedArt("title${entry.id}"),
                         style = (if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge)
                             .copy(fontWeight = FontWeight.SemiBold), color = colors.onSurface)
                     list?.creatorName?.takeIf { it.isNotBlank() }?.let { curator ->
@@ -322,7 +322,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                     val saved = s.isPlaylistSaved(entry)
                     val busy = s.changingPlaylist == entry.id
                     val label = if (saved) "取消收藏歌单" else "收藏歌单"
-                    BookmarkAction(label, saved, busy, Modifier.testTag("save-playlist")) {
+                    BookmarkAction(label, saved, busy, Modifier) {
                         scope.launch { s.savePlaylist(entry, !saved) }
                     }
                 }
@@ -331,7 +331,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                     Action(if (pinned) Glyph.Unpin else Glyph.Pin, if (pinned) "取消固定到首页" else "固定到首页",
                         { s.togglePin(entry.id) }, ActionTone.Ghost, size = 48.dp)
                 }
-                MusicLinkButton(s, MusicLinkKind.Playlist, entry.id, entry.name, colors.onSurface)
+                MusicLinkButton(s, MusicLinkKind.PLAYLIST, entry.id, entry.name, colors.onSurface)
             }
             val description = list?.description?.trim().orEmpty()
             CollectionHero(t, colors, cover, actions) {
@@ -339,7 +339,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                 if (description.isNotEmpty()) DescriptionPreview(
                     title = "歌单简介", text = description, maxLines = 2,
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp).testTag("playlist-description"),
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
     }
@@ -358,7 +358,7 @@ internal fun CollectionActions(spread: Boolean, content: @Composable (Dp) -> Uni
     BoxWithConstraints(if (spread) Modifier.widthIn(max = 400.dp).fillMaxWidth() else Modifier) {
         val available = maxWidth - if (LocalMusicLinks.current == null) 0.dp else 56.dp
         FlowRow(
-            modifier = (if (spread) Modifier.fillMaxWidth() else Modifier).testTag("collection-actions"),
+            modifier = (if (spread) Modifier.fillMaxWidth() else Modifier),
             horizontalArrangement = if (spread) Arrangement.SpaceEvenly else Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,

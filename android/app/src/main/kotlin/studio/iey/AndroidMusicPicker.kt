@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 import studio.iey.data.*
@@ -41,4 +42,23 @@ internal fun androidMusicPicker(s: PlayerState): () -> Unit {
         }
     }
     return { picker.launch(arrayOf("audio/*")) }
+}
+
+@Composable
+internal fun androidLyricsPicker(s: PlayerState): (ULong) -> Unit {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    var song by rememberSaveable { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val id = song?.toULongOrNull()
+        song = null
+        if (id != null && uri != null) scope.launch {
+            s.importLyrics(id) { checkNotNull(resolver.openInputStream(uri)) }
+        }
+    }
+    return { id ->
+        song = id.toString()
+        // Providers disagree about the MIME type of .lrc. Validate the timed text itself.
+        picker.launch(arrayOf("*/*"))
+    }
 }

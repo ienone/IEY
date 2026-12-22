@@ -50,7 +50,7 @@ internal enum class SwipeSpec(
         val i = speedsDp.indexOfFirst { it > speedDp } - 1
         val span = speedsDp[i + 1] - speedsDp[i]
         val t = (speedDp - speedsDp[i]) / span
-        val blend = t * t * (3f - 2f * t)
+        val blend = t.ease()
         return fractions[i] + (fractions[i + 1] - fractions[i]) * blend +
             span * t * (1f - t) * ((1f - t) * slopes[i] - t * slopes[i + 1])
     }

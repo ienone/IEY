@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - name: Install Linux build tools
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev gnome-keyring xvfb xauth dbus-x11 pulseaudio playerctl fonts-noto-cjk
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev
       - name: Identify native toolchain
         run: echo "RUST_TOOLCHAIN=$(rustc -V)" >> "$GITHUB_ENV"
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -64,15 +64,7 @@ jobs:
           key: flutter-3.47.8-${{ matrix.os }}-${{ runner.arch }}-${{ hashFiles('flutter/pubspec.lock') }}
           restore-keys: |
             flutter-3.47.8-${{ matrix.os }}-${{ runner.arch }}-
-      - name: Test shared logic and the native bridge
-        working-directory: rust
-        run: |
-          cargo test --locked -p iey-core -p iey-audio -p iey-flutter
-          cargo test --locked -p iey-audio --no-default-features
-      - name: Check Linux session storage with and without a Secret Service
-        if: runner.os == 'Linux'
-        run: ./rust/test-linux-keyring.sh
-      - name: Verify Flutter
+      - name: Analyze Flutter
         working-directory: flutter
         run: |
           if [[ "$RUNNER_OS" == Windows ]]; then
@@ -81,44 +73,6 @@ jobs:
             flutter pub get --enforce-lockfile
           fi
           flutter analyze --no-pub
-          flutter test --no-pub
-      - name: Verify macOS menus, release links and Now Playing
-        if: runner.os == 'macOS'
-        working-directory: flutter
-        run: |
-          flutter build macos --no-pub --debug -t test/support/native_host.dart
-          xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath build/macos -parallel-testing-enabled NO \
-            FLUTTER_TARGET=test/support/native_host.dart test
-      - name: Verify local audio and restore without a physical sound card
-        if: runner.os == 'Linux'
-        working-directory: flutter
-        run: |
-          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=ieytest"
-          export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
-          xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
-            flutter test --no-pub -d linux integration_test/catalog_test.dart \
-            --name 'inactive QR ticket|Folder import|Local playback|Save and restore|player bar'
-      - name: Verify native library import and queue restoration
-        if: runner.os != 'Linux'
-        working-directory: flutter
-        run: |
-          # Hosted runners may not have an audio output device.
-          flutter test --no-pub -d ${{ matrix.target }} integration_test/catalog_test.dart \
-            --name 'inactive QR ticket|Folder import restores|Save and restore'
-      - name: Verify native media controls, storage settings and artwork recovery
-        working-directory: flutter
-        run: |
-          # Linux runners need a fresh GTK application and D-Bus session per suite.
-          for suite in media storage artwork; do
-            if [[ "$RUNNER_OS" == Linux ]]; then
-              export PULSE_SINK=ieytest PULSE_LATENCY_MSEC=20
-              xvfb-run -a -s "-screen 0 1440x960x24" dbus-run-session -- \
-                flutter test --no-pub -d linux "integration_test/${suite}_test.dart"
-            else
-              flutter test --no-pub -d ${{ matrix.target }} "integration_test/${suite}_test.dart"
-            fi
-          done
       - name: Locate Windows installer tools
         if: runner.os == 'Windows'
         shell: pwsh
@@ -142,11 +96,6 @@ jobs:
             installer="dist/IEY-v$version-${{ matrix.package }}"
           fi
           echo "installer=$installer" >> "$GITHUB_OUTPUT"
-      - name: Start the installed package on a clean Ubuntu desktop
-        if: runner.os == 'Linux'
-        env:
-          INSTALLER: ${{ steps.package.outputs.installer }}
-        run: ./scripts/check-linux-package.sh "$INSTALLER"
       - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

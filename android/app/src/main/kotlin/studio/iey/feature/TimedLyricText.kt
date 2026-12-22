@@ -50,13 +50,13 @@ internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyl
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
     val display = rememberDisplayPosition(s)
     val positionMs = { display() - s.lyricOffset }
-    val smooth = s.playing && !s.reduced && studio.iey.theme.LocalVisualActivity.current
+    val smooth = s.playing && !s.settings.reduced && studio.iey.theme.LocalVisualActivity.current
     val clock = remember(line) { Animatable(positionMs().toFloat()) }
     val frames = textAnimationContext()
     LaunchedEffect(s, line, smooth, frames) {
         if (!smooth) return@LaunchedEffect
         val end = line.words.maxOf { it.startMs + it.durationMs }
-        val interval = if (s.audio == null) 1000 else 200
+        val interval = 200
         withContext(frames) {
             snapshotFlow { positionMs() }.collectLatest { position ->
                 clock.snapTo(position.toFloat())
@@ -66,7 +66,7 @@ internal fun TimedLyricText(s: PlayerState, line: LyricLine, textStyle: TextStyl
             }
         }
     }
-    val reduced = s.reduced
+    val reduced = s.settings.reduced
     Text(line.text, modifier.drawWithCache {
         val result = layout?.takeIf { it.layoutInput.text.text == line.text }
         val words = result?.wordRuns(line.words).orEmpty()

@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import coil3.request.allowHardware
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,7 +17,6 @@ import androidx.compose.ui.unit.*
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter.State
 import coil3.compose.LocalPlatformContext
-import coil3.compose.asPainter
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
@@ -33,7 +33,7 @@ internal val LocalRemoteArtwork = staticCompositionLocalOf { true }
 
 // Scoped to a window and keyed by the source, including the cover URL.
 internal class ArtworkPaletteCache(
-    private val loadCover: suspend (String) -> Painter? = { null },
+    private val loadCover: suspend (String) -> coil3.Image? = { null },
 ) {
     val previews = ArtworkPreviews()
     private val samples = LinkedHashMap<String, AmbientPalette>()
@@ -41,10 +41,7 @@ internal class ArtworkPaletteCache(
     // Coalesce requests for the same cover without holding the cache lock during network I/O.
     private val loads = Array(32) { Mutex() }
 
-    suspend fun sample(source: Sleeve, painter: Painter): AmbientPalette? =
-        sample(source) { painter }
-
-    suspend fun sample(source: Sleeve, painter: () -> Painter?): AmbientPalette? =
+    suspend fun sample(source: Sleeve, image: coil3.Image): AmbientPalette? =
         withContext(Dispatchers.Default) {
             val key = source.sampleKey
             val gate = loads[key.hashCode() and (loads.size - 1)]
@@ -53,7 +50,7 @@ internal class ArtworkPaletteCache(
                 if (cached != null) return@withLock cached
                 val url = paletteUrl(source.url)
                 val fixed = url?.let { loadCover(it) }?.let(::extractAmbientPalette)
-                val palette = fixed ?: painter()?.let(::extractAmbientPalette)
+                val palette = fixed ?: extractAmbientPalette(image)
                 // Offline artwork is still useful, but must not win future online requests.
                 if (palette != null && (url == null || fixed != null)) lock.withLock {
                     if (samples.size >= 512) samples.remove(samples.keys.first())
@@ -103,9 +100,8 @@ fun Artwork(
     val remote = LocalRemoteArtwork.current && !sleeve.url.isNullOrBlank()
     val cache = LocalArtworkPalettes.current
     val decoded = if (onPalette != null && remote) remember(sleeve) {
-        mutableStateOf<Painter?>(null)
+        mutableStateOf<coil3.Image?>(null)
     } else null
-    val sampler = if (listTint) LocalListSampler.current else null
     val shouldSample = onPalette != null
     if (shouldSample) {
         val accept by rememberUpdatedState(onPalette)
@@ -117,8 +113,7 @@ fun Artwork(
     val fade = if (captionPalette == null) Modifier else Modifier.progressiveBottomBlur(captionPalette)
     Box(modifier.then(fade).clip(shape ?: RoundedCornerShape(radius))) {
         if (remote) {
-            // The displayed image stays hardware eligible. Only sample the item that
-            // received input, using its already decoded image without a second request.
+            // Display hardware bitmaps. Palette sampling requests a small CPU-readable copy.
             val context = LocalPlatformContext.current
             val deferred = if (listTint) remember(sleeve) { mutableStateOf<coil3.Image?>(null) } else null
             if (listTint && needsListSample(sleeve)) {
@@ -127,7 +122,7 @@ fun Artwork(
                 LaunchedEffect(image, sleeve, player) {
                     if (image != null && player != null) {
                         kotlinx.coroutines.delay(100)
-                        cache.sample(sleeve) { if (sampler == null) image.asPainter(context) else sampler(image) }
+                        cache.sample(sleeve, image)
                             ?.let { player.cacheTrackPalette(sleeve, it) }
                     }
                 }
@@ -137,7 +132,7 @@ fun Artwork(
             // transition and avoid rebuilding requests when the window loses focus.
             val fadeIn = decodePixels == null && motionEnabled
             val request =
-                remember(context, cache, url, previewUrl, decodePixels, shouldSample, cropArtistMatte, fadeIn) {
+                remember(context, cache, url, previewUrl, decodePixels, cropArtistMatte, fadeIn) {
                     ImageRequest.Builder(context)
                         .data(url)
                         .placeholderMemoryCacheKey(
@@ -150,10 +145,9 @@ fun Artwork(
                             if (cropArtistMatte) {
                                 scale(Scale.FIT)
                                 transformations(ArtistCoverCrop)
-                                enablePaletteSampling()
+                                allowHardware(false)
                             }
                             if (decodePixels != null) coverSize(decodePixels)
-                            if (shouldSample) enablePaletteSampling()
                         }
                         .build()
                 }
@@ -173,7 +167,7 @@ fun Artwork(
                                 deferred?.value = image
                                 if (onAspectRatio != null && image.width > 0 && image.height > 0)
                                     onAspectRatio(image.width.toFloat() / image.height)
-                                decoded?.value = image.asPainter(context)
+                                decoded?.value = image
                             }
                             is State.Error -> decoded?.value = null
                             else -> Unit

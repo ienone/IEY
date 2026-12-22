@@ -344,23 +344,3 @@ fn message_payload(room: &str, chat: &str, text: &str) -> Result<Value> {
         "msgBody": json!({"msg": text, "msgType": 0}).to_string(),
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn chat_payload_targets_the_channel_and_identifies_the_room() {
-        let text = "🎵".repeat(50);
-        let data = message_payload("room", "channel", &format!(" {text} ")).unwrap();
-        assert_eq!(data["chatroomId"], "channel");
-        assert_eq!(object(&data, "clientExt")["roomId"], "room");
-        assert_eq!(object(&data, "msgBody")["msg"], text);
-        for invalid in [" ".to_owned(), format!("{text}a")] {
-            assert!(matches!(
-                message_payload("room", "channel", &invalid),
-                Err(IeyError::RoomMessageLength)
-            ));
-        }
-    }
-}

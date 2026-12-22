@@ -39,45 +39,43 @@ pub enum Request {
     },
 }
 
-pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
+pub(super) async fn execute(request: Request) -> Response {
     use Request::*;
     let api = &*CORE;
-    let result = match request {
+    match request {
         Saved { kind, id } => {
             let kind = if kind == "artist" {
                 CatalogKind::Artist
             } else {
                 CatalogKind::Album
             };
-            Value::Bool(api.catalog_saved(kind, id).await.map_err(failure)?)
+            data(api.catalog_saved(kind, id).await?)
         }
-        Profile => json!(api.listener_details(current()?).await.map_err(failure)?),
-        Lists => json!(api.user_playlists(current()?).await.map_err(failure)?),
-        Likes => json!(api.favorites(current()?).await.map_err(failure)?),
-        Daily => json!(api.today_selection().await.map_err(failure)?),
-        Dates => json!(api.recommendation_dates().await.map_err(failure)?),
-        Past { date } => json!(api.past_selection(&date).await.map_err(failure)?),
+        Profile => data(api.listener_details(current()?).await?),
+        Lists => data(api.user_playlists(current()?).await?),
+        Likes => data(api.favorites(current()?).await?),
+        Daily => daily(api.today_selection().await?),
+        Dates => data(api.recommendation_dates().await?),
+        Past { date } => daily(api.past_selection(&date).await?),
         Recent => {
-            let history = api.recent_history(100).await.map_err(failure)?;
-            Value::Array(
+            let history = api.recent_history(100).await?;
+            #[derive(Serialize)]
+            struct Play {
+                #[serde(flatten)]
+                track: iey_core::TrackSummary,
+                at: Option<i64>,
+            }
+            data(
                 history
                     .into_iter()
-                    .map(|entry| {
-                        let mut item = json!(entry.track);
-                        item["at"] = json!(entry.played_at_ms);
-                        item
+                    .map(|entry| Play {
+                        track: entry.track,
+                        at: entry.played_at_ms,
                     })
                     .collect::<Vec<_>>(),
             )
         }
-        CloudLyrics { id } => {
-            if let Ok(doc) = api.cloud_lyrics(current()?, id).await {
-                if !doc.lines.is_empty() {
-                    return Ok(lyrics(doc));
-                }
-            }
-            lyrics(api.lyrics(id).await.map_err(failure)?)
-        }
+        CloudLyrics { id } => data(api.cloud_lyrics(current()?, id).await?.lines),
         RadioMore {
             mode,
             played,
@@ -89,8 +87,7 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 api.personal_fm().await
             } else {
                 api.radio_mode(current()?, mode).await
-            }
-            .map_err(failure)?;
+            }?;
             let slots = iey_core::playback::radio_candidates(
                 batch.iter().map(|t| t.id).collect(),
                 discarded,
@@ -99,41 +96,59 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                 fallback,
             );
             let mut rows: Vec<_> = batch.into_iter().map(Some).collect();
-            json!(slots
-                .into_iter()
-                .filter_map(|i| rows[i as usize].take())
-                .collect::<Vec<_>>())
+            data(
+                slots
+                    .into_iter()
+                    .filter_map(|i| rows[i as usize].take())
+                    .collect::<Vec<_>>(),
+            )
         }
         Cloud => {
-            let (rows, used, total) = api.cloud_tracks(current()?).await.map_err(failure)?;
-            json!({
-                "tracks": rows,
-                "used": used,
-                "total": total
+            let (rows, used, total) = api.cloud_tracks(current()?).await?;
+            #[derive(Serialize)]
+            struct Library {
+                tracks: Vec<iey_core::TrackSummary>,
+                used: Option<u64>,
+                total: Option<u64>,
+            }
+            data(Library {
+                tracks: rows,
+                used,
+                total,
             })
         }
         Record { week } => {
-            let records = api
-                .user_play_record(current()?, week)
-                .await
-                .map_err(failure)?;
-            let counts: Vec<_> = records.iter().map(|it| it.play_count).collect();
-            json!({
-                "tracks": records.into_iter().map(|it|it.track).collect::<Vec<_>>(),
-                "counts": counts
-            })
+            #[derive(Serialize)]
+            struct Records {
+                tracks: Vec<iey_core::TrackSummary>,
+                counts: Vec<u32>,
+            }
+            let records = api.user_play_record(current()?, week).await?;
+            let (tracks, counts) = records.into_iter().map(|r| (r.track, r.play_count)).unzip();
+            data(Records { tracks, counts })
         }
         Fm { mode } => match mode.as_deref() {
-            None | Some("default") => json!(api.personal_fm().await.map_err(failure)?),
-            Some(m) => json!(api
-                .radio_mode(current()?, m.to_owned())
-                .await
-                .map_err(failure)?),
+            None | Some("default") => data(api.personal_fm().await?),
+            Some(m) => data(api.radio_mode(current()?, m.to_owned()).await?),
         },
-        Smart { playlist, song } => json!(api
-            .heart_tracks(current()?, playlist, song)
-            .await
-            .map_err(failure)?),
-    };
-    Ok(result)
+        Smart { playlist, song } => data(api.heart_tracks(current()?, playlist, song).await?),
+    }
+}
+
+// Dart's map contract is string-keyed. MessagePack otherwise preserves the
+// integer keys used by the core and the Android bindings.
+fn daily(selection: iey_core::DailySelection) -> Response {
+    #[derive(Serialize)]
+    struct Edition {
+        tracks: Vec<iey_core::TrackSummary>,
+        reasons: std::collections::HashMap<String, String>,
+    }
+    data(Edition {
+        tracks: selection.tracks,
+        reasons: selection
+            .reasons
+            .into_iter()
+            .map(|(id, text)| (id.to_string(), text))
+            .collect(),
+    })
 }

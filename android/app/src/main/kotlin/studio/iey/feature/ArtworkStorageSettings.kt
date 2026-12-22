@@ -11,14 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlin.math.roundToLong
+import kotlin.math.roundToInt
 import okio.Path
 
 @Composable
@@ -93,8 +92,7 @@ internal fun ArtworkStorageSettings(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Label(status.ifBlank { "清理后，浏览时会重新加载图片" }, MaterialTheme.typography.bodySmall,
                     muted = true, modifier = Modifier.weight(1f), maxLines = 2)
-                FilledTonalButton(enabled = used > 0 && !busy, onClick = { scope.launch { readUsage(true) } },
-                    modifier = Modifier.testTag("clear-artwork-cache")) {
+                FilledTonalButton(enabled = used > 0 && !busy, onClick = { scope.launch { readUsage(true) } }) {
                     Text("清理缓存")
                 }
             }
@@ -118,36 +116,26 @@ private fun CacheUsageRow(limit: CacheLimit, usage: CacheUsage, tint: Color, tar
             val pending = if (target == usage.capacity) "" else "\n重启后调整为 ${formatCacheBytes(target)}"
             Text("上限 ${formatCacheBytes(usage.capacity)}$pending", Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = edit, enabled = enabled, modifier = Modifier.testTag("edit-cache-${limit.key}")) {
+            TextButton(onClick = edit, enabled = enabled) {
                 Text("调整上限")
             }
         }
     }
 }
 
-internal fun formatCacheBytes(bytes: Long): String {
-    if (bytes < 1000) return "$bytes B"
-    val (unit, label) = when {
-        bytes >= 1_000_000_000 -> 1_000_000_000 to "GB"
-        bytes >= 1_000_000 -> 1_000_000 to "MB"
-        else -> 1000 to "KB"
-    }
-    val tenths = (bytes.toDouble() * 10 / unit).roundToLong()
-    val value = if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
-    return "$value $label"
-}
+internal fun formatCacheBytes(bytes: Long) = storageLabel(bytes.toULong())
 
 @Composable
 private fun CacheLimitDialog(limit: CacheLimit, current: Long, dismiss: () -> Unit, save: (Long) -> Unit) {
-    val initial = if (current % 1_000_000L == 0L) (current / 1_000_000L).toString() else ""
+    val initial = (current.toDouble() / Megabyte).roundToInt().toString()
     var input by rememberSaveable(limit) { mutableStateOf(initial) }
-    val bytes = limit.bytes(input)
+    val bytes = if (input == initial) current else limit.bytes(input)
     AlertDialog(onDismissRequest = dismiss, title = { Text("${limit.title}上限") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (limit == CacheLimit.Disk) "下次启动时生效。超出上限时，优先移除最近较少使用的图片。"
                 else "保存后立即生效。上限越高，浏览时可复用的图片越多，也会占用更多内存。")
             OutlinedTextField(input, { if (it.length <= 5 && it.all(Char::isDigit)) input = it },
-                modifier = Modifier.fillMaxWidth().testTag("cache-limit-input"), singleLine = true,
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("容量上限") }, placeholder = { Text("当前 ${formatCacheBytes(current)}") }, suffix = { Text("MB") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 isError = input.isNotEmpty() && bytes == null, supportingText = { Text("可设置 ${limit.rangeMB.first}–${limit.rangeMB.last} MB") })

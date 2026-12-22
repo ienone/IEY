@@ -185,13 +185,7 @@ internal class TogetherSession(private val s: PlayerState) {
 
     suspend fun enter(invitation: RoomInvitation?) = operation { id ->
         if (invitation?.multi == true) {
-            try {
-                joinMulti(id, invitation.room, invitation.inviter)
-            } catch (error: RoomRejected) {
-                // An invitation can be rejected while creating a room still works.
-                if (error.message != "暂时无法使用一起听功能") throw error
-                throw RoomRejected("网易云暂未允许加入该房间，请稍后重试")
-            }
+            joinMulti(id, invitation.room, invitation.inviter)
             return@operation
         }
         val connection = api.connectPair(id, invitation?.room, invitation?.inviter)
@@ -257,8 +251,7 @@ internal class TogetherSession(private val s: PlayerState) {
                     }
                     // Both GOTO and PLAY can precede the first live decoder
                     // sample. The paused UI still holds the old position.
-                    val opening = command.playing && (command.action == "GOTO" || command.action == "PLAY") &&
-                        s.audio is RequestedAudioController
+                    val opening = command.playing && (command.action == "GOTO" || command.action == "PLAY")
                     if (opening && !s.playing) {
                         withTimeoutOrNull(2000L) {
                             snapshotFlow { s.playing || s.track?.id != command.song || s.playbackError != null }.first { it }

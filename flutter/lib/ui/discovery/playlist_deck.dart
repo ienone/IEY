@@ -89,7 +89,7 @@ class _DeckState extends State<PlaylistDeck> {
   Widget build(BuildContext context) {
     final w = Workspace.listening(context);
     final item = current;
-    final args = {'id': item['id'], 'item': item};
+    final args = MediaRef(item['id'], item: item);
     final origin = PlaySource('playlist', item['title'], args);
     void open() => w.go('playlist', item['title'], args);
     return FutureBuilder(

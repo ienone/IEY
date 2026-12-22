@@ -12,8 +12,8 @@ import studio.iey.data.CatalogDetail
 import studio.iey.data.CatalogEntry
 import studio.iey.data.IeyRepository
 
-internal enum class ArtistSection(val title: String, val tag: String) {
-    Popular("热门歌曲", "artist-songs-tab"), All("全部歌曲", "artist-all-tab"), Albums("专辑", "artist-releases-tab"),
+internal enum class ArtistSection(val title: String) {
+    Popular("热门歌曲"), All("全部歌曲"), Albums("专辑"),
 }
 
 internal class ArtistBrowse(

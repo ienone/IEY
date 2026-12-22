@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'authentication.dart';
 import 'cached_request.dart';
 import 'catalog.dart';
+import 'location.dart';
 import 'native.dart';
 import 'personal.dart';
 
@@ -26,8 +27,8 @@ class ArtistInfo {
 }
 
 class Session extends ChangeNotifier {
-  Session({this.request = library, SessionRequest authenticate = account})
-    : auth = Authentication(authenticate),
+  Session({required this.request})
+    : auth = Authentication(account),
       _music = PersonalLibrary(request);
   final SessionRequest request;
   final Authentication auth;
@@ -124,13 +125,13 @@ class Session extends ChangeNotifier {
   Json? get likedPlaylist => lists
       .where((p) => p['favorites'] == true && p['owner'] == id)
       .firstOrNull;
-  Json? heartSource(Track? current) {
+  HeartSeed? heartSource(Track? current) {
     final list = likedPlaylist;
     if (list == null || favorites.isEmpty) return null;
     final seed =
         favorites.where((t) => t.id == current?.id).firstOrNull ??
         favorites.first;
-    return {'playlist': list['id'], 'song': seed.id};
+    return seed.id == null ? null : HeartSeed(list['id'], seed.id!);
   }
 
   final _artists = <int, Future<ArtistInfo>>{};

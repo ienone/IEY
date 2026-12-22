@@ -1,5 +1,6 @@
 package studio.iey.theme
 
+import studio.iey.feature.ease
 import android.graphics.RenderEffect as AndroidEffect
 import android.graphics.RuntimeShader
 import android.os.Build
@@ -19,7 +20,7 @@ internal fun coverBlurEffect(size: IntSize, fade: ArtworkFade, radiusPx: Float, 
         // as the gradient reference as it collapses, so the final avatar stays sharp.
         val stops = List(5) { index ->
             val t = index / 4f
-            BlurStop(fade.clearAt + t * (fade.softAt - fade.clearAt), (radiusPx * t * t * (3f - 2f * t)).dp)
+            BlurStop(fade.clearAt + t * (fade.softAt - fade.clearAt), (radiusPx * t.ease()).dp)
         }
         return BlurRadiusSpec.verticalGradient(stops).createRenderEffect(size.toSize(), Density(1f))
     }

@@ -29,7 +29,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import androidx.navigationevent.*
@@ -42,16 +41,15 @@ import studio.iey.feature.*
 import studio.iey.theme.*
 
 @Composable
-fun IeyApp(s: PlayerState, runClock: Boolean = true, playbackHosted: Boolean = false) {
-    PlayerEffects(s, runClock, playbackHosted)
+fun IeyApp(s: PlayerState) {
+    PlayerEffects(s)
     PlayerContent(s)
 }
 
 @Composable
-internal fun PlayerEffects(s: PlayerState, runClock: Boolean = true, playbackHosted: Boolean = false) {
-    if (!playbackHosted) LaunchedEffect(s, runClock) { s.followPlayback(runClock) }
-    LaunchedEffect(s, runClock) {
-        while (runClock) {
+private fun PlayerEffects(s: PlayerState) {
+    LaunchedEffect(s) {
+        while (true) {
             s.refreshDate()
             delay(60_000)
         }
@@ -75,7 +73,7 @@ internal fun PlayerContent(s: PlayerState) {
         val workspace = WorkspaceLayout(currentWindowAdaptiveInfoV2(), window)
         CompositionLocalProvider(
             LocalSpaciousWindow provides workspace.spacious,
-            LocalReducedMotion provides s.reduced,
+            LocalReducedMotion provides s.settings.reduced,
             LocalMotionClock provides rememberWindowMotionClock(),
             LocalArtworkPalettes provides remember(s, artworkContext) {
                 ArtworkPaletteCache { loadPaletteCover(artworkContext, it) }
@@ -108,7 +106,7 @@ internal fun PlayerContent(s: PlayerState) {
                         // Use the window size before IME insets so typing never changes the navigation mode.
                         val phoneLandscape = !compact && workspace.landscape
                         val canResizeRail = workspace.canExpandRail(maxWidth, t, LocalDensity.current.fontScale)
-                        val roomy = canResizeRail && !s.compactRail
+                        val roomy = canResizeRail && !s.settings.compactRail
                         val scope = rememberCoroutineScope()
                         val host = remember { SnackbarHostState() }
                         var finger by remember { mutableStateOf<Float?>(null) }
@@ -166,7 +164,7 @@ internal fun PlayerContent(s: PlayerState) {
                         val edge = if (compact || shortIme) 0.dp else WideContentEdge
                         val showRail = !compact && !shortIme
                         val railMotion by animateFloatAsState(if (roomy) 1f else 0f,
-                            if (s.reduced) snap() else scheme.defaultEffectsSpec(), label = "导航展开")
+                            if (s.settings.reduced) snap() else scheme.defaultEffectsSpec(), label = "导航展开")
                         val railProgress = railMotion.coerceIn(0f, 1f)
                         val railWidth = if (showRail) lerp(WorkspaceLayout.CompactRail, WorkspaceLayout.ExpandedRail, railProgress) else 0.dp
                         val header = when {
@@ -180,7 +178,7 @@ internal fun PlayerContent(s: PlayerState) {
                             Rail(s, roomy, canResizeRail, scroll, if (phoneLandscape) maxHeight else null,
                                 railProgress, railWidth, playlistScroll, Modifier.behindPanel(panelOpen || stageCoversPage)
                                     .placeUnlessCovered(stageCoversPage).width(railWidth).fillMaxHeight()
-                                    .padding(top = if (phoneLandscape) 0.dp else header).clipToBounds().testTag("navigation-rail"))
+                                    .padding(top = if (phoneLandscape) 0.dp else header).clipToBounds())
                         }
                         if (showHeader) {
                             Box(
@@ -223,13 +221,13 @@ internal fun PlayerContent(s: PlayerState) {
                             canvasBounds.clip(canvasShape)
                                 .background(
                                     when {
-                                        s.style != BackgroundStyle.FullAmbientFlow ->
+                                        s.settings.style != BackgroundStyle.FullAmbientFlow ->
                                             cs.surface.copy(alpha = inset)
                                         compact -> Color.Transparent
                                         else -> cs.surfaceContainerLow.copy(alpha = .76f * inset)
                                     }
                                 )
-                                .testTag("content-canvas")
+
                         ) {
                             Column(
                                 Modifier.fillMaxSize()
@@ -249,8 +247,7 @@ internal fun PlayerContent(s: PlayerState) {
                                     .then(
                                         if (compact) compactScrollObserver(barScroll)
                                         else Modifier
-                                    )
-                                    .testTag("page-viewport"),
+                                    ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 val pageDispatcher =
@@ -348,7 +345,7 @@ internal fun PlayerContent(s: PlayerState) {
                                     .onSizeChanged { sheetHeight = it.height }
                                     .slidePanel(reveal, compact)
                                     .width(panelW).heightIn(max = limit.coerceAtLeast(0.dp)).padding(bottom = bottomInset)
-                                    .then(if (s.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
+                                    .then(if (s.settings.reduced) Modifier else Modifier.animateContentSize(scheme.fastSpatialSpec()))
                             } else Modifier.align(Alignment.CenterEnd)
                                 .slidePanel(reveal, compact).width(panelW).fillMaxHeight()
                             PlaybackTheme {
@@ -394,8 +391,8 @@ internal fun PlayerContent(s: PlayerState) {
 
 @Composable
 private fun AppThemes(s: PlayerState, content: @Composable (AmbientPalette) -> Unit) {
-    IeyTheme(s.basePalette, s.dark, s.reduced, s.paletteStyle, s.highContrastDark, s.systemColors) { palette ->
-        ProvidePlayback(s.playbackPalette, s.dark) { content(palette) }
+    IeyTheme(s.settings.basePalette, s.settings.dark, s.settings.reduced, s.settings.paletteStyle, s.settings.highContrastDark, s.settings.systemColors) { palette ->
+        ProvidePlayback(s.playbackPalette, s.settings.dark) { content(palette) }
     }
 }
 
@@ -472,8 +469,8 @@ private fun ArtworkTransitionLayout(s: PlayerState, content: @Composable SharedT
 @Composable
 private fun WorkspaceFlow(s: PlayerState, palette: AmbientPalette, modifier: Modifier) {
     // ListeningWorkspace already paints the solid surface for both non-flow styles.
-    if (s.style == BackgroundStyle.FullAmbientFlow) {
-        AmbientFlowBackground(palette, s.dark, s.style, reducedMotion = s.reduced, stage = false,
+    if (s.settings.style == BackgroundStyle.FullAmbientFlow) {
+        AmbientFlowBackground(palette, s.settings.dark, s.settings.style, reducedMotion = s.settings.reduced, stage = false,
             playing = s.expansionTarget < 1f, modifier = modifier)
     }
 }
@@ -539,7 +536,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
             header = {
                 Action(Glyph.Search, "搜索音乐", s::openSearch, ActionTone.Primary,
                     size = searchSize, shape = RoundedCornerShape(16.dp), iconSize = 24.dp,
-                    modifier = Modifier.padding(top = 6.dp).testTag("rail-search")
+                    modifier = Modifier.padding(top = 6.dp)
                         .semantics { selected = selectedRoute == Tab.Search.name })
             },
         ) {
@@ -560,7 +557,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
                     destination(tab.icon, tab.label, selectedRoute == tab.name) { s.selectTab(tab) }
                 }
                 destination(Glyph.Playlist, "歌单", selectedRoute == playlistRoute) { s.open(playlistRoute) }
-                destination(Glyph.Settings, "设置", settings, Modifier.testTag("profile-settings-button")) { s.open("settings") }
+                destination(Glyph.Settings, "设置", settings, Modifier) { s.open("settings") }
             }
         }
         return
@@ -582,7 +579,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
                 enter = expandVertically(scheme.fastSpatialSpec(), expandFrom = Alignment.Top) + fadeIn(scheme.fastEffectsSpec()),
                 exit = shrinkVertically(scheme.fastSpatialSpec(), shrinkTowards = Alignment.Top) + fadeOut(scheme.fastEffectsSpec())) {
                 RailToggle(roomy, progress, Modifier.padding(start = 4.dp, bottom = 6.dp).behindPanel(!canResize)) {
-                    if (canResize) s.compactRail = roomy
+                    if (canResize) s.settings.compactRail = roomy
                 }
             }
             val navigation: @Composable () -> Unit = {
@@ -607,7 +604,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
                 }
             }
             Spacer(Modifier.height(8.dp))
-            RailLink("设置", Glyph.Settings, settings, progress, Modifier.testTag("profile-settings-button")) { s.open("settings") }
+            RailLink("设置", Glyph.Settings, settings, progress, Modifier) { s.open("settings") }
         }
     }
 }
@@ -628,7 +625,7 @@ private fun RailPlaylist(list: PlaylistSummary, selected: Boolean, progress: Flo
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Artwork(list.sleeve, Modifier.size(32.dp).testTag("rail-art-${list.id}"), radius = 6.dp, listTint = true)
+        Artwork(list.sleeve, Modifier.size(32.dp), radius = 6.dp, listTint = true)
         Label(list.name, MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 2)
     }
 }
@@ -661,7 +658,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, progress: Fl
     // Our column already supplies the side inset shared with the playlist covers.
     WideNavigationRailItem(
         selected = selected, onClick = action, railExpanded = progress >= .5f,
-        icon = { Symbol(icon, Modifier.size(24.dp).testTag("rail-icon-$title"), filled = selected) },
+        icon = { Symbol(icon, Modifier.size(24.dp), filled = selected) },
         label = { Text(title, Modifier.padding(start = 4.dp * progress), maxLines = 1) },
         modifier = modifier.fillMaxWidth().heightIn(min = lerp(68.dp, 56.dp, progress))
             .wrapContentSize(Alignment.CenterStart, unbounded = true).offset(x = -20.dp),
@@ -671,7 +668,7 @@ private fun RailLink(title: String, icon: Glyph, selected: Boolean, progress: Fl
 @Composable
 private fun BottomTabs(s: PlayerState) {
     ShortNavigationBar(
-        modifier = Modifier.height(compactTabsHeight(LocalDensity.current.fontScale)).testTag("bottom-tabs"),
+        modifier = Modifier.height(compactTabsHeight(LocalDensity.current.fontScale)),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         windowInsets = WindowInsets(0),
     ) {

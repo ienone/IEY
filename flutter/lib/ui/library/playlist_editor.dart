@@ -9,7 +9,7 @@ Future<void> editList(BuildContext context, Session session) async {
   final created = await createPlaylist(context, session);
   if (!context.mounted || created == null) return;
   Workspace.of(context)
-      .go('playlist', created['title'], {'id': created['id'], 'item': created});
+      .go('playlist', created['title'], MediaRef(created['id'], item: created));
   message(context, '已创建《${created['title']}》');
 }
 

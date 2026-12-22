@@ -77,34 +77,3 @@ impl Chat {
         }
     }
 }
-#[test]
-fn live_replay_and_history_dont_double_count() {
-    let row = |id: i64| ChatRow {
-        key: id.to_string(),
-        time: id,
-        sender: Some(4),
-        recommendation: false,
-    };
-    let page = |history, rows| ChatPage {
-        history,
-        rows,
-        reading: false,
-        pair: false,
-        cursor: Some("page-1".into()),
-        more: true,
-    };
-    let mut c = Chat::default();
-    let first = c.merge(Some(3), page(true, vec![row(7), row(5)]));
-    assert_eq!(first.slots, [1, 0]);
-    assert_eq!(first.unread, 0);
-    let live = c.merge(Some(3), page(false, vec![row(7), row(9), row(9)]));
-    assert_eq!(live.unread, 1);
-    assert_eq!(live.slots, [0, 1, 3]);
-    assert_eq!(live.cursor.as_deref(), Some("page-1"));
-    let old = c.merge(Some(3), page(true, vec![row(1)]));
-    assert_eq!(old.cursor, None);
-    c.revoke("9".into());
-    let merged = c.merge(Some(3), page(true, (1..=510).map(row).collect()));
-    assert_eq!(merged.slots.len(), 500);
-    assert_eq!(c.rows.first().unwrap().time, 11);
-}

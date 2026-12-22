@@ -78,11 +78,6 @@ class Track {
     path: data['path'] as String,
     deviceId: data['deviceId'] as int?,
   );
-  factory Track.fromPath(String path) => Track(
-    title: XFile(path).name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-    artist: '本地音乐',
-    path: path,
-  );
 }
 
 typedef Chart = ({int id, String title, String? cover});

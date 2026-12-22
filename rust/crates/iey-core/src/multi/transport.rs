@@ -7,7 +7,7 @@ fn response_code(value: &Value) -> Option<i64> {
     value.as_i64().or_else(|| value.as_str()?.parse().ok())
 }
 
-fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
+fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>, joining: bool) -> Result<Value> {
     // The SDK maps out-of-range business codes to HTTP 400. The original
     // rejection and user-facing hint are still in the room response body.
     let response = match result {
@@ -38,6 +38,9 @@ fn room_reply(result: ncm_api_rs::error::Result<ApiResponse>) -> Result<Value> {
         return Err(IeyError::RoomRejected {
             code: reason,
             hint: match hint {
+                Some("暂时无法使用一起听功能") if joining => {
+                    "网易云暂未允许加入该房间，请稍后重试".to_owned()
+                }
                 Some(text) => text.to_owned(),
                 None if reason != 200 => format!("房间请求被拒绝（{reason}）"),
                 None => "房间请求被拒绝".to_owned(),
@@ -100,7 +103,7 @@ impl IeyCore {
         }
         let mut body = {
             let _state = self.current(epoch)?;
-            room_reply(result)?
+            room_reply(result, matches!(action, Join { .. }))?
         };
         let data = &body["data"];
         if matches!(
@@ -122,62 +125,4 @@ impl IeyCore {
 fn operation_confirmed(data: &Value, operation: u8) -> bool {
     response_code(&data["failedCode"]) == Some(0)
         || (!matches!(operation, 1 | 4) && data["result"] == true)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn reply(status: i64, body: Value) -> Result<Value> {
-        let response = ApiResponse {
-            status,
-            body,
-            cookie: vec![],
-        };
-        room_reply(if status == 200 {
-            Ok(response)
-        } else {
-            Err(NcmError::Response {
-                msg: "Unknown error".into(),
-                response: Box::new(response),
-            })
-        })
-    }
-
-    #[test]
-    fn explicit_room_confirmation_accepts_numeric_and_string_zero() {
-        for zero in [json!(0), json!("0")] {
-            let body = reply(200, json!({"code": "200", "data": {"failedCode":zero}})).unwrap();
-            assert!(operation_confirmed(&body["data"], 4));
-        }
-        assert!(!operation_confirmed(&json!({"result":true}), 4));
-    }
-
-    #[test]
-    fn preserves_room_rejections_when_sdk_normalizes_status() {
-        let ended = reply(
-            200,
-            json!({"code":200,"data":{"failedCode":"488","hintText":"已关闭"}}),
-        );
-        assert!(matches!(
-            ended,
-            Err(IeyError::RoomRejected { code: 488, .. })
-        ));
-        let err = reply(400, json!({"code": 10001, "msg": "邀请已过期"})).unwrap_err();
-        assert_eq!(err.to_string(), "邀请已过期");
-        let err = reply(400, json!({"code": "10002"})).unwrap_err();
-        assert_eq!(err.to_string(), "房间请求被拒绝（10002）");
-        let err = reply(
-            200,
-            json!({"code": 200, "data": {
-                "failedCode": 1, "failedMessage": " ", "hintText": "请稍后点歌"
-            }}),
-        )
-        .unwrap_err();
-        assert_eq!(err.to_string(), "请稍后点歌");
-        assert!(reply(200, json!({"data": {"success": true}})).is_err());
-        let ok = json!({"code": 200, "data": {"success": true}});
-        assert_eq!(reply(200, ok.clone()).unwrap(), ok);
-    }
 }

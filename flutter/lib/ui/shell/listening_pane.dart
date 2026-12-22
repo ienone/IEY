@@ -51,7 +51,11 @@ class ListeningPane extends StatelessWidget {
       if (w.session.id != null) 'room': ('一起听', Glyph.together),
       if (song != null) 'details': ('详情', Glyph.info),
     };
-    final page = Destination(selected, song?.title ?? '', {'id': song?.id});
+    final page = Destination(
+      selected,
+      song?.title ?? '',
+      song == null ? null : SongPanel(song!),
+    );
     final content = switch (selected) {
       'room' => roomPanel!,
       'lyrics' => Lyrics(
@@ -92,14 +96,14 @@ class ListeningPane extends StatelessWidget {
                   size: inbox ? 48 : 44,
                   tooltip: '取消固定',
                   icon: const Icon(Glyph.unpin),
-                  onPressed: () => settings.set('pinPanel', false),
+                  onPressed: () => settings[PreferenceFlag.pinPanel] = false,
                 )
               else
                 QuietIconButton(
                   size: inbox ? 48 : 44,
                   tooltip: '固定侧栏',
                   icon: const Icon(Glyph.pinOutline),
-                  onPressed: () => settings.set('pinPanel', true),
+                  onPressed: () => settings[PreferenceFlag.pinPanel] = true,
                 ),
             QuietIconButton(
               size: inbox ? 48 : 44,
@@ -112,7 +116,7 @@ class ListeningPane extends StatelessWidget {
       ),
     );
     final panel = CoverTheme(
-      url: selected == 'inbox' || settings.get('ambient') == 0
+      url: selected == 'inbox' || settings.ambient == AmbientMode.off
           ? null
           : song?.cover,
       child: Builder(

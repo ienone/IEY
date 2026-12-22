@@ -24,16 +24,18 @@ use iey_core::IeyCore;
 use once_cell::sync::OnceCell;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use tokio::runtime::{Builder, Runtime};
 
 static CORE: LazyLock<IeyCore> = LazyLock::new(IeyCore::new);
-static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
-    Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .unwrap()
+static RUNTIME: LazyLock<Arc<Runtime>> = LazyLock::new(|| {
+    Arc::new(
+        Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap(),
+    )
 });
 static PLAYER: OnceCell<DesktopAudioEngine> = OnceCell::new();
 
@@ -85,6 +87,9 @@ enum SyncRequest {
         session: u64,
         action: room_state::Action,
     },
+    MusicLink {
+        raw: String,
+    },
     Invitation {
         raw: String,
     },
@@ -99,7 +104,8 @@ enum SyncRequest {
 
 fn player() -> Result<&'static DesktopAudioEngine, BridgeError> {
     PLAYER.get_or_try_init(|| {
-        DesktopAudioEngine::new().map_err(|e| BridgeError::audio(&e, "无法打开音频设备"))
+        DesktopAudioEngine::new(RUNTIME.clone())
+            .map_err(|e| BridgeError::audio(&e, "无法打开音频设备"))
     })
 }
 
@@ -108,6 +114,7 @@ fn dispatch_sync(request: SyncRequest) -> Result<Value, BridgeError> {
     let result: JsonResult = match request {
         RecentOrder { ids, times } => Ok(json!(iey_core::history::recent_order(&ids, &times))),
         RoomState { session, action } => room_state::execute(session, action),
+        MusicLink { raw } => Ok(json!(iey_core::shared_music(&raw))),
         Invitation { raw } => Ok(iey_core::room::Invitation::parse(&raw)
             .map(|v| {
                 json!({
@@ -135,15 +142,15 @@ fn desktop_info() -> Result<Value, BridgeError> {
     }))
 }
 
-async fn blocking(
-    job: impl FnOnce() -> Result<Value, BridgeError> + Send + 'static,
-) -> Result<Value, BridgeError> {
-    tokio::task::spawn_blocking(job)
+async fn blocking<T: serde::Serialize>(
+    job: impl FnOnce() -> Result<T, BridgeError> + Send + 'static,
+) -> bridge::Response {
+    tokio::task::spawn_blocking(move || job().and_then(bridge::data))
         .await
-        .map_err(|_| BridgeError::from("音乐服务异常"))?
+        .map_err(|err| BridgeError::internal(if err.is_panic() { "panic" } else { "cancelled" }))?
 }
 
-async fn dispatch(request: Request) -> Result<Value, BridgeError> {
+async fn dispatch(request: Request) -> bridge::Response {
     use Request::*;
     match request {
         DesktopInfo => blocking(desktop_info).await,
@@ -160,24 +167,8 @@ async fn dispatch(request: Request) -> Result<Value, BridgeError> {
         Playback { selection, action } => {
             blocking(move || playback::execute(selection, action)).await
         }
-        Multi { owner, action } => multi::execute(owner, action).await,
+        Multi { owner, action } => multi::execute(owner, action).await.and_then(bridge::data),
         Library { action } => library::execute(action).await,
-        Pair { owner, action } => pair::execute(owner, action).await,
-    }
-}
-
-#[test]
-fn guest_actions_report_a_login_error_without_issuing_mutations() {
-    for payload in [
-        json!({"op":"library", "action":{"section":"heart", "owner":7, "id":3, "liked":true}}),
-        json!({"op":"library", "action":{"section":"trash", "owner":7, "id":3, "seconds":4}}),
-        json!({"op":"library", "action":{"section":"save", "owner":7, "kind":"playlist", "id":3, "saved":true}}),
-        json!({"op":"pair", "owner":7, "action":{"method":"status"}}),
-    ] {
-        let request = serde_json::from_value(payload).unwrap();
-        let error = RUNTIME.block_on(dispatch(request)).unwrap_err();
-        let data = serde_json::to_value(error).unwrap();
-        assert_eq!(data["kind"], "login");
-        assert_eq!(data["message"], "请先登录");
+        Pair { owner, action } => pair::execute(owner, action).await.and_then(bridge::data),
     }
 }

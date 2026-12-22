@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
+import studio.iey.bindings.SharedMusic
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -19,7 +21,6 @@ import kotlinx.datetime.toLocalDateTime
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -35,7 +36,7 @@ internal fun RoomVoteButton(s: PlayerState, session: TogetherSession, entry: Roo
     val colors = MaterialTheme.colorScheme
     val tint = if (voted || pending) colors.primary else colors.onSurface
     val scale by animateFloatAsState(if (pending) 1.18f else 1f,
-        if (s.reduced) snap() else spring(dampingRatio = .58f, stiffness = 550f), label = "房间歌曲点赞")
+        if (s.settings.reduced) snap() else spring(dampingRatio = .58f, stiffness = 550f), label = "房间歌曲点赞")
     val enabled = !pending && !(queue && voted)
     val reaction = rememberReaction(entry.businessId, voted, colors.primary) { session.vote(entry, queue) }
     ControlHint(label) {
@@ -84,7 +85,7 @@ internal fun RoomSongList(s: PlayerState, session: TogetherSession, modifier: Mo
                 Text(if (history) "回到待播" else "已播")
             }
         }
-        LazyColumn(Modifier.fillMaxSize().testTag("room-queue"), state = if (history) pastScroll else waitingScroll,
+        LazyColumn(Modifier.fillMaxSize(), state = if (history) pastScroll else waitingScroll,
             verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
             if (tracks.isEmpty()) item {
                 Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
@@ -145,7 +146,7 @@ internal fun RoomActivity(s: PlayerState, letter: Letter) {
     }
     val subtitle = listOfNotNull(caption ?: letter.sender?.name, artist).joinToString("  ")
     Surface(onClick = {
-        s.openFromListening(SharedMusic(MusicLinkKind.Song, id).route, docked)
+        s.openFromListening(SharedMusic(MusicLinkKind.SONG, id).route, docked)
     }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().semantics { onClick(label = "打开歌曲", action = null) }) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

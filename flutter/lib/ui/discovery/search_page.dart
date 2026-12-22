@@ -36,7 +36,7 @@ void _open(
 ]) {
   if (results != null) _remember(context, results);
   Workspace.listening(context)
-      .go(kind, item['title'], {'id': item['id'], 'item': item});
+      .go(kind, item['title'], MediaRef(item['id'], item: item));
 }
 
 class SearchPage extends StatefulWidget {
@@ -65,7 +65,7 @@ class _SearchState extends State<SearchPage> {
   void schedule() {
     timer?.cancel();
     final q = visit.query;
-    if (q.isEmpty || q.contains('://') || musicLink(q) != null) return;
+    if (q.isEmpty || q.contains('://')) return;
     timer = Timer(
       const Duration(milliseconds: 220),
       () => visit.results.load(visit.facet),
@@ -106,8 +106,7 @@ class _SearchState extends State<SearchPage> {
                 child: FacetTabs(searchFacets, facet, visit.select),
               ),
             ),
-            if (link != null ||
-                query.contains('st.music.163.com/listen-together/'))
+            if (link != null || parseInvitation(query) != null)
               FilledButton.tonal(
                 onPressed: () => widget.submit(query),
                 child: Text(link == null ? '打开一起听邀请' : '打开分享的${link.title}'),
@@ -219,7 +218,7 @@ class _RecentSearch extends StatelessWidget {
                 FilledButton.tonal(
                   onPressed: () =>
                       Workspace.listening(context)
-                          .go('artist', item['name'], {'id': item['id']}),
+                          .go('artist', item['name'], MediaRef(item['id'])),
                   child: Text(item['name']),
                 ),
             ],
@@ -245,7 +244,7 @@ Json _album(Track song) => {
 PlaySource _source(CatalogSearch results, String kind) => PlaySource(
   'search',
   '搜索 ${results.query}',
-  {'query': results.query, 'kind': kind},
+  SearchFilter(results.query, kind),
 );
 
 class _Combined extends StatelessWidget {
@@ -849,10 +848,11 @@ class _PlaylistState extends State<_PlaylistMatch> {
     final id = item['id'] as int;
     final expanded = results.expanded.contains(id);
 
-    final source = PlaySource('playlist', item['title'], {
-      'id': id,
-      'item': item,
-    });
+    final source = PlaySource(
+      'playlist',
+      item['title'],
+      MediaRef(id, item: item),
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: widget.overview ? 2 : 4),
       child: Material(

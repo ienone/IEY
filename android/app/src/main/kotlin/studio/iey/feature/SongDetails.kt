@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -8,7 +9,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import studio.iey.theme.*
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.datetime.TimeZone
@@ -17,11 +17,14 @@ import kotlin.time.Instant
 import studio.iey.data.*
 import studio.iey.navigation.*
 
+// Catalog dates refer to the publisher's calendar. Playback dates are local to the listener.
+internal fun releaseDate(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.of("Asia/Shanghai")).date
+
 private fun dateLabel(ms: Long) = Instant.fromEpochMilliseconds(ms).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
 
 private val factSections = listOf("metadata", "credits")
 private fun songFacts(info: SongInfo): Map<String, String> = buildMap {
-    info.publishedMs?.let { put("发行日期", dateLabel(it)) }
+    info.publishedMs?.let { put("发行日期", releaseDate(it).toString()) }
     if (info.aliases.isNotEmpty()) put("别名", info.aliases.joinToString(" / "))
     info.credits.forEach { (title, parts) ->
         put(if (title == "发行时间") "发行日期" else title, parts.joinToString(" / "))
@@ -38,7 +41,7 @@ internal fun QueueContent(s: PlayerState, modifier: Modifier, phone: Boolean = f
     var history by rememberSaveable { mutableStateOf(false) }
     Column(modifier) {
         ConnectedButtonGroup(listOf("待播", "历史"), if (history) 1 else 0,
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), "queue-section") { history = it == 1 }
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { history = it == 1 }
         if (!history) QueuePanel(s, false, Modifier.weight(1f), pinned = true)
         else QueueHistory(s, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
             if (phone) s.phonePage = 0
@@ -105,7 +108,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
     val plays = s.allTimeRanking?.find { it.track.id == song.id }?.plays
     val local = s.history.value.stats(song.id)
     val recent = s.recentHistory.firstOrNull { it.track.id == song.id }?.playedAtMs
-    BoxWithConstraints(modifier.testTag("song-details")) {
+    BoxWithConstraints(modifier) {
         val t = IeyDensityTokens.at(maxWidth)
         LazyColumn(Modifier.fillMaxSize(), state = scroll, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -116,7 +119,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
                         Text(song.name, style = MaterialTheme.typography.titleLarge)
                         Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!song.id.isDeviceSong) MusicLinkButton(s, MusicLinkKind.Song, song.id, song.name)
+                    if (!song.id.isDeviceSong) MusicLinkButton(s, MusicLinkKind.SONG, song.id, song.name)
                 }
             }
             if (s.inspected != null && s.track != null && s.track?.id != song.id) item {
@@ -174,7 +177,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
             }
             if (albums.isNotEmpty()) item { DetailHeading("艺人的其他专辑") }
             itemsIndexed(albums) { i, album ->
-                SearchResultRow(album.name, album.publishedMs?.let(::dateLabel) ?: "专辑",
+                SearchResultRow(album.name, album.publishedMs?.let { releaseDate(it).toString() } ?: "专辑",
                     Sleeve(album.id, album.coverUrl), i, albums.lastIndex) { browse("album/${album.id}") }
             }
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }

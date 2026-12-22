@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../core/catalog_search.dart';
+import '../../core/native.dart' show parseInvitation;
 import '../../core/preferences.dart';
 import '../discovery/search.dart';
 import 'navigation.dart';
@@ -29,7 +30,7 @@ class WorkspaceSearch {
 
   SearchVisit get current {
     final active = entry();
-    return active.remember(() => SearchVisit(catalog, active.page.args));
+    return active.remember(() => SearchVisit(catalog, active.page.search));
   }
 
   void sync() {
@@ -52,7 +53,7 @@ class WorkspaceSearch {
     if (query.isEmpty) return change('');
     final shared = musicLink(query);
     if (shared != null) return visit(shared);
-    if (query.contains('st.music.163.com/listen-together/')) {
+    if (parseInvitation(query) != null) {
       return together(query);
     }
     prefs.remember(query);

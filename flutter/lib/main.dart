@@ -14,8 +14,6 @@ import 'ui/design/palette.dart';
 import 'ui/design/theme.dart';
 import 'ui/shell/home_shell.dart';
 
-void main() => runIey(IeyApp(catalog: Catalog(), restore: true, resume: true));
-
 // NetworkImage adds per-request headers to the default user-agent. Give its
 // shared client an application identity before the first artwork request.
 class _IeyHttp extends HttpOverrides {
@@ -24,25 +22,19 @@ class _IeyHttp extends HttpOverrides {
       super.createHttpClient(context)..userAgent = 'IEY';
 }
 
-void runIey(Widget app) {
+void main() {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const [
       'Material Symbols Rounded',
     ], await rootBundle.loadString('assets/MaterialSymbols-LICENSE.txt'));
   });
   HttpOverrides.global = _IeyHttp();
-  runApp(app);
+  runApp(IeyApp(catalog: Catalog()));
 }
 
 class IeyApp extends StatefulWidget {
-  const IeyApp({
-    super.key,
-    required this.catalog,
-    this.restore = false,
-    this.resume = false,
-  });
+  const IeyApp({super.key, required this.catalog});
   final Catalog catalog;
-  final bool restore, resume;
   @override
   State<IeyApp> createState() => _AppState();
 }
@@ -51,23 +43,20 @@ class _AppState extends State<IeyApp> {
   static final _scrollBehavior = const MaterialScrollBehavior().copyWith(
     scrollbars: false,
   );
-  late final prefs = Preferences(widget.resume);
+  final prefs = Preferences();
   CoverCache? covers;
-  bool ready = false;
   @override
   void initState() {
     super.initState();
-    ready = !widget.resume;
     PaintingBinding.instance.imageCache.maximumSizeBytes =
         Preferences.defaultImageCache;
-    if (!ready) {
-      prefs.load().whenComplete(() {
-        if (!mounted) return;
-        PaintingBinding.instance.imageCache.maximumSizeBytes = prefs.imageBytes;
+    prefs.load().whenComplete(() {
+      if (!mounted) return;
+      PaintingBinding.instance.imageCache.maximumSizeBytes = prefs.imageBytes;
+      setState(() {
         covers = CoverCache(desktopPlatform.artworkDirectory, prefs.diskBytes);
-        setState(() => ready = true);
       });
-    }
+    });
   }
 
   @override
@@ -82,9 +71,9 @@ class _AppState extends State<IeyApp> {
     seed: prefs.themeSeed,
     second: prefs.appPalette?.second,
     variant: prefs.paletteStyle,
-    contrast: prefs.get('contrast') == true,
+    contrast: prefs[PreferenceFlag.contrast],
     reduced:
-        prefs.get('reduced') == true ||
+        prefs[PreferenceFlag.reduced] ||
         MediaQuery.maybeDisableAnimationsOf(context) == true,
   );
   @override
@@ -101,7 +90,7 @@ class _AppState extends State<IeyApp> {
             data: MediaQuery.of(context).copyWith(
               disableAnimations:
                   MediaQuery.disableAnimationsOf(context) ||
-                  prefs.get('reduced') == true,
+                  prefs[PreferenceFlag.reduced],
             ),
             child: child!,
           ),
@@ -111,13 +100,8 @@ class _AppState extends State<IeyApp> {
           supportedLocales: const [Locale('zh', 'CN')],
           theme: theme(Brightness.light),
           darkTheme: theme(Brightness.dark),
-          home: ready
-              ? Home(
-                  catalog: widget.catalog,
-                  restore: widget.restore,
-                  resume: widget.resume,
-                  prefs: prefs,
-                )
+          home: covers != null
+              ? Home(catalog: widget.catalog, prefs: prefs)
               : const SizedBox.shrink(),
         ),
       ),

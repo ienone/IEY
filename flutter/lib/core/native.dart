@@ -71,22 +71,25 @@ T _withInput<T>(Json request, T Function(Pointer<Uint8>, int) call) {
   }
 }
 
-// The MessagePack decoder produces dynamic maps. All bridge keys are strings.
-Object? _typed(Object? value) {
-  if (value is Map) {
-    return <String, dynamic>{
-      for (final e in value.entries) e.key as String: _typed(e.value),
-    };
+// Nested values are decoded once. Preserve the bridge's growable-list
+// contract and keep map entries and VM-owned asynchronous buffers in place.
+class _BridgeDecoder extends pack.Deserializer {
+  _BridgeDecoder(super.bytes, {required this.borrowed});
+  final bool borrowed;
+
+  @override
+  dynamic decode() {
+    final value = super.decode();
+    if (value is Map) return value.cast<String, dynamic>();
+    if (value is Uint8List) return borrowed ? Uint8List.fromList(value) : value;
+    if (value is List) return value.toList();
+    return value;
   }
-  // Binary values can be views into a synchronous reply freed after decoding.
-  if (value is Uint8List) return Uint8List.fromList(value);
-  if (value is List) return [for (final item in value) _typed(item)];
-  return value;
 }
 
-Object? _decode(Uint8List bytes) {
+Object? _decode(Uint8List bytes, {bool borrowed = false}) {
   if (bytes.isEmpty) throw const MusicError('音乐服务异常');
-  final reply = pack.deserialize(bytes) as Map;
+  final reply = _BridgeDecoder(bytes, borrowed: borrowed).decode() as Json;
   if (reply['error'] case final Map error) {
     throw MusicError(
       error['message'],
@@ -94,14 +97,14 @@ Object? _decode(Uint8List bytes) {
       code: error['code'],
     );
   }
-  return _typed(reply['data']);
+  return reply['data'];
 }
 
 Object? _invoke(Json request) {
   final reply = _withInput(request, _call);
   try {
     if (reply.data == nullptr) throw const MusicError('音乐服务异常');
-    return _decode(reply.data.asTypedList(reply.length));
+    return _decode(reply.data.asTypedList(reply.length), borrowed: true);
   } finally {
     _free(reply);
   }
@@ -203,11 +206,8 @@ Object? timeline(int session, String kind, [Json fields = const {}]) =>
   List<int> ids,
   List<int> times,
 ) {
-  final order = _invoke({
-    'op': 'recent_order',
-    'ids': ids,
-    'times': times,
-  }) as Json;
+  final order =
+      _invoke({'op': 'recent_order', 'ids': ids, 'times': times}) as Json;
   return (
     current: (order['current'] as List).cast<int>(),
     archived: (order['archived'] as List).cast<int>(),
@@ -234,6 +234,14 @@ Json receipts(Json marks, Json counts, Json action) => _invoke({
   'op': 'receipts',
   'snapshot': {'marks': marks, 'counts': counts, 'action': action},
 }) as Json;
+
+({String kind, int id})? parseMusicLink(String raw) {
+  if (!raw.contains('://')) return null;
+  final link = _invoke({'op': 'music_link', 'raw': raw}) as Json?;
+  return link == null
+      ? null
+      : (kind: link['kind'] as String, id: link['id'] as int);
+}
 
 Json? parseInvitation(String raw) =>
     raw.contains('st.music.163.com/listen-together/')

@@ -36,11 +36,10 @@ interface PlaybackHistoryStore {
     suspend fun saveHistory(owner: String, value: LocalPlayHistory)
 }
 
-internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
-    val persistent = store != null
+internal class ListeningHistory(private val store: PlaybackHistoryStore) {
     var value by mutableStateOf(LocalPlayHistory())
         private set
-    var ready by mutableStateOf(!persistent)
+    var ready by mutableStateOf(false)
         private set
     var retry by mutableIntStateOf(0)
     var readFailed by mutableStateOf(false)
@@ -78,10 +77,9 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
     }
 
     suspend fun observe(id: String, notice: (String) -> Unit) {
-        val disk = store ?: return
         readFailed = false
         if (owner != id) {
-            val saved = try { disk.readHistory(id) } catch (_: IOException) {
+            val saved = try { store.readHistory(id) } catch (_: IOException) {
                 readFailed = true
                 return
             }
@@ -107,7 +105,7 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore?) {
         val id = owner ?: return@withLock
         val current = value
         if (current != lastSaved) {
-            store?.saveHistory(id, current)
+            store.saveHistory(id, current)
             lastSaved = current
         }
     }

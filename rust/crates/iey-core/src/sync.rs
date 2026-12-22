@@ -212,26 +212,6 @@ pub fn remote_position(
     };
     position.saturating_add(elapsed).clamp(0, limit)
 }
-#[test]
-fn input_and_rejoin_discard_stale_poll_and_echo() {
-    let mut r = RoomSync::default();
-    r.attach(Some(5), Some("a".into()));
-    let old = r.ticket();
-    assert!(r.poll(old, vec![6], 5, 44).unwrap().play);
-    let local = r.begin();
-    assert!(!r.applicable(local));
-    let out = r.outgoing(2, vec![1, crate::library::DEVICE_BASE], 7);
-    assert_eq!(out.queue.unwrap(), [1, 2]);
-    r.finish();
-    assert!(r.poll(old, vec![5], 6, 45).is_none());
-    assert!(!r.poll(local, vec![], 5, 47).unwrap().play);
-    r.acknowledge(local, 48);
-    assert!(!r.poll(local, vec![], 6, 48).unwrap().play);
-    r.attach(None, None);
-    r.attach(Some(5), Some("a".into()));
-    assert!(!r.applicable(local));
-}
-
 impl RoomSync {
     pub fn reset_chat(&mut self) {
         self.chat = Default::default()

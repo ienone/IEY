@@ -72,33 +72,29 @@ pub enum Request {
     },
 }
 
-pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
+pub(super) async fn execute(request: Request) -> Response {
     use Request::*;
     let api = &*CORE;
-    let result = match request {
+    match request {
         RemoveCloud { owner, song } => {
-            api.delete_cloud_song(owner, song).await.map_err(failure)?;
-            Value::Null
+            api.delete_cloud_song(owner, song).await?;
+            data(())
         }
         MatchCloud {
             owner,
             song,
             target,
         } => {
-            api.match_cloud_song(owner, song, target)
-                .await
-                .map_err(failure)?;
-            Value::Null
+            api.match_cloud_song(owner, song, target).await?;
+            data(())
         }
         Dislike { owner, id } => {
-            api.dislike_daily(owner, id).await.map_err(failure)?;
-            Value::Null
+            api.dislike_daily(owner, id).await?;
+            data(())
         }
         Trash { owner, id, seconds } => {
-            api.discard_fm_track(owner, id, seconds)
-                .await
-                .map_err(failure)?;
-            Value::Null
+            api.discard_fm_track(owner, id, seconds).await?;
+            data(())
         }
         Report {
             owner,
@@ -106,10 +102,8 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             seconds,
             source,
         } => {
-            api.report_listen(owner, id, source, seconds)
-                .await
-                .map_err(failure)?;
-            Value::Null
+            api.report_listen(owner, id, source, seconds).await?;
+            data(())
         }
         EditTracks {
             owner,
@@ -118,13 +112,12 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             ids,
         } => {
             api.change_playlist_tracks(owner, id, operation, ids)
-                .await
-                .map_err(failure)?;
-            Value::Null
+                .await?;
+            data(())
         }
         Heart { owner, id, liked } => {
-            api.like_track(owner, id, liked).await.map_err(failure)?;
-            Value::Null
+            api.like_track(owner, id, liked).await?;
+            data(())
         }
         Save {
             owner,
@@ -133,58 +126,47 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             saved,
         } => {
             match kind.as_str() {
-                "artist" => api
-                    .set_catalog_saved(owner, CatalogKind::Artist, id, saved)
-                    .await
-                    .map_err(failure)?,
-                "album" => api
-                    .set_catalog_saved(owner, CatalogKind::Album, id, saved)
-                    .await
-                    .map_err(failure)?,
-                "playlist" => api
-                    .set_playlist_saved(owner, id, saved)
-                    .await
-                    .map_err(failure)?,
+                "artist" => {
+                    api.set_catalog_saved(owner, CatalogKind::Artist, id, saved)
+                        .await?
+                }
+                "album" => {
+                    api.set_catalog_saved(owner, CatalogKind::Album, id, saved)
+                        .await?
+                }
+                "playlist" => api.set_playlist_saved(owner, id, saved).await?,
                 _ => return Err("收藏类型错误".into()),
             }
-            Value::Null
+            data(())
         }
-        Add { owner, id, song } => json!(
+        Add { owner, id, song } => data(
             api.add_playlist_song(owner, id, song)
-                .await
-                .map_err(failure)?
-                .already_present
+                .await?
+                .already_present,
         ),
         Remove { owner, id, song } => {
             api.change_playlist_tracks(owner, id, "del".into(), vec![song])
-                .await
-                .map_err(failure)?;
-            Value::Null
+                .await?;
+            data(())
         }
         Create {
             owner,
             name,
             private,
             draft,
-        } => json!(api
-            .create_playlist(owner, &name, private, draft)
-            .await
-            .map_err(failure)?),
+        } => data(api.create_playlist(owner, &name, private, draft).await?),
         Edit {
             owner,
             id,
             name,
             description,
         } => {
-            api.edit_playlist_info(owner, id, name, description)
-                .await
-                .map_err(failure)?;
-            Value::Null
+            api.edit_playlist_info(owner, id, name, description).await?;
+            data(())
         }
         Delete { owner, id } => {
-            api.delete_playlist(owner, id).await.map_err(failure)?;
-            Value::Null
+            api.delete_playlist(owner, id).await?;
+            data(())
         }
-    };
-    Ok(result)
+    }
 }

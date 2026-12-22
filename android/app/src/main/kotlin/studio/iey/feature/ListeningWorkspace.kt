@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -66,7 +65,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
             val finger = if (pull.offset > 0f) 1f - pull.offset / pull.height.coerceAtLeast(1f)
                 else drag?.takeUnless { replies || conversation }?.let { 1f - it.progress }
             val position = interactiveFraction(if (selected != null && !pinned) 1f else 0f, finger,
-                if (s.reduced) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.defaultSpatialSpec())
+                if (s.settings.reduced) androidx.compose.animation.core.snap() else MaterialTheme.motionScheme.defaultSpatialSpec())
             remember(position) { PanelMotion(position) }
         }
         if (selected != null || !reveal.visible) SideEffect {
@@ -81,11 +80,11 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
         }
         val main: @Composable ThreePaneScaffoldPaneScope.() -> Unit = {
             BoxWithConstraints(Modifier.fillMaxSize()
-                .then(if (!sheet || s.reduced) Modifier else Modifier.graphicsLayer {
+                .then(if (!sheet || s.settings.reduced) Modifier else Modifier.graphicsLayer {
                     scaleX = 1f - .045f * reveal.fraction
                     scaleY = scaleX
-                }).testTag("listening-main")) {
-                val anchored = sheet && visiblePane == ListeningPane.Room && s.roomOrigin != null && !s.reduced
+                })) {
+                val anchored = sheet && visiblePane == ListeningPane.Room && s.roomOrigin != null && !s.settings.reduced
                 CompositionLocalProvider(LocalPaneDocked provides pinned,
                     LocalRoomMotion provides if (anchored) reveal else null) {
                     canvas(pinned, !pinned && (selected != null || phone && s.pane == ListeningPane.Queue))
@@ -105,7 +104,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
             val shape = RoundedCornerShape(ContentCornerRadius)
             // The surface extends behind system bars. Only its content takes the
             // union of navigation/IME insets; never pan the whole conversation.
-            val origin = s.roomOrigin?.takeIf { active == ListeningPane.Room && !s.reduced && !it.isEmpty }
+            val origin = s.roomOrigin?.takeIf { active == ListeningPane.Room && !s.settings.reduced && !it.isEmpty }
             val side = Modifier.align(if (sheet) Alignment.BottomCenter else Alignment.CenterEnd)
                 .then(if (phone || pinned) Modifier.fillMaxWidth() else Modifier.widthIn(max = 420.dp).fillMaxWidth())
                 .then(when {
@@ -117,14 +116,14 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                             s.roomOrigin = null
                             s.closePane()
                         }
-                    phone && active == ListeningPane.Inbox -> Modifier.inboxReveal(reveal, s.inboxOrigin, s.reduced)
+                    phone && active == ListeningPane.Inbox -> Modifier.inboxReveal(reveal, s.inboxOrigin, s.settings.reduced)
                     phone -> Modifier.slidePanel(reveal, false)
                     else -> Modifier.safeDrawingPadding().slidePanel(reveal, false)
                 })
             val safe = if (phone) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets.ime)) else Modifier
             val colors = if (active == ListeningPane.Inbox) MaterialTheme.colorScheme
-                else if (song != null && song.id != s.track?.id && s.style != BackgroundStyle.PureTheme &&
-                (active == ListeningPane.Comments || active == ListeningPane.Details)) paletteScheme(s.artworkPalette(song.sleeve), s.dark)
+                else if (song != null && song.id != s.track?.id && s.settings.style != BackgroundStyle.PureTheme &&
+                (active == ListeningPane.Comments || active == ListeningPane.Details)) paletteScheme(s.artworkPalette(song.sleeve), s.settings.dark)
                 else playbackScheme
             val tabs: @Composable () -> Unit = {
                 PaneToolbar(s, active, canPin, pinned, close)
@@ -132,7 +131,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
             val roomSheet = sheet && active == ListeningPane.Room
             val lobby = roomSheet && s.together.room == null
             // Keep the lobby within thumb reach. Let the conversation expand into the full sheet.
-            val panel = if (roomSheet && !s.reduced) {
+            val panel = if (roomSheet && !s.settings.reduced) {
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 val ime = WindowInsets.ime
                 val typing by remember(ime, density) { computedStateOf { ime.getBottom(density) > 0 } }
@@ -148,7 +147,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                             RoundedCornerShape(4.dp)))
                     }
                     val content = if (lobby) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
-                    Surface(content.testTag("listening-sidebar"),
+                    Surface(content,
                         shape = when {
                             pinned -> shape
                             phone -> androidx.compose.ui.graphics.RectangleShape
@@ -199,7 +198,7 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
         verticalAlignment = Alignment.CenterVertically) {
         if (selected == ListeningPane.Inbox) {
             Crossfade(s.chatPeer, Modifier.weight(1f),
-                animationSpec = if (s.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
+                animationSpec = if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
             ) { peer -> InboxHeader(s, peer, docked = pinned) }
         } else {
             val song = s.inspected ?: s.track

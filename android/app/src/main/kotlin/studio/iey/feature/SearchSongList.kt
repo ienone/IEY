@@ -9,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import studio.iey.data.CatalogEntry
@@ -27,7 +26,7 @@ internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         LocateSong(list, tracks, if (wide) 1 else 0, page = search)
-        LazyColumn(Modifier.fillMaxSize().testTag("search-results"), state = list,
+        LazyColumn(Modifier.fillMaxSize(), state = list,
             contentPadding = PaddingValues(top = 4.dp, bottom = dockInset + t.gutter),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (wide && tracks.isNotEmpty()) stickyHeader(key = "headings") { SearchSongHeadings() }
@@ -72,19 +71,19 @@ private fun SearchSongHeadings() {
 private fun SearchSongMetadata(s: PlayerState, song: TrackSummary) {
     SearchSongColumns({ TrackTitle(song.name, s.track?.id == song.id) }, {
         ArtistReferenceLink(song, navigate = { ref -> s.rememberSearch(); s.open("artist/${ref.id}") }) { open ->
-            SearchMetadataLink(song.artist, "查看歌手主页", "search-artist-${song.id}", open)
+            SearchMetadataLink(song.artist, "查看歌手主页", open)
         }
     }, {
         val open: (() -> Unit)? = song.albumId?.let { id ->
             { s.rememberSearch(); s.openAlbum(CatalogEntry(id, song.album, song.coverUrl, song.artists)) }
         }
-        SearchMetadataLink(song.album.ifBlank { "—" }, "查看专辑", "search-album-${song.id}", open)
+        SearchMetadataLink(song.album.ifBlank { "—" }, "查看专辑", open)
     })
 }
 
 @Composable
-private fun SearchMetadataLink(label: String, action: String, tag: String, open: (() -> Unit)?) {
-    InlineAction(open, Modifier.testTag(tag), actionLabel = action) {
+private fun SearchMetadataLink(label: String, action: String, open: (() -> Unit)?) {
+    InlineAction(open, actionLabel = action) {
         Label(label, MaterialTheme.typography.bodyMedium, muted = true)
     }
 }

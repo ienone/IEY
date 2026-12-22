@@ -36,28 +36,25 @@ pub enum Request {
     },
 }
 
-pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
+pub(super) async fn execute(request: Request) -> Response {
     use Request::*;
     let api = &*CORE;
-    let result = match request {
+    match request {
         Message {
             owner,
             peer,
             content,
         } => {
-            api.inbox(owner, "send".into(), peer, 0, content)
-                .await
-                .map_err(failure)?;
-            Value::Null
+            api.inbox(owner, "send".into(), peer, 0, content).await?;
+            data(())
         }
-        Counts => json!(
+        Counts => data(
             api.inbox(current()?, "counts".into(), 0, -1, String::new())
-                .await
-                .map_err(failure)?
-                .counts
+                .await?
+                .counts,
         ),
-        Listener { id } => json!(api.public_profile(id).await.map_err(failure)?),
-        ListenerLists { id } => json!(api.user_playlists(id).await.map_err(failure)?),
+        Listener { id } => data(api.public_profile(id).await?),
+        ListenerLists { id } => data(api.user_playlists(id).await?),
         Comments {
             id,
             latest,
@@ -71,9 +68,8 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
                         .await
                 }
                 None => api.song_comments(id, latest, page, &cursor).await,
-            }
-            .map_err(failure)?;
-            json!(p)
+            }?;
+            data(p)
         }
         Inbox { kind, peer, cursor } => {
             if !matches!(
@@ -82,10 +78,10 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             ) {
                 return Err("无效的消息类型".into());
             }
-            json!(api
-                .inbox(current()?, kind, peer, cursor, String::new())
-                .await
-                .map_err(failure)?)
+            data(
+                api.inbox(current()?, kind, peer, cursor, String::new())
+                    .await?,
+            )
         }
         Comment {
             owner,
@@ -95,10 +91,8 @@ pub(super) async fn execute(request: Request) -> Result<Value, BridgeError> {
             content,
         } => {
             api.change_song_comment(owner, id, comment, action, content)
-                .await
-                .map_err(failure)?;
-            Value::Null
+                .await?;
+            data(())
         }
-    };
-    Ok(result)
+    }
 }

@@ -7,11 +7,10 @@ import 'native.dart';
 /// The same folder grant may cover several imported files. Keep it until the
 /// final track under it is removed. The original audio is never modified.
 class LocalLibrary {
-  LocalLibrary(this.catalog, this.platform, {required this.persistent});
+  LocalLibrary(this.catalog, this.platform);
 
   final Catalog catalog;
   final DesktopPlatform platform;
-  final bool persistent;
   final _grants = <String>{};
   List<Track> _tracks = const [];
   List<Track> get tracks => _tracks;
@@ -37,7 +36,6 @@ class LocalLibrary {
   }
 
   Future<void> restore() => _edit(() async {
-    if (!persistent) return;
     _grants.addAll(await platform.musicAccess());
     await _index({'kind': 'read'});
   });
@@ -57,26 +55,19 @@ class LocalLibrary {
     }
     final selected = paths.toSet();
     return _edit(() async {
-      if (persistent) {
-        final unreadable = await _index({
-          'kind': 'import',
-          'paths': selected.toList(),
-        });
-        skipped += unreadable.length;
-        selected.removeAll(unreadable);
-        if (selected.isEmpty) {
-          return (tracks: const <Track>[], skipped: skipped);
-        }
-        if (root == null) {
-          _grants.addAll(selected);
-        } else {
-          _grants.add(root);
-        }
+      final unreadable = await _index({
+        'kind': 'import',
+        'paths': selected.toList(),
+      });
+      skipped += unreadable.length;
+      selected.removeAll(unreadable);
+      if (selected.isEmpty) {
+        return (tracks: const <Track>[], skipped: skipped);
+      }
+      if (root == null) {
+        _grants.addAll(selected);
       } else {
-        _tracks = {
-          ..._tracks.map((t) => t.path!),
-          ...selected,
-        }.map(Track.fromPath).toList(growable: false);
+        _grants.add(root);
       }
       final byPath = {for (final t in _tracks) t.path!: t};
       return (
@@ -87,13 +78,7 @@ class LocalLibrary {
   }
 
   Future<void> forget(Track song) => _edit(() async {
-    if (persistent) {
-      await _index({'kind': 'forget', 'path': song.path!});
-    } else {
-      _tracks = _tracks
-          .where((e) => song.path != e.path)
-          .toList(growable: false);
-    }
+    await _index({'kind': 'forget', 'path': song.path!});
     final live = <String>{};
     for (final t in _tracks) {
       live.add(t.path!);
@@ -106,7 +91,6 @@ class LocalLibrary {
   });
 
   Future<bool> saveAccess() => _edit(() async {
-    if (!persistent) return true;
     final requested = _grants.toList();
     final saved = await platform.musicAccess(requested);
     return saved.toSet().containsAll(requested);

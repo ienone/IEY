@@ -5,7 +5,7 @@ import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-internal interface InboxReadStore {
+interface InboxReadStore {
     suspend fun readReceipts(owner: ULong): Map<String, Long>
     suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>)
 }

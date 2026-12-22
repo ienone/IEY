@@ -56,7 +56,7 @@ class CollectionAccents extends StatelessWidget {
                     borderRadius: shape,
                     onTap: () =>
                         Workspace.of(context)
-                            .go('album', song.album, {'id': song.albumId}),
+                            .go('album', song.album, MediaRef(song.albumId!)),
                     child: cover,
                   ),
                 ),

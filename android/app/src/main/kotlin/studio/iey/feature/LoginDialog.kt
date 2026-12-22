@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.*
@@ -69,7 +68,7 @@ internal fun LoginDialog(s: PlayerState) {
                         }
                     }
                     val scan: @Composable (Modifier) -> Unit = { modifier ->
-                        Box(modifier.testTag("login-scan")
+                        Box(modifier
                             .clip(RoundedCornerShape(22.dp)).background(colors.surfaceContainer),
                             contentAlignment = Alignment.Center) {
                             ScanLogin(repo, { !submitting }, s::completeLogin)
@@ -77,7 +76,7 @@ internal fun LoginDialog(s: PlayerState) {
                     }
                     val form: @Composable (Modifier) -> Unit = { modifier ->
                         Column(
-                            modifier.testTag("login-form"),
+                            modifier,
                             verticalArrangement = Arrangement.spacedBy(18.dp),
                         ) {
                             ConnectedButtonGroup(listOf("验证码", "密码"), if (useCode) 0 else 1,
@@ -297,7 +296,7 @@ private fun CredentialForm(
                 }
                 error = null
             },
-            Modifier.fillMaxWidth().testTag("login-account"),
+            Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
             label = { Text(if (useCode) "手机号" else "手机号或网易邮箱") },
@@ -323,7 +322,7 @@ private fun CredentialForm(
                 secret = if (useCode) it.filter(Char::isDigit).take(8) else it
                 error = null
             },
-            Modifier.fillMaxWidth().testTag("login-secret"),
+            Modifier.fillMaxWidth(),
             enabled = enabled,
             singleLine = true,
             label = { Text(if (useCode) "短信验证码" else "输入密码") },
@@ -365,7 +364,7 @@ private fun CredentialForm(
         Button(
             onClick = { request(false) },
             enabled = canSubmit,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("login-submit"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
         ) {
             Text(if (busy && !sending) "正在登录…" else "登录")
         }

@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -29,7 +28,7 @@ internal fun CreatePlaylistDialog(s: PlayerState, draft: PlaylistDraft) {
     val close = { if (!draft.saving) s.playlistDraft = null }
     val submit = { scope.launch { s.createPlaylist(draft) }; Unit }
     val enabled = draft.name.isNotBlank() && s.account != null && !draft.saving
-    AlertDialog(onDismissRequest = close, modifier = Modifier.testTag("create-playlist"),
+    AlertDialog(onDismissRequest = close,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("新建歌单")
@@ -41,7 +40,7 @@ internal fun CreatePlaylistDialog(s: PlayerState, draft: PlaylistDraft) {
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(draft.name, { draft.name = it; draft.error = null },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("new-playlist-name"),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                     label = { Text("歌单名称") }, singleLine = true, enabled = !draft.saving,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (enabled) submit() }),

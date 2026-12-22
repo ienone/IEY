@@ -172,7 +172,7 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
         final stage = StageLayout(context, size, widget.sidebarLyrics);
         final focus =
             stage.canFocus &&
-            (focusLyrics ?? prefs.get('openOnLyrics') == true);
+            (focusLyrics ?? prefs[PreferenceFlag.openOnLyrics]);
         final backdrop = AnimatedBuilder(
           animation: progress,
           child: Semantics(
@@ -203,7 +203,7 @@ class _NowPlayingState extends State<NowPlaying> with TickerProviderStateMixin {
             backdrop,
             if (song != null)
               CoverTheme(
-                url: prefs.get('ambient') == 0 ? null : song.cover,
+                url: prefs.ambient == AmbientMode.off ? null : song.cover,
                 child: Builder(
                   builder: (context) {
                     final colors = Theme.of(context).colorScheme;

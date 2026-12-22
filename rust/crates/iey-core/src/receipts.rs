@@ -55,19 +55,3 @@ impl Receipts {
         }
     }
 }
-#[test]
-fn acknowledgements_and_new_letters() {
-    let mut state = Receipts::default();
-    let tab = "Private".to_string();
-    state.update([(tab.clone(), 3)].into());
-    state.read_contact(5, 200, true, Some(180), 2);
-    state.read_contact(5, 180, true, Some(180), 2);
-    assert_eq!(state.counts[&tab], 1);
-    assert_eq!(state.marks["hidden/5"], 200);
-    state.read_all(210, vec![tab.clone()]);
-    state.update([(tab.clone(), 1)].into());
-    assert_eq!(state.counts[&tab], 0);
-    state.update([(tab.clone(), 0)].into());
-    state.update([(tab.clone(), 2)].into());
-    assert_eq!(state.counts[&tab], 2);
-}

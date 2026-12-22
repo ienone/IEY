@@ -16,7 +16,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +34,7 @@ internal val IeyDensityTokens.homeTopPadding: Dp
 internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: PlayerState, t: IeyDensityTokens, scroll: ScrollState) {
     val compact = t.size == SizeClass.Compact
     val atTop = remember(scroll) { scroll.value == 0 }
-    val sections = rememberShelfStage(LocalShortTabMotion.current && atTop && !s.reduced)
+    val sections = rememberShelfStage(LocalShortTabMotion.current && atTop && !s.settings.reduced)
     val unavailable = compact && s.recommendationsUnavailable
     if (unavailable) {
         TonalGroup(contentPadding = PaddingValues(20.dp)) {
@@ -99,7 +98,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
         val showRecent = s.recent.isNotEmpty() || s.feedStatus[Feed.Recent] != null
         if (sections < 2) return
         if (!guest && showRecent) RecentPanel(s, t)
-        if (!unavailable) RecommendedPlaylists(s, "home-playlists", "home-playlist")
+        if (!unavailable) RecommendedPlaylists(s)
         if (guest && showRecent) RecentPanel(s, t)
     } else if (sections > 0)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -188,7 +187,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                     Modifier.weight(1f).wrapContentWidth(Alignment.Start),
                 ) { s.open("daily") }
                 if (guest && !compact) LoginButton(s, "登录看每日推荐")
-                SectionPlay(s, songs, "daily", heading, 48.dp, Modifier.testTag("daily-play"))
+                SectionPlay(s, songs, "daily", heading, 48.dp, Modifier)
                 if (LocalHomeInbox.current) InboxButton(s)
             }
             // Leave room for the section heading and a gap above the dock in landscape.
@@ -223,15 +222,13 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                             Modifier.fillMaxSize()
                                 .visibleCarouselItem { info.maskRect }.clip(RoundedCornerShape(19.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .testTag("daily-card-$index")
                                 .artCombinedClickable(sleeve, menu) { s.selectSong(index, songs, "daily") }
                         ) {
                             Artwork(
                                 sleeve,
                                 Modifier.align(Alignment.Center)
                                     .wrapContentSize(unbounded = true)
-                                    .requiredSize(fullWidth, height)
-                                    .testTag("hero-cover-$index"),
+                                    .requiredSize(fullWidth, height),
                                 radius = 0.dp,
                                 captionPalette = s.artworkPalette(sleeve),
                                 onPalette = { s.cacheTrackPalette(sleeve, it) },
@@ -279,7 +276,6 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
     val subtitle = if (guest) "登录同步" else "${s.likedCount} 首"
     Box(
         modifier
-            .testTag("liked-tile")
             .clip(RoundedCornerShape(18.dp))
             .background(background)
             .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
@@ -320,13 +316,13 @@ internal fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
     val songs = if (studio.iey.theme.LocalVisualActivity.current) s.recent else
         remember(s) { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { s.recent } }
     Column(
-        Modifier.fillMaxWidth().testTag("recent-panel"),
+        Modifier.fillMaxWidth(),
         verticalArrangement =
             Arrangement.spacedBy(if (t.size == SizeClass.Compact) 8.dp else 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("最近播放", MaterialTheme.typography.titleMedium,
-                Modifier.weight(1f).wrapContentWidth(Alignment.Start).testTag("recent-heading")) { s.open("recent") }
+                Modifier.weight(1f).wrapContentWidth(Alignment.Start)) { s.open("recent") }
             if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近播放", tonal = true)
         }
         if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retryFeed(Feed.Recent) }

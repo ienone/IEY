@@ -85,13 +85,13 @@ internal class AccountRestoration(
             content()
             return
         }
-        IeyTheme(state.basePalette, state.dark, state.reduced, state.paletteStyle, state.highContrastDark) {
+        IeyTheme(state.settings.basePalette, state.settings.dark, state.settings.reduced, state.settings.paletteStyle, state.settings.highContrastDark) {
             Surface(modifier = Modifier.fillMaxSize()) {
                 Box(contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         val problem = failure
-                        if (problem == null && !state.reduced) LoadingIndicator()
+                        if (problem == null && !state.settings.reduced) LoadingIndicator()
                         else Symbol(if (problem == null) Glyph.Library else Glyph.Info, Modifier.size(42.dp),
                             MaterialTheme.colorScheme.primary)
                         Text(problem?.title ?: "正在恢复网易云账号", style = MaterialTheme.typography.titleLarge)

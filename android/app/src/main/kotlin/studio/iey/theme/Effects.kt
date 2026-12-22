@@ -1,5 +1,6 @@
 package studio.iey.theme
 
+import studio.iey.feature.ease
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -95,7 +96,7 @@ private fun Modifier.artworkScrim(fade: ArtworkFade, tint: Color, solidEdge: Flo
         val softAt = if (solidEdge > 0f) solidEdge / size.width else fade.softAt
         val stops = Array(33) { i ->
             val t = i / 32f
-            val eased = t * t * (3f - 2f * t)
+            val eased = t.ease()
             val fraction = fade.tintClearAt + (softAt - fade.tintClearAt) * t
             fraction to tint.copy(alpha = tint.alpha * eased)
         }.let { if (fade.tintClearAt < fade.softAt) it else it.reversedArray() }

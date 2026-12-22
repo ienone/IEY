@@ -13,15 +13,6 @@ import kotlinx.coroutines.launch
 import studio.iey.data.*
 import studio.iey.navigation.*
 
-internal fun storageLabel(bytes: ULong): String {
-    val units = listOf("B", "KiB", "MiB", "GiB", "TiB")
-    var value = bytes.toDouble()
-    var unit = 0
-    while (value >= 1024 && unit < units.lastIndex) { value /= 1024; unit++ }
-    val tenths = kotlin.math.round(value * 10).toLong()
-    return "${tenths / 10}" + (if (tenths % 10L == 0L) "" else ".${tenths % 10}") + " ${units[unit]}"
-}
-
 @Composable
 internal fun CloudTools(s: PlayerState, cloud: CloudContents, refresh: () -> Unit) {
     val api = s.repository
@@ -31,8 +22,8 @@ internal fun CloudTools(s: PlayerState, cloud: CloudContents, refresh: () -> Uni
         val capacity = cloud.capacity
         val used = cloud.used
         Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (used != null) Text("已用 ${storageLabel(used)}" +
-                (capacity?.let { " / ${storageLabel(it)}" } ?: ""), style = MaterialTheme.typography.labelLarge)
+            if (used != null) Text("已用 ${storageLabel(used, binary = true)}" +
+                (capacity?.let { " / ${storageLabel(it, binary = true)}" } ?: ""), style = MaterialTheme.typography.labelLarge)
             if (used != null && capacity != null && capacity > 0uL) {
                 LinearProgressIndicator(progress = { (used.toFloat() / capacity.toFloat()).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth())

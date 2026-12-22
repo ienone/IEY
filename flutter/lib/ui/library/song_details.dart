@@ -174,11 +174,11 @@ class _SongDetailsState extends State<SongDetails> {
           onTap: item['id'] == null
               ? null
               : () =>
-                    w.go(kind, item['title'], {'id': item['id'], 'item': item}),
+                    w.go(kind, item['title'], MediaRef(item['id'], item: item)),
         );
     final hasAlbum = song.album.isNotEmpty;
     final count = song.artists.length + (hasAlbum ? 1 : 0);
-    final origin = PlaySource('similar', '相似歌曲', {'id': song.id});
+    final origin = PlaySource('similar', '相似歌曲', MediaRef(song.id!));
     return ListView(
       controller: scroll,
       padding: const EdgeInsets.all(listeningInset),
@@ -217,7 +217,7 @@ class _SongDetailsState extends State<SongDetails> {
             alignment: Alignment.centerLeft,
             child: TextButton(
               onPressed: () =>
-                  w.go('details', current.title, {'song': current}),
+                  w.go('details', current.title, SongPanel(current)),
               child: const Text('返回正在播放'),
             ),
           ),
@@ -245,7 +245,7 @@ class _SongDetailsState extends State<SongDetails> {
             ),
             title: artist['name'],
             subtitle: '艺人',
-            onTap: () => w.go('artist', artist['name'], {'id': artist['id']}),
+            onTap: () => w.go('artist', artist['name'], MediaRef(artist['id'])),
           ),
         ...group('歌曲百科与创作人员', {
           if (facts?['published'] case final int ms) '发行日期': date(ms),

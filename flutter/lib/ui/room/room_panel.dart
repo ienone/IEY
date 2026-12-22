@@ -799,10 +799,11 @@ class _ChatState extends State<_Chat> {
               ),
               if (peer != null)
                 FilledButton.tonal(
-                  onPressed: () => w.go('inbox', peer['name'], {
-                    'peer': peer['id'],
-                    'avatar': peer['avatar'],
-                  }),
+                  onPressed: () => w.go(
+                    'inbox',
+                    peer['name'],
+                    MediaRef(peer['id'], avatar: peer['avatar']),
+                  ),
                   child: Text(
                     '给${peer['name']}发私信',
                     overflow: TextOverflow.ellipsis,
@@ -875,7 +876,7 @@ class _PlaybackBar extends StatelessWidget {
                             builder: (_, time, _) {
                               final i = lyricIndex(lines, time.position);
                               return Text(
-                                i < 0 ? '' : lines[i]['text'] ?? '',
+                                i < 0 ? '' : lines[i].text,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: t.textTheme.bodySmall?.copyWith(

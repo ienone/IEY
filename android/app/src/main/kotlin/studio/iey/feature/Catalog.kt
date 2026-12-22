@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.*
@@ -35,7 +34,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
             .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
         else emptyList()
     }
-    val area = Modifier.fillMaxSize().testTag("search-results")
+    val area = Modifier.fillMaxSize()
     if (terms.isEmpty() && artists.isEmpty() && albums.isEmpty()) {
         Column(area.padding(bottom = bottom), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
@@ -127,7 +126,7 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
         else if (inDock) {
             Box(Modifier.widthIn(min = 48.dp).heightIn(min = 32.dp).clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "查看歌手主页", onClick = open)
-                .testTag("dock-artist").padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
+                .padding(horizontal = 9.dp), contentAlignment = Alignment.CenterStart) {
                 MovingLabel(label, style, color = MaterialTheme.colorScheme.primary)
             }
         } else {
@@ -183,7 +182,7 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
     val scope = rememberCoroutineScope()
     val sections = pages.indices.filter { !pages[it].complete || pages[it].items.isNotEmpty() || pages[it].failed }
     LocateSong(search.overviewScroll, search.songs.items.take(4), 0, 4)
-    LazyColumn(Modifier.fillMaxSize().testTag("search-overview"), state = search.overviewScroll,
+    LazyColumn(Modifier.fillMaxSize(), state = search.overviewScroll,
         contentPadding = PaddingValues(bottom = inset + t.gutter),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (sections.isEmpty()) item { Label("没有匹配结果", muted = true) }

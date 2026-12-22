@@ -9,8 +9,8 @@ import studio.iey.bindings.Quality as NativeQuality
 import studio.iey.bindings.TrackEnd
 import studio.iey.bindings.TransportEvent
 import studio.iey.data.*
-import studio.iey.navigation.RequestedAudioController.Request
-import studio.iey.navigation.RequestedAudioController.Selection
+import studio.iey.navigation.AudioController.Request
+import studio.iey.navigation.AudioController.Selection
 
 internal fun PlaybackMode.native() = when (this) {
     PlaybackMode.InOrder -> NativeMode.IN_ORDER

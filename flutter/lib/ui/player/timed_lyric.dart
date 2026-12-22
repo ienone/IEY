@@ -54,8 +54,8 @@ class _TimedLyricState extends State<TimedLyric>
   void reset() {
     final cue = widget.cue;
     end = cue.gap != null
-        ? cue.start + cue.duration
-        : cue.words.map((w) => (w[0] as int) + (w[1] as int)).reduce(math.max);
+        ? cue.start + cue.span!
+        : cue.words.map((w) => w.start + w.duration).reduce(math.max);
   }
 
   @override
@@ -165,14 +165,14 @@ class _WordPaint extends CustomPainter {
     runs.clear();
     var start = 0;
     for (final word in cue.words) {
-      final end = start + (word[2] as String).length;
+      final end = start + word.text.length;
       final boxes = painter.getBoxesForSelection(
         TextSelection(baseOffset: start, extentOffset: end),
         boxHeightStyle: ui.BoxHeightStyle.max,
       );
       runs.add((
-        start: word[0] as int,
-        duration: word[1] as int,
+        start: word.start,
+        duration: word.duration,
         boxes: boxes,
         width: boxes.fold<double>(0, (sum, b) => sum + b.right - b.left),
       ));
@@ -260,7 +260,7 @@ class _Dots extends CustomPainter {
     };
     final elapsed = dots.time == null
         ? -1.0
-        : (dots.time!.value - dots.cue.start) / dots.cue.duration;
+        : (dots.time!.value - dots.cue.start) / dots.cue.span!;
     final pen = Paint();
     for (int i = 0; i < 3; i++) {
       final light = elapsed < 0

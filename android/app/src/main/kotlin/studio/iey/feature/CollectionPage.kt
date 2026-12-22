@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -51,7 +50,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
 
 @Composable
 internal fun DeviceCollectionPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    DeviceTracks(s.deviceMusic ?: return) { songs, status, retry ->
+    DeviceTracks(s.deviceMusic) { songs, status, retry ->
         TrackCollection(s, t, inset, "device", "本地音乐", songs, status, "选择设备上的音乐文件", retry = retry)
     }
 }
@@ -145,7 +144,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
         Column(Modifier.fillMaxSize()) {
             val count = if (result == null) null else if (needle.isEmpty()) "${tracks.size} 首" else "找到 ${visible.size} 首"
             val origin = if (recent && s.isGuest) {
-                if (s.history.persistent) "本机记录" else "本次使用"
+                "本机记录"
             } else null
             val detail = listOfNotNull(origin, count, if (duration > 0) listeningDuration(duration) else null)
                 .joinToString("　")
@@ -200,7 +199,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                                     .distinctBy { it.coverUrl ?: it.album }.take(2).toList()
                             }
                             covers.forEachIndexed { index, song ->
-                                Artwork(song.sleeve, Modifier.size(size).testTag("collection-accent"), shape = collectionAccentShape(index))
+                                Artwork(song.sleeve, Modifier.size(size), shape = collectionAccentShape(index))
                             }
                         }
                     }
@@ -219,10 +218,10 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                 WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val add = if (route == "device") studio.iey.data.LocalImportMusic.current else null
             val collapse = if (banner && visible.isNotEmpty()) state.headerProgress else 0f
-            Row(Modifier.fillMaxWidth().zIndex(1f).topBarBackground(scrollColor(collapse)).testTag("page-toolbar").padding(vertical = if (shortInput) 2.dp else 8.dp),
+            Row(Modifier.fillMaxWidth().zIndex(1f).topBarBackground(scrollColor(collapse)).padding(vertical = if (shortInput) 2.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (editing) {
-                    ListFilter(inputFilter, Modifier.weight(1f).testTag("collection-filter")) {
+                    ListFilter(inputFilter, Modifier.weight(1f)) {
                         editing = false
                     }
                 } else {
@@ -274,7 +273,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
             if (banner && visible.isEmpty()) expandedHeader()
             if (visible.isNotEmpty()) {
                 LocateSong(state, visible, if (banner) 1 else 0)
-                LazyColumn(Modifier.fillMaxSize().testTag("collection-list"), state = state,
+                LazyColumn(Modifier.fillMaxSize(), state = state,
                     contentPadding = PaddingValues(bottom = inset + t.gutter), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (banner) item("collection-header") { Column { expandedHeader() } }
                     itemsIndexed(visible, key = { _, item -> item.id.toString() }) { index, song ->
@@ -283,8 +282,7 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                         val last = index == visible.lastIndex || dated && day != days[visible[index + 1].id]
                         Column {
                             if (dated && first) {
-                                Text(historyDay(day, s.date), Modifier.padding(start = 10.dp, top = 10.dp, bottom = 6.dp)
-                                    .testTag("history-day"), style = MaterialTheme.typography.titleSmall, color = cs.tertiary)
+                                Text(historyDay(day, s.date), Modifier.padding(start = 10.dp, top = 10.dp, bottom = 6.dp), style = MaterialTheme.typography.titleSmall, color = cs.tertiary)
                             }
                             TrackRow(index, s, t, visible, source, first, last, wideColumns = wide, segmented = true, titleColumnWeight = .56f)
                         }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'account.dart' show Session, tracks;
 import 'catalog.dart';
+import 'location.dart';
 import 'player.dart';
 
 /// Keep the selected station and the pending songs when Home leaves the tree.
@@ -21,11 +22,11 @@ class PersonalRadio extends ChangeNotifier {
   int _index = 0;
   Track? get song => _batch.elementAtOrNull(_index);
   bool get active => player.source?.kind == 'fm' && player.track != null;
-  PlaySource get source => PlaySource('fm', '私人 FM', {'mode': mode});
+  PlaySource get source => PlaySource('fm', '私人 FM', RadioMode(mode));
 
   void _follow() {
     if (!active) return;
-    mode = player.source!.args['mode'] ?? 'default';
+    mode = player.source!.radioMode;
     _batch = player.queue;
     _index = player.index;
     error = null;

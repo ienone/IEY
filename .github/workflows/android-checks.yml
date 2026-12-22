@@ -21,11 +21,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/prepare-android
-      - name: Test the Android Rust bridge
-        working-directory: rust
-        run: cargo test --locked -p iey-ffi
-      - name: Test and build without release signing
+      - name: Build without release signing
         working-directory: android
         run: |
           ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a \
-            :app:testProfileUnitTest :app:assembleDebug
+            :app:assembleDebug

@@ -261,7 +261,7 @@ class RoomActivity extends StatelessWidget {
         label: '打开歌曲',
         button: true,
         child: IeyInk(
-          onTap: () => w.go('single', title ?? '歌曲', {'id': song}),
+          onTap: () => w.go('single', title ?? '歌曲', MediaRef(song)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             child: Row(

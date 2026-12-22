@@ -9,7 +9,20 @@
 #include "vendor/miniaudio.h"
 
 typedef void (*render_fn)(void*, float*, ma_uint32);
-typedef struct { ma_device device; render_fn render; void* user; } iey_output;
+typedef void (*stopped_fn)(void*);
+typedef struct {
+    ma_device device;
+    render_fn render;
+    void* user;
+    stopped_fn stopped;
+    void* listener;
+} iey_output;
+
+static void on_notification(const ma_device_notification* notification) {
+    if (notification->type != ma_device_notification_type_stopped) return;
+    iey_output* state = (iey_output*)notification->pDevice->pUserData;
+    state->stopped(state->listener);
+}
 
 static void on_output(ma_device* device, void* output, const void* input, ma_uint32 frames) {
     iey_output* state = (iey_output*)device->pUserData;
@@ -17,16 +30,20 @@ static void on_output(ma_device* device, void* output, const void* input, ma_uin
     state->render(state->user, (float*)output, frames);
 }
 
-ma_result iey_output_open(iey_output** out, void* user, render_fn render, ma_uint32 rate) {
+ma_result iey_output_open(iey_output** out, void* user, render_fn render,
+                          void* listener, stopped_fn stopped, ma_uint32 rate) {
     iey_output* state = calloc(1, sizeof(*state));
     if (!state) return MA_OUT_OF_MEMORY;
     state->render = render;
     state->user = user;
+    state->listener = listener;
+    state->stopped = stopped;
     ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
     cfg.playback.format = ma_format_f32;
     cfg.playback.channels = 2;
     cfg.sampleRate = rate;
     cfg.dataCallback = on_output;
+    cfg.notificationCallback = on_notification;
     cfg.pUserData = state;
     ma_result result = ma_device_init(NULL, &cfg, &state->device);
     if (result == MA_SUCCESS) {

@@ -17,6 +17,8 @@ use std::sync::Arc;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum BridgeError {
+    #[error("session state unavailable")]
+    StateUnavailable,
     #[error("storage: {reason}")]
     Storage { reason: String },
     #[error("login required")]
@@ -40,6 +42,7 @@ impl From<iey_core::IeyError> for BridgeError {
     fn from(value: iey_core::IeyError) -> Self {
         use iey_core::IeyError::*;
         match value {
+            StateUnavailable => Self::StateUnavailable,
             LoginRequired => Self::LoginRequired,
             InvalidCredentials => Self::InvalidCredentials,
             StaleSession => Self::StaleSession,
@@ -47,24 +50,23 @@ impl From<iey_core::IeyError> for BridgeError {
             Transport(reason) => Self::Transport { reason },
             Upstream(code) => Self::Upstream { code },
             RoomRejected { code, hint } => Self::RoomRejected { code, hint },
-            RoomMismatch => Self::RoomRejected {
-                code: 0,
-                hint: "未能确认加入的房间".into(),
-            },
-            RoomOperation => Self::RoomRejected {
-                code: 0,
-                hint: "未知的歌曲操作".into(),
-            },
-            RoomMessageLength => Self::RoomRejected {
-                code: 0,
-                hint: "请输入 1 至 100 个字符".into(),
-            },
-            other => Self::Catalog {
-                reason: other.to_string(),
+            other => match other.room_hint() {
+                Some(hint) => Self::RoomRejected {
+                    code: 0,
+                    hint: hint.into(),
+                },
+                None => Self::Catalog {
+                    reason: other.to_string(),
+                },
             },
         }
     }
 }
+// Never expose a partially updated queue, journal or room after a panic.
+fn state<T>(value: &std::sync::Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>, BridgeError> {
+    value.lock().map_err(|_| BridgeError::StateUnavailable)
+}
+
 #[derive(uniffi::Object)]
 pub struct IeyCore {
     inner: iey_core::IeyCore,
@@ -407,7 +409,12 @@ impl IeyCore {
 }
 
 #[uniffi::export]
-pub fn local_lyrics(source: String) -> LyricDocument {
+pub fn shared_music(text: String) -> Option<SharedMusic> {
+    iey_core::shared_music(&text)
+}
+
+#[uniffi::export]
+pub fn local_lyrics(source: Vec<u8>) -> Option<LyricDocument> {
     iey_core::local_lyrics(&source)
 }
 #[derive(uniffi::Object, Default)]
@@ -418,20 +425,26 @@ impl ListenClock {
     pub fn new() -> Arc<Self> {
         Arc::default()
     }
-    pub fn discontinuity(&self) {
-        self.0.lock().unwrap().discontinuity()
+    pub fn discontinuity(&self) -> Result<(), BridgeError> {
+        crate::state(&self.0)?.discontinuity();
+        Ok(())
     }
-    pub fn reset(&self) {
-        *self.0.lock().unwrap() = Default::default()
+    pub fn reset(&self) -> Result<(), BridgeError> {
+        *crate::state(&self.0)? = Default::default();
+        Ok(())
     }
-    pub fn sample(&self, selection: i32, owner: Option<u64>, position: i64, playing: bool) {
-        self.0
-            .lock()
-            .unwrap()
-            .sample(selection, owner, position, playing);
+    pub fn sample(
+        &self,
+        selection: i32,
+        owner: Option<u64>,
+        position: i64,
+        playing: bool,
+    ) -> Result<(), BridgeError> {
+        crate::state(&self.0)?.sample(selection, owner, position, playing);
+        Ok(())
     }
-    pub fn finish(&self, selection: i32, owner: Option<u64>) -> u32 {
-        self.0.lock().unwrap().finish(selection, owner)
+    pub fn finish(&self, selection: i32, owner: Option<u64>) -> Result<u32, BridgeError> {
+        Ok(crate::state(&self.0)?.finish(selection, owner))
     }
 }
 

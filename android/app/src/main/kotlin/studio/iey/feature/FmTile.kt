@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -37,7 +36,7 @@ internal fun FmHeading(modifier: Modifier = Modifier, compact: Boolean = false) 
         contentAlignment = Alignment.CenterStart) {
         val style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge
         Label("私人 FM", style.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.testTag("fm-heading").semantics { heading() })
+            modifier = Modifier.semantics { heading() })
     }
 }
 
@@ -51,16 +50,16 @@ internal fun RadioTile(
     val song = s.fmTrack
     val sleeve = song?.sleeve
     var sampled by remember(sleeve?.sampleKey) { mutableStateOf<AmbientPalette?>(null) }
-    val source = sampled ?: s.basePalette
-    val colors = paletteScheme(source, s.dark)
+    val source = sampled ?: s.settings.basePalette
+    val colors = paletteScheme(source, s.settings.dark)
     val playing = s.fmActive && s.transportPlaying
-    val spec = if (s.reduced) snap<Color>() else MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val spec = if (s.settings.reduced) snap<Color>() else MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val button by animateColorAsState(if (playing) colors.tertiary else colors.primary, spec)
     val buttonInk by animateColorAsState(if (playing) colors.onTertiary else colors.onPrimary, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
-        if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    val animateSpectrum = LocalVisualActivity.current && s.fmActive && s.playing && !s.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
-    val surface = modifier.fillMaxWidth().testTag("fm-panel")
+        if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
+    val animateSpectrum = LocalVisualActivity.current && s.fmActive && s.playing && !s.settings.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val surface = modifier.fillMaxWidth()
         .clip(RoundedCornerShape(20.dp)).background(colors.secondaryContainer)
     val transport: @Composable (Dp) -> Unit = { size ->
         Transport(playing, morph, { 0f }, size, description = if (playing) "暂停私人 FM" else "播放私人 FM",
@@ -99,7 +98,7 @@ internal fun RadioTile(
             Box(Modifier.align(Alignment.TopEnd)) { transport(72.dp) }
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Spacer(Modifier.height(20.dp))
-                Row(Modifier.fillMaxWidth().padding(end = 76.dp).testTag("fm-identity"),
+                Row(Modifier.fillMaxWidth().padding(end = 76.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (sleeve != null) FmCover(sleeve, coverSize) { sampled = it }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -199,13 +198,13 @@ private fun FmAction(
 
 @Composable
 private fun FmCover(sleeve: Sleeve, size: Dp, sampled: (AmbientPalette) -> Unit) {
-    Artwork(sleeve, Modifier.size(size).testTag("fm-cover"), radius = size * .20f,
+    Artwork(sleeve, Modifier.size(size), radius = size * .20f,
         decodePixels = if (size > 48.dp) 256 else 96, onPalette = sampled)
 }
 
 @Composable
 private fun FmSpectrum(
-    audio: AudioController?,
+    audio: AudioController,
     trackId: ULong?,
     fmActive: Boolean,
     animate: Boolean,
@@ -217,7 +216,7 @@ private fun FmSpectrum(
     var visible by remember { mutableStateOf(false) }
     var bars by remember(audio, trackId, fmActive, bandCount) { mutableStateOf(SpectrumBars(bandCount)) }
     LaunchedEffect(audio, trackId, fmActive, bandCount, animate, visible) {
-        if (audio == null || trackId == null || !fmActive || !animate || !visible) return@LaunchedEffect
+        if (trackId == null || !fmActive || !animate || !visible) return@LaunchedEffect
         var spare = SpectrumBars(bandCount)
         var last = TimeSource.Monotonic.markNow()
         while (true) {
@@ -233,7 +232,7 @@ private fun FmSpectrum(
             delay(32)
         }
     }
-    Canvas(modifier.testTag("fm-waveform").onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
+    Canvas(modifier.onGloballyPositioned { visible = !it.boundsInWindow().isEmpty }) {
         drawFmSpectrum(bars, ink, compact)
     }
 }

@@ -72,7 +72,7 @@ class Workspace extends InheritedNotifier<Session> {
     child: child,
   );
 
-  void go(String kind, String title, [Json args = const {}]) =>
+  void go(String kind, String title, [Location? args]) =>
       visit(Destination(kind, title, args));
   static Workspace of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<Workspace>()!;

@@ -38,8 +38,6 @@ import studio.iey.data.RustIeyRepository
 import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.feature.LocalPhotoStatusBar
-import studio.iey.feature.LocalListSampler
-import studio.iey.feature.listSamplePainter
 import studio.iey.feature.LocalMusicLinks
 import studio.iey.feature.MusicLinkAction
 import studio.iey.navigation.IeyApp
@@ -166,13 +164,13 @@ class MainActivity : ComponentActivity() {
             ReportDrawn()
             val systemDark = isSystemInDarkTheme()
             val player = active.state
-            val dark = player.dark
+            val dark = player.settings.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
             val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
             val darkStatusIcons = !dark && (!photoUnderIcons.value || player.expansionTarget > .5f ||
                 player.pane == studio.iey.navigation.ListeningPane.Inbox)
             SideEffect {
-                player.systemDark = systemDark
+                player.settings.systemDark = systemDark
                 val bars = WindowCompat.getInsetsController(window, window.decorView)
                 bars.isAppearanceLightStatusBars = darkStatusIcons
                 bars.isAppearanceLightNavigationBars = !dark
@@ -196,7 +194,8 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(
                 studio.iey.theme.LocalSystemColors provides systemColors,
                 studio.iey.feature.LocalBuild provides studio.iey.feature.AppBuild(BuildConfig.VERSION_NAME, BuildConfig.REVISION, "Android-arm64.apk"),
-                studio.iey.data.LocalImportMusic provides importMusic, LocalListSampler provides ::listSamplePainter,
+                studio.iey.data.LocalImportLyrics provides androidLyricsPicker(player),
+                studio.iey.data.LocalImportMusic provides importMusic,
                 LocalPhotoStatusBar provides setPhotoStatusBar, LocalMusicLinks provides musicLinks,
                 studio.iey.theme.LocalVisualActivity provides windowVisible.value,
                 studio.iey.feature.LocalSystemMediaSettings provides remember {
@@ -212,7 +211,7 @@ class MainActivity : ComponentActivity() {
                     }
                     stored?.let { active.repository.restoreSession(it) }
                 }, discardInMemory = active.repository::abandonRestoration) {
-                    InteractiveBack { IeyApp(player, playbackHosted = true) }
+                    InteractiveBack { IeyApp(player) }
                 }
             }
         }

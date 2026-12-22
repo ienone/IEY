@@ -15,7 +15,7 @@ import '../shell/workspace.dart';
 import 'emoticons.dart';
 
 void openContact(BuildContext context, Contact person) => Workspace.of(context)
-    .go('listener', person.name, {'id': person.id, 'avatar': person.avatar});
+    .go('listener', person.name, MediaRef(person.id, avatar: person.avatar));
 
 class PersonIcon extends StatelessWidget {
   const PersonIcon(this.person, {super.key, this.size = 40});
@@ -209,7 +209,7 @@ class MessageBody extends StatelessWidget {
       child: IeyInk(
         onTap: () => invite == null
             ? w.visit(music!)
-            : w.go('room', '一起听', {'invitation': invite['link']}),
+            : w.go('room', '一起听', RoomInvitation(invite['link'])),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

@@ -21,13 +21,13 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import studio.iey.data.StreamResolution
 import studio.iey.data.artist
-import studio.iey.navigation.RequestedAudioController
+import studio.iey.navigation.AudioController
 import studio.iey.navigation.RoomSeekTiming
 import studio.iey.navigation.isExcerpt
 import studio.iey.navigation.PlayerState
 
 /** The service owns the decoder. Requests, MediaSession commands and player callbacks share the main looper. */
-internal class AndroidAudioController(private val app: IeyApplication) : RequestedAudioController() {
+internal class AndroidAudioController(private val app: IeyApplication) : AudioController() {
     private val device = MutableStateFlow<ExoPlayer?>(null)
     private val changes = Channel<Unit>(Channel.CONFLATED)
     private var volume = 1f

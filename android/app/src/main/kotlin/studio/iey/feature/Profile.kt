@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.blur
@@ -32,6 +31,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import studio.iey.data.Quality
+import studio.iey.navigation.PlayerSettings
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.PageVisit
 import studio.iey.navigation.WorkspaceLayout
@@ -77,7 +77,7 @@ internal fun SettingsPage(s: PlayerState, visit: PageVisit.Settings, t: IeyDensi
             modifier = Modifier.widthIn(max = if (wide) 960.dp else 600.dp),
             listPane = {
                 if (wide) {
-                    Column(Modifier.fillMaxSize().testTag("settings-list").verticalScroll(listScroll)
+                    Column(Modifier.fillMaxSize().verticalScroll(listScroll)
                         .padding(top = top, bottom = bottom)) {
                         SettingsTitle("设置")
                         SettingsIndex(s, current) { visit.selected = it }
@@ -88,7 +88,7 @@ internal fun SettingsPage(s: PlayerState, visit: PageVisit.Settings, t: IeyDensi
                 if (wide || selected != null) details.SaveableStateProvider(current.route) {
                     val scroll = rememberScrollState()
                     if (wide) {
-                        Column(Modifier.fillMaxSize().testTag("settings-detail").verticalScroll(scroll)
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll)
                             .padding(top = top, bottom = bottom)) {
                             SettingsTitle(current.title, detail = true)
                             Spacer(Modifier.height(12.dp))
@@ -118,7 +118,7 @@ private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom
             Label(title, androidx.compose.ui.text.lerp(large, type.titleLarge, p).copy(fontWeight = FontWeight.Medium),
                 maxLines = 2, modifier = Modifier.semantics { heading() })
         }
-        Column(Modifier.fillMaxSize().testTag(if (pane == null) "settings-list" else "settings-detail")
+        Column(Modifier.fillMaxSize()
             .verticalScroll(scroll).padding(top = top - 8.dp, bottom = bottom)) {
             if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
         }
@@ -137,6 +137,7 @@ private fun SettingsTitle(text: String, detail: Boolean = false) {
 
 @Composable
 private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (SettingsPane) -> Unit) {
+    val settings = s.settings
     if (selected != null) {
         val cs = MaterialTheme.colorScheme
         Spacer(Modifier.height(16.dp))
@@ -152,19 +153,18 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
     }
     if (s.isGuest) AccountRow(s) else SettingsGroup("账号") { AccountRow(s) }
     val version = LocalBuild.current.version
-    val system = s.systemColors && LocalSystemColors.current != null
+    val system = settings.systemColors && LocalSystemColors.current != null
     SegmentedSettings("偏好设置") {
         for (pane in SettingsPane.entries) {
             val summary = when (pane) {
                 SettingsPane.Player -> "播放页、系统媒体控制与一起听"
-                SettingsPane.History -> if (s.history.persistent) "播放与搜索" else "最近搜索"
+                SettingsPane.History -> "播放与搜索"
                 SettingsPane.Storage -> "封面与头像缓存"
                 SettingsPane.About -> "IEY  " + version
-                SettingsPane.Appearance -> if (system) "系统主题色" else listOf(s.themeMode.label, if (s.usingCustom) "自定义" else s.appPalette.label, s.paletteStyle.label).joinToString("　")
-                SettingsPane.Lyrics -> listOfNotNull(s.lyricSize.label + "字号", s.lyricAlignment.label,
-                    "音译".takeIf { s.lyricRomanization }, "译文".takeIf { s.lyricTranslations }).joinToString("　")
-                SettingsPane.Playback -> s.startupTab.label +
-                    if (s.audio == null) "" else "　" + s.preferredQuality.label
+                SettingsPane.Appearance -> if (system) "系统主题色" else listOf(settings.themeMode.label, if (settings.usingCustom) "自定义" else settings.appPalette.label, settings.paletteStyle.label).joinToString("　")
+                SettingsPane.Lyrics -> listOfNotNull(settings.lyricSize.label + "字号", settings.lyricAlignment.label,
+                    "音译".takeIf { settings.lyricRomanization }, "译文".takeIf { settings.lyricTranslations }).joinToString("　")
+                SettingsPane.Playback -> settings.startupTab.label + "　" + s.preferredQuality.label
             }
             item { shapes ->
                 SegmentedListItem(selected = false, onClick = { choose(pane) },
@@ -177,16 +177,17 @@ private fun SettingsIndex(s: PlayerState, selected: SettingsPane?, choose: (Sett
 
 @Composable
 private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
+    val settings = s.settings
     when (pane) {
         SettingsPane.Player -> {
             val wide = supportsSideLyrics()
             SegmentedSettings("播放页") {
-                playerLayoutChoices(s, wide)
+                playerLayoutChoices(settings, wide)
                 item { shapes ->
                     var editing by remember { mutableStateOf(false) }
                     SegmentedListItem(onClick = { editing = true }, shapes = shapes, colors = settingsColors(),
                         trailingContent = { Symbol(Glyph.Sort) }) { Text("编辑快捷按钮") }
-                    if (editing) PlayerToolEditor(s) { editing = false }
+                    if (editing) PlayerToolEditor(settings) { editing = false }
                 }
             }
             val system = LocalSystemMediaSettings.current
@@ -200,30 +201,30 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
         SettingsPane.About -> AboutSettings()
         SettingsPane.Storage -> ArtworkStorageSettings()
         SettingsPane.Appearance -> {
-            AppearancePalette(s, bottom)
+            AppearancePalette(settings, s.sampledPalette, bottom)
             SegmentedSettings("界面与动效") {
-                choice("宽屏歌手头图", listOf(true, false), s.squareArtistPhoto,
-                    { if (it) "方形头像" else "横版图片" }) { s.squareArtistPhoto = it }
-                choice("动态背景", BackgroundStyle.entries, s.style, { it.label },
-                    description = if (s.style == BackgroundStyle.FullAmbientFlow) "部分页面和转场仍显示纯色背景" else null,
+                choice("宽屏歌手头图", listOf(true, false), settings.squareArtistPhoto,
+                    { if (it) "方形头像" else "横版图片" }) { settings.squareArtistPhoto = it }
+                choice("动态背景", BackgroundStyle.entries, settings.style, { it.label },
+                    description = if (settings.style == BackgroundStyle.FullAmbientFlow) "部分页面和转场仍显示纯色背景" else null,
                     optionContent = { style ->
                         Column {
                             Text(style.label)
                             if (style == BackgroundStyle.FullAmbientFlow) Text("部分页面和转场仍显示纯色背景",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    }) { s.style = it }
-                toggle("减少动态效果", s.reduced) { s.reduced = it }
+                    }) { settings.style = it }
+                toggle("减少动态效果", settings.reduced) { settings.reduced = it }
             }
         }
         SettingsPane.Lyrics -> {
-            LyricPreview(s)
+            LyricPreview(settings)
             SegmentedSettings("排版") {
-                lyricChoices(s)
+                lyricChoices(settings)
             }
         }
         SettingsPane.History -> {
-            if (s.history.persistent) LocalHistorySettings(s)
+            LocalHistorySettings(s)
             SegmentedSettings("搜索记录") {
                 toggle("保存最近搜索", s.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
                     change = s::setSearchHistoryEnabled)
@@ -234,16 +235,14 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
         }
         SettingsPane.Playback -> {
             SegmentedSettings("启动") {
-                choice("启动时打开", AppearanceSettings.startupTabs, s.startupTab,
-                    { it.label }) { s.startupTab = it }
-                if (s.canRememberPlayback) {
-                    toggle("记住上次播放", s.rememberPosition, "在本机保存队列与进度", s::rememberPlayback)
-                    if (s.rememberPosition && s.audio != null) {
-                        toggle("启动时继续播放", s.autoResume) { s.autoResume = it }
-                    }
+                choice("启动时打开", AppearanceSettings.startupTabs, settings.startupTab,
+                    { it.label }) { settings.startupTab = it }
+                toggle("记住上次播放", s.rememberPosition, "在本机保存队列与进度", s::rememberPlayback)
+                if (s.rememberPosition) {
+                    toggle("启动时继续播放", settings.autoResume) { settings.autoResume = it }
                 }
             }
-            if (s.audio != null) SegmentedSettings("播放") {
+            SegmentedSettings("播放") {
                 choice("首选音质", Quality.entries, s.preferredQuality, { it.label },
                     description = "从下一首歌开始生效", optionContent = { QualityLabel(it) }, choose = s::preferQuality)
             }
@@ -271,12 +270,12 @@ private fun LocalHistorySettings(s: PlayerState) {
 }
 
 @Composable
-internal fun LyricPreview(s: PlayerState) {
+internal fun LyricPreview(settings: PlayerSettings) {
     val colors = playbackScheme
     SettingsGroup("歌词预览") {
         BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceContainer)) {
             val compact = maxWidth < 520.dp
-            val style = lyricHeadlineStyle(s, compact, pinned = false)
+            val style = lyricHeadlineStyle(settings, compact, pinned = false)
             val padding = if (maxWidth < 360.dp) 10.dp else 20.dp
             // Keep the two phrases and their readings together when the sample wraps.
             val wrap = with(LocalDensity.current) { style.fontSize.toDp() * 9 > maxWidth - padding * 2 }
@@ -285,21 +284,21 @@ internal fun LyricPreview(s: PlayerState) {
                 if (wrap) append("\n")
                 val split = length
                 append("笑わないで")
-                if (s.lyricWordTiming) addStyle(SpanStyle(color = colors.onSurface), split, length)
+                if (settings.lyricWordTiming) addStyle(SpanStyle(color = colors.onSurface), split, length)
             }
             val reading = "bo ku no u ta wo" + (if (wrap) "\n" else " ") + "wa ra wa na i de"
             val full = Modifier.fillMaxWidth()
             Column(Modifier.padding(horizontal = padding, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Column {
-                    Text(main, full.testTag("lyric-preview-line"), style = style, color = colors.primary)
-                    LyricDetails(s, compact, reading, "请不要嘲笑我的歌",
+                    Text(main, full, style = style, color = colors.primary)
+                    LyricDetails(settings, compact, reading, "请不要嘲笑我的歌",
                         colors.onSurface, colors.primary, 1f, modifier = full)
                 }
-                Column(Modifier.blur(if (s.lyricBlur && !s.reduced) .75.dp else 0.dp)) {
+                Column(Modifier.blur(if (settings.lyricBlur && !settings.reduced) .75.dp else 0.dp)) {
                     Text("僕は　僕は　僕は", full, style = style, color = colors.onSurface.copy(alpha = .8f))
                     // The playful reading belongs only to the settings sample.
-                    LyricDetails(s, compact, "bo ku fa bo ku fa bo ku fa", "我啊、我啊、我啊",
+                    LyricDetails(settings, compact, "bo ku fa bo ku fa bo ku fa", "我啊、我啊、我啊",
                         colors.onSurface, colors.primary, 0f, modifier = full)
                 }
             }
@@ -339,13 +338,13 @@ internal fun AccountAvatar(avatarUrl: String?, modifier: Modifier, iconSize: Dp,
 private fun AccountRow(s: PlayerState) {
     val name = s.account?.nickname ?: s.nickname
     if (s.isGuest) {
-        LoginCover(s, Modifier.fillMaxWidth().testTag("profile-account"))
+        LoginCover(s, Modifier.fillMaxWidth())
         return
     }
     var confirm by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).testTag("profile-account").padding(horizontal = 16.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AccountAvatar(s.account?.avatarUrl, Modifier.size(40.dp).testTag("account-avatar"), 22.dp)
+        AccountAvatar(s.account?.avatarUrl, Modifier.size(40.dp), 22.dp)
         Column(Modifier.weight(1f)) {
             Label(name ?: "本地曲库", MaterialTheme.typography.titleMedium)
             if (name != null) Label("网易云音乐账号", MaterialTheme.typography.bodySmall, muted = true)
@@ -482,27 +481,27 @@ private fun <T> ChoiceRow(label: String, options: List<T>, selected: T, optionLa
     }
 }
 
-internal fun SettingsRows.lyricChoices(s: PlayerState) {
-    choice("歌词对齐", LyricAlignment.entries, s.lyricAlignment, { it.label }) { s.lyricAlignment = it }
-    toggle("柔化远处歌词", s.lyricBlur) { s.lyricBlur = it }
-    choice("歌词字号", LyricSize.entries, s.lyricSize, { it.label }) { s.lyricSize = it }
-    toggle("显示译文", s.lyricTranslations) { s.lyricTranslations = it }
-    toggle("显示音译", s.lyricRomanization) { s.lyricRomanization = it }
-    toggle("逐字高亮", s.lyricWordTiming) { s.lyricWordTiming = it }
+internal fun SettingsRows.lyricChoices(settings: PlayerSettings) {
+    choice("歌词对齐", LyricAlignment.entries, settings.lyricAlignment, { it.label }) { settings.lyricAlignment = it }
+    toggle("柔化远处歌词", settings.lyricBlur) { settings.lyricBlur = it }
+    choice("歌词字号", LyricSize.entries, settings.lyricSize, { it.label }) { settings.lyricSize = it }
+    toggle("显示译文", settings.lyricTranslations) { settings.lyricTranslations = it }
+    toggle("显示音译", settings.lyricRomanization) { settings.lyricRomanization = it }
+    toggle("逐字高亮", settings.lyricWordTiming) { settings.lyricWordTiming = it }
 }
 
 @Composable
 internal fun supportsSideLyrics() = LocalSpaciousWindow.current
 
-internal fun SettingsRows.playerLayoutChoices(s: PlayerState, wide: Boolean) {
+internal fun SettingsRows.playerLayoutChoices(settings: PlayerSettings, wide: Boolean) {
     if (!wide) item { shapes ->
-        SegmentedListItem(selected = false, onClick = { s.openOnLyrics = !s.openOnLyrics },
+        SegmentedListItem(selected = false, onClick = { settings.openOnLyrics = !settings.openOnLyrics },
             shapes = shapes, colors = settingsColors(), supportingContent = {
-                ConnectedButtonGroup(listOf("封面", "歌词"), if (s.openOnLyrics) 1 else 0,
-                    Modifier.fillMaxWidth().padding(top = 8.dp), tag = "player-start", linkedPress = !s.reduced) { s.openOnLyrics = it == 1 }
+                ConnectedButtonGroup(listOf("封面", "歌词"), if (settings.openOnLyrics) 1 else 0,
+                    Modifier.fillMaxWidth().padding(top = 8.dp), linkedPress = !settings.reduced) { settings.openOnLyrics = it == 1 }
             }) { Text("展开播放器时显示") }
     }
-    toggle("歌手与专辑", s.showPlayerCredits) { s.showPlayerCredits = it }
-    if (wide) toggle("宽屏并排显示歌词", s.showSideLyrics) { s.showSideLyrics = it }
+    toggle("歌手与专辑", settings.showPlayerCredits) { settings.showPlayerCredits = it }
+    if (wide) toggle("宽屏并排显示歌词", settings.showSideLyrics) { settings.showSideLyrics = it }
 
 }

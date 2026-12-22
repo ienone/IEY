@@ -250,17 +250,10 @@ class SettingMenu<T> extends StatelessWidget {
 }
 
 extension SettingControls on Preferences {
-  SettingSwitch toggle(
-    String key,
-    String title,
-    bool fallback, {
-    String? detail,
-  }) => SettingSwitch(
-    title,
-    option(key, fallback),
-    (v) => set(key, v),
-    detail: detail,
-  );
+  SettingSwitch toggle(PreferenceFlag flag, String title, {String? detail}) =>
+      SettingSwitch(title, this[flag], (value) => this[flag] = value, detail: detail);
+  SettingMenu<bool> flagChoice(PreferenceFlag flag, String title, Map<bool, String> items) =>
+      SettingMenu(title, items, this[flag], (value) => this[flag] = value);
   SettingMenu<T> choices<T extends Object>(
     String key,
     String label,

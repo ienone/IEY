@@ -59,7 +59,7 @@ impl SessionFiles {
         std::sync::Arc::new(Self(std::sync::Mutex::new(Store::new(dir.into()))))
     }
     pub fn load(&self, owner: String) -> Result<Option<Checkpoint>, BridgeError> {
-        self.0.lock().unwrap().load(&owner).map_err(io)
+        crate::state(&self.0)?.load(&owner).map_err(io)
     }
     pub fn save(
         &self,
@@ -67,32 +67,28 @@ impl SessionFiles {
         queue: Option<QueueData>,
         head: Cursor,
     ) -> Result<(), BridgeError> {
-        self.0.lock().unwrap().save(&owner, queue, head).map_err(io)
+        crate::state(&self.0)?.save(&owner, queue, head).map_err(io)
     }
     pub fn clear(&self, owner: String) -> Result<(), BridgeError> {
-        self.0.lock().unwrap().clear(&owner).map_err(io)
+        crate::state(&self.0)?.clear(&owner).map_err(io)
     }
     pub fn history(&self, owner: String) -> Result<Journal, BridgeError> {
-        self.0.lock().unwrap().history(&owner).map_err(io)
+        crate::state(&self.0)?.history(&owner).map_err(io)
     }
     pub fn save_history(&self, owner: String, data: Journal) -> Result<(), BridgeError> {
-        self.0
-            .lock()
-            .unwrap()
+        crate::state(&self.0)?
             .save_history(&owner, data)
             .map_err(io)
     }
     pub fn receipts(&self, owner: String) -> Result<HashMap<String, i64>, BridgeError> {
-        self.0.lock().unwrap().receipts(&owner).map_err(io)
+        crate::state(&self.0)?.receipts(&owner).map_err(io)
     }
     pub fn save_receipts(
         &self,
         owner: String,
         data: HashMap<String, i64>,
     ) -> Result<(), BridgeError> {
-        self.0
-            .lock()
-            .unwrap()
+        crate::state(&self.0)?
             .save_receipts(&owner, data)
             .map_err(io)
     }
@@ -114,27 +110,34 @@ impl ListeningJournal {
     pub fn new() -> std::sync::Arc<Self> {
         Default::default()
     }
-    pub fn restore(&self, data: Journal, merge: bool) -> Journal {
-        let mut j = self.0.lock().unwrap();
+    pub fn restore(&self, data: Journal, merge: bool) -> Result<Journal, BridgeError> {
+        let mut j = crate::state(&self.0)?;
         let pending = std::mem::take(&mut j.plays);
         *j = data;
         if merge {
             j.merge(pending, true)
         }
-        j.clone()
+        Ok(j.clone())
     }
-    pub fn record(&self, track: LocalSong, at: i64, resumed: bool) -> HistoryChange {
-        self.0.lock().unwrap().record_change(track, at, resumed)
+    pub fn record(
+        &self,
+        track: LocalSong,
+        at: i64,
+        resumed: bool,
+    ) -> Result<HistoryChange, BridgeError> {
+        Ok(crate::state(&self.0)?.record_change(track, at, resumed))
     }
-    pub fn credit(&self, id: u64, seconds: i32) -> Option<i64> {
-        self.0.lock().unwrap().credit(id, seconds)
+    pub fn credit(&self, id: u64, seconds: i32) -> Result<Option<i64>, BridgeError> {
+        Ok(crate::state(&self.0)?.credit(id, seconds))
     }
-    pub fn enable(&self, on: bool) {
-        self.0.lock().unwrap().enabled = on
+    pub fn enable(&self, on: bool) -> Result<(), BridgeError> {
+        crate::state(&self.0)?.enabled = on;
+        Ok(())
     }
-    pub fn clear(&self) {
-        let mut j = self.0.lock().unwrap();
+    pub fn clear(&self) -> Result<(), BridgeError> {
+        let mut j = crate::state(&self.0)?;
         j.plays.clear();
-        j.older.clear()
+        j.older.clear();
+        Ok(())
     }
 }

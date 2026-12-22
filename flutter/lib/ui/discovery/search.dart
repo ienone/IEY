@@ -9,19 +9,10 @@ import '../design/glyph.dart';
 import '../design/iey_ink.dart';
 import '../shell/workspace.dart';
 
-final _url = RegExp(
-  r'https?://(?:y\.)?music\.163\.com/(?:#/)?(?:m/)?(song|playlist|album|artist)(?:/(\d+)|/?\?([^\s#]+))',
-  caseSensitive: false,
-);
-final _param = RegExp(r'(?:^|&)id=(\d+)(?=&|$|[^a-zA-Z0-9_.%-])');
 Destination? musicLink(String text) {
-  final match = _url.firstMatch(text);
-  if (match == null) return null;
-  final id =
-      int.tryParse(match[2] ?? _param.firstMatch(match[3] ?? '')?[1] ?? '') ??
-      0;
-  if (id <= 0) return null;
-  final kind = match[1]!.toLowerCase();
+  final link = parseMusicLink(text);
+  if (link == null) return null;
+  final (:kind, :id) = link;
   return Destination(
     kind == 'song' ? 'single' : kind,
     const {
@@ -30,7 +21,7 @@ Destination? musicLink(String text) {
       'artist': '歌手',
       'playlist': '歌单',
     }[kind]!,
-    {'id': id},
+    MediaRef(id),
   );
 }
 
@@ -166,7 +157,7 @@ class _SearchInputState extends State<SearchInput> {
     terms = const [];
     selected = -1;
     sync();
-    if (text.isEmpty || text.contains('://') || musicLink(text) != null) return;
+    if (text.isEmpty || text.contains('://')) return;
     timer = Timer(const Duration(milliseconds: 250), () async {
       try {
         final rows = await widget.visit.results.catalog.suggestions(text);

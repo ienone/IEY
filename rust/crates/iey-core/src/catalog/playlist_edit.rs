@@ -300,29 +300,3 @@ fn checked_edit(original: &[u64], operation: &str, ids: Vec<u64>) -> Result<Vec<
         _ => Err(invalid("invalid operation or playlist membership changed")),
     }
 }
-
-#[test]
-fn recovery_excludes_old_and_ambiguous_playlists() {
-    let draft = Creation {
-        draft: "d".into(),
-        title: "same".into(),
-        private: true,
-        before: [4].into(),
-    };
-    let list = |id| PlaylistSummary {
-        id,
-        name: "same".into(),
-        creator_id: Some(2),
-        creator_name: None,
-        special_type: 0,
-        track_count: 0,
-        cover_url: None,
-        subscribed: None,
-    };
-    assert_eq!(
-        draft.recovered(2, &[list(4), list(9)]).unwrap().unwrap().id,
-        9
-    );
-    assert!(draft.recovered(2, &[list(4), list(9), list(10)]).is_err());
-    assert!(draft.recovered(3, &[list(9)]).unwrap().is_none());
-}

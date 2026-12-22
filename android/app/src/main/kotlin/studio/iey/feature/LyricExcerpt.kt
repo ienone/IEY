@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -28,14 +29,14 @@ internal fun excerptText(song: TrackSummary, lines: List<LyricCue>, selected: Se
         }
         add("")
         add("《${song.name}》 ${song.artist}".trim())
-        if (!song.id.isDeviceSong) add(MusicLinkKind.Song.url(song.id))
+        if (!song.id.isDeviceSong) add(MusicLinkKind.SONG.url(song.id))
     }.joinToString("\n")
 
 @Composable
 internal fun LyricExcerpt(s: PlayerState, share: MusicLinkAction, lines: List<LyricCue>, start: Int, close: () -> Unit) {
     val song = s.track ?: return
     var selected by remember { mutableStateOf(setOf(start)) }
-    var translated by remember { mutableStateOf(s.lyricTranslations) }
+    var translated by remember { mutableStateOf(s.settings.lyricTranslations) }
     AlertDialog(onDismissRequest = close, title = { Text("已选 ${selected.size} 句") }, text = {
         Column {
             if (lines.any { !it.line.translation.isNullOrBlank() }) {

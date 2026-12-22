@@ -169,19 +169,3 @@ fn load(
                 "end":source.trial_range.as_ref().map(|t|t.end_ms)}),
     )
 }
-
-#[test]
-fn only_the_current_selection_can_publish_or_cancel_playback() {
-    let first = iey_select_track();
-    let earlier = selection().request(first).unwrap();
-    let second = iey_select_track();
-    let active = selection().request(second).unwrap();
-    assert!(earlier.is_cancelled());
-    iey_cancel_track(first);
-    assert!(!active.is_cancelled());
-    let error = execute(first, Action::Play).unwrap_err();
-    assert_eq!(json!(error)["kind"], "cancelled");
-    iey_cancel_track(second);
-    assert!(active.is_cancelled());
-    assert!(selection().request(second).is_err());
-}

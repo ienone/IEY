@@ -5,24 +5,9 @@
 - [iey-ffi](crates/iey-ffi/src/) 为 Android 提供 UniFFI 绑定。
 - [iey-flutter](crates/iey-flutter/src/) 供 [Flutter 构建钩子](../flutter/hook/build.dart) 调用。一般请求和分类错误使用 MessagePack 编码。曲库和房间请求在 Tokio 上异步执行，文件、凭证和音频设备操作交给阻塞线程池。响应通过 Dart 原生端口返回。播放时钟按值传递，频谱直接写入调用方的 64 字节缓冲区。音量、五段均衡器和平衡通过定长 FFI 参数同步写入现有设备的原子状态。
 
-在 Linux 上构建 `iey-flutter` 需要 `libsecret-1-dev`。安装 GNOME Keyring 和 D-Bus 后，可运行 [test-linux-keyring.sh](test-linux-keyring.sh) 验证无会话总线、总线地址失效、密钥环服务缺失和已解锁密钥环的读写行为。
+在 Linux 上构建 `iey-flutter` 需要 `libsecret-1-dev`。
 
-从 `rust/` 运行以下命令。
-
-```sh
-cargo test --locked
-cargo test --locked -p iey-core --test anonymous -- --ignored --nocapture
-./generate-kotlin.sh
-```
-
-独立 JVM 测试无需 Android SDK。生成脚本先运行 `cargo build --release -p iey-ffi`，再用同版本 UniFFI CLI 从动态库提取元数据。macOS 产物是 `target/release/libiey_ffi.dylib`，Kotlin 文件是 `target/generated/uniffi/studio/iey/bindings/iey_ffi.kt`。JVM 测试依赖 JNA 5.18.1 和 kotlinx-coroutines-core。可用 `-Djna.library.path=/absolute/path/to/rust/target/release` 指定库目录。Android 使用同一份绑定、对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。`IeyCore()` 不打开声卡，移动端可只用曲库并把音源交给 Media3。
-
-可选的 Kotlin 联网测试验证曲库、音源解析和 Media3 频谱接口。将 `JNA_JAR` 和 `COROUTINES_JAR` 指向本地 JVM 依赖后运行以下命令。
-
-```sh
-kotlinc target/generated/uniffi/studio/iey/bindings/iey_ffi.kt crates/iey-ffi/tests/kotlin/BindingSmoke.kt -jvm-target 17 -cp "$JNA_JAR:$COROUTINES_JAR" -include-runtime -d target/binding-smoke.jar
-java -Djna.library.path="$PWD/target/release" -cp "target/binding-smoke.jar:$JNA_JAR:$COROUTINES_JAR" BindingSmokeKt
-```
+从 `rust/` 运行 `cargo build --locked --workspace` 构建宿主机库。运行 `./generate-kotlin.sh` 可单独从宿主机动态库提取 UniFFI 元数据，生成 `target/generated/uniffi/studio/iey/bindings/iey_ffi.kt`。Android 构建自动生成绑定，并打包对应 ABI 的 `libiey_ffi.so` 和 JNA Android AAR。
 
 ## Android 构建与调试
 
@@ -61,18 +46,6 @@ JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入
 
 磁盘错误通过 `BridgeError.Storage` 返回。Kotlin 文件适配器转换为既有的 `IOException`，业务错误和过期会话仍按 `BridgeError` 类型区分。
 
-### 离线回归
-
-从仓库根目录运行。第一条命令只用 Rust，在临时目录验证旧文件恢复、队列编辑、曲终切换、一起听校准和重启恢复。Android 的 `CoreMigrationTest` 另测 Kotlin 和 Rust 双向读写以及原生绑定。
-
-```sh
-(cd rust && cargo test --offline --locked -p iey-core --test session)
-(cd rust && cargo test --offline --locked --workspace)
-(cd rust && cargo test --offline --locked -p iey-audio --no-default-features)
-(cd android && ./gradlew --offline -PieyAndroidAbis=arm64-v8a :app:testProfileUnitTest :app:compileDebugKotlin)
-(cd flutter && flutter test --no-pub)
-```
-
 ## Kotlin 接口
 
 | 对象 | 同步 | `suspend` |
@@ -84,8 +57,8 @@ UniFFI 对象用 Kotlin `use` / `close()` 管理。`exportCredentials()` 返回�
 
 ## 桌面解码与播放契约
 
-- `load_url`、`seek_ms` 等待解码线程确认，Rust 在阻塞线程池中执行，完成后通过原生端口通知 Dart。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，不重开设备。播完后 `seek_ms(0)` 再 `play()` 可重播。
-- 每个引擎开一个固定 48 kHz、双声道 f32 设备。HTTP(S) 响应按需读取并写入自动清理的临时文件（每曲上限 1 GiB），已缓存部分可直接回读，跨过缓存的跳转需下载中间字节。无法提前确定总时长时 `duration_ms` 为 `None`。
+- `load_url`、`seek_ms` 等待解码线程确认，Rust 在阻塞线程池中执行，完成后通过原生端口通知 Dart。加载并解出首包后为 `Ready`，显式 `play` 才出声。暂停保留队列，缓冲区满后解码线程等待新命令。播完后 `seek_ms(0)` 再 `play()` 可重播。
+- 每个引擎开一个固定 48 kHz、双声道 f32 设备。HTTP(S) 响应按需读取并写入自动清理的临时文件（每曲上限 1 GiB），已缓存部分可直接回读，远距离跳转优先请求 HTTP Range，服务器不支持时继续顺序读取。无法提前确定总时长时 `duration_ms` 为 `None`。
 - 普通解码线程执行 Symphonia 解包/解码和 miniaudio 声道混合/重采样；有界 `rtrb` 存放内联双声道块。每次切歌或 seek 更新代际。设备回调仅访问自有状态、原子量与队列；缺数据补零，不推进位置，音量在约 5 ms 内平滑过渡。最后一帧被消费后进入 `Ended`，后续解码失败则进入 `Failed(message)`。
 - C 只持有不透明设备和转换器。每个设备只有一个回调线程能解引用 Rust renderer；设备销毁并等待回调停止后才释放 renderer。设备句柄没有运行期共享修改接口。
 

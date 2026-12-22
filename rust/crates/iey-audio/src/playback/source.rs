@@ -3,6 +3,7 @@ use std::{
     fs::File,
     future::Future,
     io::{self, Read, Seek, SeekFrom, Write},
+    ops::Range,
     sync::Arc,
     time::Duration,
 };
@@ -52,16 +53,13 @@ impl AudioRequest {
 
 pub(super) struct HttpClient {
     agent: reqwest::Client,
-    runtime: Runtime,
+    runtime: Arc<Runtime>,
 }
 
 impl HttpClient {
-    pub fn new() -> Result<Self> {
-        // The synchronous decoder drives its own I/O on its worker thread.
-        // Dropping the losing future interrupts a blocked connect or body read.
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
+    pub fn new(runtime: Arc<Runtime>) -> Result<Self> {
+        // Use the application's I/O driver, but keep range requests and
+        // their timeouts independent from the authenticated API client.
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
         ))
@@ -87,13 +85,17 @@ pub(super) struct HttpSource {
     client: Arc<HttpClient>,
     url: reqwest::Url,
     request: AudioRequest,
-    validator: Option<String>,
+    validator: Option<(&'static str, String)>,
     reconnects: u8,
     cache: File,
-    cached: u64,
+    // A seek can leave holes in the temporary file. Only spans actually
+    // received from this resource may be read back by the decoder.
+    spans: Vec<Range<u64>>,
+    cursor: u64,
+    response_end: Option<u64>,
+    seek_threshold: u64,
     position: u64,
     size: Option<u64>,
-    eof: bool,
 }
 
 impl HttpSource {
@@ -130,14 +132,25 @@ impl HttpSource {
             .headers()
             .get("etag")
             .and_then(|v| v.to_str().ok())
-            .filter(|v| !v.starts_with("W/"))
+            .filter(|v| v.len() >= 2 && v.starts_with('"') && v.ends_with('"'))
+            .map(|v| ("etag", v.to_owned()))
             .or_else(|| {
                 response
                     .headers()
                     .get("last-modified")
                     .and_then(|v| v.to_str().ok())
-            })
-            .map(str::to_owned);
+                    .map(|v| ("last-modified", v.to_owned()))
+            });
+        let seek_threshold = match response
+            .headers()
+            .get("accept-ranges")
+            .map(|v| v.as_bytes())
+        {
+            Some(b"none") => u64::MAX,
+            // Container parsers routinely skip small headers or metadata.
+            Some(b"bytes") => 64 * 1024,
+            _ => 256 * 1024,
+        };
         Ok(Self {
             client,
             url,
@@ -145,87 +158,136 @@ impl HttpSource {
             reconnects: 0,
             body: response,
             cache: tempfile::tempfile()?,
-            cached: 0,
+            spans: Vec::new(),
+            cursor: 0,
+            response_end: size,
+            seek_threshold,
             position: 0,
             size,
-            eof: false,
             request,
         })
     }
 
-    fn reconnect(&mut self) -> io::Result<()> {
+    fn range(&mut self, offset: u64) -> io::Result<()> {
         let mut request = self
             .client
             .agent
-            .get(self.url.as_str())
+            .get(self.url.clone())
             .header("Accept-Encoding", "identity")
-            .header("Range", format!("bytes={}-", self.cached));
-        if let Some(tag) = &self.validator {
+            .header("Range", format!("bytes={offset}-"));
+        if let Some((_, tag)) = &self.validator {
             request = request.header("If-Range", tag);
         }
         let response = self
             .request
             .wait(&self.client.runtime, async { request.send().await })?;
-        let range = response
-            .headers()
-            .get("content-range")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("bytes "))
-            .and_then(|v| v.split_once('/'));
-        let valid = range.is_some_and(|(span, total)| {
-            let bounds = span.split_once('-').and_then(|(start, end)| {
-                Some((start.parse::<u64>().ok()?, end.parse::<u64>().ok()?))
-            });
-            let total = total.parse::<u64>().ok();
-            bounds.is_some_and(|(start, end)| {
-                start == self.cached
-                    && end >= start
-                    && total.is_some_and(|n| end < n && n <= CACHE_LIMIT)
-            }) && self.size.is_none_or(|size| Some(size) == total)
-        });
-        if response.status().as_u16() != 206 || !valid {
-            return Err(io::Error::other("cannot resume HTTP audio range"));
+        if response.status() == 200 && offset > self.cursor {
+            // Range ignored (or If-Range failed). Keep reading the original
+            // response, never splice a potentially different file into it.
+            self.seek_threshold = u64::MAX;
+            return Ok(());
         }
+        let (start, end, total) =
+            content_range(&response).ok_or_else(|| io::Error::other("invalid HTTP audio range"))?;
+        if response.status() != 206
+            || start != offset
+            || end < start
+            || end >= total
+            || total > CACHE_LIMIT
+            || self.size.is_some_and(|n| n != total)
+            || response
+                .content_length()
+                .is_some_and(|n| n != end - start + 1)
+            || self.validator.as_ref().is_some_and(|(name, tag)| {
+                response
+                    .headers()
+                    .get(*name)
+                    .is_some_and(|value| value != tag)
+            })
+        {
+            return Err(io::Error::other("inconsistent HTTP audio range"));
+        }
+        self.cursor = start;
+        self.response_end = Some(end + 1);
+        self.size = Some(total);
         self.body = response;
         Ok(())
     }
 
-    fn fill(&mut self, until: u64) -> io::Result<()> {
-        self.cache.seek(SeekFrom::Start(self.cached))?;
-        while self.cached < until && !self.eof {
-            if self.size == Some(self.cached) {
-                self.eof = true;
-                break;
+    fn cache_chunk(&mut self, bytes: &[u8]) -> io::Result<()> {
+        let end = self.cursor + bytes.len() as u64;
+        if end > self.response_end.unwrap_or(CACHE_LIMIT) {
+            return Err(io::Error::other("audio exceeds response bounds"));
+        }
+        self.cache.seek(SeekFrom::Start(self.cursor))?;
+        self.cache.write_all(bytes)?;
+        let i = self.spans.partition_point(|s| s.end < self.cursor);
+        let j = self.spans.partition_point(|s| s.start <= end);
+        if i == j {
+            self.spans.insert(i, self.cursor..end);
+        } else {
+            self.spans[i] = self.spans[i].start.min(self.cursor)..self.spans[j - 1].end.max(end);
+            self.spans.drain(i + 1..j);
+        }
+        self.cursor = end;
+        self.reconnects = 0;
+        Ok(())
+    }
+
+    fn fill(&mut self) -> io::Result<()> {
+        if self.position < self.cursor || self.position - self.cursor > self.seek_threshold {
+            self.range(self.position)?;
+        }
+        while self.cursor <= self.position && self.size.is_none_or(|n| self.cursor < n) {
+            if self.response_end == Some(self.cursor) {
+                self.range(self.cursor)?;
             }
-            let read = self.request.wait(&self.client.runtime, self.body.chunk());
-            let chunk = match read {
-                Ok(None) if self.size.is_some_and(|n| self.cached < n) => Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "truncated HTTP audio",
-                )),
-                other => other,
-            };
-            let chunk = match chunk {
-                Err(_) if self.reconnects < 3 && !self.request.is_cancelled() => {
-                    self.reconnects += 1;
-                    self.reconnect()?;
+            let chunk = self.request.wait(&self.client.runtime, self.body.chunk());
+            let error = match chunk {
+                Ok(Some(bytes)) => {
+                    self.cache_chunk(&bytes)?;
                     continue;
                 }
-                result => result?,
+                Ok(None) if self.response_end.is_none() => {
+                    self.size = Some(self.cursor);
+                    break;
+                }
+                Ok(None) => io::Error::new(io::ErrorKind::UnexpectedEof, "truncated HTTP audio"),
+                Err(error) => error,
             };
-            let Some(bytes) = chunk else {
-                self.eof = true;
-                self.size = Some(self.cached);
-                break;
-            };
-            if self.cached + bytes.len() as u64 > CACHE_LIMIT {
-                return Err(io::Error::other("audio exceeds 1 GiB cache limit"));
-            }
-            self.cache.write_all(&bytes)?;
-            self.cached += bytes.len() as u64;
+            self.resume(error)?;
         }
         Ok(())
     }
+
+    fn resume(&mut self, mut error: io::Error) -> io::Result<()> {
+        // A socket may fail before any response headers arrive. Count these
+        // failures against the same budget as truncated bodies, until progress.
+        while self.reconnects < 3 && !self.request.is_cancelled() {
+            self.reconnects += 1;
+            match self.range(self.cursor) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.get_ref().is_some_and(|e| e.is::<reqwest::Error>()) => error = e,
+                Err(e) => return Err(e),
+            }
+        }
+        Err(error)
+    }
+
+    fn available(&self) -> usize {
+        let i = self.spans.partition_point(|s| s.end <= self.position);
+        self.spans
+            .get(i)
+            .filter(|s| s.contains(&self.position))
+            .map_or(0, |s| (s.end - self.position) as usize)
+    }
+}
+
+fn content_range(response: &reqwest::Response) -> Option<(u64, u64, u64)> {
+    let value = response.headers().get("content-range")?.to_str().ok()?;
+    let (span, total) = value.strip_prefix("bytes ")?.split_once('/')?;
+    let (start, end) = span.split_once('-')?;
+    Some((start.parse().ok()?, end.parse().ok()?, total.parse().ok()?))
 }
 
 impl Read for HttpSource {
@@ -233,11 +295,14 @@ impl Read for HttpSource {
         if output.is_empty() || self.size.is_some_and(|size| self.position >= size) {
             return Ok(0);
         }
-        if self.cached <= self.position {
-            self.fill(self.position.saturating_add(output.len().min(32768) as u64))?;
+        let mut available = self.available();
+        if available == 0 {
+            self.fill()?;
+            available = self.available();
         }
+        let count = output.len().min(available);
         self.cache.seek(SeekFrom::Start(self.position))?;
-        let count = self.cache.read(output)?;
+        self.cache.read_exact(&mut output[..count])?;
         self.position += count as u64;
         Ok(count)
     }

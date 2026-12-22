@@ -59,7 +59,7 @@
 | Android 10 及以上 | [Jetpack Compose](android/) | `(cd android && ./gradlew -PieyAndroidAbis=arm64-v8a :app:assembleDebug)` |
 | macOS、Windows、Linux | [Flutter](flutter/) | 在对应系统的 `flutter/` 下运行 `flutter run -d macos`、`flutter run -d windows` 或 `flutter run -d linux` |
 
-两个客户端共用 [Rust 核心](rust/README.md)。[桌面开发说明](flutter/README.md) 包含平台依赖、测试与打包命令。从仓库根目录运行 `./scripts/package-trial.sh --version-only` 可查看下一次试包版本。
+两个客户端共用 [Rust 核心](rust/README.md)。[桌面开发说明](flutter/README.md) 包含平台依赖、运行与打包命令。从仓库根目录运行 `./scripts/package-trial.sh --version-only` 可查看下一次试包版本。
 
 ## 参与项目
 

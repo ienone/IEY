@@ -3,6 +3,8 @@ mod catalog;
 mod comments;
 mod companion;
 pub use comments::{SongComment, SongComments};
+mod links;
+pub use links::{shared_music, MusicLinkKind, SharedMusic};
 mod lyrics;
 mod session;
 mod stream;
@@ -59,6 +61,18 @@ pub enum IeyError {
     #[error("clock outside supported range")]
     Clock,
 }
+impl IeyError {
+    pub fn room_hint(&self) -> Option<&str> {
+        match self {
+            Self::RoomRejected { hint, .. } => Some(hint),
+            Self::RoomMismatch => Some("未能确认加入的房间"),
+            Self::RoomOperation => Some("未知的歌曲操作"),
+            Self::RoomMessageLength => Some("请输入 1 至 100 个字符"),
+            _ => None,
+        }
+    }
+}
+
 type Result<T> = std::result::Result<T, IeyError>;
 fn invalid(s: impl Into<String>) -> IeyError {
     IeyError::InvalidResponse(s.into())
@@ -110,15 +124,6 @@ impl Session {
             query = query.cookie(&credentials.cookie);
         }
         (self.epoch, query)
-    }
-
-    fn advance(&mut self) -> Result<()> {
-        self.epoch = self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?;
-        self.qr = None;
-        self.collections = Default::default();
-        self.prepared = None;
-        self.creation = None;
-        Ok(())
     }
 }
 

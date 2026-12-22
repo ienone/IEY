@@ -1,5 +1,7 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
+import studio.iey.bindings.SharedMusic
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -7,11 +9,14 @@ import androidx.compose.ui.unit.dp
 import studio.iey.navigation.PlayerNotice
 import studio.iey.navigation.PlayerState
 
-internal enum class MusicLinkKind(val label: String, private val path: String) {
-    Song("歌曲", "song"), Album("专辑", "album"), Artist("歌手", "artist"), Playlist("歌单", "playlist");
-
-    fun url(id: ULong) = "https://music.163.com/$path?id=$id"
+internal val MusicLinkKind.label: String get() = when (this) {
+    MusicLinkKind.SONG -> "歌曲"
+    MusicLinkKind.ALBUM -> "专辑"
+    MusicLinkKind.ARTIST -> "歌手"
+    MusicLinkKind.PLAYLIST -> "歌单"
 }
+
+internal fun MusicLinkKind.url(id: ULong) = "https://music.163.com/${name.lowercase()}?id=$id"
 
 internal class MusicLinkAction(private val send: (url: String, title: String) -> Unit) {
     val icon get() = Glyph.Share
@@ -48,24 +53,12 @@ internal fun MusicLinkButton(s: PlayerState, kind: MusicLinkKind, id: ULong, tit
         size = 48.dp, iconSize = 22.dp, contentColor = color)
 }
 
-internal data class SharedMusic(val kind: MusicLinkKind, val id: ULong) {
-    val route get() = when (kind) {
-        MusicLinkKind.Song -> "shared-song/$id"
-        MusicLinkKind.Playlist -> "list/$id"
-        MusicLinkKind.Album -> "album/$id"
-        MusicLinkKind.Artist -> "artist/$id"
-    }
+internal val SharedMusic.route get() = when (kind) {
+    MusicLinkKind.SONG -> "shared-song/$id"
+    MusicLinkKind.PLAYLIST -> "list/$id"
+    MusicLinkKind.ALBUM -> "album/$id"
+    MusicLinkKind.ARTIST -> "artist/$id"
 }
 
-private val musicUrl = Regex(
-    """https?://(?:y\.)?music\.163\.com/(?:#/)?(?:m/)?(song|playlist|album|artist)(?:/([0-9]+)|/?\?([^\s#]+))""",
-    RegexOption.IGNORE_CASE,
-)
-private val idParameter = Regex("""(?:^|&)id=([0-9]+)(?=&|$|[^a-zA-Z0-9_.%-])""")
-
-internal fun sharedMusic(text: String): SharedMusic? {
-    val match = musicUrl.find(text) ?: return null
-    val kind = MusicLinkKind.entries.first { it.name.equals(match.groupValues[1], ignoreCase = true) }
-    val raw = match.groups[2]?.value ?: idParameter.find(match.groupValues[3])?.groupValues?.get(1)
-    return raw?.toULongOrNull()?.takeIf { it > 0uL }?.let { SharedMusic(kind, it) }
-}
+internal fun sharedMusic(text: String): SharedMusic? =
+    if ("://" in text) studio.iey.bindings.sharedMusic(text) else null

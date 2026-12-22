@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.animation.CapturedAnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 
@@ -41,18 +42,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.pageLeft
 import androidx.compose.ui.semantics.pageRight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import kotlin.time.Instant
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
 import studio.iey.navigation.ArtistSection
 import studio.iey.navigation.ArtistBrowse
@@ -65,12 +64,12 @@ import studio.iey.theme.*
 internal fun SharedTransitionScope.ArtistPage(s: PlayerState, detail: CatalogDetail, browser: ArtistBrowse,
     tokens: IeyDensityTokens, dockInset: Dp) {
     val phone = tokens.size == SizeClass.Compact
-    val photo = if (phone || s.squareArtistPhoto) detail.portraitUrl ?: detail.entry.coverUrl else detail.entry.coverUrl
+    val photo = if (phone || s.settings.squareArtistPhoto) detail.portraitUrl ?: detail.entry.coverUrl else detail.entry.coverUrl
     var palette by remember(detail.entry.id, photo) { mutableStateOf<AmbientPalette?>(null) }
-    val photoColors = palette?.let { artistPhotoColors(it, s.dark, LocalPaletteStyle.current) }
-    val colors = collectionColors(palette, s.dark)
+    val photoColors = palette?.let { artistPhotoColors(it, s.settings.dark, LocalPaletteStyle.current) }
+    val colors = collectionColors(palette, s.settings.dark)
     val scope = rememberCoroutineScope()
-    val select: (ArtistSection) -> Unit = { scope.launch { browser.select(it, s.reduced) } }
+    val select: (ArtistSection) -> Unit = { scope.launch { browser.select(it, s.settings.reduced) } }
     SurfaceTheme(colors) {
         val behavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(state = browser.header, snapAnimationSpec = null)
         val pager = browser.pager
@@ -83,7 +82,7 @@ internal fun SharedTransitionScope.ArtistPage(s: PlayerState, detail: CatalogDet
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().testTag("artist-pager")
+        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()
             .semantics {
                 val step = if (rtl) -1 else 1
                 ArtistSection.entries.getOrNull(pager.currentValue.ordinal - step)?.let { pageLeft { select(it); true } }
@@ -181,8 +180,7 @@ private fun SharedTransitionScope.WideArtistPage(s: PlayerState, detail: Catalog
                 contentColor = MaterialTheme.colorScheme.onSurface) {
                 Row(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally)
                     .widthIn(max = tokens.maxContent).fillMaxWidth().heightIn(min = 56.dp)
-                    .padding(start = if (LocalSpaciousWindow.current) tokens.gutter else DetailBackInset, end = tokens.gutter)
-                    .testTag("artist-pinned-bar"),
+                    .padding(start = if (LocalSpaciousWindow.current) tokens.gutter else DetailBackInset, end = tokens.gutter),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DetailBack(s)
                     Row(Modifier.weight(1f).clip(CircleShape)
@@ -205,14 +203,14 @@ internal fun ArtistSectionMenu(browser: ArtistBrowse, section: ArtistSection, se
     var open by remember { mutableStateOf(false) }
     val current = section.title
     Box {
-        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("artist-section-menu")
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)
             .semantics { contentDescription = "$current，切换分区" }, contentPadding = PaddingValues(horizontal = 10.dp)) {
             if (!iconOnly) Text(current, maxLines = 1)
             Symbol(Glyph.Down, Modifier.size(if (iconOnly) 24.dp else 16.dp))
         }
         IeyMenu(expanded = open, onDismissRequest = { open = false }) {
             ArtistSection.entries.forEachIndexed { index, target ->
-                IeyMenuItem(text = { Text(target.title) }, modifier = Modifier.testTag("artist-jump-$index"), onClick = {
+                IeyMenuItem(text = { Text(target.title) }, onClick = {
                     open = false
                     if (target == section) browser.lists.getValue(target).requestScrollToItem(0)
                     else select(target)
@@ -242,7 +240,7 @@ private fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: CatalogD
         if (!albums && s.queueSource == (if (all) "$source/all" else source)) {
             LocateSong(list, if (all) songs.items else detail.tracks, 0, columns, if (all) songs else null)
         }
-        LazyColumn(Modifier.fillMaxSize().testTag(if (stacked) "artist-scroll" else "artist-wide-scroll"),
+        LazyColumn(Modifier.fillMaxSize(),
             state = list, horizontalAlignment = Alignment.CenterHorizontally,
             contentPadding = PaddingValues(bottom = inset + gutter)) {
             if (albums) {
@@ -289,7 +287,6 @@ private fun ArtistTabs(section: ArtistSection, modifier: Modifier, choose: (Arti
                 val selected = section == target
                 val colors = MaterialTheme.colorScheme
                 Column(Modifier.clip(RoundedCornerShape(10.dp))
-                    .testTag(target.tag)
                     .selectable(selected, role = Role.Tab) { choose(target) }
                     .padding(horizontal = if (tight) 4.dp else 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
@@ -321,16 +318,16 @@ private fun ArtistHeader(s: PlayerState, detail: CatalogDetail, photo: String?, 
     val artist = detail.entry
     val sleeve = Sleeve(artist.id, photo)
     var coverAspect by remember(sleeve) { mutableFloatStateOf(if (photo == detail.portraitUrl) 1f else 16f / 13f) }
-    BoxWithConstraints(Modifier.fillMaxWidth().background(panel).testTag("artist-header")) {
+    BoxWithConstraints(Modifier.fillMaxWidth().background(panel)) {
         val hasPhoto = !sleeve.url.isNullOrBlank()
         val photoHeight = if (hasPhoto) minOf(300.dp, maxWidth * .34f, maxWidth * .48f / coverAspect) else 0.dp
         val photoWidth = photoHeight * coverAspect
         val feather = headerFeather(photoWidth)
         val gutter = tokens.gutter + ((maxWidth - tokens.maxContent) / 2).coerceAtLeast(0.dp)
-        val bridge = lerp(panel, photoColors?.seed ?: panel, if (s.dark) .36f else .24f)
+        val bridge = lerp(panel, photoColors?.seed ?: panel, if (s.settings.dark) .36f else .24f)
         if (hasPhoto) {
             FeatheredHeaderCover(photoWidth, panel, bridge) { image ->
-                Artwork(sleeve, image.testTag("catalog-portrait"), radius = 0.dp, decodePixels = 1024,
+                Artwork(sleeve, image, radius = 0.dp, decodePixels = 1024,
                     cropArtistMatte = true, previewUrl = detail.portraitUrl,
                     onAspectRatio = { coverAspect = it }, onPalette = onPalette)
             }
@@ -370,7 +367,7 @@ internal fun BoxWithConstraintsScope.FeatheredHeaderCover(photoWidth: Dp, panel:
     Spacer(Modifier.matchParentSize().drawWithCache {
         val stops = Array(33) { i ->
             val t = i / 32f
-            val opacity = t * t * (3f - 2f * t)
+            val opacity = t.ease()
             (.34f + .66f * t) to panel.copy(alpha = opacity * opacity)
         }
         val wash = Brush.verticalGradient(*stops)
@@ -381,12 +378,12 @@ internal fun BoxWithConstraintsScope.FeatheredHeaderCover(photoWidth: Dp, panel:
 @Composable
 internal fun ArtistActions(s: PlayerState, detail: CatalogDetail, source: String) {
     val spread = !LocalSpaciousWindow.current
-    Box(Modifier.fillMaxWidth().testTag("artist-actions"), contentAlignment = if (spread) Alignment.Center else Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (spread) Alignment.Center else Alignment.CenterStart) {
         CollectionActions(spread = spread) { width ->
             if (detail.tracks.isNotEmpty()) CollectionPlayback(s, detail.tracks, source, "热门歌曲", startLabel = "播放热门歌曲",
                 available = width - 56.dp)
             SaveCatalogButton(s, SavedMedia.Artists, detail.entry)
-            MusicLinkButton(s, MusicLinkKind.Artist, detail.entry.id, detail.entry.name)
+            MusicLinkButton(s, MusicLinkKind.ARTIST, detail.entry.id, detail.entry.name)
         }
     }
 }
@@ -407,7 +404,7 @@ internal fun ArtistBiography(biography: String?, compact: Boolean = false) {
         title = "歌手简介", text = biography.trim(), maxLines = if (compact) 2 else 3,
         style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.padding(top = 6.dp).testTag("artist-bio"),
+        modifier = Modifier.padding(top = 6.dp),
     )
 }
 
@@ -450,18 +447,19 @@ internal fun SharedTransitionScope.AlbumTile(release: CatalogEntry, modifier: Mo
             .artClickable(Sleeve(release.id, release.coverUrl)) { open(release) }
     ) {
         Artwork(Sleeve(release.id, release.coverUrl),
-            sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f).testTag("release-art-${release.id}"),
+            sharedArt("album-art/${release.id}").fillMaxWidth().aspectRatio(1f),
             radius = 14.dp, listTint = true)
         val title = Modifier.padding(start = 4.dp, end = 4.dp, top = 7.dp)
         // The gallery has already measured every title in a single-line row.
-        if (balanceTitle) BalancedText(release.name, MaterialTheme.typography.titleSmall, MaterialTheme.colorScheme.onSurface,
-            modifier = title, minLines = titleLines, maxLines = 2)
+        if (balanceTitle) Text(release.name, modifier = title, color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.titleSmall.copy(lineBreak = LineBreak.Heading),
+            minLines = titleLines, maxLines = 2, overflow = TextOverflow.Ellipsis)
         else Label(release.name, MaterialTheme.typography.titleSmall, modifier = title.fillMaxWidth(), maxLines = 2)
         if (showArtists && release.artists.isNotEmpty()) Label(release.artists.joinToString(" / "),
             MaterialTheme.typography.bodySmall, muted = true, modifier = Modifier.padding(horizontal = 4.dp))
         val metadata = remember(release.publishedMs, release.trackCount) {
             listOfNotNull(
-                release.publishedMs?.let { Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.UTC).year.toString() },
+                release.publishedMs?.let { releaseDate(it).year.toString() },
                 release.trackCount?.takeIf { it > 0 }?.let { "$it 首" },
             ).joinToString("　")
         }

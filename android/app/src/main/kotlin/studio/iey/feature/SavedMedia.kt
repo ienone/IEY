@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
@@ -59,7 +58,7 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
         retry -> "读取失败"
         else -> "未收藏"
     }
-    BookmarkAction(action, saved == true, waiting, Modifier.testTag("save-${kind.route}-$id"), status) {
+    BookmarkAction(action, saved == true, waiting, Modifier, status) {
         when {
             guest -> s.requestLogin()
             retry -> attempt++
@@ -93,7 +92,6 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                     val canBrowse = !empty || (kind == SavedMedia.Albums && s.recent.any { it.hasAlbum() })
                     SectionTitle(
                         if (hint == null) kind.title else "${kind.title}　${kind.count(hint)}",
-                        modifier = Modifier.testTag("library-${kind.route}"),
                         action = if (canBrowse) ({ s.open(kind.route) }) else null,
                     )
                     Spacer(Modifier.weight(1f))
@@ -108,7 +106,7 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                         else ((maxWidth - 24.dp) / 3.55f).coerceIn(78.dp, 96.dp) * scale
                     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visible, key = { it.id.toString() }) { item ->
-                            if (kind == SavedMedia.Artists) ArtistTile(item, Modifier.width(artistWidth).testTag("saved-artist-${item.id}"), small = true) { s.open("artist/${item.id}") }
+                            if (kind == SavedMedia.Artists) ArtistTile(item, Modifier.width(artistWidth), small = true) { s.open("artist/${item.id}") }
                             else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
                         }
                     }
@@ -165,7 +163,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
         }
         val cell = if (compact) { if (artists) 104.dp else 145.dp } else 152.dp
         LazyVerticalGrid(GridCells.Adaptive(cell * scale), state = library.scrolls.getValue(kind),
-            modifier = Modifier.fillMaxSize().testTag("saved-media-grid"),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 4.dp, bottom = inset + t.gutter),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (empty) {
@@ -182,7 +180,7 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
                 }
             }
             items(page.items, key = { it.id.toString() }) { item ->
-                if (artists) ArtistTile(item, Modifier.fillMaxWidth().testTag("saved-artist-${item.id}")) { s.open("artist/${item.id}") }
+                if (artists) ArtistTile(item, Modifier.fillMaxWidth()) { s.open("artist/${item.id}") }
                 else AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s::openAlbum)
             }
             item(key = "more-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {

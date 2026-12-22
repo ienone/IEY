@@ -17,7 +17,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -61,7 +60,7 @@ internal fun CollectionPlayback(
     s: PlayerState, songs: List<TrackSummary>, source: String, kind: String,
     shuffle: (() -> Unit)? = if (songs.size > 1) ({ s.startShuffled(songs, source) }) else null,
     filtered: Boolean = false, ready: Boolean = true, shuffleBusy: Boolean = false,
-    modifier: Modifier = Modifier, startLabel: String = "播放全部", tag: String = "collection-play", iconOnly: Boolean = false,
+    modifier: Modifier = Modifier, startLabel: String = "播放全部", iconOnly: Boolean = false,
     colors: ButtonColors = ButtonDefaults.buttonColors(), available: Dp = Dp.Infinity,
 ) {
     val resume = s.hasQueueFor(source)
@@ -74,7 +73,7 @@ internal fun CollectionPlayback(
         filtered -> "播放结果"
         else -> startLabel
     }
-    val button = modifier.testTag(tag).semantics {
+    val button = modifier.semantics {
         contentDescription = if (playing) "暂停$kind" else "播放$kind"
     }
     // Reserve the longest label so pause/resume never moves the other actions.
@@ -99,7 +98,7 @@ internal fun CollectionPlayback(
     if (shuffle != null) ControlHint("随机播放") {
         val colors = MaterialTheme.colorScheme
         FilledTonalIconButton(onClick = shuffle, enabled = ready && !shuffleBusy,
-            modifier = Modifier.size(48.dp).testTag("collection-shuffle").semantics { contentDescription = "随机播放" },
+            modifier = Modifier.size(48.dp).semantics { contentDescription = "随机播放" },
             colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = colors.tertiaryContainer,
                 contentColor = colors.onTertiaryContainer)) {
             if (shuffleBusy) BusyIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -354,7 +353,8 @@ internal fun rememberTabScroll(index: Int, count: Int): androidx.compose.foundat
 
 @Composable
 internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier: Modifier = Modifier.fillMaxWidth(),
-    tag: String? = null, enabled: Boolean = true, linkedPress: Boolean = false, select: (Int) -> Unit) {
+    enabled: Boolean = true, linkedPress: Boolean = false,
+    badge: (@Composable (Int) -> Unit)? = null, select: (Int) -> Unit) {
     BoxWithConstraints(modifier) {
         val available = maxWidth
         val scale = LocalDensity.current.fontScale
@@ -370,9 +370,9 @@ internal fun ConnectedButtonGroup(labels: List<String>, selected: Int, modifier:
             ToggleButton(checked = index == selected, enabled = enabled, onCheckedChange = { if (index != selected) select(index) },
                 interactionSource = interactions, shapes = shapes,
                 contentPadding = PaddingValues(horizontal = if (tight) 4.dp else 10.dp, vertical = 8.dp),
-                modifier = item.semantics { this.selected = index == selected; role = Role.RadioButton }
-                    .then(if (tag != null) Modifier.testTag("$tag-$index") else Modifier)) {
-                Text(labels[index], maxLines = 1)
+                modifier = item.semantics { this.selected = index == selected; role = Role.RadioButton }) {
+                if (badge == null) Text(labels[index], maxLines = 1)
+                else BadgedBox(badge = { badge(index) }) { Text(labels[index], maxLines = 1) }
             }
         }
         // Keep the scrollable row when a compressed neighbour could clip its label.

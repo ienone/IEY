@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -157,7 +156,7 @@ internal fun InlineCommentEditor(target: SongComment?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).bringIntoViewRequester(reveal),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedTextField(draft.field, { draft.field = it; draft.failed = false },
-            Modifier.fillMaxWidth().focusRequester(focus).testTag("comment-editor"),
+            Modifier.fillMaxWidth().focusRequester(focus),
             readOnly = actions.busy, minLines = 2, maxLines = 5, shape = RoundedCornerShape(16.dp),
             label = target?.let { { Text("回复 ${it.author}", maxLines = 1) } },
             placeholder = if (target == null) ({ Text("分享你的感受") }) else null)

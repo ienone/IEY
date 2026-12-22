@@ -17,7 +17,7 @@ class PlaybackSession {
     player.onPlayed = prefs.record;
     player.listened = (delta) =>
         prefs.listened(delta, songId: player.track?.historyId);
-    player.syncListening = () => prefs.get('sync') == true;
+    player.syncListening = () => prefs[PreferenceFlag.sync];
     player.onReport = _report;
   }
 
@@ -62,7 +62,7 @@ class PlaybackSession {
   }
 
   void _syncMediaSetting() {
-    _desktop?.enabled = prefs.get('media') != false;
+    _desktop?.enabled = prefs[PreferenceFlag.media];
   }
 
   /// Capture the guest queue before clearing the player. A logout removes
@@ -94,7 +94,7 @@ class PlaybackSession {
         identical(store, _resume) &&
         autoPlay &&
         owner == session.id &&
-        prefs.get('auto') == true &&
+        prefs[PreferenceFlag.auto] &&
         player.track != null &&
         player.selection == 0 &&
         !player.playing) {

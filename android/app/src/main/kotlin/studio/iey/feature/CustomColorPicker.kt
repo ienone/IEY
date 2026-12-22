@@ -22,13 +22,12 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PlayerSettings
 
 private data class Hsv(val hue: Float, val saturation: Float, val value: Float) {
     val color get() = Color.hsv(hue, saturation, value)
@@ -65,8 +64,8 @@ private fun Modifier.pick(update: (Float, Float) -> Unit): Modifier {
 }
 
 @Composable
-internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
-    var hsv by remember { mutableStateOf((s.customRgb?.let { Color(it or 0xff000000.toInt()) } ?: s.basePalette.c0).hsv()) }
+internal fun CustomColorPicker(settings: PlayerSettings, bottom: Dp, close: () -> Unit) {
+    var hsv by remember { mutableStateOf((settings.customRgb?.let { Color(it or 0xff000000.toInt()) } ?: settings.basePalette.c0).hsv()) }
     var hex by remember { mutableStateOf(hsv.hex) }
     fun pick(next: Hsv) { hsv = next; hex = next.hex }
     val spectrum = remember { (0..6).map { Color.hsv(it * 60f, 1f, 1f) } }
@@ -120,12 +119,11 @@ internal fun CustomColorPicker(s: PlayerState, bottom: Dp, close: () -> Unit) {
                     hex = digits
                     if (digits.length == 6) hsv = Color(digits.toInt(16) or 0xff000000.toInt()).hsv()
                 }
-            }, Modifier.weight(1f).widthIn(min = 128.dp * LocalDensity.current.fontScale)
-                .testTag("custom-hex"), singleLine = true,
+            }, Modifier.weight(1f).widthIn(min = 128.dp * LocalDensity.current.fontScale), singleLine = true,
                 prefix = { Text("#") }, label = { Text("HEX") })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(close) { Text("取消") }
-                Button({ s.useCustomColor(hex.toInt(16)); close() }, enabled = hex.length == 6) { Text("应用") }
+                Button({ settings.useCustomColor(hex.toInt(16)); close() }, enabled = hex.length == 6) { Text("应用") }
             }
         }
     }

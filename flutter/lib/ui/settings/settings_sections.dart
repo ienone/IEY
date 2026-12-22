@@ -43,11 +43,8 @@ class HistorySettings extends StatelessWidget {
       children: [
         SettingsGroup('播放记录', [
           if (p.owner != null)
-            p.toggle('sync', '同步到网易云', false, detail: '歌曲自然播完后同步实际收听时长'),
-          p.toggle(
-            'record',
-            '记录本机播放',
-            true,
+            p.toggle(PreferenceFlag.sync, '同步到网易云', detail: '歌曲自然播完后同步实际收听时长'),
+          p.toggle(PreferenceFlag.record, '记录本机播放',
             detail: '按账号保存最近 100 首歌和每首歌的累计播放统计',
           ),
           if (p.plays.length > 0)
@@ -59,7 +56,7 @@ class HistorySettings extends StatelessWidget {
             ),
         ]),
         SettingsGroup('搜索记录', [
-          SettingSwitch('保存最近搜索', p.option('storeSearch', true), (v) async {
+          SettingSwitch('保存最近搜索', p[PreferenceFlag.storeSearch], (v) async {
             if (!v && p.terms.isNotEmpty) {
               if (!await confirm(context, '关闭搜索记录？', '将清除本机保存的搜索词。') ||
                   !context.mounted) {
@@ -67,7 +64,7 @@ class HistorySettings extends StatelessWidget {
               }
               p.save('terms', []);
             }
-            p.set('storeSearch', v);
+            p[PreferenceFlag.storeSearch] = v;
           }, detail: '关闭后清除已保存的搜索词'),
           if (p.terms.isNotEmpty)
             clear(

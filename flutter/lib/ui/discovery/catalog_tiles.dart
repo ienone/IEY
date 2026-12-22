@@ -96,7 +96,7 @@ class CatalogTile extends StatelessWidget {
             memoryOnly: artist,
             playlistId: kind == 'playlist' ? item['id'] : null,
             size: width,
-            radius: artist && Prefs.of(context).get('squareArtist') == false
+            radius: artist && !Prefs.of(context)[PreferenceFlag.squareArtist]
                 ? width / 2
                 : 14,
           ),
@@ -107,7 +107,7 @@ class CatalogTile extends StatelessWidget {
           focusNode: focusNode,
           onTap:
               onOpen ??
-              () => w.go(kind, item['title'], {'id': item['id'], 'item': item}),
+              () => w.go(kind, item['title'], MediaRef(item['id'], item: item)),
           borderRadius: BorderRadius.circular(14),
           child: short
               ? Row(

@@ -73,7 +73,7 @@ class _PickerState extends State<CustomColorPicker> {
                   final seed = hsv.toColor().toARGB32();
                   prefs.update({
                     'customSeed': seed,
-                    'useCustom': true,
+                    PreferenceFlag.useCustom.name: true,
                     'seed': seed,
                   });
                   widget.close();

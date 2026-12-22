@@ -2,9 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
 import '../../core/daily.dart';
-import '../../core/native.dart';
 import '../../core/player.dart';
-import '../../core/preferences.dart';
 import '../../core/track_view.dart';
 import '../account/login_cover.dart';
 import '../design/glyph.dart';
@@ -44,7 +42,7 @@ class TrackList extends StatefulWidget {
   final List<Widget> actions;
   final List<String>? labels;
   final VoidCallback? refresh;
-  final Json? sourceArgs;
+  final MusicSource? sourceArgs;
 
   @override
   State<TrackList> createState() => _TrackListState();
@@ -119,7 +117,6 @@ class _TrackListState extends State<TrackList> with RestoreSongLocation {
         : '默认顺序';
     final scale = layoutTextScale(context);
     final fromDevice = recent && w.session.id == null;
-    final local = fromDevice && Prefs.of(context).persistent;
     final today = w.daily?.today ?? calendarDay(DateTime.now());
     return ListenableBuilder(
       listenable: view,
@@ -135,7 +132,7 @@ class _TrackListState extends State<TrackList> with RestoreSongLocation {
         final origin = PlaySource(
           kind,
           widget.title,
-          Json.of(widget.sourceArgs ?? w.page.args),
+          widget.sourceArgs ?? w.page.source,
           view.identity,
         );
         final filtered = view.query.trim().isNotEmpty;
@@ -143,7 +140,7 @@ class _TrackListState extends State<TrackList> with RestoreSongLocation {
             ? '找到 ${rows.length} 首'
             : '${widget.rows.length} 首';
         final detail = [
-          if (fromDevice) local ? '本机记录' : '本次使用',
+          if (fromDevice) '本机记录',
           if (!view.sorting) count,
           if (duration > 0) listeningDuration(duration),
         ].join('　');

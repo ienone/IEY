@@ -34,7 +34,6 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -96,7 +95,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
     var drag by remember { mutableStateOf<Float?>(null) }
     val threshold = with(LocalDensity.current) { 80.dp.toPx() }
     val settle = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
-    LaunchedEffect(sorting, sorting.settling) { sorting.settle(if (s.reduced) snap() else settle) }
+    LaunchedEffect(sorting, sorting.settling) { sorting.settle(if (s.settings.reduced) snap() else settle) }
     val handle = if (!compact) Modifier else Modifier.draggable(
         state = rememberDraggableState { dy -> drag = ((drag ?: rebound.value) + dy).coerceAtLeast(0f) },
         orientation = Orientation.Vertical,
@@ -106,15 +105,15 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
             rebound.snapTo(offset)
             drag = null
             if (velocity > threshold * 8 || (offset > threshold && velocity > -threshold * 4)) s.queue = false
-            else if (s.reduced) rebound.snapTo(0f) else rebound.animateTo(0f, settle, initialVelocity = velocity)
+            else if (s.settings.reduced) rebound.snapTo(0f) else rebound.animateTo(0f, settle, initialVelocity = velocity)
         },
     )
     Surface(modifier.offset { IntOffset(0, if (compact) (drag ?: rebound.value).coerceAtLeast(0f).roundToInt() else 0) }
-        .semantics { paneTitle = "待播队列" }.testTag("queue-panel"),
+        .semantics { paneTitle = "待播队列" },
         shape = if (pinned) androidx.compose.ui.graphics.RectangleShape else listeningPanelShape(compact),
         color = if (pinned) androidx.compose.ui.graphics.Color.Transparent else cs.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            if (!pinned || searching) Column(Modifier.fillMaxWidth().then(handle).testTag("queue-heading").padding(top = 10.dp)) {
+            if (!pinned || searching) Column(Modifier.fillMaxWidth().then(handle).padding(top = 10.dp)) {
                 if (compact) Spacer(Modifier.align(Alignment.CenterHorizontally).size(32.dp, 4.dp)
                     .background(cs.outlineVariant, RoundedCornerShape(2.dp)))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -175,7 +174,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                         }
                     }
                 }
-                ContentList(state = list, kind = ListContent.Tracks, modifier = Modifier.weight(1f, fill = !compact || searching).testTag("queue-list")
+                ContentList(state = list, kind = ListContent.Tracks, modifier = Modifier.weight(1f, fill = !compact || searching)
                     .then(if (editing) Modifier.queueSorting(sorting, LocalLayoutDirection.current) else Modifier),
                     contentPadding = PaddingValues(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -209,7 +208,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
     val lifted = sorting.active == row.key
     val itemShape = if (lifted) RoundedCornerShape(14.dp) else groupedRowShape(first, last, 18.dp)
     Box(Modifier.zIndex(if (lifted) 1f else 0f)
-        .then(if (s.reduced || lifted) Modifier else Modifier.animateItem())
+        .then(if (s.settings.reduced || lifted) Modifier else Modifier.animateItem())
         .then(if (lifted) Modifier.drawBehind {
             drawRoundRect(cs.secondaryContainer.copy(alpha = .45f), cornerRadius = CornerRadius(12.dp.toPx()))
             val y = 2.dp.toPx()
@@ -221,7 +220,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
             val next = s.pendingRows
             return if (next.getOrNull(slot) === row) slot else next.indexOf(row)
         }
-        RowSwipe(editable && !editing, itemShape, s.reduced,
+        RowSwipe(editable && !editing, itemShape, s.settings.reduced,
             towardStart = SwipeAction.Remove, towardEnd = SwipeAction.PlayNext, onAction = { action ->
                 if (action == SwipeAction.Remove) s.removeQueuedSong(queuePosition())
                 else {
@@ -246,7 +245,7 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                         chosen()
                     }
                 }
-                .testTag("queued-${track.id}").heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
+                .heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null, current = false)
                 SongCaption(track, Modifier.weight(1f), maxLines = 2)
@@ -254,7 +253,6 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                     if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))
                 } else Box {
                     QuietIconButton(onClick = { actions = true }, modifier = Modifier.size(48.dp)
-                        .testTag("queue-handle-${track.id}")
                         .semantics { contentDescription = "${track.name}的队列操作" }) {
                         Symbol(Glyph.DragHandle, Modifier.size(24.dp), cs.onSurfaceVariant)
                     }
@@ -303,7 +301,7 @@ private fun CurrentQueueSong(s: PlayerState, song: TrackSummary) {
         else -> "已暂停"
     }
     val morph by animateFloatAsState(if (playing) 1f else 0f,
-        if (s.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
+        if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)
         .background(studio.iey.theme.selectionSurface(cs.surfaceContainer, cs.primary), RoundedCornerShape(18.dp, 32.dp, 32.dp, 18.dp)).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -337,7 +335,7 @@ private fun QueueMode(s: PlayerState) {
     }
     Box {
         TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 8.dp),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("queue-mode")
+            modifier = Modifier.heightIn(min = 48.dp)
                 .semantics { contentDescription = "播放模式，${mode.label}" }) {
             Symbol(icon(mode), Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
@@ -346,7 +344,6 @@ private fun QueueMode(s: PlayerState) {
         IeyMenu(open, onDismissRequest = { open = false }, shape = RoundedCornerShape(18.dp)) {
             PlaybackMode.entries.forEach { option ->
                 ChoiceMenuItem(selected = option == mode, text = { Text(option.label) }, leadingIcon = { Symbol(icon(option)) },
-                    modifier = Modifier.testTag("mode-${option.name}"),
                     onClick = { s.changePlaybackMode(option); open = false })
             }
         }

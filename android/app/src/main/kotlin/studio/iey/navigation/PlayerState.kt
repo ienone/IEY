@@ -1,8 +1,6 @@
 package studio.iey.navigation
 
 import androidx.compose.runtime.*
-import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KProperty
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -27,10 +25,8 @@ import studio.iey.feature.SettingsPane
 import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
-import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
 import studio.iey.theme.BackgroundStyle
-import studio.iey.theme.ThemeMode
 
 internal class SongContext {
     val sections = mutableStateMapOf<String, Map<String, String>>()
@@ -116,22 +112,17 @@ internal class PlaylistDestination(val song: TrackSummary) {
 }
 
 class PlayerState(
-    darkMode: Boolean = true,
-    expanded: Float = 0f,
-    root: Tab? = null,
+    darkMode: Boolean,
     val repository: IeyRepository,
-    initialPositionSeconds: Int = 0,
-    val audio: AudioController? = null,
-    val deviceMusic: DeviceMusicSource? = null,
-    private val listeningTime: ListeningTimeStore? = null,
-    private val appearanceStore: AppearanceStore? = null,
-    private val playbackPreferences: PlaybackPreferences? = null,
-    private val searchHistoryStore: SearchHistoryStore? = null,
-    private val sessionStore: PlaybackSessionStore? = null,
-    private val historyStore: PlaybackHistoryStore? = sessionStore as? PlaybackHistoryStore,
+    val audio: AudioController,
+    val deviceMusic: DeviceMusicSource,
+    private val listeningTime: ListeningTimeStore,
+    appearanceStore: AppearanceStore,
+    private val playbackPreferences: PlaybackPreferences,
+    private val searchHistoryStore: SearchHistoryStore,
+    private val sessionStore: PlaybackSessionStore,
 ) {
-    private var appearance by mutableStateOf(appearanceStore?.read() ?: AppearanceSettings())
-    internal var systemDark by mutableStateOf(darkMode)
+    internal val settings = PlayerSettings(appearanceStore, darkMode)
     internal var pageMotion by mutableStateOf(PageMotion.Open)
         private set
     private var visitSequence = 0L
@@ -172,7 +163,7 @@ class PlayerState(
     private fun newTabStacks() = Tab.entries.associateWith { mutableStateListOf(visit(it.name)) }
     internal var tabStacks by mutableStateOf(newTabStacks())
         private set
-    var tab by mutableStateOf(root ?: appearance.startupTab)
+    var tab by mutableStateOf(settings.startupTab)
         private set
     internal val currentVisit get() = tabStacks.getValue(tab).last()
     val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
@@ -202,16 +193,7 @@ class PlayerState(
             val sequence = if (upcoming.any { it.id == song.id }) upcoming else listOf(song)
             playSelection(song, sequence, if (sequence === upcoming) queueSource else "together", replaceQueue = false, fromRoom = true)
         }
-        if (audio == null) { positionMs = at; playing = play; return }
-        if (audio is RequestedAudioController) {
-            audio.followRoom(song.id, at, play)
-        } else if (different || play && !playing) {
-            audio.playFrom(song.id, at)
-            if (!play) audio.pause()
-        } else {
-            if (!play) audio.pause()
-            audio.seek(song.id, at)
-        }
+        audio.followRoom(song.id, at, play)
         positionMs = at
     }
 
@@ -245,7 +227,7 @@ class PlayerState(
         get() = queueSongs.rows
         set(value) { queueSongs = QueueSongs(value) }
     val upcoming: List<TrackSummary> get() = queueSongs
-    var playbackMode by mutableStateOf(playbackPreferences?.mode ?: PlaybackMode.ListLoop)
+    var playbackMode by mutableStateOf(playbackPreferences.mode)
         private set
     private var originalOrder by mutableStateOf<List<QueueRow>?>(null, referentialEqualityPolicy())
     private var stoppedAtQueueEnd = false
@@ -254,10 +236,8 @@ class PlayerState(
     private var stoppedAfterSong = false
     private var resumeSeek: Long? = null
     private var resumeReadyOwner: String? = null
-    var rememberPosition by mutableStateOf(playbackPreferences?.rememberPosition ?: true)
+    var rememberPosition by mutableStateOf(playbackPreferences.rememberPosition)
         private set
-    internal val canRememberPlayback get() = sessionStore != null
-    internal val resumeOwner get() = listenerOwner.takeIf { sessionStore != null }
     internal val listenerOwner: String get() = account?.id?.toString() ?: "guest"
 
     private val savedQueue by derivedStateOf {
@@ -308,7 +288,7 @@ class PlayerState(
         trackPalettes[sleeve.sampleKey]
 
     internal fun artworkPalette(sleeve: Sleeve): AmbientPalette =
-        trackPalette(sleeve) ?: basePalette
+        trackPalette(sleeve) ?: settings.basePalette
 
     private val paletteOrder = ArrayDeque<String>()
 
@@ -328,10 +308,10 @@ class PlayerState(
     internal val sampledPalette get() = track?.sleeve?.let(::trackPalette)
 
     internal val playbackPalette
-        get() = if (style == BackgroundStyle.PureTheme) basePalette else ambientPalette
+        get() = if (settings.style == BackgroundStyle.PureTheme) settings.basePalette else ambientPalette
 
     internal val ambientPalette
-        get() = track?.sleeve?.let(::artworkPalette) ?: basePalette
+        get() = track?.sleeve?.let(::artworkPalette) ?: settings.basePalette
 
     var stream by mutableStateOf<StreamResolution?>(null)
         private set
@@ -353,7 +333,7 @@ class PlayerState(
     internal val retryingRecommendations get() = songsLoad == RecommendationState.Retrying ||
         playlistsLoad == RecommendationState.Retrying
 
-    var positionMs by mutableLongStateOf(initialPositionSeconds * 1000L)
+    var positionMs by mutableLongStateOf(0L)
         private set
 
     val seconds
@@ -401,7 +381,7 @@ class PlayerState(
         private set
 
     private var recorded by mutableStateOf(emptyList<RecentPlay>())
-    internal var history by mutableStateOf(ListeningHistory(historyStore))
+    internal var history by mutableStateOf(ListeningHistory(sessionStore))
         private set
     internal val recentHistory by derivedStateOf {
         (history.value.plays + recorded).sortedByDescending { it.playedAtMs }.distinctBy { it.track.id }
@@ -416,11 +396,11 @@ class PlayerState(
     internal var allTimeRanking by mutableStateOf<List<ListeningRank>?>(null)
         private set
 
-    internal fun firstListeningDay() = listeningTime?.firstRecordedDay()
+    internal fun firstListeningDay() = listeningTime.firstRecordedDay()
 
     internal fun storedWeek(monday: kotlinx.datetime.LocalDate = date.minus(date.dayOfWeek.ordinal, DateTimeUnit.DAY)): List<Long> {
         return List(7) { index ->
-            listeningTime?.seconds(monday.plus(index, DateTimeUnit.DAY)) ?: 0L
+            listeningTime.seconds(monday.plus(index, DateTimeUnit.DAY))
         }
     }
 
@@ -626,7 +606,7 @@ class PlayerState(
         val index = date.dayOfWeek.ordinal
         val next = deviceSeconds[index] + 1
         deviceSeconds = deviceSeconds.toMutableList().apply { this[index] = next }
-        listeningTime?.save(date, next)
+        listeningTime.save(date, next)
     }
 
     private var fmSongs by mutableStateOf(emptyList<TrackSummary>())
@@ -744,7 +724,7 @@ class PlayerState(
                         fmIndex = fmSongs.indexOfFirst { it.id == selected?.id }.coerceAtLeast(0)
                     }
                     if (fmActive && track?.id == current.id) {
-                        audio?.stop()
+                        audio.stop()
                         playing = false
                         stoppedAtQueueEnd = true
                         replaceRadio(pending)
@@ -813,14 +793,14 @@ class PlayerState(
     val recommendationTitle
         get() = if (isGuest) "推荐新歌" else "每日推荐"
 
-    var playing by mutableStateOf(audio == null && sessionStore == null)
+    var playing by mutableStateOf(false)
         private set
 
-    var preferredQuality by mutableStateOf(playbackPreferences?.quality ?: repository.defaultQuality)
+    var preferredQuality by mutableStateOf(playbackPreferences.quality ?: repository.defaultQuality)
         private set
 
     internal class QualityChange(val id: ULong, val quality: Quality, val generation: Long,
-        val previous: RequestedAudioController.Request?)
+        val previous: AudioController.Request?)
     internal var qualityChange by mutableStateOf<QualityChange?>(null)
         private set
     internal var qualityMessage by mutableStateOf<String?>(null)
@@ -840,7 +820,7 @@ class PlayerState(
         val id = track?.id?.takeUnless { it.isDeviceSong } ?: return
         preferQuality(quality)
         if (stream?.actualQuality == quality && stream?.availability == Availability.Playable && playbackError == null) return
-        val previous = (audio as? RequestedAudioController)?.requests?.value
+        val previous = audio.requests.value
         qualityChange = QualityChange(id, quality, accountGeneration, previous)
     }
 
@@ -851,14 +831,13 @@ class PlayerState(
             val next = repository.streamInfo(change.id, change.quality)
             if (!current()) return
             val old = stream?.takeIf { it.songId == change.id }
-            val usable = next.songId == change.id && (audio == null || !next.url.isNullOrBlank())
+            val usable = next.songId == change.id && !next.url.isNullOrBlank()
             qualityMessage = when (qualityDecision(old, next, change.quality, usable)) {
                 QualityDecision.UNAVAILABLE -> "本曲暂时无法切换到该音质"
                 QualityDecision.KEEP_FULL -> "未能切换，已保留当前音质"
                 QualityDecision.KEEP_QUALITY -> "未获得所选音质，继续使用${old?.actualQuality?.label.orEmpty()}"
                 QualityDecision.SWITCH -> {
-                    val controller = audio as? RequestedAudioController
-                    if (controller == null || controller.replaceStream(change.previous, next, positionMs, playing)) {
+                    if (audio.replaceStream(change.previous, next, positionMs, playing)) {
                         stream = next
                         playbackError = null
                         resumeSeek = null
@@ -879,24 +858,24 @@ class PlayerState(
         qualityChange = null
         qualityMessage = null
         preferredQuality = quality
-        playbackPreferences?.quality = quality
+        playbackPreferences.quality = quality
     }
 
-    private var lastAudibleVolume = playbackPreferences?.volume?.takeIf { it > 0f && it <= 1f } ?: 1f
-    var volume by mutableFloatStateOf(if (playbackPreferences?.muted == true) 0f else lastAudibleVolume)
+    private var lastAudibleVolume = playbackPreferences.volume.takeIf { it > 0f && it <= 1f } ?: 1f
+    var volume by mutableFloatStateOf(if (playbackPreferences.muted) 0f else lastAudibleVolume)
         private set
 
     init {
-        if (volume != 1f) audio?.setVolume(volume)
+        if (volume != 1f) audio.setVolume(volume)
     }
 
     fun saveVolume() {
-        playbackPreferences?.volume = lastAudibleVolume
-        playbackPreferences?.muted = volume == 0f
+        playbackPreferences.volume = lastAudibleVolume
+        playbackPreferences.muted = volume == 0f
     }
 
     internal fun rememberPlayback(enabled: Boolean) {
-        playbackPreferences?.rememberPosition = enabled
+        playbackPreferences.rememberPosition = enabled
         rememberPosition = enabled
     }
 
@@ -908,16 +887,16 @@ class PlayerState(
     }
 
     internal suspend fun savePlaybackOnExit() {
-        try { history.flush() } catch (_: okio.IOException) { }
-        val owner = resumeOwner ?: return
+        try { history.flush() } catch (error: okio.IOException) { error.reportFailure("保存播放历史失败") }
+        val owner = listenerOwner
         if (!rememberPosition || resumeReadyOwner != owner) return
         val saved = checkpoint(periodic = false) ?: return
-        try { sessionStore?.save(owner, saved) } catch (_: okio.IOException) { }
+        try { sessionStore.save(owner, saved) } catch (error: okio.IOException) { error.reportFailure("保存播放进度失败") }
     }
 
     internal suspend fun observePlaybackSession() {
-        val store = sessionStore ?: return
-        val owner = resumeOwner ?: return
+        val store = sessionStore
+        val owner = listenerOwner
         if (!rememberPosition) {
             resumeReadyOwner = null
             try { store.clear(owner) } catch (_: okio.IOException) { notice = PlayerNotice("上次播放记录未能清除") }
@@ -925,19 +904,19 @@ class PlayerState(
         }
         val version = selectionVersion
         val saved = store.read(owner)
-        if (owner != resumeOwner || !rememberPosition) return
+        if (owner != listenerOwner || !rememberPosition) return
         if (saved != null && version == 0 && selectionVersion == version) {
             restorePlayback(saved)
-            if (autoResume && !stoppedAtQueueEnd && track != null && audio != null) togglePlayback()
+            if (settings.autoResume && !stoppedAtQueueEnd && track != null) togglePlayback()
         }
         resumeReadyOwner = owner
         var reported = false
         var storedQueue = saved != null
         // Dragging can cross dozens of rows. Persist the final order on release or cancellation.
         // savePlaybackOnExit still takes a live checkpoint if the app closes mid-gesture.
-        snapshotFlow { if (draggingQueue) null else resumeOwner to checkpoint(periodic = true) }.collect { update ->
+        snapshotFlow { if (draggingQueue) null else listenerOwner to checkpoint(periodic = true) }.collect { update ->
             val (listener, value) = update ?: return@collect
-            if (listener == owner && resumeOwner == owner && rememberPosition && resumeReadyOwner == owner) try {
+            if (listener == owner && listenerOwner == owner && rememberPosition && resumeReadyOwner == owner) try {
                 if (value != null) store.save(owner, value)
                 else if (storedQueue) store.clear(owner)
                 storedQueue = value != null
@@ -986,7 +965,7 @@ class PlayerState(
         playing = false
         positionMs = plan.position
         stoppedAtQueueEnd = plan.ended
-        resumeSeek = positionMs.takeIf { audio != null && it > 0 && !stoppedAtQueueEnd }
+        resumeSeek = positionMs.takeIf { it > 0 && !stoppedAtQueueEnd }
     }
 
     fun adjustVolume(value: Float) {
@@ -995,7 +974,7 @@ class PlayerState(
         if (next == volume) return
         volume = next
         if (next > 0f) lastAudibleVolume = next
-        audio?.setVolume(next)
+        audio.setVolume(next)
     }
 
     fun toggleMute() {
@@ -1003,25 +982,9 @@ class PlayerState(
         saveVolume()
     }
 
-    var startupTab by preference(AppearanceSettings::startupTab) { copy(startupTab = it) }
-
-    var compactRail by preference(AppearanceSettings::compactRail) { copy(compactRail = it) }
-
-    private val pins = appearance.pinnedLists.split(',').filter { '/' in it }.toMutableStateList()
-    private val pinOrder by derivedStateOf {
-        val prefix = "${account?.id ?: 0uL}/"
-        buildMap {
-            pins.forEachIndexed { rank, key ->
-                if (key.startsWith(prefix)) key.removePrefix(prefix).toULongOrNull()?.let { put(it, rank) }
-            }
-        }
-    }
+    private val pinOrder by derivedStateOf { settings.pinOrder(account?.id ?: 0uL) }
     internal fun pinned(id: ULong) = id in pinOrder
-    internal fun togglePin(id: ULong) {
-        val key = "${account?.id ?: 0uL}/$id"
-        if (!pins.remove(key)) pins.add(0, key)
-        updateAppearance(appearance.copy(pinnedLists = pins.joinToString(",")))
-    }
+    internal fun togglePin(id: ULong) = settings.togglePin(account?.id ?: 0uL, id)
     internal val orderedPlaylists by derivedStateOf {
         val ranks = pinOrder
         if (ranks.isEmpty()) libraryPlaylists else libraryPlaylists.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
@@ -1029,88 +992,18 @@ class PlayerState(
     internal val pinnedPlaylists by derivedStateOf { orderedPlaylists.takeWhile { pinned(it.id) } }
 
     var syncListens: Boolean
-        get() = appearance.syncListens
+        get() = settings.syncListens
         set(value) {
             heard.reset()
-            updateAppearance(appearance.copy(syncListens = value))
+            settings.syncListens = value
         }
 
-    // Keep edit order across restarts. Resolve the bounded list only on song or offset changes.
-    private var offsets by mutableStateOf(appearance.lyricOffsets.split(',').mapNotNull { pair ->
-        val id = pair.substringBefore(':').toULongOrNull() ?: return@mapNotNull null
-        val offset = pair.substringAfter(':', "").toLongOrNull() ?: return@mapNotNull null
-        id to offset.coerceIn(-15000L, 15000L)
-    }.takeLast(200))
-    private val currentOffset by derivedStateOf {
-        val id = track?.id
-        offsets.lastOrNull { it.first == id }?.second ?: 0L
-    }
+    private val currentOffset by derivedStateOf { settings.offset(track?.id) }
     var lyricOffset: Long
         get() = currentOffset
-        set(value) {
-            val id = track?.id ?: return
-            val others = offsets.filterNot { it.first == id }
-            offsets = if (value == 0L) others else others.takeLast(199) + (id to value.coerceIn(-15000L, 15000L))
-            updateAppearance(appearance.copy(lyricOffsets = offsets.joinToString(",") { "${it.first}:${it.second}" }))
-        }
+        set(value) { track?.id?.let { settings.setOffset(it, value) } }
 
-    var lyricSize by preference(AppearanceSettings::lyricSize) { copy(lyricSize = it) }
-    var lyricTranslations by preference(AppearanceSettings::lyricTranslations) { copy(lyricTranslations = it) }
-    var lyricRomanization by preference(AppearanceSettings::lyricRomanization) { copy(lyricRomanization = it) }
-    var autoResume by preference(AppearanceSettings::autoResume) { copy(autoResume = it) }
-    var lyricAlignment by preference(AppearanceSettings::lyricAlignment) { copy(lyricAlignment = it) }
-    var lyricBlur by preference(AppearanceSettings::lyricBlur) { copy(lyricBlur = it) }
-    var showPlayerCredits by preference(AppearanceSettings::showPlayerCredits) { copy(showPlayerCredits = it) }
-    var playerTools by preference(AppearanceSettings::playerTools) { copy(playerTools = it) }
-    var showPlayerTools by preference(AppearanceSettings::showPlayerTools) { copy(showPlayerTools = it) }
-    var openOnLyrics by preference(AppearanceSettings::openOnLyrics) { copy(openOnLyrics = it) }
-    var showSideLyrics by preference(AppearanceSettings::showSideLyrics) { copy(showSideLyrics = it) }
-    var lyricWordTiming by preference(AppearanceSettings::lyricWordTiming) { copy(lyricWordTiming = it) }
-    var squareArtistPhoto by preference(AppearanceSettings::squareArtistPhoto) { copy(squareArtistPhoto = it) }
-
-    var systemColors by preference(AppearanceSettings::systemColors) { copy(systemColors = it) }
-    var highContrastDark by preference(AppearanceSettings::highContrastDark) { copy(highContrastDark = it) }
-    var themeMode by preference(AppearanceSettings::themeMode) { copy(themeMode = it) }
-    var dark: Boolean
-        get() = themeMode.isDark(systemDark)
-        set(value) { themeMode = if (value) ThemeMode.Dark else ThemeMode.Light }
-    var reduced by preference(AppearanceSettings::reducedMotion) { copy(reducedMotion = it) }
-    var style by preference(AppearanceSettings::style) { copy(style = it) }
-    var paletteStyle by preference(AppearanceSettings::paletteStyle) { copy(paletteStyle = it) }
-
-    var appPalette by preference(AppearanceSettings::appPalette) { copy(appPalette = it, useCustom = false) }
-    internal val customRgb get() = appearance.customRgb
-    internal val usingCustom get() = appearance.useCustom && customRgb != null
-    internal val basePalette by derivedStateOf {
-        val rgb = appearance.customRgb
-        if (appearance.useCustom && rgb != null) AmbientPalette(androidx.compose.ui.graphics.Color(rgb or 0xff000000.toInt()))
-        else appearance.appPalette.palette
-    }
-    internal fun useCustomColor(rgb: Int) {
-        updateAppearance(appearance.copy(customRgb = rgb and 0xffffff, useCustom = true))
-    }
-
-    // Subscribe each reader to one setting. For example, adjusting lyric timing
-    // should not invalidate every row that reads the motion preference.
-    private fun <T> preference(
-        read: (AppearanceSettings) -> T,
-        write: AppearanceSettings.(T) -> AppearanceSettings,
-    ) = object : ReadWriteProperty<PlayerState, T> {
-        private val selected by derivedStateOf(structuralEqualityPolicy()) { read(appearance) }
-
-        override fun getValue(thisRef: PlayerState, property: KProperty<*>) = selected
-
-        override fun setValue(thisRef: PlayerState, property: KProperty<*>, value: T) {
-            updateAppearance(appearance.write(value))
-        }
-    }
-
-    private fun updateAppearance(settings: AppearanceSettings) {
-        if (settings == appearance) return
-        appearance = settings
-        appearanceStore?.save(settings)
-    }
-    var expansionTarget by mutableFloatStateOf(expanded)
+    var expansionTarget by mutableFloatStateOf(0f)
     internal var commentDrafts: CommentDrafts? = null
     internal var pane by mutableStateOf<ListeningPane?>(null)
     internal var pinned by mutableStateOf(false)
@@ -1120,7 +1013,7 @@ class PlayerState(
     internal var inboxOrigin: androidx.compose.ui.geometry.Offset? = null
     internal var inbox by mutableStateOf(InboxState())
         private set
-    internal val inboxStore get() = sessionStore as? InboxReadStore
+    internal val inboxStore: InboxReadStore get() = sessionStore
     internal val messageCount get() = inbox.counts.values.sum()
     internal var chatPeer by mutableStateOf<Correspondent?>(null)
     // A player destination survives a posture change, independent of transient sheets above it.
@@ -1175,7 +1068,7 @@ class PlayerState(
             lyrics = value == 1
         }
     internal fun openPlayer() {
-        phonePage = if (openOnLyrics) 1 else 0
+        phonePage = if (settings.openOnLyrics) 1 else 0
         expansionTarget = 1f
     }
 
@@ -1191,7 +1084,7 @@ class PlayerState(
             val term = value.trim()
             if (search.query != term) search = CatalogSearch(term, repository)
         }
-    var searchHistory by mutableStateOf(searchHistoryStore?.read() ?: SearchHistory())
+    var searchHistory by mutableStateOf(searchHistoryStore.read())
         private set
     var searchFocusRequest by mutableIntStateOf(0)
         private set
@@ -1213,7 +1106,7 @@ class PlayerState(
 
     private fun updateHistory(value: SearchHistory) {
         if (value == searchHistory) return
-        searchHistoryStore?.save(value)
+        searchHistoryStore.save(value)
         searchHistory = value
     }
 
@@ -1323,18 +1216,27 @@ class PlayerState(
     }
 
     internal suspend fun importMusic(locations: suspend () -> List<String>, read: (String) -> DeviceTags) {
-        val source = deviceMusic ?: return
         notice = PlayerNotice("正在读取本地音乐")
-        request({ source.open().add(locations(), read) },
+        request({ deviceMusic.open().add(locations(), read) },
             { notice = PlayerNotice("已读取 $it 首本地音乐") },
             { notice = PlayerNotice("本地音乐读取失败") })
+    }
+
+    internal suspend fun importLyrics(id: ULong, open: () -> java.io.InputStream) {
+        request({ deviceMusic.open().attachLyrics(id, open) }, { document ->
+            if (document == null) notice = PlayerNotice("请选择 2 MB 以内、带时间标记的 LRC 歌词")
+            else if (track?.id == id) {
+                verses = document
+                lyricsFailed = false
+            } else notice = PlayerNotice("已为所选歌曲保存歌词")
+        }, { notice = PlayerNotice("无法导入歌词文件") })
     }
 
     suspend fun loadLyrics(id: ULong) {
         if (track?.id != id) return
         lyricsFailed = false
         if (id.isDeviceSong) {
-            sessionRequest({ deviceMusic?.open()?.lyrics(id) ?: LyricDocument(emptyList()) },
+            sessionRequest({ deviceMusic.open().lyrics(id) },
                 { if (track?.id == id) verses = it }, { if (track?.id == id) lyricsFailed = true })
             return
         }
@@ -1344,10 +1246,7 @@ class PlayerState(
             {
                 val owner = account?.id
                 if (queueSource?.substringBefore('/') == "cloud" && owner != null) {
-                    val cloud = try { repository.cloudLyrics(owner, id) }
-                        catch (cancel: CancellationException) { throw cancel }
-                        catch (_: Exception) { null }
-                    cloud?.takeIf { it.lines.isNotEmpty() } ?: repository.lyrics(id)
+                    repository.cloudLyrics(owner, id)
                 } else repository.lyrics(id)
             },
             {
@@ -1363,23 +1262,6 @@ class PlayerState(
     }
 
     internal suspend fun resolvePlayback(id: ULong) = repository.playbackStream(id, preferredQuality)
-
-    suspend fun loadStream(id: ULong) =
-        sessionRequest(
-            { repository.streamInfo(id, preferredQuality) },
-            {
-                if (track?.id == id) {
-                    stream = it
-                    if (
-                        it.availability == Availability.Playable ||
-                            it.availability == Availability.TrialOnly
-                    )
-                        seekMs(positionMs)
-                    else playing = false
-                }
-            },
-            { if (track?.id == id) playing = false },
-        )
 
     fun selectTab(next: Tab) {
         pageMotion = when {
@@ -1404,12 +1286,8 @@ class PlayerState(
         return detail
     }
 
-    internal suspend fun artistPortrait(id: ULong): String? = try {
+    internal suspend fun artistPortrait(id: ULong): String? = optional {
         artistDetail(id).let { it.portraitUrl ?: it.entry.coverUrl }
-    } catch (cancel: CancellationException) {
-        throw cancel
-    } catch (_: Exception) {
-        null
     }
 
     internal fun showSettings() {
@@ -1508,14 +1386,14 @@ class PlayerState(
     internal fun changePlaybackMode(mode: PlaybackMode) {
         if (mode == playbackMode) return
         playbackMode = mode
-        playbackPreferences?.mode = mode
+        playbackPreferences.mode = mode
         if (!fmActive) publish(timeline.mode(rows, mode))
     }
 
     internal fun startShuffled(songs: List<TrackSummary>, source: String) {
         val index = songs.indices.randomOrNull() ?: return
         playbackMode = PlaybackMode.Shuffle
-        playbackPreferences?.mode = playbackMode
+        playbackPreferences.mode = playbackMode
         playSelection(songs[index], songs, source, replaceQueue = true, sourceIndex = index)
     }
 
@@ -1569,7 +1447,7 @@ class PlayerState(
         resumeSeek = null
         // An explicit selection supersedes a pending restore, even if the app exits
         // before the read completes. A default queue loaded by the home page does not.
-        resumeReadyOwner = resumeOwner
+        resumeReadyOwner = listenerOwner
         selectionVersion++
         listeningSelection++
         val fromPlaylist = source?.startsWith("playlist/") == true
@@ -1618,12 +1496,9 @@ class PlayerState(
         roomSample = null
         positionMs = stream?.trialRange?.startMs ?: 0
         playbackError = null
-        if (audio == null) playing = stream == null || canPlay()
-        else {
-            stream = null
-            playing = false
-            if (!fromRoom) audio.play(song.id)
-        }
+        stream = null
+        playing = false
+        if (!fromRoom) audio.play(song.id)
         // A waiting consumer can run inline on Main.immediate. It must see
         // the new selection's playback state, never the previous playhead.
         together.record("GOTO", song.id, true, 0, former)
@@ -1773,9 +1648,6 @@ class PlayerState(
         })
     }
 
-    private fun canPlay() =
-        stream?.availability.let { it == Availability.Playable || it == Availability.TrialOnly }
-
     internal fun changeSleepTimer(timer: SleepTimer?) {
         if (timer is SleepTimer.AfterSong && timer.id != track?.id) return
         sleepTimer = timer
@@ -1791,8 +1663,8 @@ class PlayerState(
             stoppedAfterSong = true
             stoppedAtQueueEnd = true
             positionMs = stream?.trialRange?.endMs ?: song.durationMs
-            audio?.stop()
-        } else audio?.pause()
+            audio.stop()
+        } else audio.pause()
         playing = false
         notice = PlayerNotice("定时已结束，播放已暂停")
     }
@@ -1807,17 +1679,14 @@ class PlayerState(
             return
         }
         track?.let { together.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
-        if (audio == null) {
-            if (playing || canPlay()) playing = !playing
-        } else
-            track?.let {
-                playbackError = null
-                val start = resumeSeek
-                if (start != null) {
-                    resumeSeek = null
-                    audio.playFrom(it.id, start)
-                } else audio.toggle(it.id)
-            }
+        track?.let {
+            playbackError = null
+            val start = resumeSeek
+            if (start != null) {
+                resumeSeek = null
+                audio.playFrom(it.id, start)
+            } else audio.toggle(it.id)
+        }
     }
 
     private fun skipTarget(delta: Int): Int? {
@@ -1860,13 +1729,13 @@ class PlayerState(
             TransportAction.STOP_TIMER -> sleepTimer?.let { expireSleepTimer(it, atEnd = true) }
             TransportAction.FOLLOW_ROOM -> {
                 // The next entry may be another request for this same song.
-                audio?.stop()
+                audio.stop()
                 playing = false
                 together.trackEnded(song.id)
             }
             TransportAction.REPLAY -> play(song, upcoming, queueSource)
             TransportAction.STOP, TransportAction.REFILL_RADIO -> {
-                audio?.stop()
+                audio.stop()
                 playing = false
                 stoppedAtQueueEnd = true
                 positionMs = stream?.trialRange?.endMs ?: song.durationMs
@@ -1897,7 +1766,7 @@ class PlayerState(
         resumeSeek = null
         together.record("PROGRESS", song.id, playing, target)
         heard.discontinuity()
-        if (audio == null) positionMs = target else audio.seek(song.id, target)
+        audio.seek(song.id, target)
     }
 
     internal fun resolved(value: StreamResolution) {
@@ -1960,7 +1829,7 @@ class PlayerState(
         likedIds = emptySet()
         favorites.clear()
         recorded = emptyList()
-        history = ListeningHistory(historyStore)
+        history = ListeningHistory(sessionStore)
         weekly = null
         allTimeRanking = null
         daily = emptyList()
@@ -1994,11 +1863,11 @@ class PlayerState(
         // Finish clearing both layers even if the settings pane leaves composition.
         withContext(NonCancellable) {
             repository.signOut()
-            try { history.flush() } catch (_: okio.IOException) { }
-            val previousOwner = resumeOwner
+            try { history.flush() } catch (error: okio.IOException) { error.reportFailure("保存播放历史失败") }
+            val previousOwner = listenerOwner
             resumeReadyOwner = null
             selectionVersion++
-            audio?.stop()
+            audio.stop()
             fmActive = false
             changeListener(null)
             publish(timeline.replace(emptyList(), -1, playbackMode, false))
@@ -2030,25 +1899,10 @@ class PlayerState(
             smsSentAt = null
             notice = PlayerNotice("已退出登录")
             selectTab(Tab.Profile)
-            if (previousOwner != null) try { sessionStore?.clear(previousOwner) } catch (_: okio.IOException) {
+            try { sessionStore.clear(previousOwner) } catch (_: okio.IOException) {
                 notice = PlayerNotice("已退出登录，上次播放记录未能清除")
             }
         }
-    }
-
-    fun tick() {
-        val resolution = stream ?: return
-        if (resolution.availability !in listOf(Availability.Playable, Availability.TrialOnly))
-            return
-        if (
-            seconds >=
-                (resolution.trialRange?.let { (it.endMs / 1000).toInt() }
-                    ?: track?.seconds
-                    ?: return)
-        ) {
-            playing = false
-            finishTrack()
-        } else positionMs += 1000
     }
 
     internal fun choosePlaylist(song: TrackSummary) {
@@ -2204,7 +2058,7 @@ internal suspend fun <T> request(load: suspend () -> T, success: (T) -> Unit, fa
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            error.printStackTrace()
+            error.reportFailure("请求失败")
             failure()
             return
         }

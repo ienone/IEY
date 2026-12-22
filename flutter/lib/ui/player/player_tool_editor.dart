@@ -31,7 +31,7 @@ class PlayerToolEditor extends StatefulWidget {
 class _EditorState extends State<PlayerToolEditor> {
   late final prefs = context.getInheritedWidgetOfExactType<Prefs>()!.notifier!;
   late List<String> draft = [...prefs.playerTools];
-  late bool minimal = prefs.get('showTools') == false;
+  late bool minimal = !prefs[PreferenceFlag.showTools];
   final grid = GlobalKey();
   String? dragging;
   Offset point = Offset.zero;
@@ -75,7 +75,7 @@ class _EditorState extends State<PlayerToolEditor> {
     return DetailOptions(
       '编辑快捷按钮',
       confirm: () {
-        prefs.update({'showTools': !minimal, 'tools': draft});
+        prefs.update({PreferenceFlag.showTools.name: !minimal, 'tools': draft});
         Navigator.pop(context);
       },
       child: Column(

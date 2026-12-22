@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -45,35 +44,28 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import studio.iey.data.LyricLine
+import studio.iey.data.LocalImportLyrics
+import studio.iey.data.isDeviceSong
 import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PlayerSettings
 
 internal data class LyricCue(val sourceIndex: Int, val line: LyricLine, val gap: String? = null)
 
-private fun String?.hasLyricText() = this?.any {
-    !it.isWhitespace() && it.category != CharCategory.FORMAT && it != '\u2800' && it != '\u3164'
-} == true
-
-internal fun lyricCues(lines: List<LyricLine>, durationMs: Long, translations: Boolean, romanization: Boolean): List<LyricCue> {
-    val cues = mutableListOf<LyricCue>()
-    var blank: LyricCue? = null
-    fun finishGap(end: Long, label: String) {
-        val start = blank ?: return
-        blank = null
-        if (end - start.line.startMs >= 4_000 && (cues.lastOrNull()?.line?.startMs ?: -1L) < start.line.startMs)
-            cues += start.copy(line = start.line.copy(durationMs = end - start.line.startMs), gap = label)
+// The core has already identified blank spans, including hidden translations.
+// The final span has no fixed end until the player knows the song length.
+internal fun lyricCues(lines: List<LyricLine>, durationMs: Long, translations: Boolean, romanization: Boolean): List<LyricCue> =
+    buildList {
+        lines.forEachIndexed { index, line ->
+            if (line.text.isNotEmpty() || translations && line.translation != null || romanization && line.romanization != null) {
+                add(LyricCue(index, line))
+            } else if (line.translation == null && line.romanization == null) {
+                val duration = line.durationMs ?: (durationMs - line.startMs)
+                if (duration < 4_000 || line.durationMs == null && isEmpty()) return@forEachIndexed
+                val label = if (line.durationMs == null) "尾奏" else if (isEmpty()) "前奏" else "间奏"
+                add(LyricCue(index, line.copy(durationMs = duration), label))
+            }
+        }
     }
-    lines.forEachIndexed { index, line ->
-        val original = line.text.hasLyricText()
-        val translated = line.translation.hasLyricText()
-        val romanized = line.romanization.hasLyricText()
-        if (original || translated || romanized) {
-            finishGap(line.startMs, if (cues.isEmpty()) "前奏" else "间奏")
-            if (original || translations && translated || romanization && romanized) cues += LyricCue(index, line)
-        } else if (blank == null && cues.lastOrNull()?.line?.startMs != line.startMs) blank = LyricCue(index, line)
-    }
-    if (cues.isNotEmpty()) finishGap(durationMs, "尾奏")
-    return cues
-}
 
 // Both lyric readers sort by start time. Find the upper bound so simultaneous
 // translations and repeated timestamps select the last visible cue, even after a seek.
@@ -91,7 +83,7 @@ internal inline fun <T> List<T>.cueAt(timeMs: Long, start: (T) -> Long): Int {
 internal fun rememberLyricCues(s: PlayerState, romanization: Boolean): List<LyricCue>? {
     val raw = s.verses?.lines
     val duration = s.track?.durationMs ?: 0L
-    val translations = s.lyricTranslations
+    val translations = s.settings.lyricTranslations
     return remember(raw, duration, translations, romanization) {
         raw?.let { lyricCues(it, duration, translations, romanization) }
     }
@@ -102,12 +94,16 @@ internal fun LyricCue.pauseProgress(timeMs: Long) =
 
 @Composable
 internal fun Lyrics(s: PlayerState, compact: Boolean, pinned: Boolean = false, centerCue: Boolean = pinned || !compact) {
-    val lines = rememberLyricCues(s, s.lyricRomanization)
+    val lines = rememberLyricCues(s, s.settings.lyricRomanization)
     if (lines.isNullOrEmpty()) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (lines == null && !s.lyricsFailed) LoadingLine("正在加载歌词")
             else Label(if (lines != null) "暂无歌词" else "歌词加载失败", muted = true)
-            if (s.lyricsFailed && lines == null) {
+            val id = s.track?.id
+            val pick = LocalImportLyrics.current
+            if (id != null && id.isDeviceSong && pick != null && (lines != null || s.lyricsFailed)) {
+                TextButton(onClick = { pick(id) }) { Text("打开 LRC") }
+            } else if (s.lyricsFailed && lines == null) {
                 TextButton(onClick = { s.lyricsRetry++ }) {
                     Text("重新加载歌词")
                 }
@@ -159,17 +155,17 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
         }
     }
     BoxWithConstraints(
-        Modifier.fillMaxWidth().heightIn(max = if (compact && !pinned) 540.dp else androidx.compose.ui.unit.Dp.Infinity).fillMaxHeight().clipToBounds().testTag("lyric-stack")
+        Modifier.fillMaxWidth().heightIn(max = if (compact && !pinned) 540.dp else androidx.compose.ui.unit.Dp.Infinity).fillMaxHeight().clipToBounds()
     ) {
         val focusHeight = maxHeight * (if (centered) .5f else .38f)
-        val alignment = s.lyricAlignment.alignment
+        val alignment = s.settings.lyricAlignment.alignment
         val horizontal = when (alignment) {
             TextAlign.Left -> AbsoluteAlignment.Left
             TextAlign.Right -> AbsoluteAlignment.Right
             else -> Alignment.CenterHorizontally
         }
         val scrollSpec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
-        LaunchedEffect(lines, target, following, s.reduced, focusHeight, centered) {
+        LaunchedEffect(lines, target, following, s.settings.reduced, focusHeight, centered) {
             if (!following) return@LaunchedEffect
             fun activeRow() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
             val jump = activeRow() == null
@@ -183,7 +179,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                 val offset = if (centered) height / 2 else 0
                 val distance = (activeRow()?.offset ?: return@collectLatest) + offset.toFloat()
                 if (abs(distance) <= 1f) return@collectLatest
-                if (s.reduced || jump) {
+                if (s.settings.reduced || jump) {
                     list.scrollToItem(target, offset)
                     return@collectLatest
                 }
@@ -216,7 +212,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         clip = true
                         shape = rowShape
                         translationY = rowLag * ((index - target).coerceIn(-2, 3) * .18f)
-                    }.testTag("lyric-line-${cue.sourceIndex}")
+                    }
                         .combinedClickable(enabled = playable, role = Role.Button, onClickLabel = "定位到这句",
                             onLongClickLabel = if (share != null && cue.gap == null) "选取歌词" else null,
                             onLongClick = if (share != null && cue.gap == null) ({ excerpt = index }) else null) {
@@ -234,17 +230,17 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                     val ink = MaterialTheme.colorScheme.onSurface
                     val accent = MaterialTheme.colorScheme.primary
                     // Measure the words at their reading size so inactive lines use the full column.
-                    val readingScale = s.lyricSize.scale
+                    val readingScale = s.settings.lyricSize.scale
                     val emphasis = animateFloatAsState(if (active) 1f else 0f,
-                        if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
-                    val style = lyricHeadlineStyle(s, compact, pinned)
+                        if (s.settings.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
+                    val style = lyricHeadlineStyle(s.settings, compact, pinned)
                     val softness by androidx.compose.animation.core.animateDpAsState(
-                        if (following && s.lyricBlur && !s.reduced && current >= 0) when (abs(index - current)) {
+                        if (following && s.settings.lyricBlur && !s.settings.reduced && current >= 0) when (abs(index - current)) {
                             0 -> 0.dp
                             1 -> .75.dp
                             2 -> 1.25.dp
                             else -> 1.75.dp
-                        } else 0.dp, if (s.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
+                        } else 0.dp, if (s.settings.reduced) snap() else MaterialTheme.motionScheme.defaultEffectsSpec())
                     // Keep the full row tappable, but blur only the text bounds. Leave
                     // six dp inside the layer so soft edges have room on both sides.
                     Column(Modifier.blur(softness).padding(horizontal = 6.dp).graphicsLayer {
@@ -252,7 +248,7 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                         scaleY = scaleX
                         transformOrigin = TransformOrigin(when (alignment) { TextAlign.Center -> .5f; TextAlign.Right -> 1f; else -> 0f }, .5f)
                     }, horizontalAlignment = horizontal) textBlock@{
-                        val paragraph = Modifier.testTag("lyric-text-${cue.sourceIndex}")
+                        val paragraph = Modifier
                         if (cue.gap != null) {
                             MusicalPause(cue.gap, paragraph.fillMaxWidth(), alignment, readingScale,
                                 ink.copy(alpha = OuterLyricAlpha * strength), accent) {
@@ -261,12 +257,12 @@ private fun SyncedLyrics(s: PlayerState, lines: List<LyricCue>, compact: Boolean
                             return@textBlock
                         }
                         val timed = remember(line) { line.words.isNotEmpty() && line.words.joinToString("") { it.text } == line.text }
-                        if (active && s.lyricWordTiming && timed) {
+                        if (active && s.settings.lyricWordTiming && timed) {
                             TimedLyricText(s, line, style, ink, accent, paragraph)
-                        } else if (line.text.hasLyricText()) Text(line.text, paragraph, style = style,
+                        } else if (line.text.isNotEmpty()) Text(line.text, paragraph, style = style,
                             color = lerp(ink.copy(alpha = if (abs(index - current) <= 1) .8f else OuterLyricAlpha * strength), accent, emphasis.value))
-                        LyricDetails(s, compact, line.romanization,
-                            line.translation?.takeIf { s.lyricTranslations && it.trim() != line.text.trim() },
+                        LyricDetails(s.settings, compact, line.romanization,
+                            line.translation?.takeIf { s.settings.lyricTranslations && it.trim() != line.text.trim() },
                             ink, accent, emphasis.value, pinned, strength)
                     }
                 }
@@ -302,25 +298,25 @@ internal fun MusicalPause(label: String, modifier: Modifier, alignment: TextAlig
 }
 
 @Composable
-internal fun lyricHeadlineStyle(s: PlayerState, compact: Boolean, pinned: Boolean): androidx.compose.ui.text.TextStyle {
-    val size = s.lyricSize.scale * if (pinned) 21 else if (compact) 26 else 34
-    return MaterialTheme.typography.headlineMedium.copy(textAlign = s.lyricAlignment.alignment, fontSize = size.sp,
+internal fun lyricHeadlineStyle(settings: PlayerSettings, compact: Boolean, pinned: Boolean): androidx.compose.ui.text.TextStyle {
+    val size = settings.lyricSize.scale * if (pinned) 21 else if (compact) 26 else 34
+    return MaterialTheme.typography.headlineMedium.copy(textAlign = settings.lyricAlignment.alignment, fontSize = size.sp,
         lineHeight = (size * if (pinned) 1.38f else 1.25f).sp, fontWeight = FontWeight.SemiBold, lineBreak = LineBreak.Heading).multilingual()
 }
 
 @Composable
-internal fun LyricDetails(s: PlayerState, compact: Boolean, reading: String?, translation: String?,
+internal fun LyricDetails(settings: PlayerSettings, compact: Boolean, reading: String?, translation: String?,
     ink: Color, accent: Color, emphasis: Float, pinned: Boolean = false, strength: Float = 1f,
     modifier: Modifier = Modifier) {
-    val scale = s.lyricSize.scale
-    val alignment = s.lyricAlignment.alignment
+    val scale = settings.lyricSize.scale
+    val alignment = settings.lyricAlignment.alignment
     val detail = modifier.padding(top = 3.dp)
-    val opacity = if (s.dark) .66f else .74f
+    val opacity = if (settings.dark) .66f else .74f
     fun color(alpha: Float) = lerp(ink.copy(alpha = alpha * strength), accent, emphasis)
-    if (s.lyricRomanization && reading != null && reading.hasLyricText())
+    if (settings.lyricRomanization && !reading.isNullOrBlank())
         Text(reading, detail, textAlign = alignment, color = color(opacity - .03f), style = MaterialTheme.typography.bodyMedium.multilingual(),
             fontSize = (scale * if (pinned) 13 else if (compact) 14 else 16).sp, lineHeight = (scale * 20).sp)
-    if (s.lyricTranslations && translation != null && translation.hasLyricText())
+    if (settings.lyricTranslations && !translation.isNullOrBlank())
         Text(translation, detail, textAlign = alignment, color = color(opacity), style = MaterialTheme.typography.bodyLarge.multilingual(),
             fontSize = (scale * if (pinned) 14 else if (compact) 15 else 18).sp,
             lineHeight = (scale * if (compact) 20 else 24).sp)

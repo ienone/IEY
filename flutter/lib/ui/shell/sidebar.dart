@@ -44,7 +44,7 @@ class RailViewport extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = wide && Prefs.of(context).get('compactRail') != true;
+    final open = wide && !Prefs.of(context)[PreferenceFlag.compactRail];
     final w = Workspace.of(context);
     final guest = w.session.id == null && w.session.lists.isEmpty;
     final lists = w.session.ordered(Prefs.of(context).pins);
@@ -123,7 +123,7 @@ class _Sidebar extends StatelessWidget {
                   dimension: 48,
                   child: QuietIconButton(
                     tooltip: open ? '收起导航' : '展开导航',
-                    onPressed: () => p.set('compactRail', open),
+                    onPressed: () => p[PreferenceFlag.compactRail] = open,
                     icon: CustomPaint(
                       size: const Size.square(20),
                       painter: _SidebarGlyph(progress, c.onSurfaceVariant),
@@ -185,7 +185,7 @@ class _SidebarLinks extends StatelessWidget {
     final selected = w.page.kind;
     final folder = nav.playlistOwner;
     final listId = selected != 'settings' && folder?.kind == 'playlist'
-        ? folder?.args['id']
+        ? folder?.id
         : null;
     final destinations = [
       for (final (i, icon) in const [
@@ -356,7 +356,7 @@ class _PlaylistLink extends StatelessWidget {
         artworkUrl: item['cover'],
         borderRadius: radius,
         onTap: () =>
-            w.go('playlist', item['title'], {'id': item['id'], 'item': item}),
+            w.go('playlist', item['title'], MediaRef(item['id'], item: item)),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           constraints: const BoxConstraints(minHeight: 48),

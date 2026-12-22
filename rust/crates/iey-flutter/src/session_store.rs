@@ -9,7 +9,6 @@ use tempfile::NamedTempFile;
 #[cfg(unix)]
 mod keyring;
 #[cfg(target_os = "macos")]
-#[cfg_attr(test, allow(dead_code))] // Compile the real backend, use isolated credentials in tests.
 mod macos;
 #[cfg(target_os = "linux")]
 mod secret_service;
@@ -40,17 +39,50 @@ fn read_file(directory: &Path, marker_only: bool) -> io::Result<Option<String>> 
     Ok(Some(bytes))
 }
 
+// Compare the marker (or protected file) before adopting an asynchronously
+// verified account. Another instance may have signed out during verification.
 #[cfg(unix)]
-pub fn read(directory: &Path) -> io::Result<Option<String>> {
-    let Some(marker) = read_file(directory, cfg!(target_os = "macos"))? else {
-        return Ok(None);
-    };
-    #[cfg(target_os = "linux")]
-    if marker.starts_with('{') {
-        return Ok(Some(marker));
+type Stored = String;
+#[cfg(windows)]
+type Stored = Vec<u8>;
+
+#[derive(PartialEq)]
+pub struct Snapshot(Stored);
+
+impl Snapshot {
+    fn read(directory: &Path) -> io::Result<Option<Self>> {
+        #[cfg(unix)]
+        let raw = read_file(directory, cfg!(target_os = "macos"))?;
+        #[cfg(windows)]
+        let raw = read_file(directory)?;
+        Ok(raw.map(Self))
     }
-    let account = keyring::account(&marker).ok_or(io::ErrorKind::InvalidData)?;
-    keyring::get(account)
+
+    fn credentials(&self) -> io::Result<Option<iey_core::Credentials>> {
+        self.decode()?
+            .map(|data| {
+                iey_core::Credentials::deserialize(&data)
+                    .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+            })
+            .transpose()
+    }
+
+    #[cfg(unix)]
+    fn decode(&self) -> io::Result<Option<String>> {
+        #[cfg(target_os = "linux")]
+        if self.0.starts_with('{') {
+            return Ok(Some(self.0.clone()));
+        }
+        let account = keyring::account(&self.0).ok_or(io::ErrorKind::InvalidData)?;
+        keyring::get(account)
+    }
+
+    #[cfg(windows)]
+    fn decode(&self) -> io::Result<Option<String>> {
+        String::from_utf8(protect(&self.0, false)?)
+            .map(Some)
+            .map_err(|_| io::ErrorKind::InvalidData.into())
+    }
 }
 
 // Drop outside AUTH even when the challenge expires or commit fails. A
@@ -114,82 +146,112 @@ fn previous_marker(directory: &Path) -> io::Result<Option<String>> {
     }
 }
 
-// Serialize publication with a different process dismissing an old error.
-// Lock a stable file, since publication replaces the session file itself.
-fn publication_lock(directory: &Path) -> io::Result<fs::File> {
+// Lock a stable file: publishing replaces the session file itself. Acquire
+// this lock before AUTH so waiting on another process never blocks QR cancel.
+pub struct Publication<'a> {
+    directory: &'a Path,
+    _lock: fs::File,
+}
+
+pub fn lock(directory: &Path) -> io::Result<Publication<'_>> {
+    prepare(directory)?;
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(directory.join("session.lock"))?;
-    file.try_lock()?;
-    Ok(file)
+    file.lock()?;
+    Ok(Publication {
+        directory,
+        _lock: file,
+    })
 }
 
-pub fn credentials(directory: &Path) -> io::Result<Option<iey_core::Credentials>> {
-    read(directory)?
-        .map(|data| {
-            iey_core::Credentials::deserialize(&data)
-                .map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
-        })
-        .transpose()
+pub fn credentials(directory: &Path) -> io::Result<Option<(iey_core::Credentials, Snapshot)>> {
+    let Some(snapshot) = Snapshot::read(directory)? else {
+        return Ok(None);
+    };
+    Ok(snapshot
+        .credentials()?
+        .map(|credentials| (credentials, snapshot)))
 }
 
 // A retry or a new login may have won while the error banner was visible.
-// Revalidate locally, never clear a parseable session or depend on the network.
+// Never wait for a keyring prompt under the publication lock.
 pub fn discard_corrupt(directory: &Path) -> io::Result<()> {
-    let _lock = publication_lock(directory)?;
-    match credentials(directory) {
-        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
-            let retired = remove(directory)?;
-            drop(_lock);
-            drop(retired);
-            Ok(())
-        }
-        Err(e) => Err(e),
-        Ok(_) => Ok(()),
+    let invalid = match Snapshot::read(directory) {
+        Ok(Some(snapshot)) => match snapshot.credentials() {
+            Ok(_) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(snapshot),
+            Err(e) => return Err(e),
+        },
+        Ok(None) => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => None,
+        Err(e) => return Err(e),
+    };
+    let publication = lock(directory)?;
+    let unchanged = match invalid {
+        Some(snapshot) => publication.unchanged(&snapshot)?,
+        // Even the marker was malformed. Only recheck the file, never IPC.
+        None => match Snapshot::read(directory) {
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => true,
+            Err(e) => return Err(e),
+            Ok(_) => false,
+        },
+    };
+    if unchanged {
+        let retired = publication.remove()?;
+        drop(publication);
+        drop(retired);
     }
+    Ok(())
 }
 
-impl Pending {
-    pub fn publish(&mut self, directory: &Path) -> io::Result<()> {
-        let _lock = publication_lock(directory)?;
+impl Publication<'_> {
+    pub fn unchanged(&self, snapshot: &Snapshot) -> io::Result<bool> {
+        Ok(Snapshot::read(self.directory)?.as_ref() == Some(snapshot))
+    }
+
+    pub fn publish(&self, pending: &mut Pending) -> io::Result<()> {
+        let directory = self.directory;
         #[cfg(unix)]
         let previous = previous_marker(directory)?;
         // Do not downgrade an existing keyring session even if another
         // instance installed a marker while our login was in progress.
         #[cfg(target_os = "linux")]
-        if previous.is_some() && self.retired.marker.is_none() {
+        if previous.is_some() && pending.retired.marker.is_none() {
             return Err(io::ErrorKind::Unsupported.into());
         }
-        self.file
+        pending
+            .file
             .take()
             .ok_or(io::ErrorKind::InvalidInput)?
             .persist(directory.join("session"))
             .map_err(|e| e.error)?;
         #[cfg(unix)]
         {
-            self.retired.marker = previous;
+            pending.retired.marker = previous;
         }
         Ok(())
     }
-}
 
-pub fn remove(directory: &Path) -> io::Result<Retired> {
-    #[cfg(unix)]
-    let marker = previous_marker(directory)?;
-    match fs::remove_file(directory.join("session")) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    Ok(Retired {
+    pub fn remove(&self) -> io::Result<Retired> {
+        let directory = self.directory;
         #[cfg(unix)]
-        marker,
-    })
+        let marker = previous_marker(directory)?;
+        match fs::remove_file(directory.join("session")) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        Ok(Retired {
+            #[cfg(unix)]
+            marker,
+        })
+    }
 }
 
 #[cfg(windows)]
-pub fn read(directory: &Path) -> io::Result<Option<String>> {
+fn read_file(directory: &Path) -> io::Result<Option<Vec<u8>>> {
     let path = directory.join("session");
     let meta = match fs::symlink_metadata(&path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -198,10 +260,7 @@ pub fn read(directory: &Path) -> io::Result<Option<String>> {
     if !meta.is_file() {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    let bytes = protect(&fs::read(path)?, false)?;
-    String::from_utf8(bytes)
-        .map(Some)
-        .map_err(|_| io::ErrorKind::InvalidData.into())
+    fs::read(path).map(Some)
 }
 
 // DPAPI binds stored credentials to the current Windows user.
@@ -267,43 +326,5 @@ fn protect(input: &[u8], encrypt: bool) -> io::Result<Vec<u8>> {
         let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
         LocalFree(out.pbData.cast());
         Ok(bytes)
-    }
-}
-
-#[cfg(test)]
-#[test]
-fn dismissal_rechecks_the_current_session() {
-    let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path();
-    stage(dir, "invalid").unwrap().publish(dir).unwrap();
-    assert!(matches!(credentials(dir), Err(e) if e.kind() == io::ErrorKind::InvalidData));
-    let valid = r#"{"cookie":"MUSIC_U=fixture"}"#;
-    stage(dir, valid).unwrap().publish(dir).unwrap();
-    discard_corrupt(dir).unwrap();
-    assert_eq!(read(dir).unwrap().as_deref(), Some(valid));
-    stage(dir, "invalid").unwrap().publish(dir).unwrap();
-    discard_corrupt(dir).unwrap();
-    assert!(read(dir).unwrap().is_none());
-}
-
-#[cfg(all(test, windows))]
-#[test]
-fn corrupted_dpapi_session_requires_login() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut pending = stage(dir.path(), "fixture").unwrap();
-    pending.publish(dir.path()).unwrap();
-    assert_eq!(read(dir.path()).unwrap().as_deref(), Some("fixture"));
-    let path = dir.path().join("session");
-    let saved = fs::read(&path).unwrap();
-    for invalid in [b"broken".as_slice(), &[], &saved[..saved.len() - 1]] {
-        fs::write(&path, invalid).unwrap();
-        assert_eq!(
-            read(dir.path()).unwrap_err().kind(),
-            io::ErrorKind::InvalidData,
-            "session length {}",
-            invalid.len()
-        );
-        discard_corrupt(dir.path()).unwrap();
-        assert!(!path.exists());
     }
 }

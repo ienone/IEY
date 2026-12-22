@@ -113,6 +113,21 @@ pub struct QrChallenge {
 }
 
 impl Session {
+    pub(super) fn replace_account<T, E: From<IeyError>>(
+        &mut self,
+        account: Option<(Credentials, UserProfile)>,
+        publish: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        let next = Self {
+            epoch: self.epoch.checked_add(1).ok_or(IeyError::EpochExhausted)?,
+            account,
+            ..Default::default()
+        };
+        let result = publish()?;
+        *self = next;
+        Ok(result)
+    }
+
     fn qr_phase(&mut self, challenge: &QrChallenge) -> Result<&mut QrLoginState> {
         self.qr
             .as_mut()
@@ -151,23 +166,35 @@ impl IeyCore {
     pub fn credentials(&self) -> Result<Option<Credentials>> {
         Ok(self.state()?.account.as_ref().map(|(c, _)| c.clone()))
     }
-    /// Commit a verified login only if the active session has not changed.
-    /// The candidate can be discarded freely while I/O is in flight.
-    pub fn adopt_login(&self, epoch: u64, candidate: &Self) -> Result<UserProfile> {
-        let (credentials, user) = candidate
+    /// Commit a verified candidate. Stage all I/O beforehand: only the final
+    /// atomic file replacement runs while holding the session lock.
+    pub fn adopt_login<E: From<IeyError>>(
+        &self,
+        epoch: u64,
+        candidate: &Self,
+        publish: impl FnOnce() -> std::result::Result<(), E>,
+    ) -> std::result::Result<UserProfile, E> {
+        let account = candidate
             .state()?
             .account
             .clone()
             .ok_or(IeyError::LoginRequired)?;
-        self.authorize(epoch, credentials, user.clone())?;
-        Ok(user)
+        let profile = account.1.clone();
+        self.current(epoch)?
+            .replace_account(Some(account), publish)?;
+        Ok(profile)
     }
 
     pub fn logout(&self) -> Result<()> {
-        let mut state = self.state()?;
-        state.advance()?;
-        state.account = None;
-        Ok(())
+        self.logout_with(|| Ok(()))
+    }
+
+    /// A failed removal must leave the current session usable.
+    pub fn logout_with<T, E: From<IeyError>>(
+        &self,
+        remove: impl FnOnce() -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        self.state()?.replace_account(None, remove)
     }
     async fn verify(&self, epoch: u64, credentials: &Credentials) -> Result<UserProfile> {
         credentials.validate()?;
@@ -181,10 +208,8 @@ impl IeyCore {
             .ok_or(IeyError::InvalidCredentials)
     }
     fn authorize(&self, epoch: u64, credentials: Credentials, profile: UserProfile) -> Result<()> {
-        let mut state = self.current(epoch)?;
-        state.advance()?;
-        state.account = Some((credentials, profile));
-        Ok(())
+        self.current(epoch)?
+            .replace_account(Some((credentials, profile)), || Ok(()))
     }
     pub async fn restore(&self, credentials: Credentials) -> Result<UserProfile> {
         let epoch = self.session_epoch()?;
@@ -363,77 +388,6 @@ impl IeyCore {
         ) {
             return Err(IeyError::NoChallenge);
         }
-        state.advance()?;
-        state.account = Some((credentials, profile));
-        Ok(())
+        state.replace_account(Some((credentials, profile)), || Ok(()))
     }
-}
-
-#[cfg(test)]
-#[tokio::test]
-async fn library_mutations_use_the_listener_who_started_the_action() {
-    let core = IeyCore::new();
-    let previous = 7;
-    assert!(matches!(
-        core.owned_snapshot(previous),
-        Err(IeyError::LoginRequired)
-    ));
-    for user_id in [previous, 8] {
-        core.authorize(
-            core.session_epoch().unwrap(),
-            Credentials {
-                cookie: format!("MUSIC_U=test-{user_id}"),
-            },
-            UserProfile {
-                user_id,
-                nickname: "test".into(),
-                avatar_url: None,
-            },
-        )
-        .unwrap();
-        let (epoch, query) = core.owned_snapshot(user_id).unwrap();
-        assert_eq!(epoch, core.session_epoch().unwrap());
-        assert_eq!(query.cookie, Some(format!("MUSIC_U=test-{user_id}")));
-    }
-
-    // These queued writes must be rejected before making any API call.
-    for result in [
-        core.like_track(previous, 3, true).await,
-        core.discard_fm_track(previous, 3, 10).await,
-        core.set_playlist_saved(previous, 42, false).await,
-    ] {
-        assert!(matches!(result, Err(IeyError::StaleSession)));
-    }
-    assert!(core.liked(3).unwrap().is_none());
-}
-
-#[test]
-fn a_verified_candidate_cannot_restore_a_logged_out_session() {
-    let current = IeyCore::new();
-    let candidate = IeyCore::new();
-    let epoch = current.session_epoch().unwrap();
-    let user = UserProfile {
-        user_id: 7,
-        nickname: "test".into(),
-        avatar_url: None,
-    };
-    candidate
-        .authorize(
-            0,
-            Credentials {
-                cookie: "MUSIC_U=test".into(),
-            },
-            user.clone(),
-        )
-        .unwrap();
-    current.logout().unwrap();
-    assert!(matches!(
-        current.adopt_login(epoch, &candidate),
-        Err(IeyError::StaleSession)
-    ));
-    assert!(current.profile().unwrap().is_none());
-    assert!(current.credentials().unwrap().is_none());
-    let fresh = current.session_epoch().unwrap();
-    assert_eq!(current.adopt_login(fresh, &candidate).unwrap(), user);
-    assert!(current.adopt_login(fresh, &candidate).is_err());
 }

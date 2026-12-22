@@ -1,9 +1,9 @@
 pub use iey_core::{
     AlbumDetail, ArtistDetail, ArtistRef, Availability, CatalogEntry, CatalogKind, DailySelection,
-    DialingRegion, ListenerDetails, LyricDocument, LyricLine, PlayRecordEntry, PlaylistAddition,
-    PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay, RoomSnapshot,
-    SavedCatalogPage, StreamFormat, StreamResolution, TogetherMember, TogetherPlay, TogetherRoom,
-    TrackSummary, TrialRange, UserProfile, WordTiming,
+    DialingRegion, ListenerDetails, LyricDocument, LyricLine, MusicLinkKind, PlayRecordEntry,
+    PlaylistAddition, PlaylistCategory, PlaylistPage, PlaylistSummary, Quality, RecentPlay,
+    RoomSnapshot, SavedCatalogPage, SharedMusic, StreamFormat, StreamResolution, TogetherMember,
+    TogetherPlay, TogetherRoom, TrackSummary, TrialRange, UserProfile, WordTiming,
 };
 
 #[uniffi::remote(Record)]
@@ -506,4 +506,17 @@ struct PairConnection {
     room: TogetherRoom,
     created: bool,
     conflict: bool,
+}
+
+#[uniffi::remote(Enum)]
+enum MusicLinkKind {
+    Song,
+    Album,
+    Artist,
+    Playlist,
+}
+#[uniffi::remote(Record)]
+struct SharedMusic {
+    kind: MusicLinkKind,
+    id: u64,
 }

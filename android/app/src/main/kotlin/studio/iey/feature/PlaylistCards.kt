@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.*
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
@@ -56,11 +55,11 @@ internal fun SharedTransitionScope.PlaylistTile(
     val sleeve = list.sleeve
     val card = modifier.clip(RoundedCornerShape(14.dp)).artClickable(sleeve) { s.openPlaylist(list) }
     @Composable fun cover(size: Modifier) {
-        Artwork(sleeve, sharedArt("cover${list.id}").then(size).testTag("playlist-art-${list.id}"),
+        Artwork(sleeve, sharedArt("cover${list.id}").then(size),
             radius = 14.dp, listTint = true)
     }
     @Composable fun caption(space: Modifier) {
-        PlaylistCaption(list, space, sharedArt("title${list.id}").testTag("playlist-title-${list.id}"))
+        PlaylistCaption(list, space, sharedArt("title${list.id}"))
     }
     // Keep the matching title visible above the landscape search keyboard.
     if (short) Row(card, verticalAlignment = Alignment.CenterVertically) {
@@ -73,17 +72,15 @@ internal fun SharedTransitionScope.PlaylistTile(
 }
 
 @Composable
-internal fun SharedTransitionScope.RecommendedPlaylists(
-    s: PlayerState, tag: String, itemTag: String,
-) {
-    PlaylistShelf(s, s.playlists, "推荐歌单", "playlists", tag, itemTag) { side ->
+internal fun SharedTransitionScope.RecommendedPlaylists(s: PlayerState) {
+    PlaylistShelf(s, s.playlists, "推荐歌单", "playlists") { side ->
         StatusLine(s.playlistsStatus, loading = { LoadingPlaylistShelf(it, side) }) { s.playlistsRetry++ }
     }
 }
 
 @Composable
 internal fun SharedTransitionScope.PlaylistShelf(
-    s: PlayerState, lists: List<PlaylistSummary>, title: String, route: String, tag: String, itemTag: String,
+    s: PlayerState, lists: List<PlaylistSummary>, title: String, route: String,
     maxSide: Dp = 192.dp, empty: @Composable (Dp) -> Unit,
 ) {
     val scroll = rememberLazyListState()
@@ -92,11 +89,11 @@ internal fun SharedTransitionScope.PlaylistShelf(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(title) { s.open(route) }
             if (lists.isEmpty()) empty(side)
-            else LazyRow(Modifier.fillMaxWidth().testTag(tag), state = scroll,
+            else LazyRow(Modifier.fillMaxWidth(), state = scroll,
                 flingBehavior = rememberSnapFlingBehavior(scroll, snapPosition = SnapPosition.Start),
                 horizontalArrangement = Arrangement.spacedBy(PlaylistGap)) {
                 items(lists, key = { it.id.toString() }) { list ->
-                    PlaylistTile(list, s, Modifier.width(side).testTag("$itemTag-${list.id}"))
+                    PlaylistTile(list, s, Modifier.width(side))
                 }
             }
         }

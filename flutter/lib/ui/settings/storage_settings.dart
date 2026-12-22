@@ -27,7 +27,9 @@ class _StorageState extends State<StorageSettings> {
     final initial = disk == null
         ? Preferences.defaultImageCache
         : Preferences.defaultDiskCache;
-    var limit = ((disk?.limit ?? cache.maximumSizeBytes) / 1000000).round();
+    final current = disk?.limit ?? cache.maximumSizeBytes;
+    final currentMb = (current / 1000000).round();
+    var limit = currentMb;
     final answer = await showDialog<int>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -65,7 +67,10 @@ class _StorageState extends State<StorageSettings> {
             FilledButton(
               onPressed: limit < min || limit > max
                   ? null
-                  : () => Navigator.pop(context, limit * 1000000),
+                  : () => Navigator.pop(
+                      context,
+                      limit == currentMb ? current : limit * 1000000,
+                    ),
               child: const Text('保存'),
             ),
           ],

@@ -1,40 +1,36 @@
-import 'package:flutter/foundation.dart';
-
 import 'catalog.dart';
+import 'location.dart';
 import 'native.dart';
 
 class PlaySource {
-  const PlaySource(
-    this.kind,
-    this.title, [
-    this.args = const {},
-    this.filter = '',
-  ]);
+  const PlaySource(this.kind, this.title, [this.args, this.filter = '']);
   final String kind, title, filter;
-  final Json args;
+  final MusicSource? args;
+  int? get id => switch (args) {
+    MediaRef(:final id) => id,
+    _ => null,
+  };
+  String get radioMode => (args as RadioMode?)?.mode ?? 'default';
 
-  // A route's display metadata can change independently of the queue.
-  Json get identity => {
-    for (final e in args.entries)
-      if (e.key != 'item' && e.key != 'offset')
-        e.key: kind == 'search' && e.key == 'kind' && e.value == 'all'
-            ? 'song'
-            : e.value,
+  // The combined search page plays its song facet.
+  Object? get _key => switch (args) {
+    SearchFilter(:final query, facet: 'all') => (query, 'song'),
+    _ => args?.key,
   };
   bool matches(PlaySource other) =>
-      kind == other.kind &&
-      filter == other.filter &&
-      (kind == 'playlist'
-          ? args['id'] == other.args['id']
-          : mapEquals(identity, other.identity));
+      kind == other.kind && filter == other.filter && _key == other._key;
   Json toJson() => {
     'kind': kind,
     'title': title,
-    'args': args,
+    'args': args?.toJson() ?? const <String, dynamic>{},
     'filter': filter,
   };
-  factory PlaySource.fromJson(Json data) =>
-      PlaySource(data['kind'], data['title'], data['args'], data['filter']);
+  factory PlaySource.fromJson(Json data) => PlaySource(
+    data['kind'],
+    data['title'],
+    MusicSource.restore(data['args']),
+    data['filter'],
+  );
 }
 
 enum TransportAction { stopTimer, followRoom, replay, stop, refillRadio, next }
@@ -192,8 +188,8 @@ class PlaybackQueue {
       'trial': trial,
       'after_song': afterSong,
       'room': room,
-      if (origin != null && origin.args['id'] is int)
-        'source': '${origin.kind}/${origin.args['id']}',
+      if (origin != null && origin.id != null)
+        'source': '${origin.kind}/${origin.id}',
     }) as Json;
     final report = data['report'] as Json?;
     return (

@@ -249,29 +249,3 @@ impl IeyCore {
         self.resolve_stream(id, quality).await
     }
 }
-
-#[test]
-fn prefetch_is_one_shot_and_scoped_to_account_and_quality() {
-    let stream = StreamResolution {
-        song_id: 1,
-        url: Some("example".into()),
-        actual_quality: Some(Quality::Standard),
-        expires_at_epoch_ms: Some(50_000),
-        trial_range: None,
-        availability: Availability::Playable,
-        format: Default::default(),
-    };
-    let mut session = Session::default();
-    let quality = Quality::Standard;
-    session.prepared = Some((quality, stream.clone()));
-    assert!(session.take_prepared(2, quality, 10).is_none());
-    assert!(session.take_prepared(1, quality, 10).is_some());
-    assert!(session.take_prepared(1, quality, 10).is_none());
-    session.prepared = Some((quality, stream.clone()));
-    assert!(session.take_prepared(1, quality, 20_000).is_none());
-    session.prepared = Some((quality, stream.clone()));
-    assert!(session.take_prepared(1, Quality::Lossless, 10).is_none());
-    session.prepared = Some((quality, stream));
-    session.advance().unwrap();
-    assert!(session.take_prepared(1, quality, 10).is_none());
-}

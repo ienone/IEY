@@ -36,7 +36,7 @@ class _ArtistTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           onTap: () =>
               Workspace.of(context)
-                  .go('artist', name, {'id': item['id'], 'item': item}),
+                  .go('artist', name, MediaRef(item['id'], item: item)),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: Column(
@@ -68,7 +68,7 @@ class _ArtistTile extends StatelessWidget {
 }
 
 void _find(Workspace w, SavedMedia media) =>
-    w.go('search', '搜索', {'kind': media.kind, 'query': ''});
+    w.go('search', '搜索', SearchFilter('', media.kind));
 
 bool _hasAlbum(Track song) =>
     (song.albumId ?? 0) > 0 && song.album.trim().isNotEmpty;

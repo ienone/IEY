@@ -46,7 +46,7 @@ class PlayerTools extends StatelessWidget {
         'comments': (
           Glyph.commentOutline,
           '歌曲评论',
-          () => w.go('comments', song.title, {'id': song.id, 'song': song}),
+          () => w.go('comments', song.title, SongPanel(song)),
         ),
       'quality': (
         Glyph.quality,
@@ -78,7 +78,7 @@ class PlayerTools extends StatelessWidget {
       ...pinned,
       ...actions.keys.where((k) => !pinned.contains(k)),
     ];
-    final count = prefs.get('showTools') == false
+    final count = !prefs[PreferenceFlag.showTools]
         ? 0
         : ((width / 52).floor() - 2).clamp(0, pinned.length);
     final hidden = ordered.skip(count);

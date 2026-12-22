@@ -15,8 +15,8 @@ impl PlaybackTransport {
     pub fn new() -> std::sync::Arc<Self> {
         Default::default()
     }
-    pub fn event(&self) -> TransportEvent {
-        self.0.lock().unwrap().event()
+    pub fn event(&self) -> Result<TransportEvent, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.event())
     }
     pub fn send(
         &self,
@@ -24,30 +24,28 @@ impl PlaybackTransport {
         song: u64,
         seek: Option<i64>,
         room_playing: bool,
-    ) -> TransportEvent {
-        self.0
-            .lock()
-            .unwrap()
-            .send(command, song, seek, room_playing)
+    ) -> Result<TransportEvent, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.send(command, song, seek, room_playing))
     }
-    pub fn stop(&self) -> TransportEvent {
-        self.0.lock().unwrap().stop()
+    pub fn stop(&self) -> Result<TransportEvent, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.stop())
     }
-    pub fn adopt(&self, intent: Option<Intent>, replace: bool) -> TransportEvent {
-        self.0.lock().unwrap().adopt(intent, replace)
+    pub fn adopt(
+        &self,
+        intent: Option<Intent>,
+        replace: bool,
+    ) -> Result<TransportEvent, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.adopt(intent, replace))
     }
-    pub fn accepts(&self, selection: u64) -> bool {
-        self.0.lock().unwrap().accepts(selection)
+    pub fn accepts(&self, selection: u64) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.accepts(selection))
     }
     pub fn switch_stream(
         &self,
         selection: u64,
         seek_version: i64,
         position: i64,
-    ) -> Option<TransportEvent> {
-        self.0
-            .lock()
-            .unwrap()
-            .switch_stream(selection, seek_version, position)
+    ) -> Result<Option<TransportEvent>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.switch_stream(selection, seek_version, position))
     }
 }

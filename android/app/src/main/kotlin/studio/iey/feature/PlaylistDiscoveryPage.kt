@@ -18,7 +18,6 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
@@ -64,14 +63,14 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
             }
             if (browse.recommended) {
                 if (s.playlists.isEmpty()) StatusLine(s.playlistsStatus) { s.playlistsRetry++ }
-                else PlazaGrid(s, t, inset, recommendedScroll, s.playlists, "recommended-results")
+                else PlazaGrid(s, t, inset, recommendedScroll, s.playlists)
                 return@Column
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (split) {
                     Column(Modifier.width(226.dp).fillMaxHeight().verticalScroll(rememberScrollState())
                         .padding(bottom = inset + t.gutter)) {
-                        DiscoveryCategories(browse, groups, s.reduced) { browse.filter(it) }
+                        DiscoveryCategories(browse, groups, s.settings.reduced) { browse.filter(it) }
                     }
                 }
                 Column(Modifier.weight(1f)) {
@@ -80,7 +79,7 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                     val page = browse.results
                     val scope = rememberCoroutineScope()
                     key(page) {
-                        PlazaGrid(s, t, inset, browse.scroll, page.items, "discovery-results") {
+                        PlazaGrid(s, t, inset, browse.scroll, page.items) {
                             if (!page.complete || page.items.isEmpty()) item(key = "footer-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
                                 LaunchedEffect(page.offset) { if (!page.failed && !page.complete) page.loadMore() }
                                 Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
@@ -97,21 +96,21 @@ internal fun SharedTransitionScope.PlaylistDiscoveryPage(s: PlayerState, t: IeyD
                 }
             }
         }
-        if (picker && !split) PlaylistCategorySheet(browse, groups, s.reduced, close = { picker = false })
+        if (picker && !split) PlaylistCategorySheet(browse, groups, s.settings.reduced, close = { picker = false })
     }
 }
 
 @Composable
 private fun SharedTransitionScope.PlazaGrid(
     s: PlayerState, t: IeyDensityTokens, inset: Dp, scroll: LazyGridState,
-    lists: List<PlaylistSummary>, tag: String, footer: LazyGridScope.() -> Unit = {},
+    lists: List<PlaylistSummary>, footer: LazyGridScope.() -> Unit = {},
 ) {
     LazyVerticalGrid(GridCells.Adaptive(playlistMinimumWidth(t.size == SizeClass.Compact)),
-        state = scroll, modifier = Modifier.fillMaxSize().testTag(tag),
+        state = scroll, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = inset + t.gutter),
         horizontalArrangement = Arrangement.spacedBy(PlaylistGap), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         items(lists, key = { it.id.toString() }, contentType = { "sleeve" }) {
-            PlaylistTile(it, s, Modifier.fillMaxWidth().testTag("browse-playlist-${it.id}"))
+            PlaylistTile(it, s, Modifier.fillMaxWidth())
         }
         footer()
     }
@@ -125,7 +124,7 @@ private fun DiscoveryCategories(browse: PlaylistDiscovery, groups: Map<String, L
     }
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxWidth().testTag("discovery-categories"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label("歌单分类", MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp, bottom = 4.dp))
         val all = browse.category == "全部"
         Surface(shape = RoundedCornerShape(18.dp), color = if (all) cs.primaryContainer else cs.surfaceContainer) {
@@ -157,7 +156,7 @@ private fun DiscoveryCategories(browse: PlaylistDiscovery, groups: Map<String, L
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         choices.forEach { tag ->
                             FilterChip(selected = browse.category == tag.name, onClick = { select(tag.name) },
-                                label = { Text(tag.name) }, modifier = Modifier.testTag("playlist-tag-${tag.name}"))
+                                label = { Text(tag.name) })
                         }
                     }
                 }

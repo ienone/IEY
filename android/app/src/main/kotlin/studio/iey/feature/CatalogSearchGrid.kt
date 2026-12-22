@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.*
@@ -60,7 +59,7 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
         val padding = PaddingValues(top = 6.dp, bottom = dockInset + t.gutter)
         if (!artist && !album) {
             LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(columns), state = results.playlistScroll,
-                modifier = Modifier.fillMaxSize().testTag("search-results"), contentPadding = padding,
+                modifier = Modifier.fillMaxSize(), contentPadding = padding,
                 horizontalArrangement = Arrangement.spacedBy(gap), verticalItemSpacing = 4.dp) {
                 items(results.playlists.items, key = { it.id.toString() }, contentType = { "playlist" }) { list ->
                     PlaylistSearchResult(s, results, list)
@@ -72,7 +71,7 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
             return@BoxWithConstraints
         }
         LazyVerticalGrid(GridCells.Fixed(columns), state = if (album) results.albumScroll else results.artistScroll,
-            modifier = Modifier.fillMaxSize().testTag("search-results"), contentPadding = padding,
+            modifier = Modifier.fillMaxSize(), contentPadding = padding,
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when {
@@ -127,9 +126,9 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
     val cs = MaterialTheme.colorScheme
     val sleeve = Sleeve(artist.id, artist.coverUrl)
     val tile = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-        .testTag("search-artist-result-${artist.id}")
+
     if (!lead) {
-        ArtistTile(artist, Modifier.fillMaxWidth().testTag("search-artist-result-${artist.id}"), open = open)
+        ArtistTile(artist, Modifier.fillMaxWidth(), open = open)
         return
     }
     Row(tile.background(cs.primaryContainer).artClickable(sleeve, onClick = open).padding(16.dp),
@@ -140,8 +139,7 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
                 modifier = Modifier.background(cs.tertiary, RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
             Label(artist.name, MaterialTheme.typography.headlineSmall,
                 color = cs.onPrimaryContainer, maxLines = 2)
-            if (songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("matched-artist-songs"), color = cs.onPrimaryContainer, maxLines = 2)
+            if (songNames.isNotEmpty()) Label(songNames.joinToString("、") { "《$it》" }, MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer, maxLines = 2)
         }
     }
 }
@@ -158,7 +156,7 @@ internal fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: 
     Column(Modifier.fillMaxWidth().clip(shape).background(cs.surfaceContainer)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clip(shape).artClickable(list.sleeve, onClickLabel = "打开歌单", onClick = open)
-                .testTag("search-playlist-result-${list.id}").padding(8.dp),
+                .padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(list.sleeve, Modifier.size(64.dp), radius = 10.dp, listTint = true)
                 PlaylistCaption(list, Modifier.weight(1f))
@@ -169,7 +167,7 @@ internal fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: 
                 QuietIconButton(onClick = {
                     if (expanded) results.openSamples.remove(list.id) else results.openSamples.add(list.id)
                 }, modifier = Modifier.padding(end = 4.dp)
-                    .testTag("preview-playlist-${list.id}").semantics {
+                    .semantics {
                         contentDescription = label
                         stateDescription = if (expanded) "已展开" else "已收起"
                     }) {
@@ -204,7 +202,7 @@ private fun PlaylistSamples(s: PlayerState, results: CatalogSearch, list: Playli
             }
             else -> songs.forEachIndexed { index, track ->
                 CompactTrackRow(s, songs, index, "playlist/${list.id}",
-                    Modifier.clip(RoundedCornerShape(10.dp)).testTag("playlist-sample-${track.id}"))
+                    Modifier.clip(RoundedCornerShape(10.dp)))
             }
         }
     }

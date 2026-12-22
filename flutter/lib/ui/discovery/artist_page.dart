@@ -46,7 +46,7 @@ class _ArtistState extends State<ArtistPage> with RestoreSongLocation {
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
     final page = w.page;
     browser = w.entry!.remember(
-      () => ArtistBrowse(w.session, page.args['id'], switch (page.kind) {
+      () => ArtistBrowse(w.session, page.media.id, switch (page.kind) {
         'artist_albums' => ArtistSection.albums,
         'artist_songs' => ArtistSection.all,
         _ => ArtistSection.popular,
@@ -136,7 +136,7 @@ class _ArtistState extends State<ArtistPage> with RestoreSongLocation {
       }
       final artist = snap.data;
       if (artist == null) return const Busy();
-      final square = Prefs.of(context).get('squareArtist') != false;
+      final square = Prefs.of(context)[PreferenceFlag.squareArtist];
       return LayoutBuilder(
         builder: (context, box) {
           final scale = layoutTextScale(context);
@@ -146,7 +146,11 @@ class _ArtistState extends State<ArtistPage> with RestoreSongLocation {
               artist.cover ??
               artist.portrait;
           final gutter = PageInsets.gutter(context, box.maxWidth);
-          final source = PlaySource('artist', artist.title, {'id': browser.id});
+          final source = PlaySource(
+            'artist',
+            artist.title,
+            MediaRef(browser.id),
+          );
           return CoverTheme.photo(
             surface: true,
             url: url,
@@ -267,7 +271,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context), c = t.colorScheme;
     final w = Workspace.listening(context), p = w.player;
-    final id = source.args['id'] as int;
+    final id = source.id!;
     final saved = w.session.id != null;
     final resume = p.owns(source);
     final bio = artist.biography?.trim() ?? '';
@@ -661,7 +665,7 @@ class _SectionState extends State<_Section> {
     final songs = all ? browser.songs.items : widget.artist.songs;
     final w = Workspace.listening(context);
     final source = all
-        ? PlaySource('artist_songs', widget.artist.title, {'id': browser.id})
+        ? PlaySource('artist_songs', widget.artist.title, MediaRef(browser.id))
         : widget.source;
     final scale = layoutTextScale(context);
     return ListenableBuilder(

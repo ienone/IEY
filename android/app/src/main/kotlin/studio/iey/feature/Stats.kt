@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -62,7 +61,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
     val content = Modifier.fillMaxWidth().wrapContentWidth().widthIn(max = t.maxContent)
         .fillMaxWidth().padding(horizontal = t.gutter)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().topBarBackground(scrollColor(progress)).testTag("page-toolbar").then(content).heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().topBarBackground(scrollColor(progress)).then(content).heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             DetailBack(s)
             Label("听歌统计", androidx.compose.ui.text.lerp(MaterialTheme.typography.headlineLarge, MaterialTheme.typography.titleMedium, progress))
@@ -70,7 +69,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wide = minOf(maxWidth, t.maxContent) - t.gutter * 2 >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             if (guest && ranks.isEmpty()) {
-                LazyColumn(Modifier.fillMaxSize().testTag("stats-ranking"), state = scroll,
+                LazyColumn(Modifier.fillMaxSize(), state = scroll,
                     contentPadding = PaddingValues(bottom = inset + t.gutter)) {
                     item {
                         BoxWithConstraints(content) {
@@ -108,7 +107,7 @@ internal fun ListeningStatsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) 
                     if (periods) ConnectedButtonGroup(
                         listOf("最近 7 天", "全部时间"), if (lifetime) 1 else 0,
                         if (wide) Modifier.width(280.dp) else Modifier.fillMaxWidth(),
-                        tag = "rank-period",
+
                     ) { allTime = it == 1 }
                 })
         }
@@ -122,7 +121,7 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
     val songs = remember(ranks) { ranks.map { it.track } }
     val source = if (lifetime) "stats/all" else "stats/week"
     LocateSong(scroll, songs, 2)
-    LazyColumn(Modifier.fillMaxSize().testTag("stats-ranking"), state = scroll,
+    LazyColumn(Modifier.fillMaxSize(), state = scroll,
         contentPadding = PaddingValues(bottom = bottom), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item(key = "overview") { Column(content.padding(bottom = 6.dp)) { intro() } }
         stickyHeader(key = "period") {
@@ -141,8 +140,7 @@ private fun ListeningRankList(s: PlayerState, ranks: List<ListeningRank>, scroll
         itemsIndexed(ranks, key = { index, rank -> "$index/${rank.track.id}" }) { index, entry ->
             val shape = groupedRowShape(index == 0, index == ranks.lastIndex, 20.dp)
             CompactTrackRow(s, songs, index, source,
-                content.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
-                    .testTag("stats-rank-${entry.track.id}"), plays = entry.plays, titleLines = 1)
+                content.clip(shape).background(MaterialTheme.colorScheme.surfaceContainer), plays = entry.plays, titleLines = 1)
         }
     }
 }
@@ -206,7 +204,7 @@ internal fun ListeningWeek(s: PlayerState, compact: Boolean = false) {
                 if (day == null) {
                     val dates = if (earliestWeek == null) range else
                         "${start.month.ordinal + 1}/${start.day} – ${end.month.ordinal + 1}/${end.day}"
-                    Label(dates, MaterialTheme.typography.titleSmall, muted = true, modifier = Modifier.testTag("stats-week-range"))
+                    Label(dates, MaterialTheme.typography.titleSmall, muted = true)
                     if (earliestWeek != null) {
                         QuietIconButton(onClick = { weeksBack++ }, enabled = start > earliestWeek, modifier = Modifier.size(36.dp)
                             .semantics { contentDescription = "上一周" }) { Symbol(Glyph.Back, Modifier.size(18.dp)) }
@@ -231,13 +229,13 @@ internal fun ListeningWeek(s: PlayerState, compact: Boolean = false) {
                     secondsByDay.forEachIndexed { index, seconds ->
                         val chosen = index == selected
                         val height by animateDpAsState(
-                            barHeight * (seconds.toFloat() / peak), if (s.reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
+                            barHeight * (seconds.toFloat() / peak), if (s.settings.reduced) snap() else MaterialTheme.motionScheme.defaultSpatialSpec(),
                         )
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                             .background(if (chosen) cs.surfaceContainerHighest else androidx.compose.ui.graphics.Color.Transparent)
                             .selectable(chosen, enabled = index <= today, role = Role.RadioButton) { selected = if (chosen) null else index }
                             .semantics { contentDescription = "星期${days[index]}，${listeningDuration(seconds)}" }
-                            .testTag("stats-day-$index").padding(vertical = 6.dp),
+                            .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Column(Modifier.height(barHeight + 24.dp), verticalArrangement = Arrangement.Bottom,
                                 horizontalAlignment = Alignment.CenterHorizontally) {

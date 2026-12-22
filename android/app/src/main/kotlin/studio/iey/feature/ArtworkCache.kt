@@ -20,11 +20,11 @@ import okio.Path
 import okio.Path.Companion.toOkioPath
 
 internal enum class CacheLimit(val key: String, val title: String, val defaultBytes: Long, val rangeMB: IntRange) {
-    Disk("disk", "磁盘缓存", 256_000_000L, 16..8192),
-    Memory("memory", "内存缓存", 24L * 1024 * 1024, 4..256);
+    Disk("disk", "磁盘缓存", 256 * Megabyte, 16..8192),
+    Memory("memory", "内存缓存", 24 * Megabyte, 4..256);
 
-    fun bytes(input: String): Long? = input.toIntOrNull()?.takeIf { it in rangeMB }?.times(1_000_000L)
-    fun restored(value: Long): Long = value.takeIf { it in rangeMB.first * 1_000_000L..rangeMB.last * 1_000_000L } ?: defaultBytes
+    fun bytes(input: String): Long? = input.toIntOrNull()?.takeIf { it in rangeMB }?.times(Megabyte)
+    fun restored(value: Long): Long = value.takeIf { it in rangeMB.first * Megabyte..rangeMB.last * Megabyte } ?: defaultBytes
 }
 
 internal fun artworkCacheDirectory(context: PlatformContext): Path =

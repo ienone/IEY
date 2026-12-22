@@ -8,7 +8,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -120,10 +119,10 @@ internal fun ColumnScope.RoomSongPicker(s: PlayerState, session: TogetherSession
         if (picks.multiple) picks.toggle(it) else submit(listOf(it))
     }
     val reveal = remember { RowReveal() }
-    PaneStack(collection, event.transitionState.backEvent?.progress, s.reduced, Modifier.weight(1f).fillMaxWidth(), reveal,
+    PaneStack(collection, event.transitionState.backEvent?.progress, s.settings.reduced, Modifier.weight(1f).fillMaxWidth(), reveal,
         main = {
             Column(Modifier.fillMaxSize()) {
-                ConnectedButtonGroup(sources.map { it.label }, source.ordinal, tag = "room-source") {
+                ConnectedButtonGroup(sources.map { it.label }, source.ordinal) {
                     focus.clearFocus()
                     source = sources[it]
                 }
@@ -217,7 +216,7 @@ private fun ColumnScope.Collections(s: PlayerState, source: Source, albums: Cata
             contentPadding = PaddingValues(bottom = 12.dp)) {
             itemsIndexed(rows, key = { _, row -> row.sleeve.id.toString() }) { index, row ->
                 val bounds = remember { ListRowBounds() }
-                Surface({ reveal.capture(bounds.coordinates); open(row) }, bounds.modifier.fillMaxWidth().testTag("room-collection-${row.sleeve.id}"),
+                Surface({ reveal.capture(bounds.coordinates); open(row) }, bounds.modifier.fillMaxWidth(),
                     shape = groupedRowShape(index == 0, index == rows.lastIndex),
                     color = MaterialTheme.colorScheme.surfaceContainer) {
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -286,7 +285,7 @@ private fun ColumnScope.Tracks(items: List<TrackSummary>, page: CatalogPage<Trac
             val queued = song.id in picks.queued
             val selected = song.id in picks.selected
             val colors = MaterialTheme.colorScheme
-            Surface({ pick(song) }, Modifier.fillMaxWidth().testTag("room-song-${song.id}")
+            Surface({ pick(song) }, Modifier.fillMaxWidth()
                 .semantics { if (multiple) this.selected = selected },
                 enabled = !session.busy && !picks.loadingAll && !confirmed && !queued, shape = groupedRowShape(i == 0, i == songs.lastIndex),
                 color = if (selected) colors.secondaryContainer else colors.surfaceContainer) {

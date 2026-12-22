@@ -14,7 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -52,7 +51,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
         val wide = maxWidth >= 760.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val readingWidth = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
         Column {
-            Row(Modifier.fillMaxWidth().topBarBackground(scrollColor(progress)).testTag("page-toolbar").heightIn(min = 56.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Row(Modifier.fillMaxWidth().topBarBackground(scrollColor(progress)).heightIn(min = 56.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DetailBack(s)
                 Box(Modifier.weight(1f)) {
@@ -65,7 +64,7 @@ internal fun DailyRecommendationPage(s: PlayerState, t: IeyDensityTokens, inset:
                 if (archive != null) ArchiveDates(archive, s.date, day) { chosen = it?.toString() }
                 if (guest) LoginButton(s, "登录看每日推荐")
             }
-            LazyColumn(Modifier.fillMaxSize().testTag("recommendation-scroll"), state = state,
+            LazyColumn(Modifier.fillMaxSize(), state = state,
                 contentPadding = PaddingValues(bottom = inset + t.gutter)) {
                 item(key = "edition") {
                     RecommendationCover(s, tracks, date, title, source, readingWidth)
@@ -106,7 +105,7 @@ private fun ArchiveDates(archive: IeyRepository, today: LocalDate, selected: Loc
         }
     }
     Box {
-        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp).testTag("edition-archive")) {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 48.dp)) {
             Symbol(Glyph.History, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(if (selected == null) "往期推荐" else "选择日期")
@@ -117,8 +116,7 @@ private fun ArchiveDates(archive: IeyRepository, today: LocalDate, selected: Loc
             HorizontalDivider()
             dates?.forEach { day ->
                 ChoiceMenuItem(selected = selected == day,
-                    text = { Text("${day.month.ordinal + 1}月${day.day}日  周${"一二三四五六日"[day.dayOfWeek.ordinal]}") },
-                    modifier = Modifier.testTag("edition-date-$day"), onClick = { choose(day); open = false })
+                    text = { Text("${day.month.ordinal + 1}月${day.day}日  周${"一二三四五六日"[day.dayOfWeek.ordinal]}") }, onClick = { choose(day); open = false })
             }
             if (dates.isNullOrEmpty()) IeyMenuItem(
                 text = { Text(if (failed) "日期加载失败，重试" else if (dates == null) "正在加载日期" else "暂无往期推荐") },
@@ -139,7 +137,7 @@ private fun RecommendationCover(s: PlayerState, songs: List<TrackSummary>, day: 
     val actions: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             CollectionPlayback(s, songs, source, "推荐",
-                ready = songs.isNotEmpty(), tag = "edition-play")
+                ready = songs.isNotEmpty())
         }
     }
     Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,

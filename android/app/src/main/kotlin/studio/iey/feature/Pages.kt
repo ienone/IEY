@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
@@ -108,7 +107,6 @@ private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, 
             val scroll = rememberScrollState()
             Column(
                 Modifier.widthIn(max = t.maxContent).fillMaxWidth()
-                    .testTag("home-scroll")
                     .verticalScroll(scroll)
                     .padding(horizontal = t.gutter)
                     .padding(top = t.homeTopPadding, bottom = t.gutter + dockInset),
@@ -137,15 +135,14 @@ internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifi
         if (inlineTabs && s.stack.size > 1) DetailBack(s)
         Box(Modifier.weight(1f)) {
             if (searching) {
-                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth().testTag("search-pill"))
+                SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth())
             } else {
                 Surface(
                     onClick = s::openSearch,
                     modifier =
                         pillModifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("search-pill"),
+                            .height(48.dp),
                     shape = CircleShape,
                     color = cs.surfaceContainerHigh,
                 ) {
@@ -260,16 +257,15 @@ internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, sourc
     Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
         interactionSource = interactions,
         indication = artRipple(sleeve),
-        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier).testTag("song-cover-${sleeve.id}")
+        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
         .then(if (onClick == null && interactions != null) Modifier.hoverable(interactions) else Modifier),
         contentAlignment = Alignment.BottomEnd) {
         Artwork(sleeve, Modifier.matchParentSize(), shape = shape, listTint = true)
         if (showPreview) {
-            Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f))
-                .testTag("track-preview-${sleeve.id}"), contentAlignment = Alignment.Center) {
+            Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
                 Symbol(if (playing && s.ownsQueue(source)) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
             }
-        } else if (signal && current) TrackSignal(playing, s.reduced)
+        } else if (signal && current) TrackSignal(playing, s.settings.reduced)
     }
 }
 
@@ -298,7 +294,6 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
             .background(if (current) currentSongColor() else if (album) cs.surfaceContainer else Color.Transparent)
             .artCombinedClickable(sleeve, menu) { s.selectSong(index, tracks, source) }
             .semantics { selected = current }
-            .then(if (album) Modifier.testTag("album-track-${song.id}") else Modifier)
             .heightIn(min = if (album) 56.dp else 72.dp)
             .padding(start = if (compact) 10.dp else gap, end = if (compact) 4.dp else gap, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
@@ -306,7 +301,7 @@ internal fun DetailTrack(s: PlayerState, song: TrackSummary, index: Int, tracks:
                 val rank = Modifier.widthIn(min = if (album) 24.dp else 20.dp)
                 if (current && (!album || s.playing)) Box(rank, contentAlignment = Alignment.Center) {
                     if (album) Symbol(Glyph.Stats, Modifier.size(18.dp), playbackScheme.primary)
-                    else TrackSignal(s.playing, s.reduced)
+                    else TrackSignal(s.playing, s.settings.reduced)
                 } else Text((index + 1).toString(), rank, style = MaterialTheme.typography.labelLarge,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     color = if (current) playbackScheme.primary else cs.onSurfaceVariant)
@@ -405,7 +400,7 @@ internal fun TrackRow(
                 modifier =
                     Modifier.fillMaxWidth()
                         .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
-                        .testTag("track-row-${song.id}").semantics { selected = current }
+                        .semantics { selected = current }
                         .clip(shape)
                         .drawBehind {
                             drawRect(if (light == null) base else lerp(base, accent, light.value * if (current) .15f else .26f))

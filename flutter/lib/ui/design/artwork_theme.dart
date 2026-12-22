@@ -152,7 +152,7 @@ class _Palettes {
     final settings = (
       brightness: Theme.of(context).brightness,
       style: prefs?.paletteStyle ?? PaletteStyle.cmf,
-      contrast: prefs?.get('contrast') == true,
+      contrast: prefs?[PreferenceFlag.contrast] == true,
     );
     return ArtworkBuilder<_Colors?>(
       source: (source, settings, fallback, disk),
@@ -334,7 +334,7 @@ class ArtworkSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final surface = Theme.of(context).colorScheme.surface;
-    if (Prefs.of(context).get('ambient') == 0) {
+    if (Prefs.of(context).ambient == AmbientMode.off) {
       return ColoredBox(color: surface);
     }
     return _Palettes.themed(

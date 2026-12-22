@@ -11,13 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
-import kotlinx.coroutines.CancellationException
 
 internal val SongMenuWidth = 248.dp
 
@@ -28,9 +26,7 @@ internal fun rememberQualities(s: PlayerState, id: ULong): Set<Quality>? {
     if (id.isDeviceSong) return emptySet()
     var levels by remember(s, id, s.accountGeneration) { mutableStateOf(s.cachedQualities(id)) }
     LaunchedEffect(s, id, s.accountGeneration) {
-        if (levels == null) levels = try { s.loadQualities(id) }
-            catch (cancel: CancellationException) { throw cancel }
-            catch (_: Exception) { emptySet() }
+        if (levels == null) levels = optional { s.loadQualities(id) }.orEmpty()
     }
     return levels
 }
@@ -38,7 +34,7 @@ internal fun rememberQualities(s: PlayerState, id: ULong): Set<Quality>? {
 @Composable
 internal fun AudioMenu(s: PlayerState, song: TrackSummary, levels: Set<Quality>, back: () -> Unit) {
     val current = s.track?.id == song.id
-    Column(Modifier.fillMaxWidth().testTag("audio-info-panel")) {
+    Column(Modifier.fillMaxWidth()) {
         val stream = s.stream?.takeIf { current && it.songId == song.id }
         AudioHeader(if (current) "音质" else "首选音质", stream?.format, back)
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -105,9 +101,8 @@ private fun AudioHeader(title: String, format: StreamFormat?, back: () -> Unit) 
     }
 }
 
-internal fun formatSize(format: StreamFormat?) = format?.sizeBytes?.takeIf { it > 0 }?.let {
-    if (it >= 1_000_000) "${decimal(it, 1_000_000)} MB" else "${decimal(it, 1000)} kB"
-}
+internal fun formatSize(format: StreamFormat?) =
+    format?.sizeBytes?.takeIf { it > 0 }?.let { storageLabel(it.toULong()) }
 
 internal fun audioDetails(format: StreamFormat?): List<Pair<String, String>> {
     return buildList {
@@ -120,11 +115,6 @@ internal fun audioDetails(format: StreamFormat?): List<Pair<String, String>> {
 internal fun kilohertz(hz: Int): String {
     val fraction = (hz % 1000).toString().padStart(3, '0').trimEnd('0')
     return if (fraction.isEmpty()) "${hz / 1000} kHz" else "${hz / 1000}.$fraction kHz"
-}
-
-private fun decimal(value: Long, divisor: Int): String {
-    val tenths = (value + divisor / 20) / (divisor / 10)
-    return if (tenths % 10 == 0L) (tenths / 10).toString() else "${tenths / 10}.${tenths % 10}"
 }
 
 // Typical membership tiers are hints. Track licensing and temporary benefits vary.
@@ -159,12 +149,13 @@ private fun PlaybackQualities(s: PlayerState, available: Set<Quality>, current: 
     if (available.isEmpty()) {
         Label("暂未获取到可用音质", MaterialTheme.typography.bodySmall, muted = true,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        return
     }
     Column(Modifier.selectableGroup()) {
         Quality.entries.forEach { quality ->
             val selected = active == quality
             val busy = pending == quality
-            if (!selected && !busy && quality !in available) return@forEach
+            if (quality !in available && quality != actual && !busy) return@forEach
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
                 .background(if (selected) colors.secondaryContainer else Color.Transparent)
                 .selectable(selected, role = Role.RadioButton) {

@@ -380,7 +380,7 @@ class _SourceState extends State<_Sources> {
                   onPressed: () => w.go(
                     source.route,
                     source.title,
-                    source == _Source.stats ? {'week': true} : const {},
+                    source == _Source.stats ? const ListenPeriod(true) : null,
                   ),
                 ),
               ],

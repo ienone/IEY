@@ -21,7 +21,6 @@ impl serde::Serialize for WordTiming {
 pub struct LyricLine {
     #[serde(rename = "ms")]
     pub start_ms: u64,
-    #[serde(skip_serializing)]
     pub duration_ms: Option<u64>,
     pub text: String,
     pub words: Vec<WordTiming>,
@@ -31,6 +30,52 @@ pub struct LyricLine {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LyricDocument {
     pub lines: Vec<LyricLine>,
+}
+
+impl LyricDocument {
+    // Preserve the original timestamps for the room caption, including short
+    // silences. Only the first blank timestamp in a run can mark a pause.
+    // A trailing pause is open-ended until the decoder knows the track length.
+    fn from_lines(mut lines: Vec<LyricLine>) -> Self {
+        use icu_properties::{props::GeneralCategory, CodePointMapData};
+        let categories = CodePointMapData::<GeneralCategory>::new();
+        let visible = |text: &str| {
+            text.chars().any(|ch| {
+                !ch.is_whitespace()
+                    && !matches!(ch, '\u{2800}' | '\u{3164}')
+                    && categories.get(ch) != GeneralCategory::Format
+            })
+        };
+        lines.sort_by_key(|line| line.start_ms);
+        let mut pending: Option<usize> = None;
+        let mut last_text = None;
+        for i in 0..lines.len() {
+            let line = &mut lines[i];
+            if !visible(&line.text) {
+                line.text.clear();
+                line.words.clear();
+            }
+            line.translation = line.translation.take().filter(|text| visible(text));
+            line.romanization = line.romanization.take().filter(|text| visible(text));
+            let start = line.start_ms;
+            if line.text.is_empty() && line.translation.is_none() && line.romanization.is_none() {
+                line.duration_ms = Some(0);
+                if last_text != Some(start) && pending.is_none() {
+                    pending = Some(i);
+                }
+            } else {
+                if let Some(index) = pending.take() {
+                    let pause = &mut lines[index];
+                    pause.duration_ms = Some(start - pause.start_ms);
+                }
+                last_text = Some(start);
+            }
+        }
+        if let Some(index) = pending {
+            lines[index].duration_ms = None;
+        }
+        Self { lines }
+    }
 }
 
 fn number(s: &str) -> Result<u64> {
@@ -235,8 +280,7 @@ fn document(body: Value) -> Result<LyricDocument> {
             .filter(|r| r.trim() != line.text.trim())
             .cloned();
     }
-    lines.sort_by_key(|l| l.start_ms);
-    Ok(LyricDocument { lines })
+    Ok(LyricDocument::from_lines(lines))
 }
 impl IeyCore {
     pub async fn cloud_lyrics(&self, owner: u64, id: u64) -> Result<LyricDocument> {
@@ -244,10 +288,25 @@ impl IeyCore {
         let q = q
             .param("uid", &owner.to_string())
             .param("sid", &id.to_string());
-        document(self.response(epoch, self.client.cloud_lyric_get(&q).await)?)
+        // A cloud upload can have no private lyrics. Keep both public
+        // fallbacks bound to the session which requested the original song.
+        match self
+            .response(epoch, self.client.cloud_lyric_get(&q).await)
+            .and_then(document)
+        {
+            Ok(doc) if !doc.lines.is_empty() => Ok(doc),
+            Err(error @ (IeyError::StaleSession | IeyError::StateUnavailable)) => Err(error),
+            _ => {
+                let (_, query) = self.current(epoch)?.snapshot();
+                self.public_lyrics(id, epoch, query).await
+            }
+        }
     }
     pub async fn lyrics(&self, id: u64) -> Result<LyricDocument> {
-        let (epoch, q) = self.snapshot()?;
+        let (epoch, query) = self.snapshot()?;
+        self.public_lyrics(id, epoch, query).await
+    }
+    async fn public_lyrics(&self, id: u64, epoch: u64, q: Query) -> Result<LyricDocument> {
         let q = q.param("id", &id.to_string());
         match self
             .response(epoch, self.client.lyric_new(&q).await)
@@ -262,48 +321,5 @@ impl IeyCore {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn falls_back_to_plain_and_keeps_good_rows() {
-        let doc = document(json!({"yrc":{"lyric":"[1,2]bad"},
-            "lrc":{"lyric":"[offset:100]\n[00:01]a\nuntimed\n[00:02]b"},
-            "tlyric":{"lyric":"bad\n[00:00.900]first"}, "romalrc":{"lyric":null}}))
-        .unwrap();
-        assert_eq!(doc.lines.len(), 2);
-        assert_eq!(doc.lines[0].translation.as_deref(), Some("first"));
-        assert_eq!(doc.lines[1].start_ms, 1900);
-    }
-
-    #[test]
-    fn damaged_translation_does_not_discard_words() {
-        let doc = document(json!({"yrc":{"lyric":"[10,20](10,20,0)abc"},
-            "ytlrc":{"lyric":"bad"}}))
-        .unwrap();
-        assert_eq!(doc.lines[0].words[0].text, "abc");
-        assert!(document(json!({"lrc":{"lyric":"broken"}})).is_err());
-        assert!(document(json!({"nolyric": true})).unwrap().lines.is_empty());
-    }
-}
-
-pub fn local_lyrics(source: &str) -> LyricDocument {
-    let mut lines = readable_lrc(source).unwrap_or_default();
-    lines.retain(|line| line.start_ms <= i64::MAX as u64);
-    for line in &mut lines {
-        line.text = line.text.trim().to_owned();
-    }
-    lines.sort_by_key(|line| line.start_ms);
-    LyricDocument { lines }
-}
-#[test]
-fn local_offset_multiple_timestamps_and_colon_fraction() {
-    let doc = local_lyrics("[offset:100]\n[00:05:12][00:01.3] A\ninvalid\n[00:02]B");
-    assert_eq!(
-        doc.lines.iter().map(|l| l.start_ms).collect::<Vec<_>>(),
-        [1200, 1900, 5020]
-    );
-    assert_eq!(doc.lines[0].text, "A");
-}
+mod sidecar;
+pub use sidecar::local_lyrics;

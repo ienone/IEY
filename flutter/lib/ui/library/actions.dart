@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
-import '../../core/native.dart';
 import '../../core/player.dart' show PersonalRadio;
 import '../account/login.dart';
 import '../design/avatar.dart';
@@ -165,7 +164,7 @@ class _MenuState extends State<_Menu> {
   late final SongActions action = widget.actions;
   Track get song => action.song;
   late final artists = song.artists
-      .where((artist) => !w.page.isArtist || w.page.args['id'] != artist['id'])
+      .where((artist) => !w.page.isArtist || w.page.id != artist['id'])
       .toList();
   late final BuildContext source = widget.source;
   bool get current => song.id != null
@@ -303,7 +302,8 @@ class _MenuState extends State<_Menu> {
                         item(
                           ref['name'],
                           Glyph.profile,
-                          () => w.go('artist', ref['name'], {'id': ref['id']}),
+                          () =>
+                              w.go('artist', ref['name'], MediaRef(ref['id'])),
                           leading: FutureBuilder(
                             future: w.session.music.portrait(ref['id']),
                             builder: (_, snap) => AccountAvatar(
@@ -327,8 +327,8 @@ class _MenuState extends State<_Menu> {
     final s = w.session, p = w.player;
     final origin = action.origin;
     final lists = w.page.kind == 'playlist'
-        ? s.lists.where((el) => el['id'] == w.page.args['id']).firstOrNull ??
-              w.page.args['item'] as Json?
+        ? s.lists.where((el) => el['id'] == w.page.id).firstOrNull ??
+              w.page.media.item
         : null;
     final mine =
         origin == SongMenuOrigin.list &&
@@ -486,7 +486,11 @@ class _MenuState extends State<_Menu> {
           trailing: count(s.hearts(id)),
         ),
         item('收藏到歌单', Glyph.bookmark, add),
-        item('相似歌曲', Glyph.discover, () => w.go('similar', '相似歌曲', {'id': id})),
+        item(
+          '相似歌曲',
+          Glyph.discover,
+          () => w.go('similar', '相似歌曲', MediaRef(id)),
+        ),
         if (s.id != null && inDaily)
           item('日推减少此类推荐', Glyph.discard, () async {
             if (!await confirm(source, '减少此类推荐？', song.title) ||
@@ -504,7 +508,7 @@ class _MenuState extends State<_Menu> {
         item(
           '歌曲评论',
           Glyph.comment,
-          () => w.go('comments', song.title, {'id': id, 'song': song}),
+          () => w.go('comments', song.title, SongPanel(song)),
           trailing: count(comments),
         ),
         item('复制歌曲链接', Glyph.copy, () => copyLink(source, 'song', id)),
@@ -512,31 +516,37 @@ class _MenuState extends State<_Menu> {
       item(
         '歌曲详情',
         Glyph.info,
-        () => w.go('details', song.title, {'song': song}),
+        () => w.go('details', song.title, SongPanel(song)),
       ),
       if (artists.isNotEmpty)
         item('查看歌手', Glyph.profile, () {
           if (artists.length == 1) {
             final artist = artists.single;
-            finish(() => w.go('artist', artist['name'], {'id': artist['id']}));
+            finish(
+              () => w.go('artist', artist['name'], MediaRef(artist['id'])),
+            );
           } else {
             setState(() => page = _Page.artists);
           }
         }, close: false),
       if (song.albumId != null &&
-          (w.page.kind != 'album' || w.page.args['id'] != song.albumId))
+          (w.page.kind != 'album' || w.page.id != song.albumId))
         item(
           '查看专辑',
           Glyph.cover,
-          () => w.go('album', song.album, {
-            'id': song.albumId,
-            'item': {
-              'id': song.albumId,
-              'title': song.album,
-              'cover': song.cover,
-              'by': song.artist,
-            },
-          }),
+          () => w.go(
+            'album',
+            song.album,
+            MediaRef(
+              song.albumId!,
+              item: {
+                'id': song.albumId,
+                'title': song.album,
+                'cover': song.cover,
+                'by': song.artist,
+              },
+            ),
+          ),
         ),
       if (mine ||
           playback && room == null ||

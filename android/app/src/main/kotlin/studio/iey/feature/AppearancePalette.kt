@@ -15,30 +15,29 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PlayerSettings
 import studio.iey.theme.*
 
 @Composable
-internal fun AppearancePalette(s: PlayerState, bottom: androidx.compose.ui.unit.Dp) {
-    val source = s.basePalette
-    val system = LocalSystemColors.current.takeIf { s.systemColors }
-    val light = system?.light ?: ambientScheme(source, false, s.paletteStyle)
-    val dark = system?.scheme(true, s.highContrastDark) ?: ambientScheme(source, true, s.paletteStyle, s.highContrastDark)
+internal fun AppearancePalette(settings: PlayerSettings, sample: AmbientPalette?, bottom: androidx.compose.ui.unit.Dp) {
+    val source = settings.basePalette
+    val system = LocalSystemColors.current.takeIf { settings.systemColors }
+    val light = system?.light ?: ambientScheme(source, false, settings.paletteStyle)
+    val dark = system?.scheme(true, settings.highContrastDark) ?: ambientScheme(source, true, settings.paletteStyle, settings.highContrastDark)
     SettingsGroup("明暗模式") {
-        BoxWithConstraints(Modifier.fillMaxWidth().testTag("theme-mode-row").padding(12.dp),
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp),
             contentAlignment = Alignment.Center) {
             val shortLabel = maxWidth < 220.dp * LocalDensity.current.fontScale
             Row(Modifier.widthIn(max = 476.dp).fillMaxWidth().selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
                 for (mode in listOf(ThemeMode.Light, ThemeMode.Dark, ThemeMode.System)) {
-                    val selected = mode == s.themeMode
+                    val selected = mode == settings.themeMode
                     val cs = MaterialTheme.colorScheme
                     val shape = RoundedCornerShape(16.dp)
                     Column(Modifier.weight(1f).clip(shape)
-                        .selectable(selected, role = Role.RadioButton) { s.themeMode = mode }.padding(3.dp),
+                        .selectable(selected, role = Role.RadioButton) { settings.themeMode = mode }.padding(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Canvas(Modifier.fillMaxWidth().aspectRatio(1.75f).clip(shape)
                             .border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant, shape)) {
@@ -62,22 +61,22 @@ internal fun AppearancePalette(s: PlayerState, bottom: androidx.compose.ui.unit.
             }
         }
         RowDivider()
-        Row(Modifier.fillMaxWidth().toggleable(s.highContrastDark, role = Role.Switch) { s.highContrastDark = it }
+        Row(Modifier.fillMaxWidth().toggleable(settings.highContrastDark, role = Role.Switch) { settings.highContrastDark = it }
             .padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text("高对比度深色主题", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            Switch(s.highContrastDark, onCheckedChange = null)
+            Switch(settings.highContrastDark, onCheckedChange = null)
         }
     }
     if (LocalSystemColors.current != null) SegmentedSettings("主题色") {
-        toggle("使用系统主题色", s.systemColors) { s.systemColors = it }
+        toggle("使用系统主题色", settings.systemColors) { settings.systemColors = it }
     }
     if (system == null) SettingsGroup("调色板") {
         var picking by remember { mutableStateOf(false) }
-        BaseSwatches(s, picking) { picking = it }
-        if (picking) CustomColorPicker(s, bottom) { picking = false }
+        BaseSwatches(settings, picking) { picking = it }
+        if (picking) CustomColorPicker(settings, bottom) { picking = false }
         RowDivider()
-        StyleChoices(s)
+        StyleChoices(settings, sample ?: source)
     }
 }
 
@@ -113,7 +112,7 @@ private fun DrawScope.drawPlayer(cs: ColorScheme) {
 }
 
 @Composable
-private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> Unit) {
+private fun BaseSwatches(settings: PlayerSettings, picking: Boolean, expand: (Boolean) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).selectableGroup()) {
         val columns = when {
             maxWidth >= 528.dp -> 11
@@ -130,27 +129,27 @@ private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> 
                             .onFocusChanged { focused = it.isFocused }
                             .then(if (focused) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
                         if (choice == null) {
-                            Box(cellModifier.testTag("custom-color")
-                                .semantics { contentDescription = "自定义颜色"; selected = s.usingCustom }
+                            Box(cellModifier
+                                .semantics { contentDescription = "自定义颜色"; selected = settings.usingCustom }
                                 .clickable(role = Role.Button) { expand(!picking) },
                                 contentAlignment = Alignment.Center) {
-                                val rgb = s.customRgb
+                                val rgb = settings.customRgb
                                 val bg = if (rgb == null) MaterialTheme.colorScheme.surfaceContainerHighest else Color(rgb or 0xff000000.toInt())
                                 Box(Modifier.size(40.dp).background(bg, CircleShape)
-                                    .border(if (s.usingCustom) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                                    .border(if (settings.usingCustom) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                                     contentAlignment = Alignment.Center) {
                                     Symbol(Glyph.Palette, color = if (bg.luminance() > .35f) Color.Black else Color.White)
                                 }
                             }
                             continue
                         }
-                        val selected = !s.usingCustom && choice == s.appPalette
-                        val colors = paletteScheme(choice.palette, s.dark)
+                        val selected = !settings.usingCustom && choice == settings.appPalette
+                        val colors = paletteScheme(choice.palette, settings.dark)
                         Box(cellModifier
-                            .testTag("base-palette-${choice.name}").semantics { contentDescription = choice.label }
+                            .semantics { contentDescription = choice.label }
                             .selectable(selected, role = Role.RadioButton) {
                                 expand(false)
-                                s.appPalette = choice
+                                settings.appPalette = choice
                             },
                             contentAlignment = Alignment.Center) {
                             Box(Modifier.size(40.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
@@ -175,9 +174,8 @@ private fun BaseSwatches(s: PlayerState, picking: Boolean, expand: (Boolean) -> 
 }
 
 @Composable
-private fun StyleChoices(s: PlayerState) {
+private fun StyleChoices(settings: PlayerSettings, source: AmbientPalette) {
     val cs = MaterialTheme.colorScheme
-    val source = s.sampledPalette ?: s.basePalette
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val inline = maxWidth >= 508.dp * scale
@@ -189,13 +187,12 @@ private fun StyleChoices(s: PlayerState) {
                 for (row in PaletteStyle.entries.chunked(columns)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (style in row) {
-                            val active = s.paletteStyle == style
-                            val colors = ambientScheme(source, s.dark, style, s.highContrastDark)
+                            val active = settings.paletteStyle == style
+                            val colors = ambientScheme(source, settings.dark, style, settings.highContrastDark)
                             val shape = RoundedCornerShape(14.dp)
                             val item = Modifier.width(cell).heightIn(min = 48.dp).clip(shape)
                                 .then(if (active) Modifier.background(cs.secondaryContainer).border(1.dp, cs.primary, shape) else Modifier)
-                                .testTag("palette-style-${style.name}")
-                                .selectable(active, role = Role.RadioButton) { s.paletteStyle = style }
+                                .selectable(active, role = Role.RadioButton) { settings.paletteStyle = style }
                             val content: @Composable () -> Unit = {
                                 Row(Modifier.size(32.dp, 18.dp).clip(CircleShape)) {
                                     for (color in listOf(colors.primary, colors.secondary, colors.tertiary)) {

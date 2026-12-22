@@ -10,23 +10,17 @@ internal val ULong.isDeviceSong get() = this in DeviceIdBase until (DeviceIdBase
 data class DeviceTags(val title: String, val artist: String, val album: String, val duration: Long,
     val artwork: ByteArray? = null)
 
-interface DeviceMusic {
-    suspend fun add(locations: List<String>, read: (String) -> DeviceTags): Int
-    val songs: List<TrackSummary>
-    suspend fun remove(id: ULong)
-    fun location(id: ULong): String?
-    suspend fun lyrics(id: ULong): LyricDocument
-}
-
 // A restored queue, lyrics and an import can all request the same index at once.
-class DeviceMusicSource(private val load: suspend () -> DeviceMusic) {
+class DeviceMusicSource internal constructor(private val load: suspend () -> FileMusicLibrary) {
     private val lock = Mutex()
-    internal var library by mutableStateOf<DeviceMusic?>(null)
+    internal var library by mutableStateOf<FileMusicLibrary?>(null)
         private set
 
-    internal suspend fun open(): DeviceMusic = library ?: lock.withLock {
+    internal suspend fun open(): FileMusicLibrary = library ?: lock.withLock {
         library ?: load().also { library = it }
     }
 }
 
 internal val LocalImportMusic = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+internal val LocalImportLyrics = staticCompositionLocalOf<((ULong) -> Unit)?> { null }

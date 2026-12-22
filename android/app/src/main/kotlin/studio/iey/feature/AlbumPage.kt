@@ -1,5 +1,6 @@
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,13 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
-import kotlin.time.Instant
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toLocalDateTime
 import studio.iey.data.*
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.PageVisit
@@ -46,13 +43,13 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
         val source = "album/$id"
         val gutter = t.gutter
         val sampled = release?.let { s.trackPalette(Sleeve(it.id, it.coverUrl)) }
-        val colors = collectionColors(sampled, s.dark)
+        val colors = collectionColors(sampled, s.settings.dark)
         SurfaceTheme(colors) {
             val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
             LocateSong(scroll, tracks, 2)
             CollectionFrame(s, t, scroll, release?.let { Sleeve(it.id, it.coverUrl) }, release?.name.orEmpty(),
                 release?.artists.orEmpty().joinToString(" / ")) {
-                LazyColumn(Modifier.fillMaxSize().testTag("album-scroll"), state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
+                LazyColumn(Modifier.fillMaxSize(), state = scroll, horizontalAlignment = Alignment.CenterHorizontally,
                     contentPadding = PaddingValues(bottom = gutter + inset)) {
                     item(key = "sleeve") {
                         if (release != null) AlbumHeader(s, t, release, detail, source, colors)
@@ -84,7 +81,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
     val data = detail?.tracks.orEmpty()
     val credits = detail?.artistRefs.orEmpty()
     val date = remember(release.publishedMs) { release.publishedMs?.let {
-        val d = Instant.fromEpochMilliseconds(it).toLocalDateTime(TimeZone.of("Asia/Shanghai")).date
+        val d = releaseDate(it)
         "${d.year}年${d.month.ordinal + 1}月${d.day}日"
     } }
     val count = detail?.tracks?.size ?: release.trackCount
@@ -97,13 +94,13 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
             val side = if (narrow) (maxWidth * .31f).coerceAtMost(136.dp)
                 else (maxWidth * .27f).coerceIn(136.dp, 164.dp)
             val art: @Composable () -> Unit = {
-                Artwork(sleeve, LocalDock.current.origin(sharedArt("album-art/${release.id}").size(side).testTag("album-cover")), radius = 18.dp,
+                Artwork(sleeve, LocalDock.current.origin(sharedArt("album-art/${release.id}").size(side)), radius = 18.dp,
                     decodePixels = 640, previewUrl = s.albumPreview?.takeIf { it.id == release.id }?.coverUrl,
                     onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val details: @Composable () -> Unit = {
                 Column {
-                    Text(release.name, Modifier.testTag("album-title"), color = colors.onSurface,
+                    Text(release.name, color = colors.onSurface,
                         style = (if (narrow) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall)
                             .copy(fontWeight = FontWeight.Bold))
                     if (release.artists.isNotEmpty()) {
@@ -123,15 +120,14 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                         }
                     }
                     if (date != null) Text(date, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
-                    if (info.isNotEmpty()) Text(info, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.testTag("album-metadata"))
+                    if (info.isNotEmpty()) Text(info, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             val actions: @Composable (Dp) -> Unit = { width ->
                 if (data.isNotEmpty()) CollectionPlayback(s, data, source, "专辑",
                     available = width - 56.dp)
                 SaveCatalogButton(s, SavedMedia.Albums, release)
-                MusicLinkButton(s, MusicLinkKind.Album, release.id, release.name, colors.onSurface)
+                MusicLinkButton(s, MusicLinkKind.ALBUM, release.id, release.name, colors.onSurface)
             }
             CollectionHero(t, colors, art, actions, details)
     }

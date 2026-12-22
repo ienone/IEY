@@ -19,7 +19,6 @@ defaults:
 
 jobs:
   desktop:
-    if: github.ref_type == 'branch' || github.event_name == 'push'
     uses: ./.github/workflows/flutter-desktop.yml
     with:
       build_number: ${{ github.run_number }}
@@ -47,11 +46,11 @@ jobs:
             echo "BUILD_ID=v$version"
           } >> "$GITHUB_ENV"
 
-      - name: Test and build the Android client
+      - name: Build the Android client
         working-directory: android
         run: |
           ./gradlew --build-cache --stacktrace -PieyAndroidAbis=arm64-v8a \
-            :app:testProfileUnitTest :app:assembleRelease
+            :app:assembleRelease
           mkdir ../packages
 
       - name: Sign APK

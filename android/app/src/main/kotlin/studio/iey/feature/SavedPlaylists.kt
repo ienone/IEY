@@ -13,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.*
@@ -60,8 +59,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                     val count = if (kind == null) lists.size else counts[kind] ?: 0
                     FilterChip(selected = category == kind, onClick = { category = kind },
                         label = { Text("$name  $count") }, shape = RoundedCornerShape(50),
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.secondaryContainer),
-                        modifier = Modifier.testTag("playlist-kind-" + (kind?.name ?: "all")))
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = colors.secondaryContainer))
                 }
             }
         }
@@ -69,7 +67,7 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
             Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (editing) {
-                    ListFilter(inputFilter, Modifier.weight(1f).testTag("playlist-filter"),
+                    ListFilter(inputFilter, Modifier.weight(1f),
                         "查找歌单或创建者", "结束查找") { editing = false }
                 } else {
                     DetailBack(s)
@@ -110,12 +108,12 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                 val gap = PlaylistGap
                 val columns = if (short) 1 else ((this@BoxWithConstraints.maxWidth + gap) / (minimum + gap)).toInt().coerceAtLeast(1)
                 key(category, needle, order) {
-                    LazyColumn(Modifier.fillMaxSize().testTag("saved-playlist-grid"),
+                    LazyColumn(Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(if (short) 4.dp else 16.dp),
                         contentPadding = PaddingValues(top = 4.dp, bottom = inset + t.gutter)) {
                         items(results.gridRows(columns), key = { it.first().id.toString() }) { row ->
                             TileRow(row, columns, gap) { _, item, cell ->
-                                PlaylistTile(item, s, cell.testTag("saved-playlist-${item.id}"), short)
+                                PlaylistTile(item, s, cell, short)
                             }
                         }
                     }

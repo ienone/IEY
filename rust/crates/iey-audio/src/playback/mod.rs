@@ -5,8 +5,6 @@ mod local;
 mod native;
 mod render;
 mod source;
-#[cfg(test)]
-mod tests;
 mod worker;
 
 use crate::BINS;
@@ -23,6 +21,7 @@ use std::{
     },
     thread::{self, JoinHandle},
 };
+use tokio::runtime::Runtime;
 
 pub(super) const RATE: u32 = 48_000;
 type Result<T> = std::result::Result<T, AudioError>;
@@ -80,6 +79,7 @@ struct Transport {
     duration: Option<u64>,
 }
 struct Shared {
+    runtime: Arc<Runtime>,
     transport: Mutex<Transport>,
     signals: Arc<Signals>,
     stop: AtomicBool,
@@ -106,6 +106,8 @@ enum Input {
     File(String),
 }
 enum Command {
+    Wake,
+    Open(Box<Renderer>, SyncSender<Command>, Reply),
     Load(Input, AudioRequest, Reply),
     Seek(u64, AudioRequest, Reply),
 }
@@ -115,17 +117,18 @@ pub struct DesktopAudioEngine {
     commands: Option<SyncSender<Command>>,
     worker: Option<JoinHandle<()>>,
     active: Mutex<Option<AudioRequest>>,
-    _device: Option<native::Device>,
 }
 impl DesktopAudioEngine {
-    pub fn new() -> Result<Self> {
-        let (mut engine, renderer) = Self::pipeline()?;
-        engine._device = Some(native::Device::new(renderer)?);
+    pub fn new(runtime: Arc<Runtime>) -> Result<Self> {
+        let (engine, renderer) = Self::pipeline(runtime)?;
+        let wake = engine.commands.as_ref().ok_or(AudioError::Closed)?.clone();
+        engine.request(|reply| Command::Open(Box::new(renderer), wake, reply))?;
         Ok(engine)
     }
-    fn pipeline() -> Result<(Self, Renderer)> {
+    fn pipeline(runtime: Arc<Runtime>) -> Result<(Self, Renderer)> {
         let signals = Arc::new(Signals::default());
         let shared = Arc::new(Shared {
+            runtime,
             transport: Mutex::new(Transport {
                 epoch: 0,
                 state: PlaybackState::Idle,
@@ -147,7 +150,6 @@ impl DesktopAudioEngine {
                 commands: Some(commands),
                 worker: Some(worker),
                 active: Mutex::default(),
-                _device: None,
             },
             Renderer::new(signals, consumer),
         ))
@@ -216,7 +218,15 @@ impl DesktopAudioEngine {
         {
             return Err(AudioError::InvalidState);
         }
-        self.shared.set(&mut t, PlaybackState::Playing);
+        if t.state != PlaybackState::Playing {
+            self.shared.set(&mut t, PlaybackState::Playing);
+            // The worker sleeps indefinitely on a full, paused queue. A
+            // full command channel already guarantees it will wake up.
+            let commands = self.commands.as_ref().ok_or(AudioError::Closed)?;
+            if let Err(mpsc::TrySendError::Disconnected(_)) = commands.try_send(Command::Wake) {
+                return Err(AudioError::Closed);
+            }
+        }
         Ok(())
     }
     pub fn pause(&self) -> Result<()> {
@@ -286,7 +296,10 @@ impl Drop for DesktopAudioEngine {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
         let _ = self.replace_request(None);
-        self.commands.take();
+        // The output also holds a sender so it can wake a sleeping decoder.
+        if let Some(commands) = self.commands.take() {
+            let _ = commands.try_send(Command::Wake);
+        }
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }

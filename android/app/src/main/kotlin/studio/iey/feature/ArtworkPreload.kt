@@ -1,10 +1,10 @@
 package studio.iey.feature
 
+import coil3.request.allowHardware
 import androidx.compose.runtime.*
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.LocalPlatformContext
-import coil3.compose.asPainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import studio.iey.theme.BackgroundStyle
@@ -50,7 +50,7 @@ internal fun profileImage(context: PlatformContext, url: String, background: Boo
     ImageRequest.Builder(context).data(url).scale(Scale.FILL).apply {
         if (background) {
             size(1024, 640)
-            enablePaletteSampling()
+            allowHardware(false)
         } else {
             size(256, 256)
             extras[NetEaseCoverThumbnail.enabled] = true
@@ -83,10 +83,10 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
     val next = s.adjacent(1)
     val previous = if (s.expansionTarget > .5f) s.adjacent(-1) else null
     val current = s.track?.coverUrl
-    val dark = s.dark
-    val style = s.paletteStyle
-    val contrast = s.highContrastDark
-    val sample = s.style != BackgroundStyle.PureTheme && s.expansionTarget > .5f
+    val dark = s.settings.dark
+    val style = s.settings.paletteStyle
+    val contrast = s.settings.highContrastDark
+    val sample = s.settings.style != BackgroundStyle.PureTheme && s.expansionTarget > .5f
     LaunchedEffect(next, previous, current, playerPixels, loader, sample, dark, style, contrast) {
         delay(if (sample) 150 else 450)
         for (song in listOfNotNull(next, previous).distinctBy { it.coverUrl }) {
@@ -96,13 +96,12 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
                 .scale(Scale.FILL).apply {
                     extras[NetEaseCoverThumbnail.enabled] = true
                     coverSize(playerPixels)
-                    enablePaletteSampling()
                 }.build()
             val result = loader.execute(request) as? SuccessResult ?: continue
             previews.record(url, result)
             if (sample) {
                 val sleeve = song.sleeve
-                val seed = s.trackPalette(sleeve) ?: palettes.sample(sleeve) { result.image.asPainter(context) } ?: continue
+                val seed = s.trackPalette(sleeve) ?: palettes.sample(sleeve, result.image) ?: continue
                 withContext(Dispatchers.Default) { prepareScheme(seed, dark, style, contrast) }
                 s.cacheTrackPalette(sleeve, seed)
             }

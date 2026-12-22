@@ -1,10 +1,12 @@
-import 'package:flutter/foundation.dart' show mapEquals, ChangeNotifier;
+import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter/widgets.dart' show PageStorageBucket, VoidCallback;
 
 import '../../core/catalog.dart';
 import '../../core/catalog_search.dart';
-import '../../core/native.dart';
+import '../../core/location.dart';
 import '../../core/timeline.dart';
+
+export '../../core/location.dart';
 
 typedef ListeningReturn = ({
   bool expanded,
@@ -15,8 +17,7 @@ typedef ListeningReturn = ({
 typedef SongLocation = ({Track song, int at, String filter});
 
 class Destination {
-  const Destination(this.kind, this.title, [this.args = const {}])
-    : locate = null;
+  const Destination(this.kind, this.title, [this.args]) : locate = null;
   Destination.source(PlaySource source, Track song, int index)
     : kind = source.kind,
       title = source.title,
@@ -24,18 +25,21 @@ class Destination {
       locate = (song: song, at: index, filter: source.filter);
   final SongLocation? locate;
   final String kind, title;
-  final Json args;
+  final Location? args;
+  MediaRef get media => args as MediaRef;
+  int? get id => switch (args) {
+    MediaRef(:final id) => id,
+    SongPanel(:final song) => song.id,
+    _ => null,
+  };
+  SearchFilter? get search => args as SearchFilter?;
+  MusicSource? get source => args is MusicSource ? args as MusicSource : null;
 
   bool get isArtist =>
       const {'artist', 'artist_songs', 'artist_albums'}.contains(kind);
 
-  bool sameRoute(Destination other) {
-    if (kind != other.kind) return false;
-    if (const {'artist', 'album', 'playlist', 'listener'}.contains(kind)) {
-      return args['id'] == other.args['id'];
-    }
-    return mapEquals(args, other.args);
-  }
+  bool sameRoute(Destination other) =>
+      kind == other.kind && args?.key == other.args?.key;
 }
 
 /// Like PageVisit.kt, a visit survives while present in a tab or desktop history.
@@ -56,17 +60,17 @@ class PageVisit {
   void _relocate(Destination target) {
     _page = target;
     locate = target.locate;
-    if (target.kind == 'search') _search?.select(target.args['kind'] ?? 'all');
+    if (target.kind == 'search') _search?.select(target.search?.facet ?? 'all');
   }
 
   bool matches(Destination target) {
     if (target.locate != null) {
       // These pages can change section without changing their original route.
       if (page.kind == 'search' && target.kind == 'search') {
-        return (_search?.query ?? page.args['query']) == target.args['query'];
+        return (_search?.query ?? page.search?.query) == target.search?.query;
       }
       if (page.isArtist && target.isArtist) {
-        return page.args['id'] == target.args['id'];
+        return page.id == target.id;
       }
       if (page.kind == 'record' && target.kind == 'record') return true;
       const editions = {'daily', 'past', 'dates'};

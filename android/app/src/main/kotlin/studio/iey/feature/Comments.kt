@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.paneTitle
@@ -64,7 +63,7 @@ internal fun SongCommentReader(song: TrackSummary, s: PlayerState, thread: SongC
     val modifier = Modifier.fillMaxSize()
     LaunchedEffect(thread?.id) { focus.requestFocus() }
     val colors = MaterialTheme.colorScheme
-    Surface(modifier.testTag("comments-panel").semantics { paneTitle = "歌曲评论" }
+    Surface(modifier.semantics { paneTitle = "歌曲评论" }
         .onPreviewKeyEvent {
             if (it.key != Key.Escape) false else {
                 if (it.type == KeyEventType.KeyDown) dismiss()
@@ -72,7 +71,7 @@ internal fun SongCommentReader(song: TrackSummary, s: PlayerState, thread: SongC
             }
         }.focusRequester(focus).focusable(), shape = androidx.compose.ui.graphics.RectangleShape, color = colors.surfaceContainer) {
         Column(Modifier.padding(horizontal = if (compact) 18.dp else 20.dp)) {
-            Row(Modifier.fillMaxWidth().testTag("comments-header").padding(top = 16.dp, bottom = 12.dp),
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     Artwork(song.sleeve, Modifier.fillMaxSize(), radius = 10.dp,
@@ -89,7 +88,7 @@ internal fun SongCommentReader(song: TrackSummary, s: PlayerState, thread: SongC
                 }
                 if (compact) Action(Glyph.Close, "关闭", s::closePane, tone = ActionTone.Ghost, size = 48.dp)
             }
-            CommentsContent(song.id, s, main, mainScroll, latest, { actions?.collapse(); latest = it }, thread, drag, s.reduced) {
+            CommentsContent(song.id, s, main, mainScroll, latest, { actions?.collapse(); latest = it }, thread, drag, s.settings.reduced) {
                 actions?.collapse()
                 select(it)
             }
@@ -187,7 +186,7 @@ private fun CommentList(s: PlayerState, feed: CommentFeed, scroll: LazyListState
     parent: SongComment? = null, reveal: RowReveal? = null, open: ((SongComment) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val actions = LocalCommentActions.current
-    ContentList(state = scroll, kind = ListContent.Comments, modifier = Modifier.fillMaxSize().background(colors.surfaceContainer).testTag(if (parent == null) "comments-list" else "replies-list")) {
+    ContentList(state = scroll, kind = ListContent.Comments, modifier = Modifier.fillMaxSize().background(colors.surfaceContainer)) {
         if (parent == null && actions?.editor?.let { it.target == null } == true) {
             item(key = "new-comment") { InlineCommentEditor(null) }
         }
@@ -254,7 +253,7 @@ private fun CommentAvatar(s: PlayerState, comment: SongComment) {
 @Composable
 private fun CommentRow(s: PlayerState, comment: SongComment, open: ((SongComment) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().testTag("comment-row").padding(top = 14.dp),
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CommentAvatar(s, comment)
         Column(Modifier.weight(1f)) {
@@ -266,7 +265,7 @@ private fun CommentRow(s: PlayerState, comment: SongComment, open: ((SongComment
             if (actions != null || comment.likes > 0 || open != null && comment.replyCount > 0) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (open != null && comment.replyCount > 0) {
-                        TextButton(onClick = { open(comment) }, modifier = Modifier.testTag("open-replies-${comment.id}"),
+                        TextButton(onClick = { open(comment) },
                             contentPadding = PaddingValues(horizontal = 8.dp), colors = ButtonDefaults.textButtonColors(contentColor = colors.secondary)) {
                             Text("${comment.replyCount.grouped()} 条回复", style = MaterialTheme.typography.labelMedium)
                         }
@@ -295,7 +294,7 @@ private fun CommentButtons(actions: CommentActions?, comment: SongComment, allow
             }
         }
         if (actions.editor?.target?.id != comment.id) ControlHint("回复") {
-            QuietIconButton({ actions.compose(comment) }, enabled = enabled, modifier = Modifier.testTag("reply-${comment.id}")) {
+            QuietIconButton({ actions.compose(comment) }, enabled = enabled) {
                 Icon(Glyph.Reply.vector(false), "回复", Modifier.size(22.dp))
             }
         }
@@ -337,7 +336,7 @@ private fun CommentByline(comment: SongComment) {
 @Composable
 private fun CommentText(comment: SongComment) {
     SelectionContainer {
-        CommentBody(comment.content, Modifier.testTag("comment-content-${comment.id}"), style = MaterialTheme.typography.bodyMedium.copy(
+        CommentBody(comment.content, Modifier, style = MaterialTheme.typography.bodyMedium.copy(
             fontSize = 15.sp, lineHeight = 23.sp, fontWeight = FontWeight.Normal
         ))
     }

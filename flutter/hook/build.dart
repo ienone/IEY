@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 
-// Let Flutter embed and sign the Rust library with the app, including tests.
+// Let Flutter embed and sign the Rust library with the app.
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
   final target = input.config.code;

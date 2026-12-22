@@ -76,7 +76,7 @@ class _DeckState extends State<PageDeck> with SingleTickerProviderStateMixin {
 
   void matchArt(PageVisit before, PageVisit after) {
     final page = widget.motion == PageMotion.back ? before.page : after.page;
-    final id = page.args['id'];
+    final id = page.id;
     final songs = page.kind == 'new';
     if (!songs &&
         !(id is int && (page.kind == 'playlist' || page.kind == 'album'))) {

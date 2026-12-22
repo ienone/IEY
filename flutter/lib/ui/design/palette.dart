@@ -44,7 +44,7 @@ extension ThemePreferences on Preferences {
 
   // A custom RGB can equal a preset's first seed without including the
   // preset's companion color. Keep the choice separate as in AppearanceSettings.kt.
-  AppPalette? get appPalette => get('useCustom') == true
+  AppPalette? get appPalette => this[PreferenceFlag.useCustom]
       ? null
       : AppPalette.values.where((p) => p.seed == themeSeed).firstOrNull;
   PaletteStyle get paletteStyle =>

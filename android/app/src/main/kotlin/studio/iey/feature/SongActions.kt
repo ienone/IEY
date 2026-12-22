@@ -2,6 +2,7 @@
 
 package studio.iey.feature
 
+import studio.iey.bindings.MusicLinkKind
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.Dp
@@ -32,7 +33,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -273,7 +273,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
     content: @Composable (open: SongMenuTrigger) -> Unit) {
     val scope = rememberCoroutineScope()
     var removing by remember(song.id) { mutableStateOf(false) }
-    val library = if (song.id.isDeviceSong) s.deviceMusic?.library else null
+    val library = if (song.id.isDeviceSong) s.deviceMusic.library else null
     if (removing && library != null) AlertDialog(
         onDismissRequest = { removing = false },
         title = { Text("从本地音乐移除？") },
@@ -331,7 +331,7 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         key(ref.id) {
                             val portrait by produceState<String?>(null, s, ref.id) { value = s.artistPortrait(ref.id) }
                             IeyMenuItem(text = { Text(ref.name) }, leadingIcon = {
-                                AccountAvatar(portrait, Modifier.size(32.dp).testTag("song-artist-avatar-${ref.id}"), 18.dp)
+                                AccountAvatar(portrait, Modifier.size(32.dp), 18.dp)
                             }, onClick = { close(); s.open("artist/${ref.id}") })
                         }
                     }
@@ -400,9 +400,9 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         }
                         MenuAction("歌曲评论", Glyph.Comment, count = rememberCommentCount(s, song.id)) { close(); s.commentsTrack = song }
                         LocalMusicLinks.current?.let { share ->
-                            MenuAction(share.label(MusicLinkKind.Song), share.icon) {
+                            MenuAction(share.label(MusicLinkKind.SONG), share.icon) {
                                 close()
-                                share.perform(s, MusicLinkKind.Song, song.id, song.name)
+                                share.perform(s, MusicLinkKind.SONG, song.id, song.name)
                             }
                         }
                     }
@@ -418,14 +418,14 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
             }
             if (sheet) {
                 ActionSheet(close, back = navigateUp) {
-                    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp).testTag("song-actions")) {
-                        SongMenuPages(target, s.reduced, content = entries)
+                    Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                        SongMenuPages(target, s.settings.reduced, content = entries)
                     }
                 }
             } else {
                 Box(Modifier.align(Alignment.BottomEnd).offset(x = (-24).dp).size(1.dp)) {
-                    SongMenuPopup(true, close, navigateUp, target, s.reduced,
-                        Modifier.testTag("song-actions"), radius = 18.dp, content = entries)
+                    SongMenuPopup(true, close, navigateUp, target, s.settings.reduced,
+                        Modifier, radius = 18.dp, content = entries)
                 }
             }
         }

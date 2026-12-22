@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import studio.iey.theme.playbackScheme
 import studio.iey.theme.selectionSurface
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.semantics.Role
 import studio.iey.navigation.PlayerState
@@ -25,7 +24,6 @@ private class ArtworkSampling(val player: PlayerState) {
     fun matches(sleeve: Sleeve) = requested?.let { it.id == sleeve.id && it.sampleKey == sleeve.sampleKey } == true
 }
 
-internal val LocalListSampler = staticCompositionLocalOf<((coil3.Image) -> Painter?)?> { null }
 
 @Composable
 internal fun listPlayer() = LocalArtworkSampling.current?.player

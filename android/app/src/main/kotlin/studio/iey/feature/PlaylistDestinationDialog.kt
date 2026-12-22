@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -37,7 +36,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
     val visible = remember(query, destinations) { destinations.filter { it.name.contains(query.trim(), ignoreCase = true) } }
     val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().heightIn(max = window.height * if (compact) .85f else .9f)
-            .padding(horizontal = 18.dp).testTag("playlist-destination").semantics { paneTitle = "收藏到歌单" }) {
+            .padding(horizontal = 18.dp).semantics { paneTitle = "收藏到歌单" }) {
             Row(Modifier.fillMaxWidth().padding(top = if (compact) 0.dp else 18.dp, bottom = 18.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Artwork(target.song.sleeve, Modifier.size(60.dp), radius = 10.dp)

@@ -57,11 +57,23 @@ impl Signals {
         self.clock_epoch.store(epoch, SeqCst);
         self.sequence.fetch_add(1, SeqCst);
     }
+    fn clear_waveform(&self) {
+        if self.wave_epoch.load(Relaxed) != 0 {
+            self.sequence.fetch_add(1, SeqCst);
+            self.wave_epoch.store(0, SeqCst);
+            self.sequence.fetch_add(1, SeqCst);
+        }
+    }
+
     pub fn waveform(&self) -> Option<[u8; BINS]> {
         self.requested.store(true, Relaxed);
         let mut frame = [0; BINS];
         loop {
             let before = self.sequence.load(SeqCst);
+            if before & 1 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
             let epoch = self.wave_epoch.load(SeqCst);
             for (chunk, word) in frame
                 .as_chunks_mut::<8>()
@@ -71,7 +83,7 @@ impl Signals {
             {
                 *chunk = word.load(SeqCst).to_le_bytes();
             }
-            if before & 1 == 0 && self.sequence.load(SeqCst) == before {
+            if self.sequence.load(SeqCst) == before {
                 return if epoch != 0 && epoch == self.gate.load(SeqCst) >> 1 {
                     Some(frame)
                 } else {
@@ -83,9 +95,13 @@ impl Signals {
     pub fn position(&self, epoch: u64, fallback: u64) -> u64 {
         loop {
             let before = self.sequence.load(SeqCst);
+            if before & 1 != 0 {
+                std::hint::spin_loop();
+                continue;
+            }
             let generation = self.clock_epoch.load(SeqCst);
             let frame = self.clock_frame.load(SeqCst);
-            if before & 1 == 0 && self.sequence.load(SeqCst) == before {
+            if self.sequence.load(SeqCst) == before {
                 return if generation == epoch { frame } else { fallback };
             }
         }
@@ -119,8 +135,8 @@ impl Renderer {
         let epoch = gate >> 1;
         let requested = self.signals.requested.swap(false, Relaxed);
         let capture = self.spectrum.begin(epoch, requested, output.len());
-        if !capture && self.signals.wave_epoch.load(Relaxed) != 0 {
-            self.signals.wave_epoch.store(0, SeqCst);
+        if !capture {
+            self.signals.clear_waveform();
         }
         if self.current.as_ref().is_some_and(|p| p.epoch < epoch) {
             self.current = None;

@@ -310,7 +310,7 @@ class _ProfileState extends State<UserProfilePage> {
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
     visit = w.entry!.remember(_ProfileVisit.new);
     session = w.session;
-    user = w.page.args['id'];
+    user = w.page.media.id;
     load();
   }
 
@@ -349,7 +349,7 @@ class _ProfileState extends State<UserProfilePage> {
         cover != null && cover.isNotEmpty && cover != failedBackground;
     final ink = photo ? Colors.white : c.onSecondaryContainer;
     final name = facts?.name ?? w.page.title;
-    final avatar = facts?.avatar ?? w.page.args['avatar'];
+    final avatar = facts?.avatar ?? w.page.media.avatar;
     final lists = visit.lists;
     bool created(Json item) =>
         item['owner'] == user || item['favorites'] == true;
@@ -369,7 +369,7 @@ class _ProfileState extends State<UserProfilePage> {
                 FilledButton.tonalIcon(
                   onPressed: () => session.id == null
                       ? login(context, session)
-                      : w.go('inbox', name, {'peer': user, 'avatar': avatar}),
+                      : w.go('inbox', name, MediaRef(user, avatar: avatar)),
                   icon: const Icon(Glyph.comment, size: 18),
                   label: const Text('私信'),
                 ),
@@ -469,10 +469,11 @@ class _ProfileState extends State<UserProfilePage> {
                       ),
                       title: item['title'],
                       subtitle: '${item['size'] ?? 0} 首',
-                      onTap: () => w.go('playlist', item['title'], {
-                        'id': item['id'],
-                        'item': item,
-                      }),
+                      onTap: () => w.go(
+                        'playlist',
+                        item['title'],
+                        MediaRef(item['id'], item: item),
+                      ),
                     );
                   },
                 ),

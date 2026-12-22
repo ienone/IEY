@@ -399,10 +399,11 @@ class _DashboardState extends State<Dashboard> {
                           artwork: true,
                           artworkUrl: list['cover'],
                           focusNode: node,
-                          onTap: () => w.go('playlist', list['title'], {
-                            'id': list['id'],
-                            'item': list,
-                          }),
+                          onTap: () => w.go(
+                            'playlist',
+                            list['title'],
+                            MediaRef(list['id'], item: list),
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(8),
                             child: Row(

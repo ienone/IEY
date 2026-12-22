@@ -40,62 +40,83 @@ impl RoomSession {
     pub fn new() -> std::sync::Arc<Self> {
         Default::default()
     }
-    pub fn attach(&self, owner: Option<u64>, room: Option<String>) -> bool {
-        self.0.lock().unwrap().attach(owner, room)
+    pub fn attach(
+        &self,
+        owner: Option<u64>,
+        room: Option<String>,
+    ) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.attach(owner, room))
     }
-    pub fn begin(&self) -> u64 {
-        self.0.lock().unwrap().begin()
+    pub fn begin(&self) -> Result<u64, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.begin())
     }
-    pub fn finish(&self) {
-        self.0.lock().unwrap().finish()
+    pub fn finish(&self) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.finish();
+        Ok(())
     }
-    pub fn ticket(&self) -> u64 {
-        self.0.lock().unwrap().ticket()
+    pub fn ticket(&self) -> Result<u64, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.ticket())
     }
-    pub fn pending(&self) -> u32 {
-        self.0.lock().unwrap().pending()
+    pub fn pending(&self) -> Result<u32, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.pending())
     }
-    pub fn applicable(&self, ticket: u64) -> bool {
-        self.0.lock().unwrap().applicable(ticket)
+    pub fn applicable(&self, ticket: u64) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.applicable(ticket))
     }
-    pub fn sequence(&self, now: u64) -> u64 {
-        self.0.lock().unwrap().sequence(now)
+    pub fn sequence(&self, now: u64) -> Result<u64, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.sequence(now))
     }
-    pub fn outgoing(&self, song: u64, order: Vec<u64>, now: u64) -> Outgoing {
-        self.0.lock().unwrap().outgoing(song, order, now)
+    pub fn outgoing(
+        &self,
+        song: u64,
+        order: Vec<u64>,
+        now: u64,
+    ) -> Result<Outgoing, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.outgoing(song, order, now))
     }
-    pub fn publish(&self, ids: Vec<u64>) {
-        self.0.lock().unwrap().publish(ids)
+    pub fn publish(&self, ids: Vec<u64>) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.publish(ids);
+        Ok(())
     }
-    pub fn order(&self) -> Vec<u64> {
-        self.0.lock().unwrap().order()
+    pub fn order(&self) -> Result<Vec<u64>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.order())
     }
-    pub fn poll(&self, ticket: u64, ids: Vec<u64>, sender: u64, sequence: u64) -> Option<PollPlan> {
-        self.0.lock().unwrap().poll(ticket, ids, sender, sequence)
+    pub fn poll(
+        &self,
+        ticket: u64,
+        ids: Vec<u64>,
+        sender: u64,
+        sequence: u64,
+    ) -> Result<Option<PollPlan>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.poll(ticket, ids, sender, sequence))
     }
-    pub fn acknowledge(&self, ticket: u64, sequence: u64) {
-        self.0.lock().unwrap().acknowledge(ticket, sequence)
+    pub fn acknowledge(&self, ticket: u64, sequence: u64) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.acknowledge(ticket, sequence);
+        Ok(())
     }
-    pub fn ended(&self, entry: String, solo_preview: bool) {
-        self.0.lock().unwrap().ended(entry, solo_preview)
+    pub fn ended(&self, entry: String, solo_preview: bool) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.ended(entry, solo_preview);
+        Ok(())
     }
-    pub fn awaiting(&self) -> bool {
-        self.0.lock().unwrap().awaiting()
+    pub fn awaiting(&self) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.awaiting())
     }
-    pub fn pause(&self, value: bool) {
-        self.0.lock().unwrap().pause(value)
+    pub fn pause(&self, value: bool) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.pause(value);
+        Ok(())
     }
-    pub fn paused(&self) -> bool {
-        self.0.lock().unwrap().paused()
+    pub fn paused(&self) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.paused())
     }
-    pub fn aligned(&self) {
-        self.0.lock().unwrap().aligned()
+    pub fn aligned(&self) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.aligned();
+        Ok(())
     }
-    pub fn confirm_preview(&self, entry: String) -> bool {
-        self.0.lock().unwrap().confirm_preview(entry)
+    pub fn confirm_preview(&self, entry: String) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.confirm_preview(entry))
     }
-    pub fn sample(&self, data: MultiSample) -> Option<MultiPlan> {
-        self.0.lock().unwrap().sample(data)
+    pub fn sample(&self, data: MultiSample) -> Result<Option<MultiPlan>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.sample(data))
     }
 }
 
@@ -135,13 +156,15 @@ struct ChatPage {
 
 #[uniffi::export]
 impl RoomSession {
-    pub fn reset_chat(&self) {
-        self.0.lock().unwrap().reset_chat()
+    pub fn reset_chat(&self) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.reset_chat();
+        Ok(())
     }
-    pub fn revoke_message(&self, id: String) {
-        self.0.lock().unwrap().revoke_message(id)
+    pub fn revoke_message(&self, id: String) -> Result<(), crate::BridgeError> {
+        crate::state(&self.0)?.revoke_message(id);
+        Ok(())
     }
-    pub fn merge_messages(&self, page: ChatPage) -> ChatUpdate {
-        self.0.lock().unwrap().merge_messages(page)
+    pub fn merge_messages(&self, page: ChatPage) -> Result<ChatUpdate, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.merge_messages(page))
     }
 }

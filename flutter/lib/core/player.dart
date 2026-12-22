@@ -601,7 +601,7 @@ class Player extends ChangeNotifier {
     }
     try {
       final rows = await radio.next(
-        mode: station!.args['mode'] ?? 'default',
+        mode: station!.radioMode,
         current: track!.id,
         played: before,
         fallback: fallback,

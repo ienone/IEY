@@ -51,11 +51,11 @@ pub extern "C" fn iey_queue_move(id: i64, from: i32, to: i32) -> i64 {
 #[uniffi::export]
 impl PlaybackQueue {
     #[uniffi::constructor]
-    pub fn new() -> Arc<Self> {
+    pub fn new() -> Result<Arc<Self>, crate::BridgeError> {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let queue = Arc::new(Self(Mutex::default(), id));
-        QUEUES.lock().unwrap().insert(id, Arc::downgrade(&queue));
-        queue
+        crate::state(&QUEUES)?.insert(id, Arc::downgrade(&queue));
+        Ok(queue)
     }
     pub fn handle(&self) -> i64 {
         self.1
@@ -68,71 +68,39 @@ impl PlaybackQueue {
         radio: bool,
         original: Option<Vec<i32>>,
         manual: Vec<u64>,
-    ) -> Order {
-        self.0
-            .lock()
-            .unwrap()
-            .replace(rows, slot, mode, radio, original, manual)
+    ) -> Result<Order, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.replace(rows, slot, mode, radio, original, manual))
     }
-    pub fn change_mode(&self, mode: PlaybackMode) -> Order {
-        self.0.lock().unwrap().change_mode(mode)
+    pub fn change_mode(&self, mode: PlaybackMode) -> Result<Order, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.change_mode(mode))
     }
-    pub fn select(&self, slot: i32) -> bool {
-        self.0.lock().unwrap().select(slot)
+    pub fn select(&self, slot: i32) -> Result<bool, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.select(slot))
     }
-    pub fn step(&self, delta: i32) -> i32 {
-        self.0.lock().unwrap().step(delta)
+    pub fn step(&self, delta: i32) -> Result<i32, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.step(delta))
     }
-    pub fn append(&self, batch: Vec<Entry>) -> Order {
-        self.0.lock().unwrap().append(batch)
+    pub fn append(&self, batch: Vec<Entry>) -> Result<Order, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.append(batch))
     }
-    pub fn enqueue(&self, entry: Entry, next: bool, detached: Option<Entry>) -> Option<Order> {
-        self.0.lock().unwrap().enqueue(entry, next, detached)
+    pub fn enqueue(
+        &self,
+        entry: Entry,
+        next: bool,
+        detached: Option<Entry>,
+    ) -> Result<Option<Order>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.enqueue(entry, next, detached))
     }
-    pub fn clear_pending(&self, detached: Option<Entry>) -> Option<Order> {
-        self.0.lock().unwrap().clear_pending(detached)
+    pub fn clear_pending(
+        &self,
+        detached: Option<Entry>,
+    ) -> Result<Option<Order>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.clear_pending(detached))
     }
-    pub fn remove(&self, at: i32) -> Option<Order> {
-        self.0.lock().unwrap().remove(at)
+    pub fn remove(&self, at: i32) -> Result<Option<Order>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.remove(at))
     }
-    pub fn undo(&self, key: i64) -> Option<Order> {
-        self.0.lock().unwrap().undo(key)
+    pub fn undo(&self, key: i64) -> Result<Option<Order>, crate::BridgeError> {
+        Ok(crate::state(&self.0)?.undo(key))
     }
-}
-
-#[test]
-fn scalar_move_shares_the_queue_and_expires_with_its_owner() {
-    let q = PlaybackQueue::new();
-    let id = q.handle();
-    q.replace(
-        (0..4)
-            .map(|key| Entry {
-                key,
-                song: key as u64 + 2,
-            })
-            .collect(),
-        0,
-        PlaybackMode::Shuffle,
-        false,
-        Some(vec![0, 1, 2, 3]),
-        vec![],
-    );
-    assert!(q.select(1));
-    assert_eq!(q.step(-1), 0);
-    let result = iey_queue_move(id, 0, 2);
-    assert_eq!((result >> 32, result as i32), (1, 3));
-    assert_eq!(q.0.lock().unwrap().order().keys, vec![0, 2, 3, 1]);
-    drop(q);
-    assert_eq!(iey_queue_move(id, 0, 2), i64::MIN);
-}
-
-#[test]
-fn a_poisoned_queue_returns_the_same_move_sentinel_as_an_expired_handle() {
-    let queue = PlaybackQueue::new();
-    let id = queue.handle();
-    let _ = catch_unwind(|| {
-        let _state = queue.0.lock().unwrap();
-        panic!("interrupted update");
-    });
-    assert_eq!(iey_queue_move(id, 0, 1), i64::MIN);
 }

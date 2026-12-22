@@ -27,7 +27,6 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
@@ -51,12 +50,12 @@ internal fun RoomChip(
     val origin = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val presses = remember { MutableInteractionSource() }
     // The hit target stays 48 dp tall. Start the reveal at the smaller painted surface.
-    Box(modifier.height(48.dp).testTag("room-entry")
+    Box(modifier.height(48.dp)
         .clickable(interactionSource = presses, indication = null, onClickLabel = "打开一起听") {
             session.open()
             if (phone && session.visible) s.roomOrigin = origin.value
         }, contentAlignment = Alignment.Center) {
-        Row(Modifier.height(36.dp).testTag("room-pill")
+        Row(Modifier.height(36.dp)
             .then(if (phone) Modifier.onGloballyPositioned { origin.value = it.boundsInRoot() } else Modifier)
             .clip(RoundedCornerShape(50)).background(colors.secondaryContainer).indication(presses, ripple())
             .padding(start = if (indicator == null) 13.dp else 0.dp, end = if (bottomEntry) 9.dp else 13.dp),
@@ -121,7 +120,7 @@ internal fun RoomContent(s: PlayerState) {
         top = if (LocalPaneDocked.current) WideContentEdge else 0.dp,
         bottom = if (phone) 0.dp else WideContentEdge,
     )
-    Box(Modifier.fillMaxWidth().testTag("room")) {
+    Box(Modifier.fillMaxWidth()) {
         if (room == null) {
             Column(Modifier.fillMaxWidth().padding(inset)) {
                 if (phone) RoomTitle("一起听", close = s::closePane)
@@ -135,7 +134,7 @@ internal fun RoomContent(s: PlayerState) {
                     }
                 } else RoomLobby(session, phone)
             }
-        } else PaneStack(page, event.transitionState.backEvent?.progress, s.reduced, Modifier.fillMaxSize(), main = {
+        } else PaneStack(page, event.transitionState.backEvent?.progress, s.settings.reduced, Modifier.fillMaxSize(), main = {
             holder.SaveableStateProvider("main") {
                 Column(Modifier.fillMaxSize().padding(inset)) {
                     RoomHeader(s, session, phone, { page = RoomPage.Members }, { leave = true }) { page = RoomPage.Add }
@@ -196,7 +195,7 @@ private fun RoomHeader(s: PlayerState, session: TogetherSession, phone: Boolean,
         val tight = maxWidth < 330.dp || LocalDensity.current.fontScale > 1.2f
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(if (tight) 10.dp else 22.dp))
-                .clickable(onClickLabel = "在线成员", onClick = members).testTag("room-members")
+                .clickable(onClickLabel = "在线成员", onClick = members)
                 .padding(start = if (tight) 4.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (!tight) {
@@ -254,7 +253,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val chat = if (session.unread == 0) "聊天" else "聊天 ${session.unread}"
                     val next = if (session.waiting.isEmpty()) "队列" else "队列 ${session.waiting.size}"
-                    ConnectedButtonGroup(listOf(chat, next, "动态"), tab.ordinal, Modifier.weight(1f), "room-tab") {
+                    ConnectedButtonGroup(listOf(chat, next, "动态"), tab.ordinal, Modifier.weight(1f)) {
                         select(RoomTab.entries[it])
                     }
                     Action(Glyph.Add, "点歌", pick, ActionTone.Primary, size = 48.dp)
@@ -337,8 +336,7 @@ private fun RoomLobby(session: TogetherSession, phone: Boolean) {
     val ready = !session.busy
     val online = session.currentSongId != null
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-        .padding(top = if (LocalPaneDocked.current) 0.dp else 4.dp, bottom = if (phone) 14.dp else 0.dp)
-        .testTag("room-lobby"),
+        .padding(top = if (LocalPaneDocked.current) 0.dp else 4.dp, bottom = if (phone) 14.dp else 0.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             LobbyAction(Glyph.Groups, "创建多人房间", first = true, enabled = ready && online,
@@ -409,7 +407,7 @@ private fun JoinRoom(session: TogetherSession) {
     var focused by remember { mutableStateOf(false) }
     val invalidLink = "没有识别到网易云一起听邀请链接"
     BasicTextField(input, Modifier.fillMaxWidth()
-        .onFocusChanged { focused = it.isFocused }.testTag("room-invite")
+        .onFocusChanged { focused = it.isFocused }
         .semantics { if (invalid) error(invalidLink) },
         lineLimits = TextFieldLineLimits.SingleLine,
         inputTransformation = InputTransformation { if (length > 4096) replace(4096, length, "") },

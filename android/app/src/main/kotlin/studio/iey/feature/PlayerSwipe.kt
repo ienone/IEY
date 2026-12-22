@@ -56,7 +56,7 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
         returning?.cancel()
         axis = null
         song = 0f
-        if (immediate || s.reduced) page = target.toFloat()
+        if (immediate || s.settings.reduced) page = target.toFloat()
         else settle(Orientation.Horizontal, target.toFloat(), 0f)
     }
 
@@ -65,7 +65,7 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
         axis = direction
         returning = scope.launch {
             val initial = if (direction == Orientation.Vertical) song else page
-            if (!s.reduced && target != initial) {
+            if (!s.settings.reduced && target != initial) {
                 animate(initial, target, speed.coerceIn(-5f, 5f),
                     spring(dampingRatio = 1f, stiffness = 490f, visibilityThreshold = .001f)) { value, _ ->
                     if (direction == Orientation.Vertical) song = value.coerceIn(-1f, 1f)

@@ -34,27 +34,15 @@ const roots = [
 ];
 
 class Home extends StatefulWidget {
-  const Home({
-    super.key,
-    required this.catalog,
-    required this.prefs,
-    required this.restore,
-    required this.resume,
-    this.authenticate = account,
-  });
-  final SessionRequest authenticate;
+  const Home({super.key, required this.catalog, required this.prefs});
   final Preferences prefs;
   final Catalog catalog;
-  final bool restore, resume;
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
-  late final session = Session(
-    request: widget.catalog.request,
-    authenticate: widget.authenticate,
-  );
+  late final session = Session(request: widget.catalog.request);
   late final playback = PlaybackSession(session, widget.prefs);
   Player get player => playback.player;
   late final pair = PairSession(player, session);
@@ -105,11 +93,7 @@ class _HomeState extends State<Home> {
   }
 
   Destination get page => navigation.entry.page;
-  late final local = LocalLibrary(
-    widget.catalog,
-    widget.prefs.platform,
-    persistent: widget.prefs.persistent,
-  );
+  late final local = LocalLibrary(widget.catalog, widget.prefs.platform);
   late final files = LocalMusicActions(
     local,
     player,
@@ -127,45 +111,39 @@ class _HomeState extends State<Home> {
     guest: session.id == null,
     onRollover: () => setState(() {}),
   );
-  AppLifecycleListener? lifecycle;
+  late final AppLifecycleListener lifecycle;
 
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(editingChanged);
-    final localReady = widget.resume
-        ? files.restore(context)
-        : Future<void>.value();
+    final localReady = files.restore(context);
     player.addListener(trackChanged);
     session.addListener(sessionChanged);
     multi.addListener(roomChanged);
-    if (widget.restore) {
-      lifecycle = AppLifecycleListener(
-        onExitRequested: () async {
-          await playback.flush();
-          return AppExitResponse.exit;
-        },
-        onResume: calendar.resume,
-        onShow: () {
-          panels.windowVisible(true);
-          calendar.resume();
-        },
-        onHide: () {
-          panels.windowVisible(false);
-          calendar.pause();
-          unawaited(playback.flush());
-        },
-      );
-      calendar.resume();
-      if (widget.resume) {
-        playback.attach(
-          localReady: localReady,
-          openSearch: openSearch,
-          openSettings: settings,
-        );
-      }
-      session.restore();
-    }
+    lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        await playback.flush();
+        return AppExitResponse.exit;
+      },
+      onResume: calendar.resume,
+      onShow: () {
+        panels.windowVisible(true);
+        calendar.resume();
+      },
+      onHide: () {
+        panels.windowVisible(false);
+        calendar.pause();
+        unawaited(playback.flush());
+      },
+    );
+    calendar.resume();
+    playback.attach(
+      localReady: localReady,
+      openSearch: openSearch,
+      openSettings: settings,
+    );
+    session.restore();
   }
 
   Track? _activeTrack;
@@ -221,7 +199,7 @@ class _HomeState extends State<Home> {
     if (page.kind == 'mine' &&
         target.kind == 'listener' &&
         session.id != null &&
-        target.args['id'] == session.id) {
+        target.id == session.id) {
       if (overlay) closeDock();
       if (expanded) expand(false);
       return;
@@ -235,11 +213,13 @@ class _HomeState extends State<Home> {
       return;
     }
     if (target.kind == 'room') {
-      together(target.args['invitation']);
+      together((target.args as RoomInvitation?)?.link);
       return;
     }
     if (target.kind == 'details' || target.kind == 'comments') {
-      setState(() => panels.show(target.kind, song: target.args['song']));
+      setState(
+        () => panels.show(target.kind, song: (target.args as SongPanel?)?.song),
+      );
       return;
     }
     final listening = (expanded || overlay) && target.locate == null
@@ -286,7 +266,7 @@ class _HomeState extends State<Home> {
   void dispose() {
     panels.dispose();
     navigation.dispose();
-    lifecycle?.dispose();
+    lifecycle.dispose();
     calendar.pause();
     multi.removeListener(roomChanged);
     multi.dispose();
@@ -317,7 +297,7 @@ class _HomeState extends State<Home> {
   bool expanded = false;
   bool get canPin => MediaQuery.sizeOf(context).width >= 1120;
   bool get pinned =>
-      dock != null && canPin && widget.prefs.get('pinPanel') == true;
+      dock != null && canPin && widget.prefs[PreferenceFlag.pinPanel];
   bool get overlay => dock != null && !pinned;
 
   void expand(bool value) {

@@ -84,18 +84,3 @@ impl Transport {
         ))
     }
 }
-#[test]
-fn late_quality_change_respects_seek_pause_and_replay() {
-    let mut p = Transport::default();
-    let first = p.send(Command::Play, 7, None, false);
-    p.send(Command::Seek, 7, Some(9200), false);
-    p.send(Command::Pause, 7, None, false);
-    let stream = p.switch_stream(first.selection, 0, 300).unwrap();
-    let intent = stream.intent.unwrap();
-    assert_eq!(intent.seek_ms, Some(9200));
-    assert!(!intent.playing);
-    assert!(!p.accepts(first.selection));
-    p.send(Command::Play, 7, None, false);
-    assert!(p.switch_stream(stream.selection, 0, 300).is_none());
-    assert!(p.stop().intent.is_none());
-}

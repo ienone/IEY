@@ -4,6 +4,7 @@ import 'account.dart';
 import 'browse.dart';
 import 'cached_request.dart';
 import 'catalog.dart';
+import 'location.dart';
 import 'native.dart';
 
 const searchFacets = {
@@ -16,9 +17,9 @@ const searchFacets = {
 };
 
 class SearchVisit extends ChangeNotifier {
-  SearchVisit(Catalog catalog, Json args)
-    : facet = args['kind'] ?? 'all',
-      results = CatalogSearch(catalog, args['query'] ?? '');
+  SearchVisit(Catalog catalog, SearchFilter? args)
+    : facet = args?.facet ?? 'all',
+      results = CatalogSearch(catalog, args?.query ?? '');
   String facet;
   CatalogSearch results;
   String get query => results.query;

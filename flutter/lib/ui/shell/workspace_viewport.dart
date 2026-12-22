@@ -34,7 +34,7 @@ class WorkspaceViewport extends StatelessWidget {
     final workspace = Workspace.of(context);
     final prefs = Prefs.of(context);
     final player = workspace.player;
-    final flow = prefs.get('ambient') == 2;
+    final flow = prefs.ambient == AmbientMode.app;
     final colors = Theme.of(context).colorScheme;
     final reserve = player.track != null
         ? NowPlaying.dockHeight(context) + 24

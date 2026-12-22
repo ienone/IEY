@@ -20,7 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
-import studio.iey.navigation.PlayerState
+import studio.iey.navigation.PlayerSettings
 import studio.iey.theme.PlayerTool
 
 private val PlayerTool.glyph get() = when (this) {
@@ -44,16 +44,16 @@ private val PlayerTool.caption get() = when (this) {
 }
 
 @Composable
-internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
+internal fun PlayerToolEditor(settings: PlayerSettings, close: () -> Unit) {
     val defaults = PlayerTool.defaults
-    var draft by remember(s) { mutableStateOf(s.playerTools) }
-    var minimal by remember(s) { mutableStateOf(!s.showPlayerTools) }
+    var draft by remember(settings) { mutableStateOf(settings.playerTools) }
+    var minimal by remember(settings) { mutableStateOf(!settings.showPlayerTools) }
     val (shown, hidden) = (draft + PlayerTool.entries).distinct()
         .partition { it in draft }
     val cs = MaterialTheme.colorScheme
     DetailOptions("编辑快捷按钮", "确认", close, confirm = {
-        s.playerTools = draft
-        s.showPlayerTools = !minimal
+        settings.playerTools = draft
+        settings.showPlayerTools = !minimal
         close()
     }) {
         ListItem(modifier = Modifier.toggleable(minimal, role = Role.Switch) { minimal = it },
@@ -151,7 +151,7 @@ internal fun PlayerToolEditor(s: PlayerState, close: () -> Unit) {
                                 IntOffset((cell * (slot % columns)).roundToPx(), (heading + height * (slot / columns)).roundToPx())
                             }
                             val position by animateIntOffsetAsState(goal, MaterialTheme.motionScheme.fastSpatialSpec())
-                            ToolTile(item, pinned, Modifier.offset { if (s.reduced) goal else position }
+                            ToolTile(item, pinned, Modifier.offset { if (settings.reduced) goal else position }
                                 .size(cell, height).graphicsLayer { alpha = if (active == item) .25f else 1f }
                                 .semantics {
                                     contentDescription = label

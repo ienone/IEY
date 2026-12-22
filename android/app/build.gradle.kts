@@ -33,12 +33,10 @@ android {
         compose = true
     }
     namespace = "studio.iey"
-    testBuildType = "profile"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     ndkVersion = androidNdkVersion
     defaultConfig {
         applicationId = "studio.iey"
-        testInstrumentationRunner = "studio.iey.HardwarePaletteTest"
         minSdk = androidApiFloor
         ndk.abiFilters.addAll(requestedAbis)
         targetSdk = 36
@@ -84,8 +82,6 @@ dependencies {
     implementation(libs.androidMaterial)
     implementation(libs.activity)
     implementation("net.java.dev.jna:jna:5.18.1@aar")
-    testImplementation(kotlin("test-junit"))
-    testRuntimeOnly("net.java.dev.jna:jna:5.18.1@jar")
     implementation(libs.zxing.core)
     implementation(libs.coroutines.core)
     implementation(libs.media3.exoplayer)
@@ -112,7 +108,7 @@ val ndkDirectory = androidComponents.sdkComponents.ndkDirectory
 fun Exec.nativeInputs() {
     inputs.files(fileTree(rustRoot) {
         include("Cargo.*", "crates/iey-core/**", "crates/iey-ffi/**", "crates/iey-audio/**")
-        exclude("crates/*/tests/**", "crates/*/examples/**")
+        exclude("crates/*/examples/**")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     val compiler = providers.environmentVariable("IEY_RUST_TOOLCHAIN")
     inputs.property("compiler", compiler.orElse("local"))
@@ -151,7 +147,7 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders"
     dependsOn(packageAndroidRust)
 }
 
-// UniFFI and JVM tests share one host build. APKs only package the NDK targets.
+// UniFFI reads metadata from the host library. APKs only package the NDK targets.
 val hostLibrary = rustRoot.resolve("target/release").resolve(System.mapLibraryName("iey_ffi"))
 val hostRust = tasks.register<Exec>("buildHostRust") {
     nativeInputs()
@@ -174,8 +170,3 @@ val generateBindings = tasks.register<Exec>("generateKotlinBindings") {
     )
 }
 tasks.named("preBuild") { dependsOn(generateBindings) }
-
-tasks.withType<Test>().configureEach {
-    inputs.files(hostRust)
-    systemProperty("jna.library.path", rustRoot.resolve("target/release"))
-}

@@ -29,7 +29,7 @@ class _DiscoverState extends State<Discovery> {
     final theme = Theme.of(context);
     final feed = widget.feed;
     void browse([String category = '全部']) =>
-        w.go('discover', '歌单广场', {'category': category});
+        w.go('discover', '歌单广场', PlaylistCategory(category));
     return _SongList(
       feed,
       preview: true,
@@ -115,7 +115,7 @@ class _NewReleasesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: () =>
-        Workspace.of(context).go('releases', '新歌速递', {'region': 0}),
+        Workspace.of(context).go('releases', '新歌速递', ReleaseRegion(0)),
     icon: const Icon(Glyph.forward),
     iconAlignment: IconAlignment.end,
     label: const Text('新歌速递'),

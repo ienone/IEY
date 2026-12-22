@@ -44,12 +44,14 @@ class _StatsState extends State<ListeningStatsPage> with RestoreSongLocation {
   void initState() {
     super.initState();
     final w = context.getInheritedWidgetOfExactType<Workspace>()!;
-    visit = w.entry!.remember(() => _StatsVisit(w.page.args['week'] != false));
+    visit = w.entry!.remember(
+      () => _StatsVisit((w.page.args as ListenPeriod?)?.week ?? true),
+    );
   }
 
   @override
   void restoreLocation(Destination page, SongLocation target) {
-    visit.week = page.args['week'] != false;
+    visit.week = (page.args as ListenPeriod?)?.week ?? true;
   }
 
   @override
@@ -70,7 +72,7 @@ class _StatsState extends State<ListeningStatsPage> with RestoreSongLocation {
     final scroll = week ? weekly : lifetime;
     final t = Theme.of(context), c = t.colorScheme;
     final scale = layoutTextScale(context);
-    final source = PlaySource('record', '听歌统计', {'week': week});
+    final source = PlaySource('record', '听歌统计', ListenPeriod(week));
     final title = Text('歌曲播放排行', style: t.textTheme.titleLarge);
     final period = ConnectedChoices<bool>(
       choices: const {true: '最近 7 天', false: '全部时间'},
@@ -105,7 +107,8 @@ class _StatsState extends State<ListeningStatsPage> with RestoreSongLocation {
                 ),
                 for (final artist in artists)
                   IeyInk(
-                    onTap: () => w.go('artist', artist.name, {'id': artist.id}),
+                    onTap: () =>
+                        w.go('artist', artist.name, MediaRef(artist.id)),
                     borderRadius: BorderRadius.circular(12),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(

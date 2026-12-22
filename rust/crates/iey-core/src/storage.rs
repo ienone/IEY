@@ -164,19 +164,17 @@ impl Journal {
             }
         }
         events.append(&mut self.plays);
-        events.sort_by_key(|p| std::cmp::Reverse(p.played_at_ms));
-        let mut seen = std::collections::HashSet::new();
-        for p in events {
-            if !seen.insert(p.track.id) {
-                continue;
-            }
-            if self.plays.len() < crate::history::RECENT_LIMIT {
-                self.older.remove(&p.track.id);
-                self.plays.push(p);
-            } else if let Some(stats) = p.stats() {
-                self.older.insert(p.track.id, stats);
+        let (plays, archived) =
+            crate::history::partition_recent(events, |p| (p.track.id, p.played_at_ms));
+        for play in &plays {
+            self.older.remove(&play.track.id);
+        }
+        for play in archived {
+            if let Some(stats) = play.stats() {
+                self.older.insert(play.track.id, stats);
             }
         }
+        self.plays = plays;
     }
     pub fn record(&mut self, track: LocalSong, at: i64, resumed: bool) {
         if !self.enabled {

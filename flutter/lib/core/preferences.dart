@@ -9,13 +9,49 @@ import 'desktop_platform.dart';
 import 'listening_history.dart';
 import 'native.dart';
 
+// Names are the existing on-disk keys. Each switch has one default shared by
+// the controls that edit it and the features that read it.
+enum PreferenceFlag {
+  auto(false),
+  record(true),
+  sync(false),
+  storeSearch(true),
+  credits(true),
+  showTools(true),
+  side(true),
+  openOnLyrics(false),
+  spectrum(false),
+  blur(true),
+  word(true),
+  media(true),
+  contrast(false),
+  reduced(false),
+  pinPanel(false),
+  squareArtist(true),
+  compactRail(false),
+  useCustom(false);
+
+  const PreferenceFlag(this.initial);
+  final bool initial;
+}
+
+enum AmbientMode { off, player, app }
+
 class Preferences extends ChangeNotifier {
-  Preferences(this.persistent, {DesktopPlatform? platform})
-    : platform = platform ?? desktopPlatform;
-  final DesktopPlatform platform;
-  static const defaultImageCache = 24 * 1024 * 1024;
+  bool operator [](PreferenceFlag flag) => option(flag.name, flag.initial);
+  void operator []=(PreferenceFlag flag, bool value) => set(flag.name, value);
+
+  AmbientMode get ambient =>
+      AmbientMode.values[index(
+        'ambient',
+        AmbientMode.values.length,
+        AmbientMode.player.index,
+      )];
+  set ambient(AmbientMode mode) => set('ambient', mode.index);
+
+  final DesktopPlatform platform = desktopPlatform;
+  static const defaultImageCache = 24000000;
   static const defaultDiskCache = 256000000;
-  final bool persistent;
   Json _data = {};
   int? _owner;
   int? get owner => _owner;
@@ -43,7 +79,7 @@ class Preferences extends ChangeNotifier {
   }
 
   void listened(int delta, {int? songId}) {
-    if (get('record') == false || delta <= 0) return;
+    if (!this[PreferenceFlag.record] || delta <= 0) return;
     final credited = songId != null && plays.credit(songId, delta);
     _partMs += delta;
     if (_partMs >= 1000) {
@@ -103,7 +139,7 @@ class Preferences extends ChangeNotifier {
 
   Future<void>? _writing;
   void _persist() {
-    if (persistent) _writing = _write(jsonEncode(_data));
+    _writing = _write(jsonEncode(_data));
   }
 
   Future<void> _write(String json) async {
@@ -126,7 +162,6 @@ class Preferences extends ChangeNotifier {
 
   void save(String key, Object? value) => set('$_prefix$key', value);
   Future<void> load() async {
-    if (!persistent) return;
     try {
       final raw = await platform.preferences();
       if (raw == null || _closed) return;
@@ -166,7 +201,7 @@ class Preferences extends ChangeNotifier {
   static final _whitespace = RegExp(r'\p{White_Space}+', unicode: true);
 
   void remember(String term) {
-    if (get('storeSearch') == false) return;
+    if (!this[PreferenceFlag.storeSearch]) return;
     final seen = <String>{};
     final recent = <String>[];
     for (final raw in [term, ...terms.take(12)]) {
@@ -189,7 +224,7 @@ class Preferences extends ChangeNotifier {
       _history ??= ListeningHistory(own('recent'), own('older'));
 
   void record(Track song, {int? selection}) {
-    if (get('record') == false || song.historyId == null) return;
+    if (!this[PreferenceFlag.record] || song.historyId == null) return;
     plays.record(
       song,
       DateTime.now().millisecondsSinceEpoch,

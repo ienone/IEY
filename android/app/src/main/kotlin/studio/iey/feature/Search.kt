@@ -27,7 +27,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -124,8 +123,7 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
             },
         )
         DropdownMenu(expanded, onDismissRequest = { dismissed = true },
-            modifier = Modifier.width(with(LocalDensity.current) { width.toDp() }).heightIn(max = 336.dp)
-                .testTag("search-suggestions"),
+            modifier = Modifier.width(with(LocalDensity.current) { width.toDp() }).heightIn(max = 336.dp),
             properties = PopupProperties(focusable = false),
             shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp), tonalElevation = 0.dp, shadowElevation = 0.dp,
             containerColor = cs.surfaceContainerHigh) {
@@ -164,7 +162,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
         if (compact || LocalSpaciousWindow.current) Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (s.stack.size > 1) DetailBack(s)
-            if (compact) SearchInput(s, sharedArt("search-surface").weight(1f).testTag("search-input"))
+            if (compact) SearchInput(s, sharedArt("search-surface").weight(1f))
             else if (!compact) Box(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
                 SearchFacetTabs(s)
             }
@@ -173,7 +171,7 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             SearchFacetTabs(s)
         }
         if (link != null) {
-            FilledTonalButton(onClick = { s.open(link.route) }, modifier = Modifier.testTag("open-music-link")) {
+            FilledTonalButton(onClick = { s.open(link.route) }) {
                 Text("打开分享的${link.kind.label}")
             }
             return@Column

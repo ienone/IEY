@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
@@ -103,7 +102,7 @@ internal fun SharedTransitionScope.NewSongsPage(s: PlayerState, t: IeyDensityTok
     // Mount the shared covers together, then fill the viewport on the next frame.
     // Restoring a scrolled page needs all its positions immediately.
     var previewOnly by remember {
-        mutableStateOf(!s.reduced && scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0)
+        mutableStateOf(!s.settings.reduced && scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0)
     }
     if (previewOnly && s.newSongs.isNotEmpty()) LaunchedEffect(Unit) {
         withFrameNanos { previewOnly = false }
@@ -138,7 +137,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     // Restoring a scrolled list needs its full item set on the first measure.
     val enteringTab = s.pageMotion == PageMotion.NextTab || s.pageMotion == PageMotion.PreviousTab
     val atTop = remember(scroll) { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0 }
-    val stage = rememberShelfStage(enteringTab && atTop && !s.reduced, waitForChart = !compact)
+    val stage = rememberShelfStage(enteringTab && atTop && !s.settings.reduced, waitForChart = !compact)
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
         val columns = songColumns(maxWidth - t.gutter * 2)
         val gap = if (compact) 12.dp else 16.dp
@@ -225,7 +224,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
     ChartTabs(s, selected, compact) { selectedId = it.playlist.id.toString() }
     var attempt by remember(selected) { mutableIntStateOf(0) }
     LaunchedEffect(selected, attempt) { selected.load(s.repository) }
-    Crossfade(selected, animationSpec = if (s.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec()) { chart ->
+    Crossfade(selected, animationSpec = if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec()) { chart ->
         val preview = chart.preview
         when {
             chart.failed -> StatusLine("榜单曲目加载失败") { attempt++ }
@@ -233,7 +232,7 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
             preview.tracks.isEmpty() -> Label("暂无上榜歌曲", muted = true)
             else -> {
                 val palette = s.artworkPalette(chart.playlist.sleeve)
-                ChartSongs(preview, paletteScheme(palette, s.dark), s)
+                ChartSongs(preview, paletteScheme(palette, s.settings.dark), s)
             }
         }
     }
@@ -284,7 +283,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                 val active = chart == selected
                 val reveal = list.id == (hovered ?: if (touch) selected.playlist.id else focused)
                 val palette = s.artworkPalette(list.sleeve)
-                val tones = paletteScheme(palette, s.dark)
+                val tones = paletteScheme(palette, s.settings.dark)
                 val tabInteractions = remember { MutableInteractionSource() }
                 val arrowInteractions = remember { MutableInteractionSource() }
                 val ink by animateColorAsState(when {
@@ -304,20 +303,20 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         if (it.hasFocus) focused = list.id else if (focused == list.id) focused = null
                     }.focusGroup().clip(RoundedCornerShape(corner)).background(fill),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.heightIn(min = 48.dp).testTag("chart-tab-${list.id}")
+                    Row(Modifier.heightIn(min = 48.dp)
                         .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.openPlaylist(list); true }) }
                         .selectable(active, interactionSource = tabInteractions, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
                         .padding(start = 12.dp, end = if (small) 6.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 8.dp)) {
-                        if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp).testTag("chart-art-${list.id}"),
+                        if (showArt) Artwork(list.sleeve, Modifier.size(if (small) 20.dp else 28.dp),
                             radius = 6.dp, listTint = true)
                         Label(list.name, MaterialTheme.typography.labelLarge, color = ink)
                     }
                     AnimatedVisibility(reveal,
                         enter = expandHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeIn(motion.fastEffectsSpec()),
                         exit = shrinkHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeOut(motion.fastEffectsSpec())) {
-                        Box(Modifier.height(48.dp).width(if (compact) 48.dp else 36.dp).testTag("chart-open-${list.id}")
+                        Box(Modifier.height(48.dp).width(if (compact) 48.dp else 36.dp)
                             .clickable(interactionSource = arrowInteractions, indication = null,
                                 enabled = reveal, role = Role.Button) { s.openPlaylist(list) }
                             .semantics { contentDescription = openLabel }, contentAlignment = Alignment.Center) {
@@ -338,7 +337,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
 private fun ChartSkeleton(withTabs: Boolean) {
     val color = MaterialTheme.colorScheme.surfaceContainerHighest
     val bar = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f)
-    Column(Modifier.fillMaxWidth().testTag("chart-loading").progressSemantics().semantics { contentDescription = "正在加载官方排行榜" },
+    Column(Modifier.fillMaxWidth().progressSemantics().semantics { contentDescription = "正在加载官方排行榜" },
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (withTabs) Canvas(Modifier.fillMaxWidth().height(48.dp)) {
             val width = minOf(86.dp, (size.width.toDp() - 18.dp) / 4)
@@ -397,7 +396,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
     val first = chart.tracks.first()
     ChartPodium(showRunners = chart.tracks.size > 1, lead = { modifier ->
         SongActions(s, first, modifier) { menu ->
-            ChartLead(s, first, source, s.isCurrentRow(0, chart.tracks, source), tones, Modifier.testTag("chart-song-${chart.playlist.id}-${first.id}"), menu) {
+            ChartLead(s, first, source, s.isCurrentRow(0, chart.tracks, source), tones, Modifier, menu) {
                 s.selectSong(0, chart.tracks, source)
             }
         }
@@ -413,7 +412,6 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                             onLongClick = menu) {
                             s.selectSong(index + 1, chart.tracks, source)
                         }
-                        .testTag("chart-song-${chart.playlist.id}-${track.id}")
                         .padding(horizontal = 8.dp, vertical = if (wide) 12.dp else 2.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (!compact) Label("0${index + 2}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Light),
@@ -424,7 +422,7 @@ private fun ChartSongs(chart: ChartPreview, tones: ColorScheme, s: PlayerState) 
                                 Badge(Modifier.align(Alignment.BottomStart), containerColor = tones.primaryContainer,
                                     contentColor = tones.onPrimaryContainer) { Text("${index + 2}") }
                             }
-                            if (current) TrackSignal(s.playing, s.reduced)
+                            if (current) TrackSignal(s.playing, s.settings.reduced)
                         }
                         SongCaption(track, Modifier.weight(1f), current, MaterialTheme.typography.titleMedium, maxLines = 2)
                         TrackActions(s, track, menu)
@@ -451,7 +449,7 @@ private fun ChartLead(s: PlayerState, track: TrackSummary, source: String, curre
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(art), contentAlignment = Alignment.BottomStart) {
                 SongCover(s, track.sleeve, Modifier.fillMaxSize().padding(start = 8.dp, bottom = 8.dp), source, current = current)
-                if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(s.playing, s.reduced) }
+                if (current) Box(Modifier.align(Alignment.BottomEnd)) { TrackSignal(s.playing, s.settings.reduced) }
                 Box(Modifier.size((if (small) 44.dp else 58.dp) * scale.coerceAtMost(1.5f))
                     .background(tones.tertiary, MaterialShapes.SoftBurst.toShape()), contentAlignment = Alignment.Center) {
                     Label("01", MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),

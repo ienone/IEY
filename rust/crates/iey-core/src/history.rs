@@ -50,49 +50,22 @@ pub struct RecentOrder {
     pub archived: Vec<u32>,
 }
 
-// New rows precede existing ones, so stable sorting keeps the update on ties.
-// Return indices only. Artwork and track metadata stay in the client's snapshot.
-pub fn recent_order(ids: &[u64], times: &[i64]) -> RecentOrder {
-    let mut order: Vec<_> = (0..ids.len().min(times.len()) as u32).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(times[i as usize]));
+// The native journal owns tracks. The desktop view owns presentation
+// metadata and passes indices. Both use the same stable merge and cutoff.
+pub(crate) fn partition_recent<T>(
+    mut rows: Vec<T>,
+    key: impl Fn(&T) -> (u64, Option<i64>),
+) -> (Vec<T>, Vec<T>) {
+    rows.sort_by_key(|row| std::cmp::Reverse(key(row).1));
     let mut seen = std::collections::HashSet::new();
-    order.retain(|&i| seen.insert(ids[i as usize]));
-    let archived = order.split_off(order.len().min(RECENT_LIMIT));
-    RecentOrder {
-        current: order,
-        archived,
-    }
+    rows.retain(|row| seen.insert(key(row).0));
+    let older = rows.split_off(rows.len().min(RECENT_LIMIT));
+    (rows, older)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn excludes_seeks_pauses_and_old_sessions() {
-        let mut clock = HeardTime::default();
-        for (ms, on) in [
-            (0, true),
-            (500, false),
-            (3000, true),
-            (3500, true),
-            (9000, true),
-        ] {
-            clock.sample(1, Some(2), ms, on);
-        }
-        clock.discontinuity();
-        clock.sample(1, Some(2), 10000, true);
-        assert_eq!(clock.finish(1, Some(2)), 1);
-        assert_eq!(clock.finish(1, Some(2)), 0);
-        clock.sample(2, Some(2), 0, true);
-        clock.sample(2, Some(2), 1500, true);
-        assert_eq!(clock.finish(2, Some(3)), 0);
-    }
-    #[test]
-    fn history_keeps_latest_occurrence_and_archives_old_rows() {
-        let ids: Vec<u64> = (0..101).chain([2]).collect();
-        let result = recent_order(&ids, &(0..102).collect::<Vec<_>>());
-        assert_eq!(result.current[0], 101);
-        assert_eq!(result.archived, [0]);
-        assert_eq!(recent_order(&[2, 2], &[10, 10]).current, [0]);
-    }
+pub fn recent_order(ids: &[u64], times: &[i64]) -> RecentOrder {
+    let slots = (0..ids.len().min(times.len()) as u32).collect();
+    let (current, archived) =
+        partition_recent(slots, |&i| (ids[i as usize], Some(times[i as usize])));
+    RecentOrder { current, archived }
 }

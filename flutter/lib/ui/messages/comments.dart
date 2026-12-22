@@ -335,10 +335,11 @@ class _CommentCard extends StatelessWidget {
     final avatar = IeyInk(
       onTap: item.author == null
           ? null
-          : () => w.go('listener', item.name, {
-              'id': item.author,
-              'avatar': item.avatar,
-            }),
+          : () => w.go(
+              'listener',
+              item.name,
+              MediaRef(item.author!, avatar: item.avatar),
+            ),
       customBorder: const CircleBorder(),
       child: Semantics(
         button: item.author != null,

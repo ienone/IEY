@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'account.dart';
 import 'cached_request.dart';
 import 'catalog.dart';
+import 'location.dart';
 import 'native.dart';
 
 typedef Slice<T> = ({List<T> items, bool more, int? total});
@@ -111,19 +112,22 @@ class DiscoverFeed {
 }
 
 class SongCollection {
-  SongCollection(this._request, this.kind, Json filters)
-    : args = Json.of(filters)..remove('item') {
-    if (kind == 'fm') args['mode'] ??= 'default';
-    if (kind == 'releases') args['region'] ??= 0;
+  SongCollection(this._request, this.kind, this.args) {
+    if (kind == 'fm') args ??= const RadioMode('default');
+    if (kind == 'releases') args ??= const ReleaseRegion(0);
     load();
   }
   final SessionRequest _request;
   final String kind;
-  final Json args;
+  MusicSource? args;
   late Future<List<Track>> songs;
 
   void load() {
-    songs = _request(kind == 'releases' ? 'new' : kind, args).then(tracks);
+    final fields = switch (args) {
+      MediaRef(:final id) => {'id': id},
+      _ => args?.toJson() ?? const <String, dynamic>{},
+    };
+    songs = _request(kind == 'releases' ? 'new' : kind, fields).then(tracks);
   }
 }
 

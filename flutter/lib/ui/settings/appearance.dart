@@ -30,7 +30,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
         dark = _scheme(p, p.paletteStyle, Brightness.dark);
     void select(AppPalette? item) {
       setState(() => picking = item == null && !picking);
-      if (item != null) p.update({'useCustom': false, 'seed': item.seed});
+      if (item != null) p.update({PreferenceFlag.useCustom.name: false, 'seed': item.seed});
     }
 
     return Column(
@@ -59,7 +59,7 @@ class _AppearancePaletteState extends State<AppearancePalette> {
               ),
             ),
           ),
-          p.toggle('contrast', '高对比度深色主题', false),
+          p.toggle(PreferenceFlag.contrast, '高对比度深色主题'),
         ], joined: true),
         SettingsGroup('调色板', [
           Column(
@@ -146,13 +146,13 @@ class _AppearancePaletteState extends State<AppearancePalette> {
           ),
         ], joined: true),
         SettingsGroup('界面与动效', [
-          p.choices('squareArtist', '宽屏歌手头图', {true: '方形头像', false: '横版图片'}),
-          p.choices('ambient', '动态背景', {
-            1: '仅播放器',
-            2: '整个应用（实验性）',
-            0: '关闭',
-          }, detail: p.get('ambient') == 2 ? '部分页面和转场仍显示纯色背景' : null),
-          p.toggle('reduced', '减少动态效果', false),
+          p.flagChoice(PreferenceFlag.squareArtist, '宽屏歌手头图', {true: '方形头像', false: '横版图片'}),
+          SettingMenu('动态背景', const {
+            AmbientMode.player: '仅播放器',
+            AmbientMode.app: '整个应用（实验性）',
+            AmbientMode.off: '关闭',
+          }, p.ambient, (mode) => p.ambient = mode, detail: p.ambient == AmbientMode.app ? '部分页面和转场仍显示纯色背景' : null),
+          p.toggle(PreferenceFlag.reduced, '减少动态效果'),
         ]),
       ],
     );
@@ -169,7 +169,7 @@ ColorScheme _scheme(
   variant,
   brightness,
   second: (swatch ?? p.appPalette)?.second,
-  contrast: p.get('contrast') == true,
+  contrast: p[PreferenceFlag.contrast],
 ).scheme;
 Duration _duration(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context)
@@ -357,7 +357,7 @@ class _StyleOption extends StatelessWidget {
             variant,
             t.brightness,
             second: sampled.length > 1 ? sampled[1] : null,
-            contrast: p.get('contrast') == true,
+            contrast: p[PreferenceFlag.contrast],
           ).scheme;
     final active = variant == p.paletteStyle;
     final children = [

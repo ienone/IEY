@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -117,12 +116,12 @@ private fun ArtistToolbar(
     }
     Box(
         Modifier.fillMaxWidth().height(height).clipToBounds().background(photoBackground)
-            .scrollable(scroll, Orientation.Vertical, reverseDirection = true).testTag("artist-header"),
+            .scrollable(scroll, Orientation.Vertical, reverseDirection = true),
     ) {
         val entry = detail.entry
         if (!photoUrl.isNullOrBlank()) {
             val picture = Modifier.offset(x = avatarStart * shrink, y = imageTop).size(imageWidth, imageHeight)
-                .clip(RoundedCornerShape(avatar / 2 * shrink)).testTag("catalog-portrait")
+                .clip(RoundedCornerShape(avatar / 2 * shrink))
             // Keep one decoded portrait and one shader throughout the gesture. Its soft bottom
             // edge falls outside the shrinking viewport, leaving the final avatar sharp.
             val decodePixels = with(density) { ((width.roundToPx() + 127) / 128) * 128 }
@@ -139,7 +138,7 @@ private fun ArtistToolbar(
             val centerX = lerp(width / 2, avatarStart + avatar / 2, placeholderProgress)
             val centerY = status + lerp(40.dp, bar / 2, placeholderProgress)
             Box(Modifier.offset(centerX - side / 2, centerY - side / 2).size(side)
-                .background(colors.secondaryContainer, CircleShape).testTag("catalog-portrait"),
+                .background(colors.secondaryContainer, CircleShape),
                 contentAlignment = Alignment.Center) {
                 Symbol(Glyph.Profile, Modifier.size(lerp(52.dp, 24.dp, placeholderProgress)), colors.onSecondaryContainer)
             }
@@ -158,7 +157,7 @@ private fun ArtistToolbar(
                 .height(titleHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
-            MovingLabel(entry.name, modifier = Modifier.testTag("artist-title"), enabled = dock >= .99f,
+            MovingLabel(entry.name, enabled = dock >= .99f,
                 maxLines = if (dock > 0f) 1 else 2,
                 color = colors.onSurface, style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = lerp(34.sp, 20.sp, shrink), lineHeight = lerp(44.sp, 26.sp, shrink),
@@ -186,6 +185,5 @@ private fun ArtistToolbar(
 }
 
 private fun smoothFraction(value: Float, start: Float, end: Float): Float {
-    val t = ((value - start) / (end - start)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+    return ((value - start) / (end - start)).ease()
 }

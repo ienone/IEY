@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/catalog.dart';
-import '../../core/native.dart';
 import '../../core/player.dart';
 import '../library/track_row.dart';
 import '../player/transport.dart';
@@ -95,7 +94,7 @@ class SongPreview extends StatelessWidget {
     this.kind,
     this.title, {
     super.key,
-    this.args = const {},
+    this.args,
     this.limit = 4,
     this.columns = 1,
     this.style = RowStyle.track,
@@ -108,7 +107,7 @@ class SongPreview extends StatelessWidget {
   final bool wide;
   final List<int> remaining;
   final String kind, title;
-  final Json args;
+  final MusicSource? args;
   @override
   Widget build(BuildContext context) {
     final w = Workspace.listening(context);

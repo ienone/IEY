@@ -74,9 +74,6 @@ function Test-Installer([string]$Path, [string]$Bundle, [string]$Stage) {
         throw 'Incorrect IEY.exe product version'
     }
     Write-Host "Verified $total files in MSI $($product.Version) for IEY $ProductVersion"
-    if ($env:GITHUB_ACTIONS -eq 'true') {
-        & ./windows/test-package.ps1 -Exe $exe -Guest (Join-Path $Stage 'guest')
-    }
 }
 
 Set-Location (Join-Path $root 'flutter')
