@@ -23,20 +23,7 @@ data class LocalPlayHistory(
 
 }
 
-internal interface HistoryJournal {
-    fun restore(saved: LocalPlayHistory, merge: Boolean): LocalPlayHistory
-    fun record(snapshot: LocalPlayHistory, song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory
-    fun credit(song: ULong, seconds: Int): Long?
-    fun enable(on: Boolean)
-    fun clear()
-}
-
-interface PlaybackHistoryStore {
-    suspend fun readHistory(owner: String): LocalPlayHistory
-    suspend fun saveHistory(owner: String, value: LocalPlayHistory)
-}
-
-internal class ListeningHistory(private val store: PlaybackHistoryStore) {
+internal class ListeningHistory(private val store: FilePlaybackSessions) {
     var value by mutableStateOf(LocalPlayHistory())
         private set
     var ready by mutableStateOf(false)
@@ -48,7 +35,7 @@ internal class ListeningHistory(private val store: PlaybackHistoryStore) {
     private var lastSaved: LocalPlayHistory? = null
     private val writeLock = Mutex()
 
-    private val journal = createJournal()
+    private val journal = HistoryJournal()
     private var lastSelection: Int? = null
 
     fun record(song: TrackSummary, at: Long, selection: Int? = null) {

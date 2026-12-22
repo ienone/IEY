@@ -58,7 +58,7 @@ internal fun RadioTile(
     val buttonInk by animateColorAsState(if (playing) colors.onTertiary else colors.onPrimary, spec)
     val morph by animateFloatAsState(if (playing) 1f else 0f,
         if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastSpatialSpec())
-    val animateSpectrum = LocalVisualActivity.current && s.fmActive && s.playing && !s.settings.reduced && s.expansionTarget == 0f && s.stack.lastOrNull() == Tab.Home.name
+    val animateSpectrum = LocalVisualActivity.current && s.fmActive && s.playing && !s.settings.reduced && s.nav.expansionTarget == 0f && s.nav.stack.lastOrNull() == Tab.Home.name
     val surface = modifier.fillMaxWidth()
         .clip(RoundedCornerShape(20.dp)).background(colors.secondaryContainer)
     val transport: @Composable (Dp) -> Unit = { size ->
@@ -131,7 +131,7 @@ private fun FmTrackActions(
     scope: CoroutineScope,
     colors: ColorScheme,
 ) {
-    val liked = s.isLiked(song.id)
+    val liked = s.library.isLiked(song.id)
     if (s.account != null) {
         var choosing by remember { mutableStateOf(false) }
         Box {
@@ -151,7 +151,7 @@ private fun FmTrackActions(
         }
     }
     FmAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢", if (liked) "取消喜欢 FM 曲目" else "喜欢 FM 曲目", colors, liked, trackId = song.id) {
-        scope.launch { s.favorite(song) }
+        scope.launch { s.library.favorite(song) }
     }
     FmAction(Glyph.Discard, "丢弃这首歌", "丢弃 FM 曲目", colors, enabled = !s.fmLoading) {
         scope.launch { s.advanceFm(true) }

@@ -30,7 +30,7 @@ private fun SavedMedia.count(number: Int) = "$number " + if (this == SavedMedia.
 
 @Composable
 internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEntry) {
-    val library = s.savedCatalog
+    val library = s.library.savedCatalog
     val id = item.id
     val saved = library?.isSaved(kind, id)
     val editing = library?.isEditing(kind, id) == true
@@ -64,9 +64,9 @@ internal fun SaveCatalogButton(s: PlayerState, kind: SavedMedia, item: CatalogEn
             retry -> attempt++
             library != null && saved != null -> scope.launch {
                 request({ library.setSaved(kind, id, !saved) }, {
-                    if (s.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
+                    if (s.library.savedCatalog === library) s.notice = PlayerNotice(if (saved) "已取消收藏《${item.name}》" else "已收藏《${item.name}》")
                 }, {
-                    if (s.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
+                    if (s.library.savedCatalog === library) s.notice = PlayerNotice("收藏更新失败，请重试")
                     attempt++
                 })
             }
@@ -78,7 +78,7 @@ private fun TrackSummary.hasAlbum() = (albumId ?: 0uL) > 0uL && album.isNotBlank
 
 @Composable
 internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
-    val library = s.savedCatalog ?: return
+    val library = s.library.savedCatalog ?: return
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (kind in listOf(SavedMedia.Artists, SavedMedia.Albums)) {
@@ -92,7 +92,7 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                     val canBrowse = !empty || (kind == SavedMedia.Albums && s.recent.any { it.hasAlbum() })
                     SectionTitle(
                         if (hint == null) kind.title else "${kind.title}　${kind.count(hint)}",
-                        action = if (canBrowse) ({ s.open(kind.route) }) else null,
+                        action = if (canBrowse) ({ s.nav.open(kind.route) }) else null,
                     )
                     Spacer(Modifier.weight(1f))
                     if (empty) {
@@ -106,8 +106,8 @@ internal fun SharedTransitionScope.LibrarySavedMedia(s: PlayerState) {
                         else ((maxWidth - 24.dp) / 3.55f).coerceIn(78.dp, 96.dp) * scale
                     LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(visible, key = { it.id.toString() }) { item ->
-                            if (kind == SavedMedia.Artists) ArtistTile(item, Modifier.width(artistWidth), small = true) { s.open("artist/${item.id}") }
-                            else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s::openAlbum)
+                            if (kind == SavedMedia.Artists) ArtistTile(item, Modifier.width(artistWidth), small = true) { s.nav.open("artist/${item.id}") }
+                            else AlbumTile(item, Modifier.width(120.dp * scale), 1, showArtists = true, open = s.nav::openAlbum)
                         }
                     }
                 } else if (page.failed) {
@@ -139,7 +139,7 @@ internal fun ArtistTile(item: CatalogEntry, modifier: Modifier, small: Boolean =
 
 @Composable
 internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMedia, t: IeyDensityTokens, inset: Dp) {
-    val library = s.savedCatalog ?: return GuestCollectionPage(s, kind.title, t, inset)
+    val library = s.library.savedCatalog ?: return GuestCollectionPage(s, kind.title, t, inset)
     val page = library.pages.getValue(kind)
     val compact = t.size == SizeClass.Compact
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -175,13 +175,13 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
                         Label("最近听过的专辑", MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
                     }
                     items(heard, key = { "recent/${it.id}" }) { item ->
-                        AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s::openAlbum)
+                        AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s.nav::openAlbum)
                     }
                 }
             }
             items(page.items, key = { it.id.toString() }) { item ->
-                if (artists) ArtistTile(item, Modifier.fillMaxWidth()) { s.open("artist/${item.id}") }
-                else AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s::openAlbum)
+                if (artists) ArtistTile(item, Modifier.fillMaxWidth()) { s.nav.open("artist/${item.id}") }
+                else AlbumTile(item, Modifier.fillMaxWidth(), 1, showArtists = true, open = s.nav::openAlbum)
             }
             item(key = "more-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
                 SavedMediaFooter(page)
@@ -191,9 +191,9 @@ internal fun SharedTransitionScope.SavedMediaPage(s: PlayerState, kind: SavedMed
 }
 
 private fun PlayerState.findMedia(kind: SavedMedia) {
-    facet = kind.facet
-    query = ""
-    openSearch()
+    nav.facet = kind.facet
+    nav.query = ""
+    nav.openSearch()
 }
 
 @Composable

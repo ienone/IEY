@@ -71,7 +71,7 @@ internal fun ColumnScope.RoomSongPicker(s: PlayerState, session: TogetherSession
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val picks = remember(s, session) { Picks(s, session) }
-    val albums = s.savedCatalog?.pages?.get(SavedMedia.Albums)
+    val albums = s.library.savedCatalog?.pages?.get(SavedMedia.Albums)
     val sources = if (albums == null) listOf(Source.Songs, Source.Lists) else Source.entries
     var source by remember { mutableStateOf(Source.Songs) }
     var collection by remember { mutableStateOf<CollectionRef?>(null) }
@@ -188,7 +188,7 @@ internal fun ColumnScope.RoomSongPicker(s: PlayerState, session: TogetherSession
 private fun ColumnScope.Collections(s: PlayerState, source: Source, albums: CatalogPage<CatalogEntry>?,
     term: String, reveal: RowReveal, open: (CollectionRef) -> Unit) {
     val albumPage = albums.takeIf { source == Source.Albums }
-    val lists = s.userLists
+    val lists = s.library.userLists
     val loaded = albumPage?.items
     val rows = remember(source, lists, loaded, term) {
         if (loaded != null) loaded.filter { album ->
@@ -205,7 +205,7 @@ private fun ColumnScope.Collections(s: PlayerState, source: Source, albums: Cata
                 if (it.isLikedPlaylist) "${it.trackCount} 首" else "$kind  ${it.trackCount} 首")
         }
     }
-    if (source == Source.Lists && !s.libraryListsReady) {
+    if (source == Source.Lists && !s.library.libraryListsReady) {
         if (s.feedStatus[Feed.Lists] == "加载失败")
             TextButton({ s.retryFeed(Feed.Lists) }) { Text("歌单加载失败，重试") }
         else LinearProgressIndicator(Modifier.fillMaxWidth())

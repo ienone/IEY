@@ -100,15 +100,15 @@ internal fun NowPlayingStage(
 
     val singlePhone = !LocalSpaciousWindow.current
     val scope = rememberCoroutineScope()
-    val swipe = if (singlePhone) remember(s, s.detailHandoff) { PlayerSwipe(s, scope) } else null
+    val swipe = if (singlePhone) remember(s, s.nav.detailHandoff) { PlayerSwipe(s, scope) } else null
     val pagePixels = with(LocalDensity.current) { expandedWidth.toPx() }
     val pager = swipe.takeIf { p == 1f }
     var touch by remember { mutableIntStateOf(0) }
     val phoneState = if (swipe != null) rememberSaveableStateHolder() else null
     if (swipe != null) {
-        LaunchedEffect(s.phonePage, p == 1f, pageBack) {
-            if (pageBack != null && p == 1f && !s.settings.reduced) swipe.previewBack(s.phonePage, pageBack)
-            else swipe.show(s.phonePage, p != 1f)
+        LaunchedEffect(s.nav.phonePage, p == 1f, pageBack) {
+            if (pageBack != null && p == 1f && !s.settings.reduced) swipe.previewBack(s.nav.phonePage, pageBack)
+            else swipe.show(s.nav.phonePage, p != 1f)
         }
         LaunchedEffect(current.id) { swipe.resetSong() }
     }
@@ -119,13 +119,13 @@ internal fun NowPlayingStage(
             .wrapContentSize(Alignment.TopStart, unbounded = true)
             .size(width + bleedStart + bleedEnd, height + bottomInset * p + bleedTop + bleedBottom)
             .semantics {
-                if (p == 1f) dismiss { s.expansionTarget = 0f; true }
+                if (p == 1f) dismiss { s.nav.expansionTarget = 0f; true }
             }
             .shadow(if (compact) 0.dp else 12.dp * (1f - 4f * p).coerceAtLeast(0f), shape, clip = true)
             .background(androidx.compose.ui.graphics.lerp(dockColor, cs.surfaceContainerHighest, p))
             // Keep the vertical pointer node attached when the first drag removes page gestures.
-            .draggable(drag, Orientation.Vertical, enabled = !singlePhone || s.expansionTarget == 0f, onDragStarted = {
-                if (singlePhone && s.expansionTarget == 0f) s.phonePage = if (s.settings.openOnLyrics) 1 else 0
+            .draggable(drag, Orientation.Vertical, enabled = !singlePhone || s.nav.expansionTarget == 0f, onDragStarted = {
+                if (singlePhone && s.nav.expansionTarget == 0f) s.nav.phonePage = if (s.settings.openOnLyrics) 1 else 0
             }, onDragStopped = { settle(-it / travel) })
             .then(if (pager != null) Modifier.pointerInput(Unit) {
                 awaitEachGesture {
@@ -136,10 +136,10 @@ internal fun NowPlayingStage(
     ) {
         val landscape = expandedWidth >= (if (singlePhone) 480.dp else 600.dp) &&
             expandedHeight <= 540.dp && expandedWidth >= expandedHeight * 1.35f
-        val sidebarLyrics = LocalPaneDocked.current && s.pane == ListeningPane.Lyrics
+        val sidebarLyrics = LocalPaneDocked.current && s.nav.pane == ListeningPane.Lyrics
         val split = supportsSideLyrics() && !sidebarLyrics && !landscape && expandedWidth >= 780.dp &&
             s.settings.showSideLyrics
-        val showFocusedLyrics = !sidebarLyrics && s.lyrics
+        val showFocusedLyrics = !sidebarLyrics && s.nav.lyrics
         val focus by animateFloatAsState(if (showFocusedLyrics) 1f else 0f,
             if (s.settings.reduced) snap() else spatial.defaultSpatialSpec(), label = "歌词视图")
         val focusProgress = if (pager == null) focus.coerceIn(0f, 1f) else 0f
@@ -299,7 +299,7 @@ internal fun NowPlayingStage(
                                 indication = null,
                                 role = Role.Button,
                             ) {
-                                if (pager != null) s.phonePage = 1 else s.lyrics = !s.lyrics
+                                if (pager != null) s.nav.phonePage = 1 else s.nav.lyrics = !s.nav.lyrics
                             }
                             .semantics { contentDescription = "点按封面查看歌词" }
                     else Modifier
@@ -373,14 +373,14 @@ internal fun NowPlayingStage(
                 QueueContent(s, area.pageLayer(pager, -1, pagePixels), phone = true)
             }
             if (detailVisible) phoneState?.SaveableStateProvider("details") {
-                SongDetails(s, current, area.pageLayer(pager, 2, pagePixels), load = s.phonePage == 2)
+                SongDetails(s, current, area.pageLayer(pager, 2, pagePixels), load = s.nav.phonePage == 2)
             }
         }
         if (swipe != null && p > .65f) {
             val motion = LocalRoomMotion.current
-            val entry = inRoom && (s.pane == null || motion != null)
+            val entry = inRoom && (s.nav.pane == null || motion != null)
             val header = Modifier.align(Alignment.TopCenter).padding(top = safeTop)
-            if (!(entry && landscape) && s.pane != ListeningPane.Room && s.pane != ListeningPane.Comments) {
+            if (!(entry && landscape) && s.nav.pane != ListeningPane.Room && s.nav.pane != ListeningPane.Comments) {
                 PlayerHandle(s, swipe, p, touch, header)
             }
             if (entry && (landscape || p == 1f)) {
@@ -426,13 +426,13 @@ internal fun NowPlayingStage(
                 .fillMaxWidth().height(dockH).alpha(dockAlpha)) {
                 val controls =
                     Modifier.fillMaxSize()
-                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { if (!split) s.openPlayer() else s.expansionTarget = 1f }
+                        .clickable(interactionSource = null, indication = null, onClickLabel = "展开播放器") { if (!split) s.nav.openPlayer() else s.nav.expansionTarget = 1f }
                         .padding(start = sleeveLeft + sleeve + 12.dp, end = if (compact) 7.dp else 12.dp)
                 if (compact) MiniPlayer(s, morph, phase, fraction, controls, dockW, swipe, flight)
                 else WidePlayerDock(s, morph, phase, fraction, controls, flight)
                 Box(Modifier.offset(x = sleeveLeft).width(sleeve).fillMaxHeight()
                     .clickable(interactionSource = null, indication = null, onClickLabel = "展开封面") {
-                        s.openPlayer()
+                        s.nav.openPlayer()
                     })
             }
         }
@@ -490,7 +490,7 @@ private fun StageTitle(s: PlayerState, current: TrackSummary, landscape: Boolean
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClickLabel = "歌曲详情") {
-                if (phone) s.phonePage = 2 else s.showPane(ListeningPane.Details, current)
+                if (phone) s.nav.phonePage = 2 else s.nav.showPane(ListeningPane.Details, current)
             }.padding(horizontal = 10.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center) {
             TrackTitle(
@@ -515,8 +515,8 @@ private fun StageTitle(s: PlayerState, current: TrackSummary, landscape: Boolean
                 if (current.album.isNotBlank()) {
                     Box(Modifier.weight(1f, fill = false)) {
                         PlaybackCredit(current.album, Glyph.Cover, "查看专辑", current.sleeve, singleLine) {
-                            s.expansionTarget = 0f
-                            s.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
+                            s.nav.expansionTarget = 0f
+                            s.nav.openAlbum(CatalogEntry(albumId, current.album, current.coverUrl))
                         }
                     }
                 }
@@ -659,17 +659,17 @@ private fun PlayerTools(s: PlayerState, current: TrackSummary, short: Boolean) {
     val remaining = sleepTimerRemaining(s.sleepTimer)
     var editing by remember { mutableStateOf(false) }
     var timing by remember(current.id) { mutableStateOf(false) }
-    val liked = s.isLiked(current.id)
+    val liked = s.library.isLiked(current.id)
     val id = current.id
-    val hearts = if (!id.isDeviceSong && s.expansionTarget > 0f) rememberHearts(s, id) else null
-    val comments = if (!id.isDeviceSong && s.expansionTarget > 0f) rememberCommentCount(s, id) else null
+    val hearts = if (!id.isDeviceSong && s.nav.expansionTarget > 0f) rememberHearts(s, id) else null
+    val comments = if (!id.isDeviceSong && s.nav.expansionTarget > 0f) rememberCommentCount(s, id) else null
     val phoneQueue = !LocalSpaciousWindow.current
     val actions = buildMap {
-        if (!current.id.isDeviceSong) put(PlayerTool.Favorite, ToolAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌") { scope.launch { s.favorite() } })
+        if (!current.id.isDeviceSong) put(PlayerTool.Favorite, ToolAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌") { scope.launch { s.library.favorite() } })
         put(PlayerTool.Queue, ToolAction(Glyph.Queue, "待播队列") {
-            if (phoneQueue) s.phonePage = -1 else s.queue = true
+            if (phoneQueue) s.nav.phonePage = -1 else s.nav.queue = true
         })
-        if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.inspected = null; s.showPane(ListeningPane.Comments) })
+        if (!current.id.isDeviceSong) put(PlayerTool.Comments, ToolAction(Glyph.Comment, "歌曲评论") { s.nav.inspected = null; s.nav.showPane(ListeningPane.Comments) })
         put(PlayerTool.Info, ToolAction(Glyph.Quality, "音质") { quality = true })
         s.together.takeIf { it.room == null }?.let {
             put(PlayerTool.Together, ToolAction(Glyph.Together, "一起听", it::open))
@@ -782,7 +782,7 @@ private fun PlayerDisplayOptions(settings: PlayerSettings, close: () -> Unit) {
 @Composable
 private fun PlayerHandle(s: PlayerState, swipe: PlayerSwipe, p: Float, touch: Int, modifier: Modifier, joined: Boolean = false) {
     var awake by remember { mutableStateOf(true) }
-    if (!joined) LaunchedEffect(s.phonePage, p == 1f, touch) {
+    if (!joined) LaunchedEffect(s.nav.phonePage, p == 1f, touch) {
         awake = true
         kotlinx.coroutines.delay(2200)
         awake = false
@@ -792,7 +792,7 @@ private fun PlayerHandle(s: PlayerState, swipe: PlayerSwipe, p: Float, touch: In
     val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
     Canvas(modifier.size(if (joined) 68.dp else 88.dp, 48.dp).semantics { contentDescription = "收起播放器" }
-        .clickable(interactionSource = interactions, indication = null, role = Role.Button) { s.expansionTarget = 0f }
+        .clickable(interactionSource = interactions, indication = null, role = Role.Button) { s.nav.expansionTarget = 0f }
         .padding(horizontal = if (joined) 6.dp else 12.dp, vertical = if (joined) 4.dp else 10.dp)
         .clip(RoundedCornerShape(50)).indication(interactions, ripple(bounded = false))) {
         val morph = ((1f - p) * 9f).coerceIn(0f, 1f)

@@ -63,7 +63,7 @@ internal fun SettingsPage(s: PlayerState, visit: PageVisit.Settings, t: IeyDensi
         SideEffect { visit.dualPane = wide }
         val localDetail = !wide && visit.pane == null && selected != null
         NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None),
-            isBackEnabled = localDetail && s.currentVisit == visit, onBackCompleted = { visit.selected = null })
+            isBackEnabled = localDetail && s.nav.currentVisit == visit, onBackCompleted = { visit.selected = null })
         val directive = if (wide) PaneScaffoldDirective.Default.copy(
             maxHorizontalPartitions = 2,
             horizontalPartitionSpacerSize = 28.dp,
@@ -114,13 +114,13 @@ private fun CompactSettings(s: PlayerState, pane: SettingsPane?, top: Dp, bottom
         Row(Modifier.fillMaxWidth().topBarBackground(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = p))
             .heightIn(min = 56.dp).padding(horizontal = 8.dp * p),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Action(Glyph.Back, if (localBack != null) "返回设置目录" else "返回", localBack ?: s::pop, ActionTone.Ghost)
+            Action(Glyph.Back, if (localBack != null) "返回设置目录" else "返回", localBack ?: s.nav::pop, ActionTone.Ghost)
             Label(title, androidx.compose.ui.text.lerp(large, type.titleLarge, p).copy(fontWeight = FontWeight.Medium),
                 maxLines = 2, modifier = Modifier.semantics { heading() })
         }
         Column(Modifier.fillMaxSize()
             .verticalScroll(scroll).padding(top = top - 8.dp, bottom = bottom)) {
-            if (pane == null) SettingsIndex(s, null) { s.open(it.route) } else SettingsDetail(s, pane, bottom)
+            if (pane == null) SettingsIndex(s, null) { s.nav.open(it.route) } else SettingsDetail(s, pane, bottom)
         }
     }
 }
@@ -226,10 +226,10 @@ private fun SettingsDetail(s: PlayerState, pane: SettingsPane, bottom: Dp) {
         SettingsPane.History -> {
             LocalHistorySettings(s)
             SegmentedSettings("搜索记录") {
-                toggle("保存最近搜索", s.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
-                    change = s::setSearchHistoryEnabled)
-                if (s.searchHistory.terms.isNotEmpty()) {
-                    clearHistory("搜索记录", "已保存 ${s.searchHistory.terms.size} 条搜索记录", "将清除本机保存的搜索词。", s::clearSearchHistory)
+                toggle("保存最近搜索", s.nav.searchHistory.enabled, description = "关闭后清除已保存的搜索词",
+                    change = s.nav::setSearchHistoryEnabled)
+                if (s.nav.searchHistory.terms.isNotEmpty()) {
+                    clearHistory("搜索记录", "已保存 ${s.nav.searchHistory.terms.size} 条搜索记录", "将清除本机保存的搜索词。", s.nav::clearSearchHistory)
                 }
             }
         }

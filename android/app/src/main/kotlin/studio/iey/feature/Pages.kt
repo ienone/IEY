@@ -10,7 +10,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
@@ -125,20 +124,20 @@ private fun SharedTransitionScope.PageContent(visit: PageVisit, s: PlayerState, 
 @Composable
 internal fun SearchHeader(s: PlayerState, compact: Boolean, pillModifier: Modifier = Modifier, inboxModifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val searching = !compact && s.stack.lastOrNull() == Tab.Search.name
+    val searching = !compact && s.nav.stack.lastOrNull() == Tab.Search.name
     val inlineTabs = searching && !LocalSpaciousWindow.current
     Row(
         Modifier.widthIn(max = if (inlineTabs) 1040.dp else Dp.Unspecified).fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (inlineTabs && s.stack.size > 1) DetailBack(s)
+        if (inlineTabs && s.nav.stack.size > 1) DetailBack(s)
         Box(Modifier.weight(1f)) {
             if (searching) {
                 SearchInput(s, Modifier.widthIn(max = 480.dp).fillMaxWidth())
             } else {
                 Surface(
-                    onClick = s::openSearch,
+                    onClick = s.nav::openSearch,
                     modifier =
                         pillModifier.widthIn(max = if (compact) Dp.Unspecified else 480.dp)
                             .fillMaxWidth()
@@ -248,20 +247,19 @@ private fun playbackShape(current: Boolean): Shape {
 
 @Composable
 internal fun SongCover(s: PlayerState, sleeve: Sleeve, modifier: Modifier, source: String?,
-    preview: Boolean? = null, signal: Boolean = false, onClick: (() -> Unit)? = null,
+    preview: Boolean = false, signal: Boolean = false, onClick: (() -> Unit)? = null,
     clickLabel: String? = null, current: Boolean = s.track?.id == sleeve.id) {
     val playing = current && s.playing
     val shape = playbackShape(current)
-    val interactions = if (preview == null || onClick != null) remember { MutableInteractionSource() } else null
-    val showPreview = preview ?: interactions!!.collectIsHoveredAsState().value
+    val interactions = if (onClick != null) remember { MutableInteractionSource() } else null
+    val focused = interactions?.collectIsFocusedAsState()?.value == true
     Box(modifier.then(if (onClick != null) Modifier.clip(shape).clickable(
         interactionSource = interactions,
         indication = artRipple(sleeve),
-        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier)
-        .then(if (onClick == null && interactions != null) Modifier.hoverable(interactions) else Modifier),
+        role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier),
         contentAlignment = Alignment.BottomEnd) {
         Artwork(sleeve, Modifier.matchParentSize(), shape = shape, listTint = true)
-        if (showPreview) {
+        if (preview || focused) {
             Box(Modifier.matchParentSize().clip(shape).background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
                 Symbol(if (playing && s.ownsQueue(source)) Glyph.Pause else Glyph.Play, Modifier.size(23.dp), Color.White)
             }
@@ -379,7 +377,6 @@ internal fun TrackRow(
     val sleeve = song.sleeve
     val accent by remember(s, sleeve) { derivedStateOf(structuralEqualityPolicy()) { s.artworkPalette(sleeve).c0 } }
     val interactions = remember { MutableInteractionSource() }
-    val hovered by interactions.collectIsHoveredAsState()
     val focused by interactions.collectIsFocusedAsState()
     val fontScale = LocalDensity.current.fontScale
     val compact = t.size == SizeClass.Compact
@@ -396,7 +393,7 @@ internal fun TrackRow(
                 },
                 onLongClick = openMenu,
                 onLongClickLabel = "歌曲操作",
-                shapes = ListItemDefaults.shapes(shape = shape, hoveredShape = shape),
+                shapes = ListItemDefaults.shapes(shape = shape),
                 modifier =
                     Modifier.fillMaxWidth()
                         .then(if (fontScale > 1.05f || wrapTitle || recommendationReason != null) Modifier.heightIn(min = t.row) else Modifier.height(t.row))
@@ -415,7 +412,7 @@ internal fun TrackRow(
                         if (!compact && ordinal != null) Label(ordinal.toString(), MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             color = if (current) playbackScheme.primary else colors.onSurfaceVariant, modifier = Modifier.widthIn(min = 23.dp))
                         SongCover(s, sleeve, Modifier.size(40.dp), source,
-                            preview = (hovered || focused) && !openMenu.expanded, signal = true, current = current)
+                            preview = focused && !openMenu.expanded, signal = true, current = current)
                     }
                 },
                 supportingContent =

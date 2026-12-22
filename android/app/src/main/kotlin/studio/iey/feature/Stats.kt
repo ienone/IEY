@@ -157,9 +157,9 @@ internal fun RankingArtists(artists: List<List<ArtistRef>>, s: PlayerState, titl
         Label(title, MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp))
         artists.forEach { credits ->
             val artist = credits.first()
-            val portrait by produceState<String?>(null, artist.id) { value = s.artistPortrait(artist.id) }
+            val portrait by produceState<String?>(null, artist.id) { value = s.catalog.artistPortrait(artist.id) }
             val sleeve = Sleeve(artist.id, portrait)
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artClickable(sleeve) { s.open("artist/${artist.id}") }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).artClickable(sleeve) { s.nav.open("artist/${artist.id}") }
                 .heightIn(min = 48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AccountAvatar(portrait, Modifier.size(40.dp), 20.dp, sleeve)

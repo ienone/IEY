@@ -21,15 +21,15 @@ import studio.iey.theme.*
 
 @Composable
 internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
-    val terms = s.searchHistory.terms
+    val terms = s.nav.searchHistory.terms
     val recent = s.recent
-    val overview = s.facet == 4 && LocalSpaciousWindow.current
-    val artists = remember(recent, overview, s.facet) {
-        if (overview || s.facet == 2) recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6)
+    val overview = s.nav.facet == 4 && LocalSpaciousWindow.current
+    val artists = remember(recent, overview, s.nav.facet) {
+        if (overview || s.nav.facet == 2) recent.flatMap { it.artistRefs }.distinctBy { it.id }.take(6)
         else emptyList()
     }
-    val albums = remember(recent, overview, s.facet) {
-        if (overview || s.facet == 3) recent.filter { it.albumId != null && it.album.isNotBlank() }
+    val albums = remember(recent, overview, s.nav.facet) {
+        if (overview || s.nav.facet == 3) recent.filter { it.albumId != null && it.album.isNotBlank() }
             .distinctBy { it.albumId }.take(6)
             .map { CatalogEntry(checkNotNull(it.albumId), it.album, it.coverUrl, it.artists) }
         else emptyList()
@@ -39,7 +39,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
         Column(area.padding(bottom = bottom), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
             Symbol(Glyph.Search, Modifier.size(40.dp), MaterialTheme.colorScheme.primary)
-            Label(if (s.facet == 4) "搜索歌曲、歌手或专辑" else "输入关键词搜索" + searchFacets[s.facet], muted = true)
+            Label(if (s.nav.facet == 4) "搜索歌曲、歌手或专辑" else "输入关键词搜索" + searchFacets[s.nav.facet], muted = true)
         }
         return
     }
@@ -49,7 +49,7 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
             Label("最近搜索", MaterialTheme.typography.titleLarge)
             ChipRow {
                 terms.forEach { term ->
-                    SuggestionChip(onClick = { s.query = term; s.rememberSearch() }, label = { Label(term) },
+                    SuggestionChip(onClick = { s.nav.query = term; s.nav.rememberSearch() }, label = { Label(term) },
                         icon = { Symbol(Glyph.History, Modifier.size(16.dp)) })
                 }
             }
@@ -58,13 +58,13 @@ internal fun SharedTransitionScope.SearchResults(s: PlayerState, bottom: Dp) {
             Label("最近听过的歌手", MaterialTheme.typography.titleLarge)
             ChipRow {
                 artists.forEach { artist ->
-                    FilledTonalButton(onClick = { s.open("artist/${artist.id}") }) { Text(artist.name) }
+                    FilledTonalButton(onClick = { s.nav.open("artist/${artist.id}") }) { Text(artist.name) }
                 }
             }
         }
         if (albums.isNotEmpty()) {
             Label("最近听过的专辑", MaterialTheme.typography.titleLarge)
-            AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s::openAlbum)
+            AlbumGallery(albums, showArtists = true, minTileWidth = 140.dp, open = s.nav::openAlbum)
         }
     }
 }
@@ -119,8 +119,8 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
     singleLine: Boolean = false) {
     val label = song?.artist.orEmpty()
     ArtistReferenceLink(song, navigate = { artist ->
-        state.expansionTarget = 0f
-        state.open("artist/${artist.id}")
+        state.nav.expansionTarget = 0f
+        state.nav.open("artist/${artist.id}")
     }) { open ->
         if (open == null) MovingLabel(label, style, muted = true)
         else if (inDock) {
@@ -133,7 +133,7 @@ internal fun PlayerArtistLink(state: PlayerState, song: TrackSummary?, style: Te
             val artist = song?.artistRefs?.firstOrNull()
             val url by produceState<String?>(null, state.repository, artist?.id) {
                 value = null
-                if (artist != null) value = state.artistPortrait(artist.id)
+                if (artist != null) value = state.catalog.artistPortrait(artist.id)
             }
             PlaybackCredit(label, Glyph.Profile, "查看歌手主页", artist?.let { Sleeve(it.id, url) }, singleLine, open)
         }
@@ -173,7 +173,7 @@ internal fun ArtistReferenceLink(song: TrackSummary?, navigate: (ArtistRef) -> U
 
 @Composable
 internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
-    val search = s.search
+    val search = s.nav.search
     val pages = listOf(search.songs, search.playlists, search.artists, search.albums)
     LaunchedEffect(search) {
         kotlinx.coroutines.delay(220)
@@ -193,7 +193,7 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
                     Label(searchFacets[index], MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     val limit = if (index == 0) 4 else 3
                     if (page.items.isNotEmpty() && (!page.complete || page.items.size > limit)) {
-                        TextButton(onClick = { s.facet = index }) { Text("查看全部") }
+                        TextButton(onClick = { s.nav.facet = index }) { Text("查看全部") }
                     }
                 }
                 when {
@@ -202,7 +202,7 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
                     else -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         when (index) {
                             0 -> TrackRows(search.songs.items.take(4), s, t, sequence = search.songs.items,
-                                source = "combined-search/${search.query}", segmented = true, onChoose = s::rememberSearch)
+                                source = "combined-search/${search.query}", segmented = true, onChoose = s.nav::rememberSearch)
                             1 -> search.playlists.items.take(3).forEach { list ->
                                 key(list.id) { PlaylistSearchResult(s, search, list) }
                             }
@@ -210,8 +210,8 @@ internal fun CombinedSearch(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
                                 val entries = (if (index == 2) search.artists else search.albums).items.take(3)
                                 entries.forEachIndexed { position, item ->
                                     SearchResultRow(item.name, item.artists.joinToString(" / "), Sleeve(item.id, item.coverUrl), position, entries.lastIndex, round = index == 2) {
-                                        s.rememberSearch()
-                                        if (index == 2) s.open("artist/${item.id}") else s.openAlbum(item)
+                                        s.nav.rememberSearch()
+                                        if (index == 2) s.nav.open("artist/${item.id}") else s.nav.openAlbum(item)
                                     }
                                 }
                             }

@@ -88,7 +88,7 @@ internal class AndroidAudioController(private val app: IeyApplication) : AudioCo
         val request = requests.value
         if (request != null) {
             if (request.play != play) model?.let { state ->
-                state.together.record(if (play) "PLAY" else "PAUSE", request.selection.id, play, state.positionMs)
+                state.together.pair?.record(if (play) "PLAY" else "PAUSE", request.selection.id, play, state.positionMs)
             }
             update(request.copy(play = play, roomStart = null))
         }

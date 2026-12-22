@@ -181,11 +181,8 @@ impl HttpSource {
         let response = self
             .request
             .wait(&self.client.runtime, async { request.send().await })?;
-        if response.status() == 200 && offset > self.cursor {
-            // Range ignored (or If-Range failed). Keep reading the original
-            // response, never splice a potentially different file into it.
-            self.seek_threshold = u64::MAX;
-            return Ok(());
+        if response.status() == 200 {
+            return self.fallback_to_full(offset, response);
         }
         let (start, end, total) =
             content_range(&response).ok_or_else(|| io::Error::other("invalid HTTP audio range"))?;
@@ -214,6 +211,38 @@ impl HttpSource {
         Ok(())
     }
 
+    fn fallback_to_full(&mut self, offset: u64, response: reqwest::Response) -> io::Result<()> {
+        // Keep the original stream only when it can still reach the target.
+        // A reconnect at the current cursor means that stream already failed.
+        if offset > self.cursor && self.response_end.is_none_or(|end| offset < end) {
+            self.seek_threshold = u64::MAX;
+            return Ok(());
+        }
+
+        // A 200 in response to If-Range may indicate a different recording.
+        let size = response.content_length().or(self.size);
+        if size.is_some_and(|n| n > CACHE_LIMIT)
+            || self.size.is_some() && size != self.size
+            || self.validator.as_ref().is_some_and(|(name, tag)| {
+                response
+                    .headers()
+                    .get(*name)
+                    .is_none_or(|value| value != tag)
+            })
+        {
+            return Err(io::Error::other("inconsistent full audio response"));
+        }
+        // A full response starts at byte zero, even after a partial 206.
+        // Invalidate sparse spans so reads cannot mix the two responses.
+        self.spans.clear();
+        self.cursor = 0;
+        self.size = size;
+        self.response_end = size;
+        self.seek_threshold = u64::MAX;
+        self.body = response;
+        Ok(())
+    }
+
     fn cache_chunk(&mut self, bytes: &[u8]) -> io::Result<()> {
         let end = self.cursor + bytes.len() as u64;
         if end > self.response_end.unwrap_or(CACHE_LIMIT) {
@@ -230,7 +259,10 @@ impl HttpSource {
             self.spans.drain(i + 1..j);
         }
         self.cursor = end;
-        self.reconnects = 0;
+        // Replaying the same prefix after a 200 must not renew the retry budget.
+        if self.cursor > self.position {
+            self.reconnects = 0;
+        }
         Ok(())
     }
 

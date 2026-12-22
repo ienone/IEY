@@ -19,10 +19,10 @@ import studio.iey.theme.IeyDensityTokens
 
 @Composable
 internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
-    val lyrics = s.facet == 5
-    val search = if (lyrics) s.search.lyricSongs else s.search.songs
+    val lyrics = s.nav.facet == 5
+    val search = if (lyrics) s.nav.search.lyricSongs else s.nav.search.songs
     val tracks = search.items
-    val list = if (lyrics) s.search.lyricScroll else s.search.songScroll
+    val list = if (lyrics) s.nav.search.lyricScroll else s.nav.search.songScroll
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 780.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         LocateSong(list, tracks, if (wide) 1 else 0, page = search)
@@ -31,8 +31,8 @@ internal fun SearchSongList(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) 
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (wide && tracks.isNotEmpty()) stickyHeader(key = "headings") { SearchSongHeadings() }
             itemsIndexed(tracks, key = { _, song -> song.id.toString() }, contentType = { _, _ -> "song" }) { index, song ->
-                TrackRow(index, s, t, tracks, if (lyrics) "lyric-search/${s.search.query}" else "search/${s.search.query}",
-                    wideColumns = wide, onChoose = s::rememberSearch,
+                TrackRow(index, s, t, tracks, if (lyrics) "lyric-search/${s.nav.search.query}" else "search/${s.nav.search.query}",
+                    wideColumns = wide, onChoose = s.nav::rememberSearch,
                     headline = if (wide) { { SearchSongMetadata(s, song) } } else null)
             }
             item(key = "footer-${search.offset}") { SearchPageFooter(search, "歌曲") }
@@ -70,12 +70,12 @@ private fun SearchSongHeadings() {
 @Composable
 private fun SearchSongMetadata(s: PlayerState, song: TrackSummary) {
     SearchSongColumns({ TrackTitle(song.name, s.track?.id == song.id) }, {
-        ArtistReferenceLink(song, navigate = { ref -> s.rememberSearch(); s.open("artist/${ref.id}") }) { open ->
+        ArtistReferenceLink(song, navigate = { ref -> s.nav.rememberSearch(); s.nav.open("artist/${ref.id}") }) { open ->
             SearchMetadataLink(song.artist, "查看歌手主页", open)
         }
     }, {
         val open: (() -> Unit)? = song.albumId?.let { id ->
-            { s.rememberSearch(); s.openAlbum(CatalogEntry(id, song.album, song.coverUrl, song.artists)) }
+            { s.nav.rememberSearch(); s.nav.openAlbum(CatalogEntry(id, song.album, song.coverUrl, song.artists)) }
         }
         SearchMetadataLink(song.album.ifBlank { "—" }, "查看专辑", open)
     })

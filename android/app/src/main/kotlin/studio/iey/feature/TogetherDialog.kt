@@ -53,7 +53,7 @@ internal fun RoomChip(
     Box(modifier.height(48.dp)
         .clickable(interactionSource = presses, indication = null, onClickLabel = "打开一起听") {
             session.open()
-            if (phone && session.visible) s.roomOrigin = origin.value
+            if (phone && session.visible) s.nav.roomOrigin = origin.value
         }, contentAlignment = Alignment.Center) {
         Row(Modifier.height(36.dp)
             .then(if (phone) Modifier.onGloballyPositioned { origin.value = it.boundsInRoot() } else Modifier)
@@ -123,7 +123,7 @@ internal fun RoomContent(s: PlayerState) {
     Box(Modifier.fillMaxWidth()) {
         if (room == null) {
             Column(Modifier.fillMaxWidth().padding(inset)) {
-                if (phone) RoomTitle("一起听", close = s::closePane)
+                if (phone) RoomTitle("一起听", close = s.nav::closePane)
                 RoomError(session)
                 if (session.matching) {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
@@ -144,19 +144,19 @@ internal fun RoomContent(s: PlayerState) {
             }
         }) { current ->
             Column(Modifier.fillMaxSize().padding(inset)) {
-                val close = if (phone) s::closePane else null
+                val close = if (phone) s.nav::closePane else null
                 if (current == RoomPage.Members) {
                     RoomTitle(current.title, back, close)
                     RoomMembers(s, session)
                 } else RoomSongPicker(s, session, current.title, back, close)
             }
         }
-        session.voteError?.let { error ->
+        session.group?.voteError?.let { error ->
             // The app snackbar sits behind a floating room. Keep failures visible
             // without pushing the playback or queue buttons down.
             LaunchedEffect(error) {
                 delay(3500)
-                session.clearVoteError()
+                session.group?.clearVoteError()
             }
             Snackbar(Modifier.align(Alignment.BottomCenter).padding(12.dp)) { Text(error) }
         }
@@ -225,7 +225,7 @@ private fun RoomHeader(s: PlayerState, session: TogetherSession, phone: Boolean,
                 share.invite(s, RoomInvitation(room.id, owner.id, multi != null).url())
             }, ActionTone.Ghost, size = 48.dp)
             Action(Glyph.Leave, "退出房间", leave, ActionTone.Ghost, size = 48.dp, enabled = !session.busy)
-            if (phone) Action(Glyph.Down, "收起一起听", s::closePane, ActionTone.Ghost, size = 48.dp)
+            if (phone) Action(Glyph.Down, "收起一起听", s.nav::closePane, ActionTone.Ghost, size = 48.dp)
         }
     }
 }
@@ -246,13 +246,14 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
     val typing by remember(ime, density) { computedStateOf { ime.getBottom(density) > 0 } }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         Column(Modifier.fillMaxSize()) {
-            if (!typing && this@BoxWithConstraints.maxHeight > 310.dp && (!LocalSpaciousWindow.current || s.expansionTarget == 0f))
+            if (!typing && this@BoxWithConstraints.maxHeight > 310.dp && (!LocalSpaciousWindow.current || s.nav.expansionTarget == 0f))
                 RoomPlaybackBar(s, session)
             if (multi && (queue || activity || !typing)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val chat = if (session.unread == 0) "聊天" else "聊天 ${session.unread}"
-                    val next = if (session.waiting.isEmpty()) "队列" else "队列 ${session.waiting.size}"
+                    val count = session.group?.waiting?.size ?: 0
+                    val next = if (count == 0) "队列" else "队列 $count"
                     ConnectedButtonGroup(listOf(chat, next, "动态"), tab.ordinal, Modifier.weight(1f)) {
                         select(RoomTab.entries[it])
                     }
@@ -265,7 +266,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
                 val problem = session.chatError
                 if (problem != null && messages.isNotEmpty()) Label(problem, MaterialTheme.typography.bodySmall, muted = true)
                 val older: (() -> Unit)? = if (session.moreMessages && !session.busy) ({
-                    scope.launch { session.olderMessages() }; Unit
+                    scope.launch { session.olderMessages() }
                 }) else null
                 if (messages.isEmpty()) {
                     Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -281,8 +282,8 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
                         if (!multi && problem != null) {
                             session.members.singleOrNull { it.id != s.account?.id }?.let { peer ->
                                 FilledTonalButton({
-                                    s.chatPeer = peer
-                                    s.showPane(ListeningPane.Inbox)
+                                    s.nav.chatPeer = peer
+                                    s.nav.showPane(ListeningPane.Inbox)
                                 }, Modifier.padding(top = 12.dp)) { Label("给${peer.name}发私信") }
                             }
                         }
@@ -294,7 +295,7 @@ private fun ColumnScope.LiveRoom(s: PlayerState, session: TogetherSession, tab: 
         }
     }
     // Keep the text input in the same layout node while the IME changes the height of the feed.
-    if (!queue && !activity && (multi || session.pairChat != null)) {
+    if (!queue && !activity) {
         Composer(session.draft, { session.draft = it }, session.busy || !session.canChat, if (multi) 100 else 20) {
             scope.launch { session.sendChat() }
         }
@@ -433,7 +434,7 @@ private fun JoinRoom(session: TogetherSession) {
 @Composable
 private fun RoomMembers(s: PlayerState, session: TogetherSession) {
     val owner = s.account ?: return
-    LaunchedEffect(session.multi?.id, session.visible) { if (session.visible) session.watchMembers() }
+    LaunchedEffect(session.group, session.visible) { if (session.visible) session.group?.watchMembers() }
     val people = session.members
     val docked = LocalPaneDocked.current
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -445,7 +446,7 @@ private fun RoomMembers(s: PlayerState, session: TogetherSession) {
             val mine = person.id == owner.id
             Row(Modifier.fillMaxWidth().clip(groupedRowShape(index == 0, index == people.lastIndex))
                 .background(MaterialTheme.colorScheme.surfaceContainer)
-                .clickable { s.openPerson(person, docked) }.padding(12.dp),
+                .clickable { s.nav.openPerson(person, docked) }.padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PersonIcon(if (mine) person.copy(avatar = person.avatar ?: owner.avatarUrl) else person)
                 Label(person.name, MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))

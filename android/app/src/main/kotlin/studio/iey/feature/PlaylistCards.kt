@@ -53,7 +53,7 @@ internal fun SharedTransitionScope.PlaylistTile(
     list: PlaylistSummary, s: PlayerState, modifier: Modifier, short: Boolean = false,
 ) {
     val sleeve = list.sleeve
-    val card = modifier.clip(RoundedCornerShape(14.dp)).artClickable(sleeve) { s.openPlaylist(list) }
+    val card = modifier.clip(RoundedCornerShape(14.dp)).artClickable(sleeve) { s.nav.openPlaylist(list) }
     @Composable fun cover(size: Modifier) {
         Artwork(sleeve, sharedArt("cover${list.id}").then(size),
             radius = 14.dp, listTint = true)
@@ -87,7 +87,7 @@ internal fun SharedTransitionScope.PlaylistShelf(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val side = ((maxWidth - 28.dp) / 2.15f).coerceIn(112.dp, maxSide)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionTitle(title) { s.open(route) }
+            SectionTitle(title) { s.nav.open(route) }
             if (lists.isEmpty()) empty(side)
             else LazyRow(Modifier.fillMaxWidth(), state = scroll,
                 flingBehavior = rememberSnapFlingBehavior(scroll, snapPosition = SnapPosition.Start),

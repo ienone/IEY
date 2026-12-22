@@ -29,7 +29,8 @@ import studio.iey.navigation.*
 
 @Composable
 internal fun RoomVoteButton(s: PlayerState, session: TogetherSession, entry: RoomTrack, queue: Boolean) {
-    val pending = session.voting(entry)
+    val group = session.group ?: return
+    val pending = group.voting(entry)
     val voted = if (queue) entry.upvoted else entry.liked
     val count = if (queue) entry.upCount else entry.likeCount
     val label = if (!queue) "点赞当前歌曲" else if (entry.upvoted) "已顶歌" else "顶歌"
@@ -38,7 +39,7 @@ internal fun RoomVoteButton(s: PlayerState, session: TogetherSession, entry: Roo
     val scale by animateFloatAsState(if (pending) 1.18f else 1f,
         if (s.settings.reduced) snap() else spring(dampingRatio = .58f, stiffness = 550f), label = "房间歌曲点赞")
     val enabled = !pending && !(queue && voted)
-    val reaction = rememberReaction(entry.businessId, voted, colors.primary) { session.vote(entry, queue) }
+    val reaction = rememberReaction(entry.businessId, voted, colors.primary) { group.vote(entry, queue) }
     ControlHint(label) {
         Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).then(reaction.effect).clip(CircleShape)
             .semantics {
@@ -71,7 +72,8 @@ internal fun RoomSongList(s: PlayerState, session: TogetherSession, modifier: Mo
     val scope = rememberCoroutineScope()
     var history by rememberSaveable(session.room?.id) { mutableStateOf(false) }
     val pastScroll = rememberLazyListState()
-    val tracks = if (history) session.played else session.waiting
+    val group = session.group ?: return
+    val tracks = if (history) group.played else group.waiting
     Column(modifier) {
         if (standalone) {
             ConnectedButtonGroup(listOf("房间待播", "已播"), if (history) 1 else 0,
@@ -107,7 +109,7 @@ internal fun RoomSongList(s: PlayerState, session: TogetherSession, modifier: Mo
                     if (!history) {
                         RoomVoteButton(s, session, entry, queue = true)
                         if (entry.self || entry.sender == s.account?.id) Action(Glyph.Close, "移出队列",
-                            { scope.launch { session.operate(7, entry.song, entry.businessId) } }, ActionTone.Ghost, size = 48.dp)
+                            { scope.launch { group.operate(7, entry.song, entry.businessId) } }, ActionTone.Ghost, size = 48.dp)
                     }
                 }
             }
@@ -146,7 +148,7 @@ internal fun RoomActivity(s: PlayerState, letter: Letter) {
     }
     val subtitle = listOfNotNull(caption ?: letter.sender?.name, artist).joinToString("  ")
     Surface(onClick = {
-        s.openFromListening(SharedMusic(MusicLinkKind.SONG, id).route, docked)
+        s.nav.openFromListening(SharedMusic(MusicLinkKind.SONG, id).route, docked)
     }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().semantics { onClick(label = "打开歌曲", action = null) }) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp),

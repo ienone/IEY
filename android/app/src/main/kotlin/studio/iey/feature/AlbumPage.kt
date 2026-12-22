@@ -32,13 +32,13 @@ internal fun SharedTransitionScope.AlbumPage(s: PlayerState, t: IeyDensityTokens
         LaunchedEffect(retry) {
             if (visit.detail != null) return@LaunchedEffect
             status = "正在加载曲目"
-            val revision = s.previewRevision
+            val revision = s.catalog.previewRevision
             request({ s.repository.albumDetail(id) }, {
-                s.cacheAlbum(id, it, revision)
+                s.catalog.cacheAlbum(id, it, revision)
                 visit.detail = it
             }, { status = "专辑加载失败" })
         }
-        val release = detail?.entry ?: s.albumPreview?.takeIf { it.id == id }
+        val release = detail?.entry ?: s.nav.albumPreview?.takeIf { it.id == id }
         val tracks = detail?.tracks.orEmpty()
         val source = "album/$id"
         val gutter = t.gutter
@@ -95,7 +95,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                 else (maxWidth * .27f).coerceIn(136.dp, 164.dp)
             val art: @Composable () -> Unit = {
                 Artwork(sleeve, LocalDock.current.origin(sharedArt("album-art/${release.id}").size(side)), radius = 18.dp,
-                    decodePixels = 640, previewUrl = s.albumPreview?.takeIf { it.id == release.id }?.coverUrl,
+                    decodePixels = 640, previewUrl = s.nav.albumPreview?.takeIf { it.id == release.id }?.coverUrl,
                     onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val details: @Composable () -> Unit = {
@@ -111,7 +111,7 @@ private fun SharedTransitionScope.AlbumHeader(s: PlayerState, t: IeyDensityToken
                                 if (artist == null) Box(Modifier.heightIn(min = creditHeight).padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
                                     Text(name, color = colors.onSurface, style = MaterialTheme.typography.titleMedium)
                                 } else Row(Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "查看歌手主页") {
-                                    s.open("artist/${artist.id}")
+                                    s.nav.open("artist/${artist.id}")
                                 }.heightIn(min = creditHeight).padding(horizontal = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(name, color = colors.primary, style = MaterialTheme.typography.titleMedium)

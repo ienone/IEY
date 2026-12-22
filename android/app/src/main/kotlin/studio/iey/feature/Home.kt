@@ -49,18 +49,17 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
                     s.dailyRetry++
                     s.playlistsRetry++
                 }) { Text("重试") }
-                if (s.deviceMusic != null) FilledTonalButton(onClick = { s.open("device") }) { Text("本地音乐") }
-                else FilledTonalButton(onClick = { s.selectTab(Tab.Profile) }) { Text("打开我的音乐") }
-                if (s.nickname != null) TextButton(onClick = { s.open("daily") }) { Text("往期推荐") }
+                FilledTonalButton(onClick = { s.nav.open("device") }) { Text("本地音乐") }
+                if (s.nickname != null) TextButton(onClick = { s.nav.open("daily") }) { Text("往期推荐") }
             }
         }
     } else DailyCarousel(s, t)
-    val pinned = s.pinnedPlaylists
+    val pinned = s.library.pinnedPlaylists
     if (pinned.isNotEmpty()) {
-        SectionTitle("已固定") { s.open("userplaylists") }
+        SectionTitle("已固定") { s.nav.open("userplaylists") }
         LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(pinned, key = { it.id.toString() }) { list ->
-                Surface(onClick = { s.openPlaylist(list) }, shape = RoundedCornerShape(16.dp),
+                Surface(onClick = { s.nav.openPlaylist(list) }, shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(Modifier.width(192.dp).padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -127,7 +126,7 @@ internal fun androidx.compose.animation.SharedTransitionScope.HomePage(s: Player
 private fun WideFmHeading(s: PlayerState) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FmHeading(Modifier.weight(1f))
-        TextButton(onClick = { if (s.isGuest) s.requestLogin() else s.open("liked") }) {
+        TextButton(onClick = { if (s.isGuest) s.requestLogin() else s.nav.open("liked") }) {
             Symbol(Glyph.Heart, Modifier.size(18.dp), filled = true)
             Spacer(Modifier.width(6.dp))
             Text("我喜欢的音乐")
@@ -185,7 +184,7 @@ private fun DailyCarousel(s: PlayerState, t: IeyDensityTokens) {
                     heading,
                     MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     Modifier.weight(1f).wrapContentWidth(Alignment.Start),
-                ) { s.open("daily") }
+                ) { s.nav.open("daily") }
                 if (guest && !compact) LoginButton(s, "登录看每日推荐")
                 SectionPlay(s, songs, "daily", heading, 48.dp, Modifier)
                 if (LocalHomeInbox.current) InboxButton(s)
@@ -273,12 +272,12 @@ private fun LikedTile(s: PlayerState, modifier: Modifier, horizontal: Boolean = 
     val guest = s.isGuest
     val background = cs.surfaceContainerHigh
     val ink = cs.onSurface
-    val subtitle = if (guest) "登录同步" else "${s.likedCount} 首"
+    val subtitle = if (guest) "登录同步" else "${s.library.likedCount} 首"
     Box(
         modifier
             .clip(RoundedCornerShape(18.dp))
             .background(background)
-            .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.open("liked") }
+            .clickable(role = Role.Button) { if (guest) s.requestLogin() else s.nav.open("liked") }
     ) {
         // Keep both lobes round even when the compact tile constrains its height.
         Canvas(Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 9.dp)
@@ -322,7 +321,7 @@ internal fun RecentPanel(s: PlayerState, t: IeyDensityTokens) {
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("最近播放", MaterialTheme.typography.titleMedium,
-                Modifier.weight(1f).wrapContentWidth(Alignment.Start)) { s.open("recent") }
+                Modifier.weight(1f).wrapContentWidth(Alignment.Start)) { s.nav.open("recent") }
             if (songs.isNotEmpty()) SectionPlay(s, songs, "recent", "最近播放", tonal = true)
         }
         if (songs.isEmpty()) StatusLine(s.feedStatus[Feed.Recent] ?: "暂无最近播放", loading = { LoadingTracks(it, 4) }) { s.retryFeed(Feed.Recent) }

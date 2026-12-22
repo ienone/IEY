@@ -247,7 +247,7 @@ private fun SharedTransitionScope.ArtistContent(s: PlayerState, detail: CatalogD
                 val rows = releases.items.gridRows(columns)
                 itemsIndexed(rows, key = { _, row -> "album/${row.first().id}" }) { _, row ->
                     AlbumGalleryRow(row, columns, (width - 16.dp * (columns - 1)) / columns,
-                        rowModifier.padding(bottom = 20.dp), showArtists = false, open = s::openAlbum)
+                        rowModifier.padding(bottom = 20.dp), showArtists = false, open = s.nav::openAlbum)
                 }
             } else {
                 val tracks = if (all) songs.items else detail.tracks

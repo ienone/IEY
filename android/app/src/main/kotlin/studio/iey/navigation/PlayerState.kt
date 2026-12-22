@@ -3,12 +3,8 @@ package studio.iey.navigation
 import androidx.compose.runtime.*
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
@@ -18,10 +14,8 @@ import kotlinx.datetime.plus
 import studio.iey.bindings.QualityDecision
 import studio.iey.bindings.Report
 import studio.iey.bindings.TransportAction
+import studio.iey.AndroidListeningTime
 import studio.iey.data.*
-import studio.iey.feature.Glyph
-import studio.iey.feature.CommentDrafts
-import studio.iey.feature.SettingsPane
 import studio.iey.feature.Sleeve
 import studio.iey.feature.sleeve
 import studio.iey.theme.AmbientPalette
@@ -34,37 +28,6 @@ internal class SongContext {
     var similar by mutableStateOf<List<TrackSummary>?>(null)
     var lists by mutableStateOf<List<PlaylistSummary>?>(null)
     var albums by mutableStateOf<List<CatalogEntry>?>(null)
-}
-
-private class RecentDetails<T : Any>(private val limit: Int) {
-    private val entries = linkedMapOf<ULong, Pair<kotlin.time.TimeMark, T>>()
-
-    operator fun get(id: ULong): T? {
-        val entry = entries.remove(id) ?: return null
-        if (entry.first.elapsedNow().inWholeMinutes >= 5) return null
-        entries[id] = entry
-        return entry.second
-    }
-
-    fun put(id: ULong, value: T) {
-        entries.remove(id)
-        entries[id] = kotlin.time.TimeSource.Monotonic.markNow() to value
-        if (entries.size > limit) entries.remove(entries.keys.first())
-    }
-
-    fun remove(id: ULong) { entries.remove(id) }
-    fun clear() = entries.clear()
-}
-
-enum class Tab(val label: String, val icon: Glyph) {
-    Home("首页", Glyph.Home),
-    Discover("发现", Glyph.Discover),
-    Search("搜索", Glyph.Search),
-    Profile("我的", Glyph.Profile);
-
-    companion object {
-        val destinations = listOf(Home, Discover, Profile)
-    }
 }
 
 private enum class RecommendationState {
@@ -106,70 +69,26 @@ internal class OfficialChart(val playlist: PlaylistSummary) {
 
 internal data class PlayerNotice(val message: String, val openQueue: Boolean = false, val undo: (() -> Unit)? = null)
 
-internal class PlaylistDestination(val song: TrackSummary) {
-    var pending by mutableStateOf<ULong?>(null)
-    var failed by mutableStateOf<ULong?>(null)
-}
-
-class PlayerState(
+class PlayerState internal constructor(
+    pairChat: PairChat,
     darkMode: Boolean,
     val repository: IeyRepository,
     val audio: AudioController,
     val deviceMusic: DeviceMusicSource,
-    private val listeningTime: ListeningTimeStore,
+    private val listeningTime: AndroidListeningTime,
     appearanceStore: AppearanceStore,
     private val playbackPreferences: PlaybackPreferences,
-    private val searchHistoryStore: SearchHistoryStore,
-    private val sessionStore: PlaybackSessionStore,
+    searchHistoryStore: SearchHistoryStore,
+    internal val sessionStore: FilePlaybackSessions,
 ) {
     internal val settings = PlayerSettings(appearanceStore, darkMode)
-    internal var pageMotion by mutableStateOf(PageMotion.Open)
-        private set
-    private var visitSequence = 0L
-    private fun visit(route: String): PageVisit {
-        val serial = ++visitSequence
-        SettingsPane.entries.firstOrNull { it.route == route }?.let { return PageVisit.Settings(serial, it) }
-        SavedMedia.entries.firstOrNull { it.route == route }?.let { return PageVisit.Saved(serial, it) }
-        when (route) {
-            Tab.Home.name -> return PageVisit.Home(serial)
-            Tab.Discover.name -> return PageVisit.Discover(serial)
-            Tab.Search.name -> return PageVisit.Search(serial)
-            Tab.Profile.name -> return PageVisit.Profile(serial)
-            "settings" -> return PageVisit.Settings(serial, null)
-            "playlists" -> return PageVisit.Plaza(serial, PlaylistDiscovery(repository, discovery))
-            "userplaylists" -> return PageVisit.UserPlaylists(serial)
-            "daily" -> return PageVisit.Daily(serial)
-            "stats" -> return PageVisit.Stats(serial)
-            "device" -> return PageVisit.Device(serial)
-            "cloud" -> return PageVisit.Cloud(serial)
-            "liked", "recent" -> return PageVisit.Collection(serial, liked = route == "liked")
-            "new" -> return PageVisit.NewSongs(serial)
-        }
-        val parts = route.split('/')
-        val kind = parts.first()
-        require(parts.size == (if (kind == "heart") 3 else 2)) { "Invalid page route: $route" }
-        val media = parts[1].toULong()
-        return when (kind) {
-            "heart" -> PageVisit.Heart(serial, media, parts[2].toULong())
-            "similar" -> PageVisit.Similar(serial, media)
-            "shared-song" -> PageVisit.SharedSong(serial, media)
-            "user" -> PageVisit.Person(serial, media)
-            "list" -> PageVisit.Playlist(serial, media).also { it.detail = firstPages[media] }
-            "album" -> PageVisit.Album(serial, media).also { it.detail = albums[media] }
-            "artist" -> PageVisit.Artist(serial, ArtistBrowse(media, repository, artists[media], ::artistDetail))
-            else -> throw IllegalArgumentException("Unknown page route: $route")
-        }
-    }
-    private fun newTabStacks() = Tab.entries.associateWith { mutableStateListOf(visit(it.name)) }
-    internal var tabStacks by mutableStateOf(newTabStacks())
-        private set
-    var tab by mutableStateOf(settings.startupTab)
-        private set
-    internal val currentVisit get() = tabStacks.getValue(tab).last()
-    val stack by derivedStateOf { tabStacks.getValue(tab).map { it.route } }
+    internal val catalog = CatalogCache(repository)
+    internal val nav = PlayerNavigation(this, searchHistoryStore)
+    internal val library = PlayerLibrary(this)
+
     var daily by mutableStateOf(emptyList<TrackSummary>())
         private set
-    internal val together = TogetherSession(this)
+    internal val together = TogetherSession(this, pairChat)
     internal fun adoptRoomQueue(tracks: List<TrackSummary>) {
         if (tracks.isEmpty()) return
         publish(timeline.replace(tracks.mapIndexed(::sourceRow), tracks.indexOfFirst { it.id == track?.id },
@@ -349,31 +268,6 @@ class PlayerState(
 
     var account by mutableStateOf<Listener?>(null)
         private set
-    internal var savedCatalog by mutableStateOf<SavedCatalogLibrary?>(null)
-        private set
-
-    var userLists by mutableStateOf(emptyList<PlaylistSummary>())
-        private set
-    val libraryPlaylists by derivedStateOf { userLists.filterNot { it.isLikedPlaylist } }
-    private val playlistLock = Mutex()
-    private val playlistEdits = mutableStateMapOf<ULong, PlaylistSummary?>()
-    internal var libraryListsReady by mutableStateOf(false)
-        private set
-    internal var playlistDestination by mutableStateOf<PlaylistDestination?>(null)
-    internal var playlistDraft by mutableStateOf<PlaylistDraft?>(null)
-    internal val editablePlaylists get() = libraryPlaylists.filter { it.libraryKind == PlaylistKind.Created }
-    internal var changingPlaylist by mutableStateOf<ULong?>(null)
-        private set
-
-    internal fun ownsPlaylist(list: PlaylistSummary) = list.isLikedPlaylist || list.libraryKind == PlaylistKind.Created ||
-        userLists.any { it.id == list.id && (it.isLikedPlaylist || it.libraryKind == PlaylistKind.Created) }
-
-    internal fun isPlaylistSaved(list: PlaylistSummary): Boolean = when {
-        list.id in playlistEdits -> playlistEdits[list.id] != null
-        libraryListsReady -> userLists.any { it.id == list.id }
-        else -> list.libraryKind == PlaylistKind.Saved
-    }
-
     internal var charts by mutableStateOf(emptyList<OfficialChart>())
         private set
 
@@ -433,32 +327,10 @@ class PlayerState(
     // A missing status means the request succeeded, including a genuinely empty result.
     private val initialFeedStatus = Feed.entries.associateWith { "正在加载" }
     internal val feedStatus = mutableStateMapOf<Feed, String>().apply { putAll(initialFeedStatus) }
-    private val likesLock = Mutex()
-    private var likedIds by mutableStateOf(emptySet<ULong>())
-    val likedCount
-        get() = likedIds.size
-
-    fun isLiked(id: ULong) = id in likedIds
-
-    private val heartCounts = RecentDetails<Long>(256)
-    private val heartRequests = Semaphore(3)
-    private val heartLocks = Array(32) { Mutex() }
     private val songContexts = RecentDetails<SongContext>(16)
     internal fun songContext(id: ULong) = songContexts[id] ?: SongContext().also { songContexts.put(id, it) }
     private val lyricCache = RecentDetails<LyricDocument>(12)
     internal var lyricsRetry by mutableIntStateOf(0)
-
-    internal fun cachedHearts(id: ULong) = heartCounts[id]
-
-    internal suspend fun loadHearts(id: ULong): Long? = heartLocks[(id % 32uL).toInt()].withLock {
-        heartCounts[id] ?: heartRequests.withPermit {
-            val liked = isLiked(id)
-            val generation = accountGeneration
-            repository.songHearts(id)?.also {
-                if (generation == accountGeneration && liked == isLiked(id)) heartCounts.put(id, it)
-            }
-        }
-    }
 
     internal var notice by mutableStateOf<PlayerNotice?>(null)
 
@@ -474,14 +346,14 @@ class PlayerState(
     internal var accountGeneration by mutableLongStateOf(0L)
         private set
 
-    private suspend fun <T> sessionRequest(loader: suspend () -> T, accept: (T) -> Unit, failure: () -> Unit) {
+    internal suspend fun <T> sessionRequest(loader: suspend () -> T, accept: (T) -> Unit, failure: () -> Unit) {
         val generation = accountGeneration
         request(loader, { if (accountGeneration == generation) accept(it) }, {
             if (accountGeneration == generation) failure()
         })
     }
 
-    private suspend fun editLibrary(
+    internal suspend fun writeForListener(
         write: suspend (ULong) -> Unit,
         accept: () -> Unit,
         failure: () -> Unit,
@@ -490,7 +362,7 @@ class PlayerState(
         sessionRequest({ write(owner) }, { accept() }, failure)
     }
 
-    private suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
+    internal suspend fun <T> load(feed: Feed, loader: suspend () -> T, accept: (T) -> Unit) {
         feedStatus[feed] = "正在加载"
         sessionRequest(
             loader,
@@ -508,28 +380,8 @@ class PlayerState(
 
     internal val libraryRequests = mapOf<Feed, suspend () -> Unit>(
         Feed.Recent to { load(Feed.Recent, repository::recentHistory) { recorded = it } },
-        Feed.Lists to {
-            val generation = accountGeneration
-            playlistLock.withLock {
-                if (generation != accountGeneration) return@withLock
-                load(Feed.Lists, repository::userPlaylists) { fetched ->
-                    playlistEdits.clear()
-                    userLists = fetched
-                    libraryListsReady = true
-                }
-            }
-        },
-        Feed.Likes to {
-            val generation = accountGeneration
-            likesLock.withLock {
-                if (generation != accountGeneration) return@withLock
-                load(Feed.Likes, repository::likedSongs) { collection ->
-                    favorites.clear()
-                    favorites.addAll(collection.tracks)
-                    likedIds = collection.ids
-                }
-            }
-        },
+        Feed.Lists to library::loadPlaylists,
+        Feed.Likes to library::loadLikes,
     )
 
     internal var listenerDetails by mutableStateOf<ListenerDetails?>(null)
@@ -710,7 +562,7 @@ class PlayerState(
                 if (discard) {
                     var accepted = false
                     val listened = if (fmActive) seconds.coerceAtLeast(0).toUInt() else 0u
-                    editLibrary({ owner -> repository.discardFmTrack(owner, current.id, listened) }, { accepted = true }, {
+                    writeForListener({ owner -> repository.discardFmTrack(owner, current.id, listened) }, { accepted = true }, {
                         notice = PlayerNotice("这首歌未能从私人 FM 移除，请重试")
                     })
                     if (!accepted) return
@@ -982,15 +834,6 @@ class PlayerState(
         saveVolume()
     }
 
-    private val pinOrder by derivedStateOf { settings.pinOrder(account?.id ?: 0uL) }
-    internal fun pinned(id: ULong) = id in pinOrder
-    internal fun togglePin(id: ULong) = settings.togglePin(account?.id ?: 0uL, id)
-    internal val orderedPlaylists by derivedStateOf {
-        val ranks = pinOrder
-        if (ranks.isEmpty()) libraryPlaylists else libraryPlaylists.sortedBy { ranks[it.id] ?: Int.MAX_VALUE }
-    }
-    internal val pinnedPlaylists by derivedStateOf { orderedPlaylists.takeWhile { pinned(it.id) } }
-
     var syncListens: Boolean
         get() = settings.syncListens
         set(value) {
@@ -1003,115 +846,9 @@ class PlayerState(
         get() = currentOffset
         set(value) { track?.id?.let { settings.setOffset(it, value) } }
 
-    var expansionTarget by mutableFloatStateOf(0f)
-    internal var commentDrafts: CommentDrafts? = null
-    internal var pane by mutableStateOf<ListeningPane?>(null)
-    internal var pinned by mutableStateOf(false)
-    internal var paneDocked by mutableStateOf(false)
-    internal var inspected by mutableStateOf<TrackSummary?>(null)
-    internal var roomOrigin: androidx.compose.ui.geometry.Rect? = null
-    internal var inboxOrigin: androidx.compose.ui.geometry.Offset? = null
     internal var inbox by mutableStateOf(InboxState())
         private set
-    internal val inboxStore: InboxReadStore get() = sessionStore
     internal val messageCount get() = inbox.counts.values.sum()
-    internal var chatPeer by mutableStateOf<Correspondent?>(null)
-    // A player destination survives a posture change, independent of transient sheets above it.
-    internal var playerTool by mutableStateOf<ListeningPane?>(null)
-        private set
-    internal val playerQueue get() = playerTool == ListeningPane.Queue
-    internal val detailPage get() = playerTool == ListeningPane.Details
-    var queue: Boolean
-        get() = pane == ListeningPane.Queue || playerQueue
-        set(value) {
-            if (value) showPane(ListeningPane.Queue)
-            else {
-                if (playerQueue) playerTool = null
-                if (pane == ListeningPane.Queue) closePane()
-            }
-        }
-    var lyrics by mutableStateOf(false)
-    var commentsTrack: TrackSummary?
-        get() = if (pane == ListeningPane.Comments) inspected ?: track else null
-        set(value) {
-            if (value != null) showPane(ListeningPane.Comments, value)
-            else if (pane == ListeningPane.Comments) closePane()
-        }
-    internal fun showPane(next: ListeningPane, song: TrackSummary? = null) {
-        if ((next == ListeningPane.Inbox || next == ListeningPane.Room) && nickname == null) {
-            requestLogin()
-            return
-        }
-        if (song != null || next != ListeningPane.Comments && next != ListeningPane.Details) inspected = song
-        roomOrigin = null
-        pane = next
-    }
-    internal fun closePane() {
-        commentDrafts = null
-        pane = null
-        inspected = null
-        pinned = false
-    }
-    internal var phonePage: Int
-        get() = when {
-            playerQueue -> -1
-            detailPage -> 2
-            lyrics -> 1
-            else -> 0
-        }
-        set(value) {
-            playerTool = when (value) {
-                -1 -> ListeningPane.Queue
-                2 -> ListeningPane.Details
-                else -> null
-            }
-            lyrics = value == 1
-        }
-    internal fun openPlayer() {
-        phonePage = if (settings.openOnLyrics) 1 else 0
-        expansionTarget = 1f
-    }
-
-    private var searchInput by mutableStateOf("")
-    internal var discovery by mutableStateOf(PlaylistCategories(repository))
-        private set
-    internal var search by mutableStateOf(CatalogSearch("", repository))
-        private set
-    var query: String
-        get() = searchInput
-        set(value) {
-            searchInput = value
-            val term = value.trim()
-            if (search.query != term) search = CatalogSearch(term, repository)
-        }
-    var searchHistory by mutableStateOf(searchHistoryStore.read())
-        private set
-    var searchFocusRequest by mutableIntStateOf(0)
-        private set
-
-    fun openSearch() {
-        searchFocusRequest++
-        open(Tab.Search.name)
-    }
-
-    fun consumeSearchFocus() { searchFocusRequest = 0 }
-
-    fun rememberSearch() = updateHistory(searchHistory.adding(query))
-
-    fun setSearchHistoryEnabled(enabled: Boolean) {
-        if (enabled != searchHistory.enabled) updateHistory(SearchHistory(enabled))
-    }
-
-    fun clearSearchHistory() = updateHistory(searchHistory.copy(terms = emptyList()))
-
-    private fun updateHistory(value: SearchHistory) {
-        if (value == searchHistory) return
-        searchHistoryStore.save(value)
-        searchHistory = value
-    }
-
-    var facet by mutableIntStateOf(4)
-    val favorites = mutableStateListOf<TrackSummary>()
 
     suspend fun loadDaily() {
         songsLoad = songsLoad.start()
@@ -1135,27 +872,9 @@ class PlayerState(
         )
     }
 
-    // Keep metadata only. A revisit starts with the first page, never a retained
-    // composition, decoded cover, or the entire paginated track list.
-    private val previews = mutableStateMapOf<ULong, PlaylistDetail>()
-    private val previewOrder = mutableListOf<ULong>()
-    private val firstPages = RecentDetails<PlaylistDetail>(8)
     // Copies of a paginated detail share its summary. Keep only that small snapshot
     // marker, so finishing playback pagination can still release the full ID list.
     private var queuedSummary: PlaylistSummary? = null
-    private val albums = RecentDetails<CatalogDetail>(6)
-
-    internal fun homePreview(id: ULong?) = id?.let { previews[it] }
-
-    internal fun cacheAlbum(id: ULong, detail: CatalogDetail, revision: Int) {
-        if (revision == previewRevision && detail.tracks.size <= 100) albums.put(id, detail)
-    }
-
-    internal fun cachePlaylist(page: PlaylistDetail, revision: Int) {
-        if (revision != previewRevision || page.offset != 0 || page.tracks.size > PageVisit.Playlist.PageSize ||
-            (page.trackIds?.size ?: 0) > 10_000) return
-        firstPages.put(page.summary.id, page)
-    }
 
     internal suspend fun playlistPage(id: ULong, snapshot: PlaylistDetail?, offset: Int, limit: Int): PlaylistDetail {
         val loaded = if (queuedSummary != null && snapshot?.summary === queuedSummary && queueSource == "playlist/$id")
@@ -1163,43 +882,9 @@ class PlayerState(
         return repository.playlistPage(id, snapshot, offset, limit, loaded)
     }
 
-    internal var previewRevision by mutableIntStateOf(0)
-        private set
-
-    private fun invalidatePlaylistCache() {
-        previews.clear()
-        previewOrder.clear()
-        firstPages.clear()
+    internal fun invalidatePlaylistCache() {
         queuedSummary = null
-        albums.clear()
-        previewRevision++
-    }
-
-    internal suspend fun loadHomePreview(id: ULong, failure: () -> Unit) {
-        previewOrder.remove(id)
-        if (id in previews) {
-            previewOrder.add(id)
-            return
-        }
-        val revision = previewRevision
-        val context = currentCoroutineContext()
-        val cached = firstPages[id]?.takeIf { it.tracks.size >= minOf(5, it.totalTracks) }
-        request(
-            { cached ?: repository.playlistDetail(id, 0, 5) },
-            {
-                context.ensureActive()
-                if (revision == previewRevision) {
-                    previewOrder.remove(id)
-                    previewOrder.add(id)
-                    // Keep large ID lists only in the bounded detail cache. Opening a
-                    // preview or starting its queue can continue from that same order.
-                    if (cached == null) cachePlaylist(it, revision)
-                    previews[id] = it.copy(tracks = it.tracks.take(5), trackIds = null)
-                    if (previewOrder.size > 12) previews.remove(previewOrder.removeAt(0))
-                }
-            },
-            { if (revision == previewRevision) failure() },
-        )
+        catalog.invalidate()
     }
 
     suspend fun loadPlaylists() {
@@ -1262,118 +947,6 @@ class PlayerState(
     }
 
     internal suspend fun resolvePlayback(id: ULong) = repository.playbackStream(id, preferredQuality)
-
-    fun selectTab(next: Tab) {
-        pageMotion = when {
-            next == tab -> PageMotion.Back
-            next.ordinal > tab.ordinal -> PageMotion.NextTab
-            else -> PageMotion.PreviousTab
-        }
-        if (next == tab) {
-            val visits = tabStacks.getValue(next)
-            if (visits.size > 1) visits.removeRange(1, visits.size)
-        }
-        tab = next
-    }
-
-    // Search previews and player credits already fetch the full artist response.
-    private val artists = linkedMapOf<ULong, CatalogDetail>()
-    internal suspend fun artistDetail(id: ULong): CatalogDetail {
-        artists[id]?.let { return it }
-        val detail = repository.artistTopSongs(id)
-        if (artists.size >= 6) artists.remove(artists.keys.first())
-        artists[id] = detail
-        return detail
-    }
-
-    internal suspend fun artistPortrait(id: ULong): String? = optional {
-        artistDetail(id).let { it.portraitUrl ?: it.entry.coverUrl }
-    }
-
-    internal fun showSettings() {
-        if (!stack.last().startsWith("settings/")) open("settings")
-    }
-
-    internal fun browsePlaylists(category: String = "全部") {
-        open("playlists")
-        val browser = (currentVisit as PageVisit.Plaza).browser
-        browser.recommended = false
-        browser.filter(category)
-    }
-
-    internal fun openPerson(person: Correspondent, docked: Boolean = false) {
-        if (person.id == account?.id) {
-            openFromListening(Tab.Profile.name, docked)
-            return
-        }
-        openFromListening("user/${person.id}", docked)
-        (currentVisit as PageVisit.Person).seed = person
-    }
-
-    // Hand off between the pager and a navigation entry without travelling via the mini player.
-    internal var detailHandoff by mutableIntStateOf(0)
-        private set
-
-    internal fun openFromListening(route: String, docked: Boolean, list: PlaylistSummary? = null,
-        scrollIndex: Int = 0, scrollOffset: Int = 0) {
-        val origin = if (docked || (pane == null && expansionTarget == 0f)) null else
-            ListeningReturn(pane, inspected ?: track, chatPeer, phonePage, expansionTarget > .5f, scrollIndex, scrollOffset,
-                commentDrafts.takeIf { pane == ListeningPane.Comments })
-        if (origin?.fromDetails == true) detailHandoff++
-        if (!docked) closePane()
-        expansionTarget = 0f
-        if (list != null) playlistPreview = list
-        // Even a link back to the visible collection has a distinct origin above it.
-        if (origin == null) open(route) else {
-            pageMotion = PageMotion.Open
-            tabStacks.getValue(tab).add(visit(route).also { it.listeningReturn = origin })
-        }
-    }
-
-    private fun restoreListening(origin: ListeningReturn?) {
-        if (origin == null) return
-        if (origin.fromDetails) detailHandoff++
-        if (origin.expanded && track != null) {
-            phonePage = origin.playerPage
-            expansionTarget = 1f
-        }
-        if (origin.pane != null) {
-            if (origin.pane == ListeningPane.Inbox) chatPeer = origin.peer
-            commentDrafts = origin.comments
-            showPane(origin.pane, origin.song.takeIf { origin.pane == ListeningPane.Details || origin.pane == ListeningPane.Comments })
-        } else if (origin.playerPage == 2 && origin.song != null && origin.song.id != track?.id) {
-            showPane(ListeningPane.Details, origin.song)
-        }
-    }
-
-    fun open(route: String) {
-        if (stack.last() == route) return
-        pageMotion = PageMotion.Open
-        tabStacks.getValue(tab).add(visit(route))
-    }
-
-    internal var playlistPreview by mutableStateOf<PlaylistSummary?>(null)
-        private set
-
-    internal fun openPlaylist(list: PlaylistSummary) {
-        playlistPreview = list
-        open("list/${list.id}")
-    }
-
-    internal var albumPreview by mutableStateOf<CatalogEntry?>(null)
-        private set
-
-    internal fun openAlbum(entry: CatalogEntry) {
-        albumPreview = entry
-        open("album/${entry.id}")
-    }
-
-    fun pop() {
-        val visits = tabStacks.getValue(tab)
-        if (visits.size <= 1) return
-        pageMotion = PageMotion.Back
-        restoreListening(visits.removeAt(visits.lastIndex).listeningReturn)
-    }
 
     private fun installQueue(songs: List<TrackSummary>, first: TrackSummary, radio: Boolean, index: Int = -1) {
         val order = songs.mapIndexed(::sourceRow)
@@ -1501,12 +1074,12 @@ class PlayerState(
         if (!fromRoom) audio.play(song.id)
         // A waiting consumer can run inline on Main.immediate. It must see
         // the new selection's playback state, never the previous playhead.
-        together.record("GOTO", song.id, true, 0, former)
+        together.pair?.record("GOTO", song.id, true, 0, former)
     }
 
     private fun matchingPage(id: ULong, order: List<TrackSummary>): PlaylistDetail? {
-        val open = (currentVisit as? PageVisit.Playlist)?.detail
-        return (open?.takeIf { it.summary.id == id } ?: firstPages[id])?.takeIf { page ->
+        val open = (nav.currentVisit as? PageVisit.Playlist)?.detail
+        return (open?.takeIf { it.summary.id == id } ?: catalog.playlist(id))?.takeIf { page ->
             page.tracks === order || order.indices.all { index ->
                 order[index].id == (page.trackIds?.getOrNull(index) ?: page.tracks.getOrNull(index)?.id)
             }
@@ -1579,55 +1152,6 @@ class PlayerState(
             openQueue = true)
     }
 
-    internal fun playbackOrigin(): Pair<String, String>? {
-        val source = queueSource ?: return null
-        val id = source.substringAfter('/', "").substringBefore('/').toULongOrNull()
-        return when (source.substringBefore('/')) {
-            "playlist", "playlist-view" -> id?.let { key ->
-                val title = userLists.firstOrNull { it.id == key }?.name ?: playlists.firstOrNull { it.id == key }?.name
-                    ?: playlistPreview?.takeIf { it.id == key }?.name ?: "歌单"
-                title to "list/$key"
-            }
-            "album" -> id?.let { (track?.album?.takeIf(String::isNotBlank) ?: "专辑") to "album/$it" }
-            "artist" -> id?.let { "歌手" to "artist/$it" }
-            "similar" -> id?.let { "相似歌曲" to "similar/$it" }
-            "stats" -> "听歌排行" to "stats"
-            "new" -> "推荐新歌" to newSongsRoute
-            "search", "combined-search", "lyric-search" -> "搜索：${source.substringAfter('/')}" to Tab.Search.name
-            "heart" -> "心动模式" to source.split('/').take(3).joinToString("/")
-            "shared-song" -> id?.let { "分享的歌曲" to "shared-song/$it" }
-            "device" -> "本地音乐" to "device"
-            "cloud" -> "音乐云盘" to "cloud"
-            "daily" -> recommendationTitle to "daily"
-            "liked" -> "我喜欢的音乐" to "liked"
-            "recent" -> "最近播放" to "recent"
-            else -> null
-        }
-    }
-
-    internal fun returnToOrigin(route: String, song: ULong) {
-        if (route == Tab.Search.name) {
-            val source = queueSource ?: return
-            facet = when {
-                source.startsWith("combined-search/") -> 4
-                source.startsWith("lyric-search/") -> 5
-                else -> 0
-            }
-            query = source.substringAfter('/')
-        }
-        open(route)
-        currentVisit.restoreSource = queueSource?.takeIf {
-            currentVisit is PageVisit.Daily || currentVisit is PageVisit.Stats || currentVisit is PageVisit.Collection ||
-                currentVisit is PageVisit.Device || currentVisit is PageVisit.Playlist || currentVisit is PageVisit.Remote
-        }
-        currentVisit.sourceIndex = currentSourceIndex
-        currentVisit.locate = song
-        (currentVisit as? PageVisit.Artist)?.browser?.let { browser ->
-            val section = if (queueSource == "$route/all") ArtistSection.All else ArtistSection.Popular
-            browser.show(section)
-        }
-    }
-
     internal fun clearUpcoming() {
         val result = timeline.clear(rows, track?.takeIf { queueIndex < 0 }?.let(::row)) ?: return
         // Detach from playlist pagination so a late page cannot refill the cleared queue.
@@ -1670,7 +1194,7 @@ class PlayerState(
     }
 
     fun togglePlayback() {
-        if (together.multi != null) together.pauseLocally(playing)
+        together.group?.pauseLocally(playing)
         selectionVersion++
         pendingFmNext = null
         if (stoppedAtQueueEnd) {
@@ -1678,7 +1202,7 @@ class PlayerState(
             track?.let { applyTransition(action, it) }
             return
         }
-        track?.let { together.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
+        track?.let { together.pair?.record(if (playing) "PAUSE" else "PLAY", it.id, !playing, positionMs) }
         track?.let {
             playbackError = null
             val start = resumeSeek
@@ -1706,7 +1230,7 @@ class PlayerState(
         together.multi == null && delta != 0 && ((fmActive && delta > 0) || skipTarget(delta)?.let { it != queueIndex } == true)
 
     fun skip(delta: Int) {
-        if (together.multi != null) { together.requestSkip(delta); return }
+        together.group?.let { it.requestSkip(delta); return }
         val target = timeline.step(delta).takeIf { it >= 0 } ?: run {
             if (fmActive && delta > 0) pendingFmNext = selectionVersion
             return
@@ -1731,7 +1255,7 @@ class PlayerState(
                 // The next entry may be another request for this same song.
                 audio.stop()
                 playing = false
-                together.trackEnded(song.id)
+                together.group?.trackEnded(song.id)
             }
             TransportAction.REPLAY -> play(song, upcoming, queueSource)
             TransportAction.STOP, TransportAction.REFILL_RADIO -> {
@@ -1764,7 +1288,7 @@ class PlayerState(
         stoppedAtQueueEnd = false
         stoppedAfterSong = false
         resumeSeek = null
-        together.record("PROGRESS", song.id, playing, target)
+        together.pair?.record("PROGRESS", song.id, playing, target)
         heard.discontinuity()
         audio.seek(song.id, target)
     }
@@ -1810,24 +1334,13 @@ class PlayerState(
     private fun changeListener(listener: Listener?) {
         account = listener
         listenerDetails = null
-        savedCatalog = if (listener != null)
-            SavedCatalogLibrary(listener.id, repository) else null
+        library.listenerChanged(listener)
         together.reset()
-        closePane()
-        phonePage = 0
+        nav.listenerChanged()
         songContexts.clear()
         lyricCache.clear()
         inbox = InboxState()
-        chatPeer = null
-        playlistDestination = null
-        playlistDraft = null
-        changingPlaylist = null
-        userLists = emptyList()
-        playlistEdits.clear()
-        libraryListsReady = false
         invalidatePlaylistCache()
-        likedIds = emptySet()
-        favorites.clear()
         recorded = emptyList()
         history = ListeningHistory(sessionStore)
         weekly = null
@@ -1839,8 +1352,6 @@ class PlayerState(
         songsLoad = RecommendationState.Loading
         playlistsLoad = RecommendationState.Loading
         feedStatus.putAll(initialFeedStatus)
-        search = CatalogSearch(query.trim(), repository)
-        discovery = PlaylistCategories(repository)
         radioMode = RadioMode.DEFAULT
         discardedFm.clear()
         fmLoading = false
@@ -1885,168 +1396,17 @@ class PlayerState(
             lyricsFailed = false
             paletteOrder.clear()
             trackPalettes.clear()
-            playlistPreview = null
-            albumPreview = null
-            tabStacks = newTabStacks()
+            nav.signedOut()
             playing = false
             positionMs = 0
             playbackError = null
-            commentsTrack = null
             sleepTimer = null
             stoppedAfterSong = false
-            queue = false
-            expansionTarget = 0f
             smsSentAt = null
             notice = PlayerNotice("已退出登录")
-            selectTab(Tab.Profile)
             try { sessionStore.clear(previousOwner) } catch (_: okio.IOException) {
                 notice = PlayerNotice("已退出登录，上次播放记录未能清除")
             }
-        }
-    }
-
-    internal fun choosePlaylist(song: TrackSummary) {
-        if (nickname == null) requestLogin()
-        else playlistDestination = PlaylistDestination(song)
-    }
-
-    internal fun startPlaylist(destination: PlaylistDestination? = null) {
-        if (nickname == null) requestLogin()
-        else if (destination?.pending == null) playlistDraft = PlaylistDraft(destination)
-    }
-
-    internal suspend fun createPlaylist(draft: PlaylistDraft) {
-        val owner = account?.id ?: return
-        if (playlistDraft !== draft || draft.saving || draft.name.isBlank()) return
-        val generation = accountGeneration
-        draft.saving = true
-        draft.error = null
-        try {
-            withContext(NonCancellable) {
-                val created = playlistLock.withLock {
-                    if (accountGeneration != generation) return@withLock null
-                    var result: PlaylistSummary? = null
-                    sessionRequest({ draft.submit(owner, repository) }, { list ->
-                        playlistEdits[list.id] = list
-                        userLists = listOf(list) + userLists.filterNot { it.id == list.id }
-                        result = list
-                    }, { draft.error = "未能确认歌单已创建，请重试" })
-                    result
-                } ?: return@withContext
-                if (generation != accountGeneration) return@withContext
-                playlistDraft = null
-                val destination = draft.destination
-                if (destination != null) addToPlaylist(destination, created)
-                else {
-                    openPlaylist(created)
-                    notice = PlayerNotice("已创建《${created.name}》")
-                }
-            }
-        } finally {
-            draft.saving = false
-        }
-    }
-
-    internal suspend fun managePlaylist(id: ULong, deleting: Boolean = false,
-        edit: suspend IeyRepository.(ULong) -> Unit): Boolean {
-        val owner = account?.id ?: return false
-        val generation = accountGeneration
-        return withContext(NonCancellable) {
-            playlistLock.withLock {
-                if (generation != accountGeneration) return@withLock false
-                var success = false
-                sessionRequest({ repository.edit(owner) }, { success = true }, {})
-                if (generation != accountGeneration) return@withLock false
-                val removed = deleting && success
-                val visits = tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>().filter { it.playlistId == id }
-                if (removed) {
-                    playlistEdits[id] = null
-                    userLists = userLists.filterNot { it.id == id }
-                    tabStacks.values.forEach { stack -> stack.removeAll { it in visits } }
-                } else {
-                    visits.forEach { it.detail = null; it.revision++ }
-                    sessionRequest({ repository.playlistDetail(id, 0, 0).summary }, { updated ->
-                        playlistEdits[id] = updated
-                        userLists = userLists.map { if (it.id == id) updated else it }
-                    }, {})
-                }
-                if (generation != accountGeneration) return@withLock false
-                invalidatePlaylistCache()
-                notice = PlayerNotice(if (removed) "已删除歌单" else if (success) "歌单已更新" else "未能确认全部更改，请查看歌单")
-                success
-            }
-        }
-    }
-
-    internal suspend fun addToPlaylist(target: PlaylistDestination, list: PlaylistSummary) {
-        val owner = account?.id ?: return
-        if (playlistDestination !== target || target.pending != null || editablePlaylists.none { it.id == list.id }) return
-        val generation = accountGeneration
-        target.pending = list.id
-        target.failed = null
-        try {
-            withContext(NonCancellable) {
-                playlistLock.withLock {
-                    if (accountGeneration != generation) return@withLock
-                    sessionRequest({ repository.addPlaylistSong(owner, list.id, target.song.id) }, { result ->
-                        val updated = list.copy(trackCount = result.trackCount)
-                        userLists = userLists.map { if (it.id == list.id) updated else it }
-                        playlistEdits[list.id] = updated
-                        invalidatePlaylistCache()
-                        tabStacks.values.flatten().filterIsInstance<PageVisit.Playlist>()
-                            .filter { it.playlistId == list.id }.forEach { visit ->
-                                visit.detail = null
-                                visit.revision++
-                            }
-                        if (playlistDestination === target) playlistDestination = null
-                        notice = PlayerNotice(if (result.alreadyPresent) "这首歌已在《${list.name}》" else "已收藏到《${list.name}》")
-                    }, { target.failed = list.id })
-                }
-            }
-        } finally {
-            target.pending = null
-        }
-    }
-
-    internal suspend fun savePlaylist(list: PlaylistSummary, saved: Boolean) {
-        val generation = accountGeneration
-        playlistLock.withLock {
-            if (generation != accountGeneration || ownsPlaylist(list) || isPlaylistSaved(list) == saved) return
-            changingPlaylist = list.id
-            try {
-                withContext(NonCancellable) {
-                    editLibrary({ owner -> repository.setPlaylistSaved(owner, list.id, saved) }, {
-                        val added = list.takeIf { saved }?.copy(libraryKind = PlaylistKind.Saved)
-                        playlistEdits[list.id] = added
-                        userLists = userLists.filterNot { it.id == list.id } + listOfNotNull(added)
-                        notice = PlayerNotice(if (saved) "已收藏《${list.name}》" else "已取消收藏《${list.name}》")
-                    }, { notice = PlayerNotice(if (saved) "收藏歌单失败，请重试" else "取消收藏失败，请重试") })
-                }
-            } finally {
-                if (generation == accountGeneration) changingPlaylist = null
-            }
-        }
-    }
-
-    suspend fun favorite(song: TrackSummary? = track) {
-        song ?: return
-        if (song.id.isDeviceSong) { notice = PlayerNotice("本地歌曲无法加入网易云喜欢列表"); return }
-        val generation = accountGeneration
-        likesLock.withLock {
-            if (generation != accountGeneration) return@withLock
-            val added = !isLiked(song.id)
-            editLibrary(
-                { owner -> repository.setLiked(owner, song.id, added) },
-                {
-                    userLists.firstOrNull { it.isLikedPlaylist }?.let { firstPages.remove(it.id) }
-                    heartCounts.remove(song.id)
-                    likedIds = if (added) likedIds + song.id else likedIds - song.id
-                    favorites.removeAll { it.id == song.id }
-                    if (added) favorites.add(0, song)
-                    notice = PlayerNotice(if (added) "已加入我喜欢的音乐" else "已移出我喜欢的音乐")
-                },
-                { notice = PlayerNotice("收藏更新失败，请重试") },
-            )
         }
     }
 }

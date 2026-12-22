@@ -27,13 +27,13 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
     var selection by rememberSaveable { mutableIntStateOf(0) }
     val index = selection.coerceIn(0, lists.lastIndex.coerceAtLeast(0))
     val selected = lists.getOrNull(index)
-    val detail = s.homePreview(selected?.id)
+    val detail = s.catalog.homePreview(selected?.id)
     var failed by remember(selected?.id) { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(s, selected?.id, s.previewRevision, retry) {
+    LaunchedEffect(s, selected?.id, s.catalog.previewRevision, retry) {
         selected ?: return@LaunchedEffect
         failed = false
-        s.loadHomePreview(selected.id) { failed = true }
+        s.catalog.loadHomePreview(selected.id) { failed = true }
     }
     // Wait until the selected preview is ready and the deck has settled. Changing
     // cards or leaving Home cancels speculative reads before they compete with it.
@@ -41,14 +41,14 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
         if (detail == null || lists.size < 2) return@LaunchedEffect
         kotlinx.coroutines.delay(500)
         for (delta in if (lists.size == 2) listOf(1) else listOf(1, -1)) {
-            s.loadHomePreview(lists[(index + delta).mod(lists.size)].id) {}
+            s.catalog.loadHomePreview(lists[(index + delta).mod(lists.size)].id) {}
         }
     }
     val source = "playlist/${selected?.id}"
     val songs = detail?.tracks.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            SectionTitle("推荐歌单") { s.open("playlists") }
+            SectionTitle("推荐歌单") { s.nav.open("playlists") }
             Spacer(Modifier.weight(1f))
             SectionPlay(s, songs, source, "推荐歌单")
         }
@@ -67,7 +67,7 @@ internal fun SharedTransitionScope.PlaylistPreview(s: PlayerState, t: IeyDensity
                     s.settings.reduced,
                     coverSize,
                     advance = { delta -> selection = (selection + delta).mod(lists.size) },
-                    open = { s.openPlaylist(selected) },
+                    open = { s.nav.openPlaylist(selected) },
                 )
             }
             val preview: @Composable () -> Unit = {

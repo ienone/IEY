@@ -1,5 +1,6 @@
 package studio.iey.theme
 
+import android.content.SharedPreferences
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import studio.iey.navigation.Tab
@@ -110,9 +111,17 @@ data class AppearanceSettings(
     }
 }
 
-interface AppearanceStore {
-    fun read(): AppearanceSettings
-    fun save(settings: AppearanceSettings)
+internal class AppearanceStore(private val preferences: SharedPreferences) {
+    fun read() = readAppearance(
+        { preferences.getString(it, null) }, preferences::getBoolean,
+        if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null,
+    )
+
+    fun save(settings: AppearanceSettings) {
+        val editor = preferences.edit()
+        settings.writeAppearance(editor::putString, editor::putBoolean)
+        editor.apply()
+    }
 }
 
 internal fun readAppearance(

@@ -1,8 +1,6 @@
 package studio.iey.data
 
 import kotlinx.coroutines.CancellationException
-import studio.iey.bindings.Multi
-import studio.iey.bindings.MultiReply
 import studio.iey.bindings.RoomBeat
 import studio.iey.bindings.RoomLine
 import studio.iey.bindings.RoomSong
@@ -25,12 +23,6 @@ data class SongInfo(
     val credits: Map<String, List<String>> = emptyMap(),
     val playlists: List<PlaylistSummary> = emptyList(),
 )
-
-interface CompanionRepository {
-    suspend fun roomRequest(owner: ULong, action: Multi): MultiReply
-    suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): InboxPage
-    suspend fun songContext(id: ULong, section: String): SongInfo
-}
 
 // Keep private URLs, paths and message contents out of logs.
 internal fun Exception.reportFailure(operation: String) {

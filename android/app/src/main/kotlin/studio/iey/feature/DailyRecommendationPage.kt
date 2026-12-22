@@ -169,7 +169,7 @@ private fun RecommendationCover(s: PlayerState, songs: List<TrackSummary>, day: 
                     val shape = collectionAccentShape(index)
                     val album = song.albumId
                     val link = if (album != null) Modifier.clickable(role = Role.Button, onClickLabel = "查看专辑《${song.album}》") {
-                        s.openAlbum(CatalogEntry(album, song.album, song.coverUrl))
+                        s.nav.openAlbum(CatalogEntry(album, song.album, song.coverUrl))
                     }.semantics { contentDescription = song.album } else Modifier
                     Artwork(song.sleeve, Modifier.size(if (wide) 124.dp else 104.dp).clip(shape).then(link), shape = shape,
                         onPalette = { s.cacheTrackPalette(song.sleeve, it) })

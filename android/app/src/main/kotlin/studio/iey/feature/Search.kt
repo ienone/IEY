@@ -42,7 +42,7 @@ internal val searchInputHeight: Dp
 
 @Composable
 internal fun SearchInput(s: PlayerState, modifier: Modifier) {
-    val prompt = if (s.facet == 4) "搜索音乐" else "搜索" + searchFacets[s.facet]
+    val prompt = if (s.nav.facet == 4) "搜索音乐" else "搜索" + searchFacets[s.nav.facet]
     val cs = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -51,22 +51,22 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     var dismissed by remember { mutableStateOf(false) }
     var width by remember { mutableIntStateOf(0) }
-    val input = remember(s) { TextFieldState(s.query) }
+    val input = remember(s) { TextFieldState(s.nav.query) }
     // History chips and suggestion clicks can replace the query. Never write an
     // editor echo back into the field: that would commit the IME composing span.
     LaunchedEffect(s) {
-        var previous = s.query
-        snapshotFlow { s.query to input.text.toString() }.collect { (query, text) ->
+        var previous = s.nav.query
+        snapshotFlow { s.nav.query to input.text.toString() }.collect { (query, text) ->
             if (query != previous) {
                 if (query != text) input.setTextAndPlaceCursorAtEnd(query)
             } else if (text != query) {
-                s.query = text
+                s.nav.query = text
                 dismissed = false
             }
-            previous = s.query
+            previous = s.nav.query
         }
     }
-    val query = s.query.trim()
+    val query = s.nav.query.trim()
     var terms by remember(query, focused, api) { mutableStateOf(emptyList<String>()) }
     var selected by remember(terms) { mutableIntStateOf(-1) }
     LaunchedEffect(query, focused, api) {
@@ -78,8 +78,8 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
         }
     }
     fun submit(term: String) {
-        s.query = term
-        s.rememberSearch()
+        s.nav.query = term
+        s.nav.rememberSearch()
         dismissed = true
         keyboard?.hide()
         manager.clearFocus()
@@ -143,11 +143,11 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
             }
         }
     }
-    LaunchedEffect(s.searchFocusRequest) {
-        if (s.searchFocusRequest > 0) {
+    LaunchedEffect(s.nav.searchFocusRequest) {
+        if (s.nav.searchFocusRequest > 0) {
             focus.requestFocus()
             keyboard?.show()
-            s.consumeSearchFocus()
+            s.nav.consumeSearchFocus()
         }
     }
 }
@@ -155,13 +155,13 @@ internal fun SearchInput(s: PlayerState, modifier: Modifier) {
 @Composable
 internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val compact = t.size == SizeClass.Compact
-    val link = remember(s.query) { sharedMusic(s.query) }
+    val link = remember(s.nav.query) { sharedMusic(s.nav.query) }
     Column(Modifier.widthIn(max = t.maxContent).fillMaxSize().padding(horizontal = t.gutter)) {
         // Wide phones keep the facets alongside the global field, leaving the
         // space below it for matches even while the landscape keyboard is open.
         if (compact || LocalSpaciousWindow.current) Row(Modifier.fillMaxWidth().padding(top = if (compact) 8.dp else 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (s.stack.size > 1) DetailBack(s)
+            if (s.nav.stack.size > 1) DetailBack(s)
             if (compact) SearchInput(s, sharedArt("search-surface").weight(1f))
             else if (!compact) Box(Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
                 SearchFacetTabs(s)
@@ -171,20 +171,20 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
             SearchFacetTabs(s)
         }
         if (link != null) {
-            FilledTonalButton(onClick = { s.open(link.route) }) {
+            FilledTonalButton(onClick = { s.nav.open(link.route) }) {
                 Text("打开分享的${link.kind.label}")
             }
             return@Column
         }
-        if (s.query.isNotBlank()) {
-            key(s.search, s.facet) {
-                if (s.facet == 4) CombinedSearch(s, t, dockInset)
-                else if (s.facet == 0 || s.facet == 5) SearchSongList(s, t, dockInset)
+        if (s.nav.query.isNotBlank()) {
+            key(s.nav.search, s.nav.facet) {
+                if (s.nav.facet == 4) CombinedSearch(s, t, dockInset)
+                else if (s.nav.facet == 0 || s.nav.facet == 5) SearchSongList(s, t, dockInset)
                 else CatalogSearchGrid(s, t, dockInset)
             }
             return@Column
         }
-        key(s.facet) { SearchResults(s, dockInset + t.gutter) }
+        key(s.nav.facet) { SearchResults(s, dockInset + t.gutter) }
     }
 }
 
@@ -192,11 +192,11 @@ internal fun SharedTransitionScope.SearchPage(s: PlayerState, t: IeyDensityToken
 @Composable
 internal fun SearchFacetTabs(s: PlayerState) {
     val order = listOf(4, 0, 1, 2, 3, 5)
-    val active = order.indexOf(s.facet).coerceAtLeast(0)
+    val active = order.indexOf(s.nav.facet).coerceAtLeast(0)
     PrimaryScrollableTabRow(active, edgePadding = 0.dp, minTabWidth = 64.dp,
         containerColor = Color.Transparent, divider = {}) {
         order.forEachIndexed { index, facet ->
-            Tab(selected = index == active, onClick = { s.facet = facet },
+            Tab(selected = index == active, onClick = { s.nav.facet = facet },
                 text = { Text(searchFacets[facet], maxLines = 1) })
         }
     }

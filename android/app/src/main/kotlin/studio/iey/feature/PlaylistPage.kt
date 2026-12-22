@@ -87,7 +87,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
             order = TrackOrder.Original
         }
         NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None),
-            isBackEnabled = tools && s.expansionTarget == 0f && s.pane == null, onBackCompleted = exitSearch)
+            isBackEnabled = tools && s.nav.expansionTarget == 0f && s.nav.pane == null, onBackCompleted = exitSearch)
         val query = inputFilter.value.text
         val filtered = query.isNotBlank() || order != TrackOrder.Original
         val wanted = visit.wanted
@@ -98,7 +98,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         editor?.let { PlaylistManager(s, it) { editor = null } }
         val current = s.track?.id
         LaunchedEffect(wanted, retry, shuffleAt, visit.revision, filtered) {
-            val revision = s.previewRevision
+            val revision = s.catalog.previewRevision
             var list = visit.detail
             val detailRevision = visit.revision
             while (list == null || list.tracks.size < list.totalTracks) {
@@ -128,7 +128,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     return@LaunchedEffect
                 }
                 list = if (list == null) page else list.copy(totalTracks = page.totalTracks, tracks = list.tracks + page.tracks)
-                if (offset == 0) s.cachePlaylist(page, revision)
+                if (offset == 0) s.catalog.cachePlaylist(page, revision)
                 visit.detail = list
             }
             if (shuffleAt != null && shuffleAt == s.selectionVersion) {
@@ -139,7 +139,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
         }
 
         val list = visit.detail
-        val entry = list?.summary ?: s.playlistPreview?.takeIf { it.id == id }
+        val entry = list?.summary ?: s.nav.playlistPreview?.takeIf { it.id == id }
         val tracks = list?.tracks.orEmpty()
         // Publishing a partial sort makes a tapped row start a truncated queue.
         // On failure the downloaded subset remains usable alongside the retry action.
@@ -230,7 +230,7 @@ internal fun SharedTransitionScope.PlaylistDetailPage(s: PlayerState, t: IeyDens
                     if (list != null) {
                         if (showCount && progress > .8f && !filtered)
                             Label(count, MaterialTheme.typography.labelLarge, muted = true)
-                        if (s.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
+                        if (s.library.ownsPlaylist(list.summary) && !list.summary.isLikedPlaylist)
                             TextButton(onClick = { editor = list }) { Text("管理") }
                         Action(Glyph.Search, "歌单内查找和排序", { tools = true }, ActionTone.Ghost, size = 48.dp)
                     }
@@ -297,7 +297,7 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
             val side = if (compact) (maxWidth * .31f).coerceAtMost(136.dp) else (maxWidth * .23f).coerceIn(130.dp, 164.dp)
             val cover: @Composable () -> Unit = {
                 Artwork(sleeve, LocalDock.current.origin(sharedArt("cover${entry.id}").size(side)), radius = 18.dp,
-                    decodePixels = 640, previewUrl = s.playlistPreview?.takeIf { it.id == entry.id }?.coverUrl,
+                    decodePixels = 640, previewUrl = s.nav.playlistPreview?.takeIf { it.id == entry.id }?.coverUrl,
                     onPalette = { s.cacheTrackPalette(sleeve, it) })
             }
             val heading: @Composable () -> Unit = {
@@ -310,8 +310,8 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                     }
                 }
             }
-            val canSave = list != null && !s.ownsPlaylist(entry)
-            val canPin = s.libraryPlaylists.any { it.id == entry.id }
+            val canSave = list != null && !s.library.ownsPlaylist(entry)
+            val canPin = s.library.libraryPlaylists.any { it.id == entry.id }
             val actions: @Composable (Dp) -> Unit = { width ->
                 if (list?.tracks?.isNotEmpty() == true) {
                     CollectionPlayback(s, songs, source, "歌单", shuffle,
@@ -319,17 +319,17 @@ private fun SharedTransitionScope.PlaylistHeader(s: PlayerState, entry: Playlist
                         available = width - 56.dp * listOf(canSave, canPin).count { it })
                 }
                 if (canSave) {
-                    val saved = s.isPlaylistSaved(entry)
-                    val busy = s.changingPlaylist == entry.id
+                    val saved = s.library.isPlaylistSaved(entry)
+                    val busy = s.library.changingPlaylist == entry.id
                     val label = if (saved) "取消收藏歌单" else "收藏歌单"
                     BookmarkAction(label, saved, busy, Modifier) {
-                        scope.launch { s.savePlaylist(entry, !saved) }
+                        scope.launch { s.library.savePlaylist(entry, !saved) }
                     }
                 }
                 if (canPin) {
-                    val pinned = s.pinned(entry.id)
+                    val pinned = s.library.pinned(entry.id)
                     Action(if (pinned) Glyph.Unpin else Glyph.Pin, if (pinned) "取消固定到首页" else "固定到首页",
-                        { s.togglePin(entry.id) }, ActionTone.Ghost, size = 48.dp)
+                        { s.library.togglePin(entry.id) }, ActionTone.Ghost, size = 48.dp)
                 }
                 MusicLinkButton(s, MusicLinkKind.PLAYLIST, entry.id, entry.name, colors.onSurface)
             }
@@ -405,5 +405,5 @@ internal fun CollectionHero(tokens: IeyDensityTokens, colors: ColorScheme,
 
 @Composable
 internal fun DetailBack(s: PlayerState) {
-    Action(Glyph.Back, "返回", s::pop, ActionTone.Ghost, size = DetailBackSize)
+    Action(Glyph.Back, "返回", s.nav::pop, ActionTone.Ghost, size = DetailBackSize)
 }

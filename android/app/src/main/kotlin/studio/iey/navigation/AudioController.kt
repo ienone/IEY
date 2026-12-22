@@ -16,7 +16,7 @@ abstract class AudioController internal constructor() {
     abstract fun setVolume(volume: Float)
     abstract suspend fun synchronize(player: PlayerState)
 
-    private val commands = createTransport()
+    private val commands = TransportCommands()
     internal class Selection(val id: ULong, private var initial: StreamResolution? = null, val token: ULong = 0uL) {
         // A decoder retry must fetch a fresh URL.
         fun takeInitial() = initial.also { initial = null }
@@ -110,10 +110,3 @@ internal class RoomSeekTiming {
 }
 
 internal enum class AudioCommand { PLAY, PAUSE, TOGGLE, SEEK, FOLLOW_ROOM }
-internal interface TransportCommands {
-    fun send(current: AudioController.Request?, command: AudioCommand, id: ULong, seek: Long?,
-             roomPlaying: Boolean): AudioController.Request
-    fun switchStream(current: AudioController.Request?, previous: AudioController.Request?,
-                     stream: StreamResolution, position: Long, playing: Boolean): AudioController.Request?
-    fun stop()
-}

@@ -19,13 +19,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.*
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInParent
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.draw.rotate
@@ -127,7 +120,7 @@ internal fun SharedTransitionScope.NewSongsPage(s: PlayerState, t: IeyDensityTok
 @Composable
 internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(s.discovery) { s.discovery.loadTags() }
+    LaunchedEffect(s.nav.discovery) { s.nav.discovery.loadTags() }
     LaunchedEffect(s, s.date, s.accountGeneration) { s.loadCharts() }
     // Fetch while the listener browses the chart. Only compose the rows on scroll.
     LaunchedEffect(s, s.date, s.accountGeneration) { s.loadNewSongs() }
@@ -135,7 +128,7 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
     val showSearch = compact
     val scroll = rememberLazyListState()
     // Restoring a scrolled list needs its full item set on the first measure.
-    val enteringTab = s.pageMotion == PageMotion.NextTab || s.pageMotion == PageMotion.PreviousTab
+    val enteringTab = s.nav.pageMotion == PageMotion.NextTab || s.nav.pageMotion == PageMotion.PreviousTab
     val atTop = remember(scroll) { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset == 0 }
     val stage = rememberShelfStage(enteringTab && atTop && !s.settings.reduced, waitForChart = !compact)
     BoxWithConstraints(Modifier.widthIn(max = t.maxContent).fillMaxSize()) {
@@ -164,18 +157,18 @@ internal fun SharedTransitionScope.DiscoverPage(s: PlayerState, t: IeyDensityTok
             }
             if (stage >= 1) item("playlists") {
                 Column(Modifier.padding(bottom = gap)) {
-                    SectionTitle("歌单广场") { s.browsePlaylists() }
-                    val tags = s.discovery.tags.orEmpty()
+                    SectionTitle("歌单广场") { s.nav.browsePlaylists() }
+                    val tags = s.nav.discovery.tags.orEmpty()
                     val choices = remember(tags) { tags.sortedByDescending { it.hot }.take(8) }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         choices.forEach { tag ->
-                            SuggestionChip(onClick = { s.browsePlaylists(tag.name) }, label = { Text(tag.name) })
+                            SuggestionChip(onClick = { s.nav.browsePlaylists(tag.name) }, label = { Text(tag.name) })
                         }
                     }
                 }
             }
             if (stage >= 2) {
-                item("songs") { SectionTitle("推荐新歌") { s.open(s.newSongsRoute) } }
+                item("songs") { SectionTitle("推荐新歌") { s.nav.open(s.newSongsRoute) } }
                 newSongRows(this@DiscoverPage, s, t, columns, limit = NewSongPreviewSize) {
                     scope.launch { s.loadNewSongs() }
                 }
@@ -241,47 +234,17 @@ private fun ChartCountdown(s: PlayerState, compact: Boolean) {
 @Composable
 private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean, select: (OfficialChart) -> Unit) {
     val charts = s.charts
-    var hovered by remember { mutableStateOf<ULong?>(null) }
     var focused by remember { mutableStateOf<ULong?>(null) }
-    var touch by remember { mutableStateOf(compact) }
-    val bounds = remember(charts) { mutableMapOf<ULong, Rect>() }
     val motion = MaterialTheme.motionScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val small = maxWidth < 520.dp
         val showArt = maxWidth >= 330.dp
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup()
-            .onPreviewKeyEvent {
-                if (it.type == KeyEventType.KeyDown) { touch = false; hovered = null }
-                false
-            }
-            .pointerInput(bounds, charts) {
-                awaitPointerEventScope {
-                    // Re-layout during the spring should not pick another tab under a stationary mouse.
-                    var last: androidx.compose.ui.geometry.Offset? = null
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pointer = event.changes.firstOrNull() ?: continue
-                        if (pointer.type == PointerType.Touch && event.type == PointerEventType.Press) {
-                            touch = true
-                            hovered = null
-                            last = null
-                        } else if (pointer.type == PointerType.Mouse) {
-                            when (event.type) {
-                                PointerEventType.Exit -> { hovered = null; last = null }
-                                PointerEventType.Enter, PointerEventType.Move -> if (pointer.position != last) {
-                                    touch = false
-                                    hovered = bounds.entries.firstOrNull { it.value.contains(pointer.position) }?.key
-                                    last = pointer.position
-                                }
-                            }
-                        }
-                    }
-                }
-            }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             for (chart in charts) key(chart.playlist.id) {
                 val list = chart.playlist
                 val active = chart == selected
-                val reveal = list.id == (hovered ?: if (touch) selected.playlist.id else focused)
+                val reveal = list.id == (focused ?: selected.playlist.id)
                 val palette = s.artworkPalette(list.sleeve)
                 val tones = paletteScheme(palette, s.settings.dark)
                 val tabInteractions = remember { MutableInteractionSource() }
@@ -298,13 +261,13 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                     else -> Color.Transparent
                 }, motion.fastEffectsSpec())
                 val openLabel = "打开${list.name}"
-                Row(Modifier.onGloballyPositioned { bounds[list.id] = it.boundsInParent() }
+                Row(Modifier
                     .onFocusChanged {
                         if (it.hasFocus) focused = list.id else if (focused == list.id) focused = null
                     }.focusGroup().clip(RoundedCornerShape(corner)).background(fill),
                     verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.heightIn(min = 48.dp)
-                        .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.openPlaylist(list); true }) }
+                        .semantics { customActions = listOf(CustomAccessibilityAction(openLabel) { s.nav.openPlaylist(list); true }) }
                         .selectable(active, interactionSource = tabInteractions, indication = artRipple(list.sleeve), role = Role.Tab) { select(chart) }
                         .padding(start = 12.dp, end = if (small) 6.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +281,7 @@ private fun ChartTabs(s: PlayerState, selected: OfficialChart, compact: Boolean,
                         exit = shrinkHorizontally(motion.fastSpatialSpec(), Alignment.Start) + fadeOut(motion.fastEffectsSpec())) {
                         Box(Modifier.height(48.dp).width(if (compact) 48.dp else 36.dp)
                             .clickable(interactionSource = arrowInteractions, indication = null,
-                                enabled = reveal, role = Role.Button) { s.openPlaylist(list) }
+                                enabled = reveal, role = Role.Button) { s.nav.openPlaylist(list) }
                             .semantics { contentDescription = openLabel }, contentAlignment = Alignment.Center) {
                             Box(Modifier.size(32.dp).clip(RoundedCornerShape(50))
                                 .indication(arrowInteractions, ripple(bounded = false, color = ink)),

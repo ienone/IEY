@@ -12,7 +12,7 @@ import studio.iey.bindings.QueueData
 import studio.iey.bindings.SessionFiles
 
 /** Serialize disk access per store. Only an edited queue needs a metadata transfer. */
-internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore {
+internal class FilePlaybackSessions(directory: Path) {
     private val files = SessionFiles(directory.toString())
     private val lock = Mutex()
     private var listener: String? = null
@@ -26,7 +26,7 @@ internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore {
         }
     }
 
-    override suspend fun read(owner: String) = access {
+    suspend fun read(owner: String) = access {
         previous = null
         val saved = files.load(owner) ?: return@access null
         val q = saved.queue
@@ -37,7 +37,7 @@ internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore {
         PlaybackSession(queue, Playhead(head.songId, head.positionMs, head.queueIndex)).also { previous = it }
     }
 
-    override suspend fun save(owner: String, value: PlaybackSession) = access {
+    suspend fun save(owner: String, value: PlaybackSession) = access {
         val old = previous?.takeIf { owner == listener }
         if (old == value) return@access
         val queue = value.queue.takeUnless { it == old?.queue }?.let {
@@ -50,13 +50,13 @@ internal class FilePlaybackSessions(directory: Path) : PlaybackSessionStore {
         previous = value
     }
 
-    override suspend fun clear(owner: String) = access {
+    suspend fun clear(owner: String) = access {
         if (listener == owner) previous = null
         files.clear(owner)
     }
 
-    override suspend fun readHistory(owner: String) = access { files.history(owner).history() }
-    override suspend fun saveHistory(owner: String, value: LocalPlayHistory) = access { files.saveHistory(owner, value.journal()) }
-    override suspend fun readReceipts(owner: ULong) = access { files.receipts(owner.toString()) }
-    override suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>) = access { files.saveReceipts(owner.toString(), marks) }
+    suspend fun readHistory(owner: String) = access { files.history(owner).history() }
+    suspend fun saveHistory(owner: String, value: LocalPlayHistory) = access { files.saveHistory(owner, value.journal()) }
+    suspend fun readReceipts(owner: ULong) = access { files.receipts(owner.toString()) }
+    suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>) = access { files.saveReceipts(owner.toString(), marks) }
 }

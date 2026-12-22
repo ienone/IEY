@@ -40,7 +40,7 @@ private suspend fun SubcomposeLayoutState.prepare(bounds: Constraints, content: 
 // This is never placed and cannot download images or retain an offscreen queue.
 @Composable
 internal fun PreparePhoneQueue(s: PlayerState, swipe: PlayerSwipe) {
-    if (swipe.preparedQueue || !LocalVisualActivity.current || s.pane != null || s.together.multi != null) return
+    if (swipe.preparedQueue || !LocalVisualActivity.current || s.nav.pane != null || s.together.multi != null) return
     val state = remember { SubcomposeLayoutState() }
     val density = LocalDensity.current
     SubcomposeLayout(state, Modifier.clearAndSetSemantics { }) { layout(0, 0) {} }

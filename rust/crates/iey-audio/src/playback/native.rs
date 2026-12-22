@@ -3,7 +3,10 @@ use std::{
     ffi::c_void,
     panic::{catch_unwind, AssertUnwindSafe},
     ptr, slice,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 use symphonia::core::audio::SignalSpec;
 
@@ -18,6 +21,7 @@ extern "C" {
     ) -> i32;
     fn iey_output_close(out: *mut c_void);
     fn iey_converter_open(out: *mut *mut c_void, mask: u32, from: u32, to: u32) -> i32;
+    fn iey_converter_output_frames(converter: *const c_void, input: u64, output: *mut u64) -> i32;
     fn iey_convert(
         converter: *mut c_void,
         input: *const f32,
@@ -41,7 +45,7 @@ fn check(code: i32) -> Result<()> {
 pub(super) struct Device {
     handle: *mut c_void,
     renderer: ptr::NonNull<Renderer>,
-    listener: Box<Listener>,
+    listener: Arc<Listener>,
 }
 
 struct Listener {
@@ -51,6 +55,7 @@ struct Listener {
 
 extern "C" fn stopped(listener: *const c_void) {
     let _ = catch_unwind(|| {
+        // Device retains the Arc until close has joined all callbacks.
         if let Some(listener) = unsafe { listener.cast::<Listener>().as_ref() } {
             listener.stopped.store(true, Ordering::Release);
             let _ = listener.commands.try_send(Command::Wake);
@@ -81,7 +86,7 @@ impl Device {
         let mut device = Self {
             handle: ptr::null_mut(),
             renderer: ptr::NonNull::from(Box::leak(renderer)),
-            listener: Box::new(Listener {
+            listener: Arc::new(Listener {
                 stopped: AtomicBool::new(false),
                 commands,
             }),
@@ -97,7 +102,7 @@ impl Device {
                 &mut self.handle,
                 self.renderer.as_ptr().cast(),
                 render,
-                ptr::from_ref(&*self.listener).cast(),
+                Arc::as_ptr(&self.listener).cast(),
                 stopped,
                 RATE,
             ))
@@ -152,7 +157,19 @@ impl Converter {
     pub fn convert(&mut self, samples: &[f32]) -> Result<Vec<[f32; 2]>> {
         let count = (samples.len() / self.spec.channels.count()) as u64;
         let mut available = count;
-        let mut capacity = (count * u64::from(RATE)).div_ceil(self.spec.rate.into()) + 8;
+        let mut capacity = 0;
+        unsafe {
+            check(iey_converter_output_frames(
+                self.handle,
+                count,
+                &mut capacity,
+            ))?
+        };
+        // Downsampling can leave input after the last complete output frame.
+        // Let miniaudio consume that tail for the next packet before it stops.
+        if self.spec.rate > RATE {
+            capacity += 1;
+        }
         let mut out = vec![[0.; 2]; capacity as usize];
         unsafe {
             check(iey_convert(

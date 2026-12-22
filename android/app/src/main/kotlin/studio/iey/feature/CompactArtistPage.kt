@@ -66,7 +66,7 @@ internal fun SharedTransitionScope.CompactArtistPage(s: PlayerState, detail: Cat
             }
         }
         ArtistToolbar(detail, photoUrl, browser, browser.pager.currentValue, select, maxWidth, photo, expanded, toolbar, status, tokens.gutter,
-            photoColors, onPalette, s::pop)
+            photoColors, onPalette, s.nav::pop)
     }
 }
 

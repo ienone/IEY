@@ -10,7 +10,6 @@ import androidx.compose.ui.platform.LocalDensity
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,17 +40,12 @@ private enum class LibrarySource(val label: String, val icon: Glyph, val route: 
     Stats("听歌统计", Glyph.Stats, "stats");
 
     fun open(s: PlayerState) {
-        if (this == Cloud && s.isGuest) s.requestLogin() else s.open(route)
+        if (this == Cloud && s.isGuest) s.requestLogin() else s.nav.open(route)
     }
 }
 
 @Composable
 internal fun SharedTransitionScope.LibraryCollections(s: PlayerState, needsLogin: Boolean) {
-    val sources = buildList {
-        add(LibrarySource.Cloud)
-        if (s.deviceMusic != null) add(LibrarySource.Device)
-        add(LibrarySource.Stats)
-    }
     val shortcuts = !LocalSpaciousWindow.current
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -59,14 +53,14 @@ internal fun SharedTransitionScope.LibraryCollections(s: PlayerState, needsLogin
             if (!shortcuts && maxWidth >= 660.dp * scale) {
                 val left = (maxWidth - 24.dp) * .44f
                 // The details set the row height, including loading and empty states.
-                SourcePanel(s, sources, needsLogin, Modifier.padding(start = left + 24.dp))
+                SourcePanel(s, needsLogin, Modifier.padding(start = left + 24.dp))
                 Box(Modifier.matchParentSize()) {
                     val card = Modifier.width(left).fillMaxHeight()
                     if (needsLogin) LibraryLogin(s, card) else FavoriteCoverCard(s, card)
                 }
             } else Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (needsLogin) LibraryLogin(s, Modifier.fillMaxWidth()) else FavoriteCollection(s)
-                if (shortcuts) LibraryShortcuts(s, sources) else SourcePanel(s, sources, needsLogin)
+                if (shortcuts) LibraryShortcuts(s) else SourcePanel(s, needsLogin)
             }
         }
         if (!needsLogin) PlaylistIndex(s)
@@ -80,11 +74,11 @@ private fun LibraryLogin(s: PlayerState, modifier: Modifier) {
 }
 
 @Composable
-private fun LibraryShortcuts(s: PlayerState, sources: List<LibrarySource>) {
+private fun LibraryShortcuts(s: PlayerState) {
     val colors = MaterialTheme.colorScheme
     Row(Modifier.widthIn(max = 540.dp).fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(24.dp)),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        sources.forEach { source ->
+        LibrarySource.entries.forEach { source ->
             Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(colors.surfaceContainerHigh)
                 .clickable(role = Role.Button) { source.open(s) }.padding(vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
@@ -97,19 +91,19 @@ private fun LibraryShortcuts(s: PlayerState, sources: List<LibrarySource>) {
 }
 
 @Composable
-private fun SourcePanel(s: PlayerState, sources: List<LibrarySource>, needsLogin: Boolean, modifier: Modifier = Modifier) {
+private fun SourcePanel(s: PlayerState, needsLogin: Boolean, modifier: Modifier = Modifier) {
     var selected by rememberSaveable(s.accountGeneration) { mutableStateOf(LibrarySource.Stats.name) }
+    val sources = LibrarySource.entries
     val source = sources.firstOrNull { it.name == selected && !(needsLogin && it == LibrarySource.Cloud) } ?: LibrarySource.Stats
     Surface(modifier.fillMaxWidth().heightIn(min = 252.dp), shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (sources.size > 1) ConnectedButtonGroup(sources.map { it.label }, sources.indexOf(source),
+                ConnectedButtonGroup(sources.map { it.label }, sources.indexOf(source),
                     Modifier.weight(1f)) {
                     val next = sources[it]
                     if (next == LibrarySource.Cloud && needsLogin) s.requestLogin() else selected = next.name
                 }
-                else Label(source.label, MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Action(Glyph.Forward, "打开${source.label}", { source.open(s) }, ActionTone.Ghost)
             }
             when (source) {
@@ -173,13 +167,13 @@ private fun PreviewTracks(s: PlayerState, songs: List<TrackSummary>, route: Stri
 @Composable
 private fun FavoriteCoverCard(s: PlayerState, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
-    val songs = s.favorites.toList()
+    val songs = s.library.favorites.toList()
     val covers = remember(songs) {
         songs.asSequence().filter { !it.coverUrl.isNullOrBlank() }.map { it.sleeve }.distinctBy { it.sampleKey }.toList()
     }
     val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 112.dp, bottomEnd = 28.dp, bottomStart = 64.dp)
     BoxWithConstraints(modifier.clip(shape).background(colors.primaryContainer)
-        .artClickable(covers.firstOrNull()) { s.open("liked") }) {
+        .artClickable(covers.firstOrNull()) { s.nav.open("liked") }) {
         val strip = minOf(maxWidth * .43f, maxHeight * .55f)
         val title = if (maxWidth - strip - 58.dp >= 100.dp * LocalDensity.current.fontScale)
             MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineSmall
@@ -188,7 +182,7 @@ private fun FavoriteCoverCard(s: PlayerState, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Symbol(Glyph.Heart, Modifier.size(18.dp), colors.onPrimaryContainer, filled = true)
-                if (s.likedCount > 0) Label("${s.likedCount} 首", MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
+                if (s.library.likedCount > 0) Label("${s.library.likedCount} 首", MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer)
             }
             Label("我喜欢的音乐", title.copy(fontWeight = FontWeight.Black), color = colors.onPrimaryContainer, maxLines = 2)
             if (songs.isNotEmpty()) {
@@ -227,7 +221,7 @@ private fun FavoriteCoverList(covers: List<Sleeve>, modifier: Modifier) {
 @Composable
 private fun FavoriteCollection(s: PlayerState) {
     val colors = MaterialTheme.colorScheme
-    val songs = s.favorites.toList()
+    val songs = s.library.favorites.toList()
     val covers = remember(songs) {
         songs.asSequence().filter { !it.coverUrl.isNullOrBlank() }.distinctBy { it.sleeve.sampleKey }.take(4).toList()
     }
@@ -238,16 +232,15 @@ private fun FavoriteCollection(s: PlayerState) {
         val roomy = maxWidth - art >= 245.dp * scale
         val interactions = remember { MutableInteractionSource() }
         val pressed by interactions.collectIsPressedAsState()
-        val hovered by interactions.collectIsHoveredAsState()
-        val tilt = animateFloatAsState(if (pressed) -5f else if (hovered) 4f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
+        val tilt = animateFloatAsState(if (pressed) -5f else 0f, MaterialTheme.motionScheme.fastSpatialSpec())
         Row(Modifier.fillMaxWidth().clip(shape).background(colors.primary)
-            .artClickable(covers.firstOrNull()?.sleeve, interactions = interactions) { s.open("liked") }
+            .artClickable(covers.firstOrNull()?.sleeve, interactions = interactions) { s.nav.open("liked") }
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Symbol(Glyph.Heart, Modifier.size(14.dp), colors.onPrimary, filled = true)
-                    if (s.likedCount > 0) Label("${s.likedCount} 首", MaterialTheme.typography.labelLarge, color = colors.onPrimary)
+                    if (s.library.likedCount > 0) Label("${s.library.likedCount} 首", MaterialTheme.typography.labelLarge, color = colors.onPrimary)
                 }
                 val title = if (roomy) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge
                 Label("我喜欢的音乐", title.copy(fontWeight = FontWeight.Bold), color = colors.onPrimary, maxLines = 2)
@@ -281,7 +274,7 @@ private fun FavoriteCollection(s: PlayerState) {
 
 @Composable
 private fun SharedTransitionScope.PlaylistIndex(s: PlayerState) {
-    PlaylistShelf(s, s.orderedPlaylists, "我的歌单", "userplaylists", maxSide = 160.dp) {
+    PlaylistShelf(s, s.library.orderedPlaylists, "我的歌单", "userplaylists", maxSide = 160.dp) {
         StatusLine(s.feedStatus[Feed.Lists] ?: "还没有歌单") { s.retryFeed(Feed.Lists) }
     }
 }

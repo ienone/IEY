@@ -44,7 +44,7 @@ internal fun QueueContent(s: PlayerState, modifier: Modifier, phone: Boolean = f
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { history = it == 1 }
         if (!history) QueuePanel(s, false, Modifier.weight(1f), pinned = true)
         else QueueHistory(s, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            if (phone) s.phonePage = 0
+            if (phone) s.nav.phonePage = 0
         }
     }
 }
@@ -102,7 +102,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
     val docked = LocalPaneDocked.current
     val scroll = rememberLazyListState(preview?.scrollIndex ?: 0, preview?.scrollOffset ?: 0)
     fun browse(route: String, list: PlaylistSummary? = null) {
-        s.openFromListening(route, docked, list, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+        s.nav.openFromListening(route, docked, list, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
     }
     val stream = s.stream?.takeIf { it.songId == song.id }
     val plays = s.allTimeRanking?.find { it.track.id == song.id }?.plays
@@ -122,8 +122,8 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
                     if (!song.id.isDeviceSong) MusicLinkButton(s, MusicLinkKind.SONG, song.id, song.name)
                 }
             }
-            if (s.inspected != null && s.track != null && s.track?.id != song.id) item {
-                TextButton({ s.inspected = null }) { Text("返回正在播放") }
+            if (s.nav.inspected != null && s.track != null && s.track?.id != song.id) item {
+                TextButton({ s.nav.inspected = null }) { Text("返回正在播放") }
             }
             val hasAlbum = song.album.isNotBlank()
             if (hasAlbum) item {
@@ -133,7 +133,7 @@ internal fun SongDetails(s: PlayerState, song: TrackSummary, modifier: Modifier,
             itemsIndexed(song.artistRefs) { i, ref ->
                 LaunchedEffect(ref.id, load) {
                     if (load && ref.id !in cache.portraits) {
-                        s.artistPortrait(ref.id)?.let { cache.portraits[ref.id] = it }
+                        s.catalog.artistPortrait(ref.id)?.let { cache.portraits[ref.id] = it }
                     }
                 }
                 SearchResultRow(ref.name, "艺人", Sleeve(ref.id, cache.portraits[ref.id]), i + (if (hasAlbum) 1 else 0),

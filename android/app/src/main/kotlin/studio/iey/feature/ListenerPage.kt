@@ -62,7 +62,7 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
         val bar = tint ?: lerp(cs.surfaceContainer, cs.secondaryContainer, .32f)
         Row(Modifier.fillMaxWidth().topBarBackground(bar.copy(alpha = (p * 2f).ease()))
             .padding(horizontal = t.gutter)) {
-            if (s.stack.size > 1) DetailBack(s)
+            if (s.nav.stack.size > 1) DetailBack(s)
             Row(Modifier.weight(1f).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!guest) dock.Slot { AccountAvatar(s.account?.avatarUrl, it, if (compact) 28.dp else 37.dp) }
                 if (p > .16f) Label(if (guest) "我的" else s.account?.nickname ?: s.nickname ?: "我的音乐空间",
@@ -74,9 +74,9 @@ internal fun SharedTransitionScope.ListenerPage(s: PlayerState, t: IeyDensityTok
             val button = Modifier.background(cs.surfaceContainerHighest.copy(alpha = .88f * (1f - p)), CircleShape)
             Row(Modifier.padding(top = 6.dp + t.gutter * (1f - p), end = 8.dp * (1f - p), bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!LocalGlobalSearchVisible.current) Action(Glyph.Search, "搜索音乐", s::openSearch,
+                if (!LocalGlobalSearchVisible.current) Action(Glyph.Search, "搜索音乐", s.nav::openSearch,
                     ActionTone.Ghost, modifier = button)
-                if (!LocalNavigationRailVisible.current) Action(Glyph.Settings, "设置", s::showSettings, ActionTone.Ghost,
+                if (!LocalNavigationRailVisible.current) Action(Glyph.Settings, "设置", s.nav::showSettings, ActionTone.Ghost,
                     modifier = button)
             }
         }

@@ -80,9 +80,9 @@ internal fun PlayerContent(s: PlayerState) {
             }
         ) {
             val transport = rememberTransportMotion(s)
-            val draft = s.playlistDraft
+            val draft = s.library.playlistDraft
             if (draft != null) CreatePlaylistDialog(s, draft)
-            else s.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
+            else s.library.playlistDestination?.let { PlaylistDestinationDialog(s, it) }
             ObserveInbox(s)
             if (s.loginVisible) LoginDialog(s)
             ArtworkTransitionLayout(s) {
@@ -112,16 +112,16 @@ internal fun PlayerContent(s: PlayerState) {
                         var finger by remember { mutableStateOf<Float?>(null) }
                         val stageEvent = rememberNavigationEventState(NavigationEventInfo.None)
                         val queueEvent = rememberNavigationEventState(NavigationEventInfo.None)
-                        val active = stageEvent.transitionState.backEvent?.progress.takeUnless { s.phonePage != 0 }
-                        val expansionProgress by key(s.detailHandoff) {
-                            interactiveFraction(s.expansionTarget, finger ?: active?.let { 1f - it }, scheme.slowSpatialSpec())
+                        val active = stageEvent.transitionState.backEvent?.progress.takeUnless { s.nav.phonePage != 0 }
+                        val expansionProgress by key(s.nav.detailHandoff) {
+                            interactiveFraction(s.nav.expansionTarget, finger ?: active?.let { 1f - it }, scheme.slowSpatialSpec())
                         }
                         LaunchedEffect(expansionProgress == 0f) {
-                            if (expansionProgress == 0f && s.expansionTarget == 0f) s.phonePage = 0
+                            if (expansionProgress == 0f && s.nav.expansionTarget == 0f) s.nav.phonePage = 0
                         }
                         val tabsHeight = compactTabsHeight(LocalDensity.current.fontScale)
                         val travel = with(LocalDensity.current) { tabsHeight.toPx() }
-                        val visit = s.currentVisit
+                        val visit = s.nav.currentVisit
                         val barScroll = key(visit, compact, travel) {
                             BottomAppBarDefaults.exitAlwaysScrollBehavior(
                                 state = rememberBottomAppBarState(initialHeightOffsetLimit = -travel,
@@ -132,14 +132,14 @@ internal fun PlayerContent(s: PlayerState) {
                         }
                         val owner = LocalNavigationEventDispatcherOwner.current
                         val transition = if (compact) owner?.navigationEventDispatcher?.transitionState?.collectAsState()?.value else null
-                        val returning = visit.listeningReturn?.fromDetails == true && s.expansionTarget == 0f && s.pane == null
+                        val returning = visit.listeningReturn?.fromDetails == true && s.nav.expansionTarget == 0f && s.nav.pane == null
                         val detailBack = if (returning) transition.backEvent?.progress ?: 0f else 0f
                         val collapseProgress = if (compact) {
                             val progress = transition.backEvent?.progress
-                            val stack = s.tabStacks.getValue(s.tab)
+                            val stack = s.nav.tabStacks.getValue(s.nav.tab)
                             val previous = stack.getOrNull(stack.lastIndex - 1)
-                            val preview = if (previous != null && progress != null && s.expansionTarget == 0f &&
-                                !s.queue && s.commentsTrack == null) {
+                            val preview = if (previous != null && progress != null && s.nav.expansionTarget == 0f &&
+                                !s.nav.queue && s.nav.commentsTrack == null) {
                                 androidx.compose.ui.util.lerp(visit.collapsedBar, previous.collapsedBar, progress)
                             } else null
                             navigationBarFraction(visit, barScroll.state.collapsedFraction.coerceIn(0f, 1f), preview)
@@ -148,7 +148,7 @@ internal fun PlayerContent(s: PlayerState) {
                         val typing = expansionProgress == 0f &&
                             WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         val reserved = if (typing) 0.dp else dock.contentBottom(song != null)
-                        SideEffect { s.paneDocked = docked }
+                        SideEffect { s.nav.paneDocked = docked }
                         // Clip at the navigation tabs only. Lists scroll behind the player and
                         // reserve its largest clearance at the end, independent of tab animation.
                         val viewportBottom = if (compact && !typing) dock.tabsVisibleHeight * (1f - detailBack) else 0.dp
@@ -160,7 +160,7 @@ internal fun PlayerContent(s: PlayerState) {
                         // In landscape the keyboard can leave less than two rows below the search bar.
                         val shortIme = typing && !compact && maxHeight < 280.dp
                         val showHeader = !compact &&
-                            ((!phoneLandscape && !shortIme) || s.stack.lastOrNull() == Tab.Search.name)
+                            ((!phoneLandscape && !shortIme) || s.nav.stack.lastOrNull() == Tab.Search.name)
                         val edge = if (compact || shortIme) 0.dp else WideContentEdge
                         val showRail = !compact && !shortIme
                         val railMotion by animateFloatAsState(if (roomy) 1f else 0f,
@@ -254,7 +254,7 @@ internal fun PlayerContent(s: PlayerState) {
                                     rememberNavigationEventDispatcherOwner(
                                         enabled =
                                             !panelOpen &&
-                                                s.expansionTarget == 0f
+                                                s.nav.expansionTarget == 0f
                                     )
                                 CompositionLocalProvider(
                                     LocalNavigationEventDispatcherOwner provides pageDispatcher,
@@ -262,7 +262,7 @@ internal fun PlayerContent(s: PlayerState) {
                                     LocalHomeInbox provides phoneLandscape,
                                     LocalGlobalSearchVisible provides (showHeader || phoneLandscape && showRail),
                                     LocalPageWidth provides pageWidth,
-                                    LocalVisualActivity provides (LocalVisualActivity.current && s.expansionTarget == 0f),
+                                    LocalVisualActivity provides (LocalVisualActivity.current && s.nav.expansionTarget == 0f),
                                 ) {
                                     shared.PageNavigation(s, pageDensity, pageDockInset)
                                 }
@@ -282,10 +282,10 @@ internal fun PlayerContent(s: PlayerState) {
 
                         // The backdrop extends past the page clip into the system bars.
                         if (song != null && !typing) PlaybackTheme { playerPalette ->
-                            Box(canvasBounds.alpha((1f - detailBack * 5f).coerceAtLeast(0f)).pullDownPlayer(sheetQueue && !panelOpen && s.expansionTarget == 1f,
+                            Box(canvasBounds.alpha((1f - detailBack * 5f).coerceAtLeast(0f)).pullDownPlayer(sheetQueue && !panelOpen && s.nav.expansionTarget == 1f,
                                 if (compact) bars.asPaddingValues().calculateTopPadding() else 0.dp) { value ->
                                 if (value == 0f || value == 1f) {
-                                    s.expansionTarget = value
+                                    s.nav.expansionTarget = value
                                     finger = null
                                 } else finger = value
                             }) {
@@ -296,7 +296,7 @@ internal fun PlayerContent(s: PlayerState) {
                                     dock,
                                     transport,
                                     expansionProgress,
-                                    pageBack = stageEvent.transitionState.backEvent?.progress.takeIf { s.phonePage != 0 },
+                                    pageBack = stageEvent.transitionState.backEvent?.progress.takeIf { s.nav.phonePage != 0 },
                                     coverPixels = coverPixels,
                                     viewportWidth = stageWidth,
                                     viewportHeight = stageHeight,
@@ -313,7 +313,7 @@ internal fun PlayerContent(s: PlayerState) {
                                             if (velocity > .5f || velocity >= -.5f && from > .5f) 1f
                                             else 0f
                                         scope.launch {
-                                            s.expansionTarget = target
+                                            s.nav.expansionTarget = target
                                             finger = null
                                         }
                                     },
@@ -324,14 +324,14 @@ internal fun PlayerContent(s: PlayerState) {
                             stageEvent,
                             isBackEnabled =
                                 !panelOpen &&
-                                    s.expansionTarget > .5f,
-                            onBackCompleted = { if (s.phonePage != 0) s.phonePage = backPage(s.phonePage) else s.expansionTarget = 0f },
+                                    s.nav.expansionTarget > .5f,
+                            onBackCompleted = { if (s.nav.phonePage != 0) s.nav.phonePage = backPage(s.nav.phonePage) else s.nav.expansionTarget = 0f },
                         )
-                        val reveal = key(sheetQueue) { panelVisibility(sheetQueue && s.queue && !s.playerQueue, queueEvent.transitionState.backEvent) }
+                        val reveal = key(sheetQueue) { panelVisibility(sheetQueue && s.nav.queue && !s.nav.playerQueue, queueEvent.transitionState.backEvent) }
                         var sheetHeight by remember { mutableIntStateOf(0) }
                         val safeTop = bars.asPaddingValues().calculateTopPadding()
-                        if (sheetQueue && (s.queue && !s.playerQueue || reveal.visible)) {
-                            reveal.Scrim("关闭队列") { s.queue = false }
+                        if (sheetQueue && (s.nav.queue && !s.nav.playerQueue || reveal.visible)) {
+                            reveal.Scrim("关闭队列") { s.nav.queue = false }
                             val wideQueue = !compact && maxHeight <= 540.dp
                             val panelW = when {
                                 compact -> maxWidth
@@ -354,15 +354,15 @@ internal fun PlayerContent(s: PlayerState) {
                         }
                         NavigationBackHandler(
                             queueEvent,
-                            isBackEnabled = sheetQueue && s.queue && !s.playerQueue,
-                            onBackCompleted = { s.queue = false },
+                            isBackEnabled = sheetQueue && s.nav.queue && !s.nav.playerQueue,
+                            onBackCompleted = { s.nav.queue = false },
                         )
                         LaunchedEffect(s.notice) {
                             s.notice?.let { notice ->
                                 val result = host.showSnackbar(notice.message,
                                     actionLabel = if (notice.openQueue) "查看队列" else if (notice.undo != null) "撤销" else null,
                                     duration = if (notice.openQueue) SnackbarDuration.Long else SnackbarDuration.Short)
-                                if (notice.openQueue && result == SnackbarResult.ActionPerformed) s.queue = true
+                                if (notice.openQueue && result == SnackbarResult.ActionPerformed) s.nav.queue = true
                                 if (result == SnackbarResult.ActionPerformed) notice.undo?.invoke()
                                 if (s.notice === notice) s.notice = null
                             }
@@ -370,7 +370,7 @@ internal fun PlayerContent(s: PlayerState) {
                         LaunchedEffect(s.playbackError) {
                             s.playbackError?.let { host.showSnackbar(it) }
                         }
-                        val notice = if (compact && s.queue && sheetQueue && !s.playerQueue) {
+                        val notice = if (compact && s.nav.queue && sheetQueue && !s.nav.playerQueue) {
                             // Follow the sheet while it shrinks on removal. Keep Undo below the status bar.
                             Modifier.layout { measurable, constraints ->
                                 val child = measurable.measure(constraints)
@@ -471,7 +471,7 @@ private fun WorkspaceFlow(s: PlayerState, palette: AmbientPalette, modifier: Mod
     // ListeningWorkspace already paints the solid surface for both non-flow styles.
     if (s.settings.style == BackgroundStyle.FullAmbientFlow) {
         AmbientFlowBackground(palette, s.settings.dark, s.settings.style, reducedMotion = s.settings.reduced, stage = false,
-            playing = s.expansionTarget < 1f, modifier = modifier)
+            playing = s.nav.expansionTarget < 1f, modifier = modifier)
     }
 }
 
@@ -509,18 +509,18 @@ private fun compactScrollObserver(behavior: BottomAppBarScrollBehavior): Modifie
 @Composable
 private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntireRail: Boolean, phoneHeight: Dp?,
     progress: Float, width: Dp, playlistScroll: LazyListState, modifier: Modifier) {
-    val lists = if (s.userLists.isEmpty() && s.nickname == null) s.playlists else s.orderedPlaylists
-    val playlistRoute = if (s.nickname == null && s.userLists.isEmpty()) "playlists" else "userplaylists"
-    val settings = s.currentVisit is PageVisit.Settings
-    val owner = s.tabStacks.getValue(s.tab).lastOrNull {
+    val lists = if (s.library.userLists.isEmpty() && s.nickname == null) s.playlists else s.library.orderedPlaylists
+    val playlistRoute = if (s.nickname == null && s.library.userLists.isEmpty()) "playlists" else "userplaylists"
+    val settings = s.nav.currentVisit is PageVisit.Settings
+    val owner = s.nav.tabStacks.getValue(s.nav.tab).lastOrNull {
         it is PageVisit.Playlist || it is PageVisit.UserPlaylists || it is PageVisit.Plaza || it is PageVisit.Search
     }
     val selectedRoute = when {
         settings -> null
-        owner is PageVisit.Search -> if (phoneHeight != null) Tab.Search.name else s.tab.name
+        owner is PageVisit.Search -> if (phoneHeight != null) Tab.Search.name else s.nav.tab.name
         owner is PageVisit.Playlist && progress >= .5f && lists.any { it.id == owner.playlistId } -> owner.route
         owner != null && progress < .5f -> playlistRoute
-        else -> s.tab.name
+        else -> s.nav.tab.name
     }
     if (phoneHeight != null) {
         val count = Tab.destinations.size + 2
@@ -534,7 +534,7 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
             containerColor = Color.Transparent,
             windowInsets = WindowInsets(0),
             header = {
-                Action(Glyph.Search, "搜索音乐", s::openSearch, ActionTone.Primary,
+                Action(Glyph.Search, "搜索音乐", s.nav::openSearch, ActionTone.Primary,
                     size = searchSize, shape = RoundedCornerShape(16.dp), iconSize = 24.dp,
                     modifier = Modifier.padding(top = 6.dp)
                         .semantics { selected = selectedRoute == Tab.Search.name })
@@ -554,10 +554,10 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
                     }
                 }
                 Tab.destinations.forEach { tab ->
-                    destination(tab.icon, tab.label, selectedRoute == tab.name) { s.selectTab(tab) }
+                    destination(tab.icon, tab.label, selectedRoute == tab.name) { s.nav.selectTab(tab) }
                 }
-                destination(Glyph.Playlist, "歌单", selectedRoute == playlistRoute) { s.open(playlistRoute) }
-                destination(Glyph.Settings, "设置", settings, Modifier) { s.open("settings") }
+                destination(Glyph.Playlist, "歌单", selectedRoute == playlistRoute) { s.nav.open(playlistRoute) }
+                destination(Glyph.Settings, "设置", settings, Modifier) { s.nav.open("settings") }
             }
         }
         return
@@ -584,13 +584,13 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
             }
             val navigation: @Composable () -> Unit = {
                 Tab.destinations.forEach { tab ->
-                    RailLink(tab.label, tab.icon, selectedRoute == tab.name, progress) { s.selectTab(tab) }
+                    RailLink(tab.label, tab.icon, selectedRoute == tab.name, progress) { s.nav.selectTab(tab) }
                 }
                 if (progress < .5f) {
                     RailLink("歌单", Glyph.Playlist, selectedRoute == playlistRoute, progress,
-                        Modifier.alpha(1f - progress * 2f)) { s.open(playlistRoute) }
+                        Modifier.alpha(1f - progress * 2f)) { s.nav.open(playlistRoute) }
                 } else {
-                    Label(if (s.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单",
+                    Label(if (s.library.userLists.isEmpty() && s.nickname == null) "推荐歌单" else "我的歌单",
                         MaterialTheme.typography.labelMedium, muted = true,
                         modifier = Modifier.alpha(progress * 2f - 1f).padding(start = 12.dp, top = 24.dp, bottom = 8.dp))
                 }
@@ -600,11 +600,11 @@ private fun Rail(s: PlayerState, roomy: Boolean, canResize: Boolean, scrollEntir
             LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = scroll) {
                 if (scrollEntireRail) item(key = "destinations") { Column { navigation() } }
                 if (progress >= .5f) items(lists, key = { it.id.toString() }) { list ->
-                    RailPlaylist(list, selectedRoute == "list/${list.id}", progress) { s.openPlaylist(list) }
+                    RailPlaylist(list, selectedRoute == "list/${list.id}", progress) { s.nav.openPlaylist(list) }
                 }
             }
             Spacer(Modifier.height(8.dp))
-            RailLink("设置", Glyph.Settings, settings, progress, Modifier) { s.open("settings") }
+            RailLink("设置", Glyph.Settings, settings, progress, Modifier) { s.nav.open("settings") }
         }
     }
 }
@@ -673,8 +673,8 @@ private fun BottomTabs(s: PlayerState) {
         windowInsets = WindowInsets(0),
     ) {
         Tab.destinations.forEach { tab ->
-            val selected = s.tab == tab
-            ShortNavigationBarItem(selected = selected, onClick = { s.selectTab(tab) },
+            val selected = s.nav.tab == tab
+            ShortNavigationBarItem(selected = selected, onClick = { s.nav.selectTab(tab) },
                 icon = { Symbol(tab.icon, Modifier.size(24.dp), filled = selected) },
                 label = { Text(tab.label) })
         }

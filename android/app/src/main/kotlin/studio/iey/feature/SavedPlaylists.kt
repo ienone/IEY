@@ -28,7 +28,7 @@ private enum class PlaylistOrder(val label: String) {
 @Composable
 internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDensityTokens, inset: Dp) {
     if (s.isGuest) return GuestCollectionPage(s, "我的歌单", t, inset)
-    val lists = s.orderedPlaylists
+    val lists = s.library.orderedPlaylists
     val owner = s.account?.id
     var category by rememberSaveable(owner) { mutableStateOf<PlaylistKind?>(null) }
     var order by rememberSaveable(owner) { mutableStateOf(PlaylistOrder.Original) }
@@ -76,8 +76,8 @@ internal fun SharedTransitionScope.SavedPlaylistsPage(s: PlayerState, t: IeyDens
                 }
                 if (inline) Categories()
                 if (!editing) {
-                    if (compact || short) Action(Glyph.Add, "新建歌单", { s.startPlaylist() }, ActionTone.Primary, size = 48.dp)
-                    else Button(onClick = { s.startPlaylist() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    if (compact || short) Action(Glyph.Add, "新建歌单", { s.library.startPlaylist() }, ActionTone.Primary, size = 48.dp)
+                    else Button(onClick = { s.library.startPlaylist() }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Symbol(Glyph.Add, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("新建歌单")

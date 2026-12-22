@@ -25,8 +25,8 @@ import studio.iey.navigation.PlaylistDraft
 internal fun CreatePlaylistDialog(s: PlayerState, draft: PlaylistDraft) {
     val scope = rememberCoroutineScope()
     val focus = remember(draft) { FocusRequester() }
-    val close = { if (!draft.saving) s.playlistDraft = null }
-    val submit = { scope.launch { s.createPlaylist(draft) }; Unit }
+    val close = { if (!draft.saving) s.library.playlistDraft = null }
+    val submit = { scope.launch { s.library.createPlaylist(draft) }; Unit }
     val enabled = draft.name.isNotBlank() && s.account != null && !draft.saving
     AlertDialog(onDismissRequest = close,
         title = {

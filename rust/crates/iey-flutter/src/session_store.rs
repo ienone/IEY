@@ -252,15 +252,29 @@ impl Publication<'_> {
 
 #[cfg(windows)]
 fn read_file(directory: &Path) -> io::Result<Option<Vec<u8>>> {
-    let path = directory.join("session");
-    let meta = match fs::symlink_metadata(&path) {
+    use std::{
+        io::Read,
+        os::windows::fs::{MetadataExt, OpenOptionsExt},
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+
+    let mut file = match fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(directory.join("session"))
+    {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         other => other?,
     };
-    if !meta.is_file() {
+    let meta = file.metadata()?;
+    if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
-    fs::read(path).map(Some)
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 // DPAPI binds stored credentials to the current Windows user.

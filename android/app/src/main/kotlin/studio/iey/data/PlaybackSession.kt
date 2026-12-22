@@ -21,9 +21,3 @@ data class SavedQueue(
 data class Playhead(val songId: ULong, val positionMs: Long, val queueIndex: Int = -1)
 
 data class PlaybackSession(val queue: SavedQueue, val head: Playhead)
-
-interface PlaybackSessionStore : PlaybackHistoryStore, InboxReadStore {
-    suspend fun read(owner: String): PlaybackSession?
-    suspend fun save(owner: String, value: PlaybackSession)
-    suspend fun clear(owner: String)
-}

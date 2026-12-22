@@ -65,8 +65,8 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
             DetailBack(s)
             Label("个人主页", MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             FilledTonalButton({
-                s.chatPeer = contact
-                s.showPane(ListeningPane.Inbox)
+                s.nav.chatPeer = contact
+                s.nav.showPane(ListeningPane.Inbox)
             }) {
                 Symbol(Glyph.Comment, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -108,7 +108,7 @@ internal fun UserProfilePage(s: PlayerState, visit: PageVisit.Person, t: IeyDens
             }
             itemsIndexed(showing, key = { _, entry -> entry.id.toString() }) { i, entry ->
                 SearchResultRow(entry.name, "${entry.trackCount} 首", Sleeve(entry.id, entry.coverUrl), i, showing.lastIndex) {
-                    s.openPlaylist(entry)
+                    s.nav.openPlaylist(entry)
                 }
             }
         }

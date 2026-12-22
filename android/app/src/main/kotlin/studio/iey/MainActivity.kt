@@ -2,7 +2,6 @@ package studio.iey
 
 import android.app.Application
 import android.content.Intent
-import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -31,11 +30,8 @@ import kotlinx.coroutines.withContext
 import okio.Path.Companion.toOkioPath
 import studio.iey.bindings.IeyCore
 import studio.iey.data.FilePlaybackSessions
-import studio.iey.data.PlaybackMode
 import studio.iey.data.PlaybackPreferences
-import studio.iey.data.Quality
 import studio.iey.data.RustIeyRepository
-import studio.iey.data.SearchHistory
 import studio.iey.data.SearchHistoryStore
 import studio.iey.feature.LocalPhotoStatusBar
 import studio.iey.feature.LocalMusicLinks
@@ -43,50 +39,7 @@ import studio.iey.feature.MusicLinkAction
 import studio.iey.navigation.IeyApp
 import studio.iey.navigation.PlayerState
 import studio.iey.navigation.followPlayback
-import studio.iey.theme.AppearanceSettings
 import studio.iey.theme.AppearanceStore
-import studio.iey.theme.readAppearance
-import studio.iey.theme.writeAppearance
-
-private class AndroidAppearanceStore(private val preferences: SharedPreferences) : AppearanceStore {
-    override fun read() = readAppearance(
-        { preferences.getString(it, null) }, preferences::getBoolean,
-        if (preferences.contains("dark")) preferences.getBoolean("dark", false) else null,
-    )
-
-    override fun save(settings: AppearanceSettings) {
-        val editor = preferences.edit()
-        settings.writeAppearance(editor::putString, editor::putBoolean)
-        editor.apply()
-    }
-}
-
-private class AndroidSearchHistory(private val preferences: SharedPreferences) : SearchHistoryStore {
-    override fun read() = SearchHistory.restore(
-        preferences.getBoolean("enabled", true), preferences.getString("terms", "").orEmpty()
-    )
-    override fun save(value: SearchHistory) {
-        preferences.edit().putBoolean("enabled", value.enabled).putString("terms", value.terms.joinToString("\n")).apply()
-    }
-}
-
-private class AndroidPlaybackPreferences(private val preferences: SharedPreferences) : PlaybackPreferences {
-    override var rememberPosition: Boolean
-        get() = preferences.getBoolean("rememberPosition", true)
-        set(value) = preferences.edit().putBoolean("rememberPosition", value).apply()
-    override var mode: PlaybackMode
-        get() = PlaybackMode.restore(preferences.getString("mode", null))
-        set(value) = preferences.edit().putString("mode", value.name).apply()
-    override var quality: Quality?
-        get() = Quality.entries.find { it.name == preferences.getString("quality", null) }
-        set(value) = preferences.edit().putString("quality", value?.name).apply()
-    override var volume: Float
-        get() = preferences.getFloat("volume", 1f)
-        set(value) = preferences.edit().putFloat("volume", value).apply()
-    override var muted: Boolean
-        get() = preferences.getBoolean("muted", false)
-        set(value) = preferences.edit().putBoolean("muted", value).apply()
-}
 
 internal data class AndroidPlayer(val state: PlayerState, val repository: RustIeyRepository)
 
@@ -108,14 +61,14 @@ class IeyApplication : Application() {
             val music = studio.iey.data.deviceMusicSource(noBackupFilesDir.resolve("music"))
             val state = withContext(Dispatchers.Main.immediate) {
                 PlayerState(
+                    pairChat = NimPairChat(this@IeyApplication),
                     darkMode = systemDark,
                     repository = repo, audio = audio, listeningTime = time, deviceMusic = music,
-                    appearanceStore = AndroidAppearanceStore(appearancePrefs),
-                    playbackPreferences = AndroidPlaybackPreferences(playbackPrefs),
-                    searchHistoryStore = AndroidSearchHistory(searchPrefs),
+                    appearanceStore = AppearanceStore(appearancePrefs),
+                    playbackPreferences = PlaybackPreferences(playbackPrefs),
+                    searchHistoryStore = SearchHistoryStore(searchPrefs),
                     sessionStore = FilePlaybackSessions(noBackupFilesDir.resolve("playback").toOkioPath()),
                 ).apply {
-                    together.pairChat = NimPairChat(this@IeyApplication)
                     sessionChecked = guest
                 }
             }
@@ -167,8 +120,8 @@ class MainActivity : ComponentActivity() {
             val dark = player.settings.dark
             val photoUnderIcons = remember { mutableStateOf(false) }
             val setPhotoStatusBar = remember { { photo: Boolean -> photoUnderIcons.value = photo } }
-            val darkStatusIcons = !dark && (!photoUnderIcons.value || player.expansionTarget > .5f ||
-                player.pane == studio.iey.navigation.ListeningPane.Inbox)
+            val darkStatusIcons = !dark && (!photoUnderIcons.value || player.nav.expansionTarget > .5f ||
+                player.nav.pane == studio.iey.navigation.ListeningPane.Inbox)
             SideEffect {
                 player.settings.systemDark = systemDark
                 val bars = WindowCompat.getInsetsController(window, window.decorView)

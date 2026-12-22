@@ -43,13 +43,13 @@ internal fun ObserveInbox(s: PlayerState) {
     val owner = s.account?.id ?: return
     val inbox = s.inbox
     LaunchedEffect(owner, inbox) {
-        if (!inbox.ready) inbox.restore(optional { s.inboxStore.readReceipts(owner) }.orEmpty())
+        if (!inbox.ready) inbox.restore(optional { s.sessionStore.readReceipts(owner) }.orEmpty())
         snapshotFlow { inbox.marks }.collect { marks ->
-            optional { s.inboxStore.saveReceipts(owner, marks) }
+            optional { s.sessionStore.saveReceipts(owner, marks) }
         }
     }
     if (!LocalVisualActivity.current || !inbox.ready) return
-    val open = s.pane == ListeningPane.Inbox
+    val open = s.nav.pane == ListeningPane.Inbox
     if (open && inbox.counts.isNotEmpty()) return
     LaunchedEffect(owner, inbox, open) {
         while (isActive) {
@@ -71,8 +71,8 @@ internal fun InboxButton(s: PlayerState, modifier: Modifier = Modifier) {
     val origin = remember { mutableStateOf<Offset?>(null) }
     Box(modifier.size(48.dp).onGloballyPositioned { origin.value = it.boundsInRoot().center }) {
         Action(Glyph.Comment, "消息中心", {
-            s.inboxOrigin = origin.value
-            s.showPane(ListeningPane.Inbox)
+            s.nav.inboxOrigin = origin.value
+            s.nav.showPane(ListeningPane.Inbox)
         }, ActionTone.Ghost, size = 48.dp)
         UnreadBadge(s.messageCount, Modifier.align(Alignment.TopEnd))
     }
@@ -170,7 +170,7 @@ internal fun ChatList(s: PlayerState, letters: List<Letter>, modifier: Modifier,
             val mine = message.sender?.id == s.account?.id
             Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
                 if (!mine) message.sender?.let { person ->
-                    Box(Modifier.clip(CircleShape).clickable { s.openPerson(person, docked) }) { PersonIcon(person) }
+                    Box(Modifier.clip(CircleShape).clickable { s.nav.openPerson(person, docked) }) { PersonIcon(person) }
                     Spacer(Modifier.width(8.dp))
                 }
                 Column(Modifier.fillMaxWidth(.86f), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -207,7 +207,7 @@ private fun MessageBody(s: PlayerState, letter: Letter, mine: Boolean) {
             if (invite != null) {
                 s.together.invitation = invite
                 s.together.open()
-            } else if (music != null) s.openFromListening(music.route, docked)
+            } else if (music != null) s.nav.openFromListening(music.route, docked)
         }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
             color = if (mine) cs.primaryContainer else cs.surfaceContainerHigh) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,9 +240,9 @@ internal fun InboxHeader(s: PlayerState, peer: Correspondent?, docked: Boolean) 
             Text("消息", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
             return@Row
         }
-        Action(Glyph.Back, "返回消息列表", { s.chatPeer = null }, ActionTone.Ghost, size = 48.dp)
+        Action(Glyph.Back, "返回消息列表", { s.nav.chatPeer = null }, ActionTone.Ghost, size = 48.dp)
         Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(24.dp))
-            .clickable(onClickLabel = "查看个人主页") { s.openPerson(peer, docked) },
+            .clickable(onClickLabel = "查看个人主页") { s.nav.openPerson(peer, docked) },
             verticalAlignment = Alignment.CenterVertically) {
             PersonIcon(peer)
             Spacer(Modifier.width(12.dp))
@@ -255,7 +255,6 @@ internal fun InboxHeader(s: PlayerState, peer: Correspondent?, docked: Boolean) 
 
 @Composable
 internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
-    val api = s.repository
     val owner = s.account?.id ?: return
     val inbox = s.inbox
     if (!inbox.ready) return
@@ -263,10 +262,10 @@ internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
     val tab = InboxSection.entries[section]
     val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val reveal = remember(owner) { RowReveal() }
-    PaneStack(s.chatPeer, back, s.settings.reduced, Modifier.fillMaxSize(), reveal, main = {
+    PaneStack(s.nav.chatPeer, back, s.settings.reduced, Modifier.fillMaxSize(), reveal, main = {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (phone) Action(Glyph.Back, "返回", s::closePane, ActionTone.Ghost, size = 48.dp)
+                if (phone) Action(Glyph.Back, "返回", s.nav::closePane, ActionTone.Ghost, size = 48.dp)
                 Label(if (phone) "消息" else if (s.messageCount > 0) "${s.messageCount} 条未读" else "已全部读完",
                     if (phone) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f))
@@ -279,21 +278,21 @@ internal fun InboxContent(s: PlayerState, phone: Boolean, back: Float? = null) {
                     if (count > 0) Badge(Modifier.clearAndSetSemantics { contentDescription = "$count 条未读消息" })
                 }) { section = it }
             holder.SaveableStateProvider(tab.name) {
-                MessageList(s, api, owner, tab, null, reveal)
+                MessageList(s, owner, tab, null, reveal)
             }
         }
     }) { peer ->
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
             if (phone) InboxHeader(s, peer, docked = false)
             holder.SaveableStateProvider("chat/${peer.id}") {
-                MessageList(s, api, owner, tab, peer)
+                MessageList(s, owner, tab, peer)
             }
         }
     }
 }
 
 @Composable
-private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, owner: ULong,
+private fun ColumnScope.MessageList(s: PlayerState, owner: ULong,
     tab: InboxSection, peer: Correspondent?, reveal: RowReveal? = null) {
     val inbox = s.inbox
     val docked = LocalPaneDocked.current
@@ -307,7 +306,7 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
     var sending by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     var older by remember { mutableStateOf(false) }
-    val active = LocalVisualActivity.current && s.pane == ListeningPane.Inbox && s.chatPeer == peer
+    val active = LocalVisualActivity.current && s.nav.pane == ListeningPane.Inbox && s.nav.chatPeer == peer
     LaunchedEffect(refresh, owner, active) {
         if (!active) return@LaunchedEffect
         if (refresh == 0 && !direct && page.freshForMs > 0) {
@@ -326,7 +325,7 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
                 contacts || tab == InboxSection.Mentions -> old.size.toLong()
                 else -> old.lastOrNull()?.time ?: -1L
             }
-            val data = optional { api.messages(owner, if (direct) "history" else tab.method, peer?.id ?: 0uL, cursor) }
+            val data = optional { s.repository.messages(owner, if (direct) "history" else tab.method, peer?.id ?: 0uL, cursor) }
             if (data == null) error = "加载失败，点此重试"
             else {
                 val incoming = data.messages
@@ -364,7 +363,7 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
             if (!sending && text.isNotBlank()) {
                 sending = true
                 scope.launch {
-                    val result = optional { api.messages(owner, "send", peer.id, message = text) }
+                    val result = optional { s.repository.messages(owner, "send", peer.id, message = text) }
                     if (result == null) error = "发送失败，草稿已保留"
                     else {
                         if (draft.trim() == text) draft = ""
@@ -401,12 +400,12 @@ private fun ColumnScope.MessageList(s: PlayerState, api: CompanionRepository, ow
                     Row(Modifier.fillMaxWidth().clip(shape).background(if (unread > 0) cs.secondaryContainer else cs.surfaceContainer)
                         .clickable(enabled = contacts && person != null) {
                             reveal?.capture(row?.coordinates)
-                            s.chatPeer = person
+                            s.nav.chatPeer = person
                         }
                         .padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = if (contacts) Alignment.CenterVertically else Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (person != null) Box(Modifier.clip(CircleShape).clickable { s.openPerson(person, docked) }) {
+                        if (person != null) Box(Modifier.clip(CircleShape).clickable { s.nav.openPerson(person, docked) }) {
                             PersonIcon(person)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

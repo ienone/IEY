@@ -5,11 +5,6 @@ import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-interface InboxReadStore {
-    suspend fun readReceipts(owner: ULong): Map<String, Long>
-    suspend fun saveReceipts(owner: ULong, marks: Map<String, Long>)
-}
-
 internal const val InboxRefreshMs = 45_000L
 
 internal class MessagePage {

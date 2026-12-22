@@ -67,7 +67,7 @@ internal suspend fun PlayerState.followPlayback(): Unit = coroutineScope {
     }
     together.let { session ->
         launch { snapshotFlow { session.matching }.collectLatest { if (it) session.awaitMatch() } }
-        launch { snapshotFlow { account?.id to session.room?.id }.collectLatest { session.follow() } }
+        launch { snapshotFlow { session.playback }.collectLatest { if (it != null) session.follow(it) } }
     }
     launch {
         snapshotFlow { track?.id?.takeIf { fmActive && upcoming.lastOrNull()?.id == it } }

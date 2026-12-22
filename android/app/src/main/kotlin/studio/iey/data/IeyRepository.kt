@@ -1,6 +1,8 @@
 package studio.iey.data
 
 import kotlinx.serialization.Serializable
+import studio.iey.bindings.Multi
+import studio.iey.bindings.MultiReply
 
 @Serializable
 data class ArtistRef(val id: ULong, val name: String)
@@ -88,14 +90,6 @@ enum class PlaybackMode(val label: String) {
     companion object {
         fun restore(name: String?) = entries.find { it.name == name } ?: ListLoop
     }
-}
-
-interface PlaybackPreferences {
-    var mode: PlaybackMode
-    var rememberPosition: Boolean
-    var quality: Quality?
-    var volume: Float
-    var muted: Boolean
 }
 
 enum class Availability {
@@ -194,7 +188,20 @@ enum class RadioMode(val label: String) {
 
 data class CloudContents(val tracks: List<TrackSummary>, val used: ULong?, val capacity: ULong?)
 
-interface IeyRepository : TogetherRepository, CompanionRepository {
+interface IeyRepository {
+    suspend fun room(owner: ULong): ListeningRoom?
+    suspend fun connectPair(owner: ULong, room: String?, inviter: ULong?): RoomConnection
+    suspend fun leaveRoom(owner: ULong, room: String)
+    suspend fun roomPlayback(owner: ULong, room: String, song: ULong, order: List<ULong>): RoomSnapshot
+    suspend fun publishQueue(owner: ULong, room: String, song: ULong, order: List<ULong>, sequence: ULong)
+    suspend fun roomHeartbeat(owner: ULong, room: String, song: ULong, playing: Boolean, position: Long)
+    suspend fun reportRoomPlayback(owner: ULong, room: String, command: RoomCommand, sequence: ULong)
+    suspend fun roomTracks(owner: ULong, ids: List<ULong>): List<TrackSummary>
+
+    suspend fun roomRequest(owner: ULong, action: Multi): MultiReply
+    suspend fun messages(owner: ULong, section: String, peer: ULong = 0u, cursor: Long = -1, message: String = ""): InboxPage
+    suspend fun songContext(id: ULong, section: String): SongInfo
+
     val defaultQuality: Quality
         get() = Quality.Standard
 

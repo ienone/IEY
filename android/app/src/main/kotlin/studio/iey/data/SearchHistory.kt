@@ -1,5 +1,7 @@
 package studio.iey.data
 
+import android.content.SharedPreferences
+
 data class SearchHistory(val enabled: Boolean = true, val terms: List<String> = emptyList()) {
     fun adding(query: String) = if (enabled) copy(terms = searchHistory(terms, query)) else this
 
@@ -9,9 +11,13 @@ data class SearchHistory(val enabled: Boolean = true, val terms: List<String> = 
     }
 }
 
-interface SearchHistoryStore {
-    fun read(): SearchHistory
-    fun save(value: SearchHistory)
+internal class SearchHistoryStore(private val preferences: SharedPreferences) {
+    fun read() = SearchHistory.restore(
+        preferences.getBoolean("enabled", true), preferences.getString("terms", "").orEmpty()
+    )
+    fun save(value: SearchHistory) {
+        preferences.edit().putBoolean("enabled", value.enabled).putString("terms", value.terms.joinToString("\n")).apply()
+    }
 }
 
 private val whitespace = Regex("""\p{IsWhite_Space}+""")

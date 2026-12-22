@@ -202,7 +202,9 @@ pub(super) fn run(
     let mut state = DecodeState::default();
     while !shared.stop.load(Ordering::Relaxed) {
         let full = producer.slots() == 0;
-        let playing = shared.signals.gate.load(Ordering::SeqCst) & 1 != 0;
+        // The renderer marks the last packet consumed without rewriting the gate.
+        let gate = shared.signals.gate.load(Ordering::SeqCst);
+        let playing = gate & 1 != 0 && shared.signals.ended.load(Ordering::SeqCst) != (gate >> 1);
         let disconnected = playing
             && state
                 .device

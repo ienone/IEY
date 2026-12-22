@@ -70,8 +70,8 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
             val visibility = LocalNavAnimatedContentScope.current
             val surface = MaterialTheme.colorScheme.surface
             // Settle wide tab transitions promptly so outgoing grids can be released.
-            val changingTab = s.pageMotion == PageMotion.NextTab || s.pageMotion == PageMotion.PreviousTab
-            val shortTabMotion = changingTab && (s.tab == Tab.Home || density.value.size != SizeClass.Compact)
+            val changingTab = s.nav.pageMotion == PageMotion.NextTab || s.nav.pageMotion == PageMotion.PreviousTab
+            val shortTabMotion = changingTab && (s.nav.tab == Tab.Home || density.value.size != SizeClass.Compact)
             val phone = density.value.size == SizeClass.Compact
             val corners = visibility.transition.animateDp(
                 transitionSpec = {
@@ -81,11 +81,11 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
             // Wide layouts already inset the workspace. Artwork headers draw under
             // the status bar themselves and apply the same inset inside the header.
             val topInsets = if (phone) pageTopInsets() else WindowInsets(0)
-            val origin = if (phone && visit != s.currentVisit) s.currentVisit.listeningReturn?.takeIf {
-                it.fromDetails && s.tabStacks.getValue(s.tab).let { stack -> stack.getOrNull(stack.lastIndex - 1) == visit }
+            val origin = if (phone && visit != s.nav.currentVisit) s.nav.currentVisit.listeningReturn?.takeIf {
+                it.fromDetails && s.nav.tabStacks.getValue(s.nav.tab).let { stack -> stack.getOrNull(stack.lastIndex - 1) == visit }
             } else null
             val artworkHeader = origin != null || visit is PageVisit.Artist || visit is PageVisit.Album || visit is PageVisit.Playlist
-            Box(Modifier.fillMaxSize().behindPanel(s.currentVisit != visit)
+            Box(Modifier.fillMaxSize().behindPanel(s.nav.currentVisit != visit)
                 .graphicsLayer {
                     val radius = corners.value.coerceIn(0.dp, 24.dp)
                     clip = radius > 0.dp
@@ -110,7 +110,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
             }
         }
     }
-    val tabEntries = s.tabStacks.mapValues { (owner, visits) ->
+    val tabEntries = s.nav.tabStacks.mapValues { (owner, visits) ->
         key(owner) {
             rememberDecoratedNavEntries(backStack = visits,
                 entryDecorators = listOf(rememberSaveableStateHolderNavEntryDecorator()), entryProvider = page)
@@ -118,7 +118,7 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
     }
     fun pageChange(): ContentTransform {
         if (reduced) return fadeIn(scheme.fastEffectsSpec()) togetherWith fadeOut(scheme.fastEffectsSpec())
-        val motion = s.pageMotion
+        val motion = s.nav.pageMotion
         return (pageEnter() + slideInHorizontally(tween(210, easing = LinearOutSlowInEasing)) {
             (distance * motion.arriving).roundToInt()
         }) togetherWith (pageExit() + slideOutHorizontally(tween(210, easing = LinearOutSlowInEasing)) {
@@ -126,8 +126,8 @@ internal fun SharedTransitionScope.PageNavigation(s: PlayerState, density: State
         })
     }
     NavDisplay(
-        entries = tabEntries.getValue(s.tab),
-        sharedTransitionScope = this, onBack = s::pop,
+        entries = tabEntries.getValue(s.nav.tab),
+        sharedTransitionScope = this, onBack = s.nav::pop,
         transitionSpec = { pageChange() },
         popTransitionSpec = { pageChange() },
         predictivePopTransitionSpec = { edge ->

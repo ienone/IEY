@@ -20,10 +20,10 @@ internal fun Journal.history() = LocalPlayHistory(enabled, plays.map {
     RecentPlay(it.track.track(), it.playedAtMs, it.firstLocalPlayMs, it.localPlays, it.heardSeconds)
 }, older.mapValues { (_, s) -> SongStats(s.firstLocalPlayMs, s.localPlays, s.heardSeconds) })
 
-internal fun createJournal(): HistoryJournal = object : HistoryJournal {
+internal class HistoryJournal {
     private val core = ListeningJournal()
-    override fun restore(saved: LocalPlayHistory, merge: Boolean) = core.restore(saved.journal(), merge).history()
-    override fun record(snapshot: LocalPlayHistory, song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory {
+    fun restore(saved: LocalPlayHistory, merge: Boolean) = core.restore(saved.journal(), merge).history()
+    fun record(snapshot: LocalPlayHistory, song: TrackSummary, at: Long, resumed: Boolean): LocalPlayHistory {
         val change = core.record(song.nativeSong(), at, resumed)
         val rows = snapshot.plays.associateByTo(mutableMapOf()) { it.track.id }
         var archive = snapshot.older
@@ -38,7 +38,7 @@ internal fun createJournal(): HistoryJournal = object : HistoryJournal {
         }
         return snapshot.copy(plays = change.recent.map(rows::getValue), older = archive)
     }
-    override fun credit(song: ULong, seconds: Int) = core.credit(song, seconds)
-    override fun enable(on: Boolean) = core.enable(on)
-    override fun clear() = core.clear()
+    fun credit(song: ULong, seconds: Int) = core.credit(song, seconds)
+    fun enable(on: Boolean) = core.enable(on)
+    fun clear() = core.clear()
 }

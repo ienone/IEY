@@ -22,7 +22,7 @@ import kotlin.math.sign
 internal fun backPage(page: Int) = if (page == 2) 1 else 0
 
 internal class PlayerSwipe(private val s: PlayerState, private val scope: CoroutineScope) {
-    var page by mutableFloatStateOf(s.phonePage.toFloat())
+    var page by mutableFloatStateOf(s.nav.phonePage.toFloat())
         private set
     var song by mutableFloatStateOf(0f)
         private set
@@ -80,7 +80,7 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
                 song = 0f
             } else {
                 page = target
-                s.phonePage = target.toInt()
+                s.nav.phonePage = target.toInt()
             }
             axis = null
         }
@@ -103,10 +103,10 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
             if (down.id == seekPointer && down.uptimeMillis == seekTime) return@awaitEachGesture
             val tracker = SwipeVelocity(down)
             returning?.cancel()
-            val held = if (song != 0f) Orientation.Vertical else if (page != s.phonePage.toFloat()) Orientation.Horizontal else null
+            val held = if (song != 0f) Orientation.Vertical else if (page != s.nav.phonePage.toFloat()) Orientation.Horizontal else null
             val width = size.width.coerceAtLeast(1).toFloat()
             val height = deckHeight.takeIf { it > 0 } ?: size.height * .6f
-            pageAtPress = s.phonePage
+            pageAtPress = s.nav.phonePage
             selection = s.selectionVersion
             var locked = held
             axis = held
@@ -118,7 +118,7 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
                 val event = awaitPointerEvent()
                 val pointer = event.changes.singleOrNull()
                 if (pointer == null || pointer.id != down.id || pointer.isConsumed ||
-                    selection != s.selectionVersion || pageAtPress != s.phonePage) {
+                    selection != s.selectionVersion || pageAtPress != s.nav.phonePage) {
                     cancelled = true
                     break
                 }
@@ -156,9 +156,9 @@ internal class PlayerSwipe(private val s: PlayerState, private val scope: Corout
             val travel = if (vertical) song - origin else page - origin
             val step = if (cancelled || !moved) 0 else spec.step(value, speed / density, travel * distance / density)
             val release = if (step == 0 && speed * value > 0f) 0f else speed / distance
-            if (pageAtPress != s.phonePage || selection != s.selectionVersion) {
+            if (pageAtPress != s.nav.phonePage || selection != s.selectionVersion) {
                 song = 0f
-                page = s.phonePage.toFloat()
+                page = s.nav.phonePage.toFloat()
                 axis = null
             } else settle(direction, if (vertical) step.toFloat() else (pageAtPress + step).toFloat(), release)
         }
@@ -176,10 +176,10 @@ internal fun Modifier.pageLayer(swipe: PlayerSwipe?, index: Int, width: Float) =
 
 internal fun Modifier.playerPages(s: PlayerState, swipe: PlayerSwipe) = semantics {
     customActions = buildList {
-        if (s.phonePage != 0) add(CustomAccessibilityAction("查看封面") { s.phonePage = 0; true })
-        if (!s.lyrics) add(CustomAccessibilityAction("查看歌词") { s.phonePage = 1; true })
-        add(CustomAccessibilityAction("待播队列") { s.phonePage = -1; true })
-        add(CustomAccessibilityAction("歌曲详情") { s.phonePage = 2; true })
+        if (s.nav.phonePage != 0) add(CustomAccessibilityAction("查看封面") { s.nav.phonePage = 0; true })
+        if (!s.nav.lyrics) add(CustomAccessibilityAction("查看歌词") { s.nav.phonePage = 1; true })
+        add(CustomAccessibilityAction("待播队列") { s.nav.phonePage = -1; true })
+        add(CustomAccessibilityAction("歌曲详情") { s.nav.phonePage = 2; true })
     }
 }.pointerInput(swipe) { swipe.track(this) }
 

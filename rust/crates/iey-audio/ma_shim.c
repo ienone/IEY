@@ -77,6 +77,10 @@ ma_result iey_converter_open(ma_data_converter** out, ma_uint32 mask, ma_uint32 
     return MA_SUCCESS;
 }
 
+ma_result iey_converter_output_frames(const ma_data_converter* converter, ma_uint64 input_frames, ma_uint64* output_frames) {
+    return ma_data_converter_get_expected_output_frame_count(converter, input_frames, output_frames);
+}
+
 ma_result iey_convert(ma_data_converter* converter, const float* in, ma_uint64* input_frames, float* out, ma_uint64* output_frames) {
     return ma_data_converter_process_pcm_frames(converter, in, input_frames, out, output_frames);
 }

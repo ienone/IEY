@@ -67,10 +67,10 @@ internal fun playerCount(value: Long): String {
 
 @Composable
 internal fun rememberHearts(s: PlayerState, id: ULong, scrolling: Boolean = false): Long? {
-    var count by remember(s, id) { mutableStateOf(s.cachedHearts(id)) }
-    LaunchedEffect(s, id, s.isLiked(id)) {
+    var count by remember(s, id) { mutableStateOf(s.library.cachedHearts(id)) }
+    LaunchedEffect(s, id, s.library.isLiked(id)) {
         if (scrolling && count == null) withFrameNanos { }
-        request({ s.loadHearts(id) }, { count = it }, { count = null })
+        request({ s.library.loadHearts(id) }, { count = it }, { count = null })
     }
     return count
 }
@@ -78,7 +78,7 @@ internal fun rememberHearts(s: PlayerState, id: ULong, scrolling: Boolean = fals
 @Composable
 internal fun rememberCommentCount(s: PlayerState, id: ULong): Long? {
     var count by remember(s, id) { mutableStateOf<Long?>(null) }
-    val reading = s.commentsTrack?.id == id
+    val reading = s.nav.commentsTrack?.id == id
     LaunchedEffect(s, id, reading) {
         if (!reading) request({ s.repository.songCommentCount(id) }, { count = it }, { count = null })
     }
@@ -170,10 +170,10 @@ internal fun TrackActions(s: PlayerState, song: TrackSummary, open: SongMenuTrig
     Row(Modifier.width(TrackActionsWidth), verticalAlignment = Alignment.CenterVertically) {
         if (!song.id.isDeviceSong) {
             val scope = rememberCoroutineScope()
-            val liked = s.isLiked(song.id)
+            val liked = s.library.isLiked(song.id)
             SongMetric(Glyph.Heart, rememberHearts(s, song.id, scrolling = true),
                 if (liked) "取消喜欢《${song.name}》" else "喜欢《${song.name}》",
-                { scope.launch { s.favorite(song) } }, checked = liked, trackId = song.id)
+                { scope.launch { s.library.favorite(song) } }, checked = liked, trackId = song.id)
         } else if (s.together.multi == null && s.track?.id != song.id) {
             QuietIconButton({ s.queueSong(song, playNext = true) }, Modifier.size(48.dp).semantics {
                 contentDescription = "下一首播放《${song.name}》"
@@ -299,13 +299,13 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
         content(open)
         if (open.expanded) {
             val source = s.deviceMusic
-            if (song.id.isDeviceSong && source != null && library == null) LaunchedEffect(source) {
+            if (song.id.isDeviceSong && library == null) LaunchedEffect(source) {
                 studio.iey.navigation.request(source::open, {}, { s.notice = studio.iey.navigation.PlayerNotice("读取本地音乐失败") })
             }
             val close = open::close
             var page by remember(song.id) { mutableStateOf(SongMenuPage.Actions) }
             val levels = rememberQualities(s, song.id)
-            val visibleRoute = if (s.expansionTarget == 0f && s.pane == null) s.currentVisit.route else null
+            val visibleRoute = if (s.nav.expansionTarget == 0f && s.nav.pane == null) s.nav.currentVisit.route else null
             val artists = song.artistRefs.filterNot { "artist/${it.id}" == visibleRoute }
             val target = if (page == SongMenuPage.Quality && levels == null) SongMenuPage.Actions else page
             val back = { page = SongMenuPage.Actions }
@@ -329,10 +329,10 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     MenuAction("返回歌曲操作", Glyph.Back, click = back)
                     artists.forEach { ref ->
                         key(ref.id) {
-                            val portrait by produceState<String?>(null, s, ref.id) { value = s.artistPortrait(ref.id) }
+                            val portrait by produceState<String?>(null, s, ref.id) { value = s.catalog.artistPortrait(ref.id) }
                             IeyMenuItem(text = { Text(ref.name) }, leadingIcon = {
                                 AccountAvatar(portrait, Modifier.size(32.dp), 18.dp)
-                            }, onClick = { close(); s.open("artist/${ref.id}") })
+                            }, onClick = { close(); s.nav.open("artist/${ref.id}") })
                         }
                     }
                 } else {
@@ -350,14 +350,14 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                         if (origin != SongMenuOrigin.WideDock) {
                             MenuAction("上一首", Glyph.Previous) { close(); s.skip(-1) }
                             if (origin == SongMenuOrigin.CompactDock) MenuAction("下一首", Glyph.Next) { close(); s.skip(1) }
-                            MenuAction("待播队列", Glyph.Queue) { close(); s.queue = true }
+                            MenuAction("待播队列", Glyph.Queue) { close(); s.nav.queue = true }
                         }
-                        s.playbackOrigin()?.let { (title, route) ->
+                        s.nav.playbackOrigin()?.let { (title, route) ->
                             val here = route == visibleRoute
                             MenuAction(if (here) "定位当前歌曲" else "返回$title", if (here) Glyph.Search else Glyph.Back) {
                                 close()
-                                s.expansionTarget = 0f
-                                s.returnToOrigin(route, song.id)
+                                s.nav.expansionTarget = 0f
+                                s.nav.returnToOrigin(route, song.id)
                             }
                         }
                     } else if (s.together.multi == null) {
@@ -386,19 +386,19 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                     }
                     if (!song.id.isDeviceSong) {
                         HorizontalDivider()
-                        val liked = s.isLiked(song.id)
+                        val liked = s.library.isLiked(song.id)
                         MenuAction(if (liked) "取消喜欢" else "喜欢这首歌", Glyph.Heart, filled = liked, count = rememberHearts(s, song.id)) {
-                            close(); scope.launch { s.favorite(song) }
+                            close(); scope.launch { s.library.favorite(song) }
                         }
-                        MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.choosePlaylist(song) }
-                        MenuAction("相似歌曲", Glyph.Discover) { close(); s.open("similar/${song.id}") }
+                        MenuAction("收藏到歌单", Glyph.Bookmark) { close(); s.library.choosePlaylist(song) }
+                        MenuAction("相似歌曲", Glyph.Discover) { close(); s.nav.open("similar/${song.id}") }
                         if (s.account != null && s.daily.any { it.id == song.id }) {
                             MenuAction("日推减少此类推荐", Glyph.Discard) {
                                 close()
                                 scope.launch { s.dislikeDaily(song) }
                             }
                         }
-                        MenuAction("歌曲评论", Glyph.Comment, count = rememberCommentCount(s, song.id)) { close(); s.commentsTrack = song }
+                        MenuAction("歌曲评论", Glyph.Comment, count = rememberCommentCount(s, song.id)) { close(); s.nav.commentsTrack = song }
                         LocalMusicLinks.current?.let { share ->
                             MenuAction(share.label(MusicLinkKind.SONG), share.icon) {
                                 close()
@@ -406,13 +406,13 @@ internal fun SongActions(s: PlayerState, song: TrackSummary, modifier: Modifier 
                             }
                         }
                     }
-                    MenuAction("歌曲详情", Glyph.Info) { close(); s.showPane(studio.iey.navigation.ListeningPane.Details, song) }
+                    MenuAction("歌曲详情", Glyph.Info) { close(); s.nav.showPane(studio.iey.navigation.ListeningPane.Details, song) }
                     if (artists.isNotEmpty()) MenuAction("查看歌手", Glyph.Profile) {
                         val ref = artists.singleOrNull()
-                        if (ref == null) { page = SongMenuPage.Artists } else { close(); s.open("artist/${ref.id}") }
+                        if (ref == null) { page = SongMenuPage.Artists } else { close(); s.nav.open("artist/${ref.id}") }
                     }
                     song.albumId?.takeUnless { "album/$it" == visibleRoute }?.let { id ->
-                        MenuAction("查看专辑", Glyph.Cover) { close(); s.openAlbum(CatalogEntry(id, song.album, song.coverUrl)) }
+                        MenuAction("查看专辑", Glyph.Cover) { close(); s.nav.openAlbum(CatalogEntry(id, song.album, song.coverUrl)) }
                     }
                 }
             }

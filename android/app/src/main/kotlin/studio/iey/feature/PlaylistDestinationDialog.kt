@@ -27,12 +27,12 @@ import studio.iey.navigation.PlaylistDestination
 @Composable
 internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestination) {
     val window = LocalWindowInfo.current.containerDpSize
-    val close = { s.playlistDestination = null }
+    val close = { s.library.playlistDestination = null }
     val compact = window.width < 600.dp
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var query by remember(target) { mutableStateOf("") }
-    val destinations = s.editablePlaylists
+    val destinations = s.library.editablePlaylists
     val visible = remember(query, destinations) { destinations.filter { it.name.contains(query.trim(), ignoreCase = true) } }
     val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth().heightIn(max = window.height * if (compact) .85f else .9f)
@@ -55,11 +55,11 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     shape = RoundedCornerShape(16.dp))
             }
             val failed = s.feedStatus[Feed.Lists] == "加载失败"
-            if (failed || !s.libraryListsReady || s.account == null || visible.isEmpty()) {
+            if (failed || !s.library.libraryListsReady || s.account == null || visible.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), contentAlignment = Alignment.Center) {
                     when {
                         failed -> TextButton(onClick = { s.retryFeed(Feed.Lists) }) { Text("歌单加载失败，重试") }
-                        !s.libraryListsReady || s.account == null -> LoadingMark()
+                        !s.library.libraryListsReady || s.account == null -> LoadingMark()
                         destinations.isEmpty() -> Label("还没有自建歌单", muted = true)
                         else -> Label("没有匹配的歌单", muted = true)
                     }
@@ -72,7 +72,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                         val failed = target.failed == list.id
                         Row(Modifier.fillMaxWidth().background(colors.surfaceContainerHighest)
                             .artClickable(list.sleeve, enabled = target.pending == null, onClickLabel = if (failed) "重新收藏" else "收藏到${list.name}") {
-                                scope.launch { s.addToPlaylist(target, list) }
+                                scope.launch { s.library.addToPlaylist(target, list) }
                             }.heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Artwork(list.sleeve, Modifier.size(46.dp), radius = 7.dp, listTint = true)
@@ -87,7 +87,7 @@ internal fun PlaylistDestinationDialog(s: PlayerState, target: PlaylistDestinati
                     }
                 }
             }
-            TextButton(onClick = { s.startPlaylist(target) }, enabled = target.pending == null && s.account != null,
+            TextButton(onClick = { s.library.startPlaylist(target) }, enabled = target.pending == null && s.account != null,
                 modifier = Modifier.align(Alignment.Start).padding(vertical = 4.dp).heightIn(min = 48.dp)) {
                 Symbol(Glyph.Add, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))

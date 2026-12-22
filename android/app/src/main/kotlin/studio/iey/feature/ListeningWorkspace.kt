@@ -33,30 +33,30 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
         val phone = layout.phone
         val canPin = layout.supportsPin && maxWidth >= WorkspaceLayout.PinWidth
-        val playerTool = s.playerTool.takeIf { !phone && s.expansionTarget == 1f && s.pane == null }
-        val selected = s.pane?.takeUnless { phone && it == ListeningPane.Queue } ?: playerTool
+        val playerTool = s.nav.playerTool.takeIf { !phone && s.nav.expansionTarget == 1f && s.nav.pane == null }
+        val selected = s.nav.pane?.takeUnless { phone && it == ListeningPane.Queue } ?: playerTool
         val close = {
-            if (playerTool != null) s.phonePage = backPage(s.phonePage)
-            s.closePane()
+            if (playerTool != null) s.nav.phonePage = backPage(s.nav.phonePage)
+            s.nav.closePane()
         }
-        val pinned = selected != null && canPin && s.pinned
+        val pinned = selected != null && canPin && s.nav.pinned
         val width = (maxWidth * .30f).coerceIn(360.dp, 456.dp)
         val event = rememberNavigationEventState(NavigationEventInfo.None)
         val drag = event.transitionState.backEvent
-        val target = s.inspected ?: s.track
+        val target = s.nav.inspected ?: s.track
         var previous by remember { mutableStateOf<ListeningPane?>(null) }
         var previousSong by remember { mutableStateOf<TrackSummary?>(null) }
         val visiblePane = selected ?: previous
         val song = if (selected == null) previousSong else target
         val drafts = if (visiblePane == ListeningPane.Comments && song != null) remember(s.accountGeneration, song.id) {
-            s.commentDrafts?.takeIf { it.song == song.id } ?: CommentDrafts(song.id)
+            s.nav.commentDrafts?.takeIf { it.song == song.id } ?: CommentDrafts(song.id)
         } else null
         val replies = selected == ListeningPane.Comments && drafts?.thread != null
-        val conversation = selected == ListeningPane.Inbox && s.chatPeer != null
+        val conversation = selected == ListeningPane.Inbox && s.nav.chatPeer != null
         val back = {
             when {
                 replies -> drafts.thread = null
-                conversation -> s.chatPeer = null
+                conversation -> s.nav.chatPeer = null
                 else -> close()
             }
         }
@@ -71,7 +71,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
         if (selected != null || !reveal.visible) SideEffect {
             previous = selected
             previousSong = target
-            if (selected == ListeningPane.Comments) s.commentDrafts = drafts
+            if (selected == ListeningPane.Comments) s.nav.commentDrafts = drafts
         }
         val holder = key(s.accountGeneration) { rememberSaveableStateHolder() }
         val sheet = phone && when (visiblePane) {
@@ -84,10 +84,10 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                     scaleX = 1f - .045f * reveal.fraction
                     scaleY = scaleX
                 })) {
-                val anchored = sheet && visiblePane == ListeningPane.Room && s.roomOrigin != null && !s.settings.reduced
+                val anchored = sheet && visiblePane == ListeningPane.Room && s.nav.roomOrigin != null && !s.settings.reduced
                 CompositionLocalProvider(LocalPaneDocked provides pinned,
                     LocalRoomMotion provides if (anchored) reveal else null) {
-                    canvas(pinned, !pinned && (selected != null || phone && s.pane == ListeningPane.Queue))
+                    canvas(pinned, !pinned && (selected != null || phone && s.nav.pane == ListeningPane.Queue))
                 }
             }
         }
@@ -104,7 +104,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
             val shape = RoundedCornerShape(ContentCornerRadius)
             // The surface extends behind system bars. Only its content takes the
             // union of navigation/IME insets; never pan the whole conversation.
-            val origin = s.roomOrigin?.takeIf { active == ListeningPane.Room && !s.settings.reduced && !it.isEmpty }
+            val origin = s.nav.roomOrigin?.takeIf { active == ListeningPane.Room && !s.settings.reduced && !it.isEmpty }
             val side = Modifier.align(if (sheet) Alignment.BottomCenter else Alignment.CenterEnd)
                 .then(if (phone || pinned) Modifier.fillMaxWidth() else Modifier.widthIn(max = 420.dp).fillMaxWidth())
                 .then(when {
@@ -113,10 +113,10 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                         .then(if (origin != null) Modifier.roomReveal(reveal, origin, pull, playbackScheme.surfaceContainerLow)
                             else Modifier.slidePanel(reveal, true).clip(listeningPanelShape(true)))
                         .pullSheet(pull) {
-                            s.roomOrigin = null
-                            s.closePane()
+                            s.nav.roomOrigin = null
+                            s.nav.closePane()
                         }
-                    phone && active == ListeningPane.Inbox -> Modifier.inboxReveal(reveal, s.inboxOrigin, s.settings.reduced)
+                    phone && active == ListeningPane.Inbox -> Modifier.inboxReveal(reveal, s.nav.inboxOrigin, s.settings.reduced)
                     phone -> Modifier.slidePanel(reveal, false)
                     else -> Modifier.safeDrawingPadding().slidePanel(reveal, false)
                 })
@@ -169,7 +169,7 @@ internal fun ListeningWorkspace(s: PlayerState, layout: WorkspaceLayout, canvas:
                                         ListeningPane.Lyrics -> if (s.track != null) Lyrics(s, compact = true, pinned = true)
                                         ListeningPane.Details -> if (song != null) {
                                             if (phone) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                Action(Glyph.Back, "关闭歌曲详情", s::closePane, ActionTone.Ghost, size = 48.dp)
+                                                Action(Glyph.Back, "关闭歌曲详情", s.nav::closePane, ActionTone.Ghost, size = 48.dp)
                                                 Text("歌曲详情", style = MaterialTheme.typography.titleMedium)
                                             }
                                             SongDetails(s, song, Modifier.weight(1f).fillMaxWidth())
@@ -197,11 +197,11 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
     Row(Modifier.fillMaxWidth().height(WideContentTop).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (selected == ListeningPane.Inbox) {
-            Crossfade(s.chatPeer, Modifier.weight(1f),
+            Crossfade(s.nav.chatPeer, Modifier.weight(1f),
                 animationSpec = if (s.settings.reduced) snap() else MaterialTheme.motionScheme.fastEffectsSpec(),
             ) { peer -> InboxHeader(s, peer, docked = pinned) }
         } else {
-            val song = s.inspected ?: s.track
+            val song = s.nav.inspected ?: s.track
             val panes = buildList {
                 add(ListeningPane.Queue)
                 if (s.track != null) add(ListeningPane.Lyrics)
@@ -215,7 +215,7 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     panes.forEach { pane ->
                         val active = pane == selected
-                        val pick = { s.showPane(pane) }
+                        val pick = { s.nav.showPane(pane) }
                         if (active && expanded) {
                             FilledTonalButton(onClick = pick, modifier = Modifier.semantics { this.selected = true },
                                 contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -233,7 +233,7 @@ private fun PaneToolbar(s: PlayerState, selected: ListeningPane, canPin: Boolean
                 }
             }
         }
-        if (canPin) PinAction(pinned) { s.pinned = !pinned }
+        if (canPin) PinAction(pinned) { s.nav.pinned = !pinned }
         Action(Glyph.Close, if (selected == ListeningPane.Queue && !pinned) "关闭队列" else "关闭侧栏",
             close, ActionTone.Ghost, size = 48.dp)
     }

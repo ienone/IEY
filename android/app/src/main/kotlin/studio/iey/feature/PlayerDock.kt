@@ -221,9 +221,9 @@ internal fun WidePlayerDock(s: PlayerState, morph: Float, phase: () -> Float, fr
                     }
                 }
             }
-            val liked = s.isLiked(song.id)
+            val liked = s.library.isLiked(song.id)
             if (roomy && !song.id.isDeviceSong) DockAction(Glyph.Heart, if (liked) "取消喜欢" else "喜欢这首歌", filled = liked, trackId = song.id) {
-                scope.launch { s.favorite() }
+                scope.launch { s.library.favorite() }
             }
             if (roomy) ElapsedTime(s, preview, inDock = true)
             if (roomy) Wave(
@@ -262,7 +262,7 @@ internal fun WidePlayerDock(s: PlayerState, morph: Float, phase: () -> Float, fr
                     DockAction(Glyph.Next, "下一首", modifier = neighbor) { s.skip(1) }
                     VolumeControl(s, inDock = true)
                     if (roomy) {
-                        DockAction(Glyph.Queue, "待播队列") { s.queue = true }
+                        DockAction(Glyph.Queue, "待播队列") { s.nav.queue = true }
                     }
                     DockSongMenu(s, song, if (roomy) SongMenuOrigin.WideDock else SongMenuOrigin.NarrowDock)
                 }

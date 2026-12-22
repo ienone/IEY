@@ -38,9 +38,9 @@ import studio.iey.theme.IeyDensityTokens
 
 @Composable
 internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensityTokens, dockInset: Dp) {
-    val album = s.facet == 3
-    val artist = s.facet == 2
-    val results = s.search
+    val album = s.nav.facet == 3
+    val artist = s.nav.facet == 2
+    val results = s.nav.search
     val exact = results.exactArtist
     val artists = remember(results.artists.items, exact) {
         if (exact == null) results.artists.items else listOf(exact) + results.artists.items.filter { it.id != exact.id }
@@ -77,8 +77,8 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
             when {
                 album -> items(results.albums.items, key = { it.id.toString() }, contentType = { "album" }) { entry ->
                     AlbumTile(entry, Modifier.fillMaxWidth(), titleLines = 2, showArtists = true) {
-                        s.rememberSearch()
-                        s.openAlbum(it)
+                        s.nav.rememberSearch()
+                        s.nav.openAlbum(it)
                     }
                 }
                 artist -> items(artists, key = { it.id.toString() },
@@ -86,17 +86,17 @@ internal fun SharedTransitionScope.CatalogSearchGrid(s: PlayerState, t: IeyDensi
                     contentType = { if (it.id == exact?.id) "lead" else "artist" }) { entry ->
                     val lead = entry.id == exact?.id
                     if (lead) LaunchedEffect(results, entry.id) {
-                        if (results.exactArtistSongs == null) request({ s.artistDetail(entry.id) },
+                        if (results.exactArtistSongs == null) request({ s.catalog.artistDetail(entry.id) },
                             { result -> results.exactArtistSongs = result.tracks.take(2).map { it.name } }, {})
                     }
                     ArtistSearchResult(entry, lead, results.exactArtistSongs.orEmpty()) {
-                        s.rememberSearch()
-                        s.open("artist/${entry.id}")
+                        s.nav.rememberSearch()
+                        s.nav.open("artist/${entry.id}")
                     }
                 }
             }
             item(key = "footer-${page.offset}", span = { GridItemSpan(maxLineSpan) }) {
-                SearchPageFooter(page, searchFacets[s.facet])
+                SearchPageFooter(page, searchFacets[s.nav.facet])
             }
         }
     }
@@ -148,8 +148,8 @@ private fun ArtistSearchResult(artist: CatalogEntry, lead: Boolean, songNames: L
 internal fun PlaylistSearchResult(s: PlayerState, results: CatalogSearch, list: PlaylistSummary) {
     val expanded = list.id in results.openSamples
     val open = {
-        s.rememberSearch()
-        s.openPlaylist(list)
+        s.nav.rememberSearch()
+        s.nav.openPlaylist(list)
     }
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)

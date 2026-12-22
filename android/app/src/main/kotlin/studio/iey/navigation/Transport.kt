@@ -49,7 +49,7 @@ internal fun radioBatch(
 // A preview can be an excerpt whose decoder starts at zero, or a range in the full file.
 internal fun TrialRange.isExcerpt(durationMs: Long?) = studio.iey.bindings.isExcerpt(startMs, endMs, durationMs)
 
-internal fun createTransport(): TransportCommands = object : TransportCommands {
+internal class TransportCommands {
     private val core = PlaybackTransport()
     private var last: Request? = null
 
@@ -70,12 +70,12 @@ internal fun createTransport(): TransportCommands = object : TransportCommands {
             if (event.advanceClock) kotlin.time.TimeSource.Monotonic.markNow() else null).also { last = it }
     }
 
-    override fun send(current: Request?, command: AudioCommand, id: ULong, seek: Long?, roomPlaying: Boolean): Request {
+    fun send(current: Request?, command: AudioCommand, id: ULong, seek: Long?, roomPlaying: Boolean): Request {
         reconcile(current)
         return project(core.send(Command.valueOf(command.name), id, seek, roomPlaying))
     }
 
-    override fun switchStream(current: Request?, previous: Request?, stream: StreamResolution,
+    fun switchStream(current: Request?, previous: Request?, stream: StreamResolution,
                               position: Long, playing: Boolean): Request? {
         reconcile(current)
         val event = if (current == null) core.adopt(Intent(stream.songId, playing, position, 0), true)
@@ -83,7 +83,7 @@ internal fun createTransport(): TransportCommands = object : TransportCommands {
         return project(event, stream)
     }
 
-    override fun stop() {
+    fun stop() {
         core.stop()
         last = null
     }

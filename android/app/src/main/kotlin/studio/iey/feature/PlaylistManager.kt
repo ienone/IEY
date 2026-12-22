@@ -49,7 +49,7 @@ internal fun PlaylistManager(s: PlayerState, initial: PlaylistDetail, close: () 
         if (busy) return
         busy = true
         scope.launch {
-            try { if (s.managePlaylist(id, deleting, action)) close() else failed = true }
+            try { if (s.library.managePlaylist(id, deleting, action)) close() else failed = true }
             finally { busy = false; confirm = null }
         }
     }
@@ -130,7 +130,7 @@ internal fun CopyTracksDialog(s: PlayerState, ids: List<ULong>, exclude: ULong? 
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val lists = s.editablePlaylists.filter { it.id != exclude && it.name.contains(query.trim(), true) }
+    val lists = s.library.editablePlaylists.filter { it.id != exclude && it.name.contains(query.trim(), true) }
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("将 ${ids.size} 首歌加入歌单") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,7 +144,7 @@ internal fun CopyTracksDialog(s: PlayerState, ids: List<ULong>, exclude: ULong? 
                             busy = true
                             scope.launch {
                                 try {
-                                    if (s.managePlaylist(list.id) { editTracks(it, list.id, TrackEdit.Add, ids) }) close()
+                                    if (s.library.managePlaylist(list.id) { editTracks(it, list.id, TrackEdit.Add, ids) }) close()
                                     else failed = true
                                 } finally { busy = false }
                             }

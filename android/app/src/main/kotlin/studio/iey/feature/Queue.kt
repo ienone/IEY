@@ -104,7 +104,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
             val offset = drag ?: rebound.value
             rebound.snapTo(offset)
             drag = null
-            if (velocity > threshold * 8 || (offset > threshold && velocity > -threshold * 4)) s.queue = false
+            if (velocity > threshold * 8 || (offset > threshold && velocity > -threshold * 4)) s.nav.queue = false
             else if (s.settings.reduced) rebound.snapTo(0f) else rebound.animateTo(0f, settle, initialVelocity = velocity)
         },
     )
@@ -133,7 +133,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                     }
                     if (room == null && !history && count > 0 && !editing && !searching)
                         Action(Glyph.Search, "查找待播歌曲", { searching = true }, ActionTone.Ghost, size = 48.dp)
-                    if (!pinned) Action(Glyph.Close, "关闭队列", { s.queue = false }, ActionTone.Ghost, size = 48.dp,
+                    if (!pinned) Action(Glyph.Close, "关闭队列", { s.nav.queue = false }, ActionTone.Ghost, size = 48.dp,
                         modifier = Modifier.focusRequester(close))
                 }
             }
@@ -142,7 +142,7 @@ internal fun QueuePanel(s: PlayerState, compact: Boolean, modifier: Modifier, pi
                 return@Column
             }
             if (history) {
-                QueueHistory(s, Modifier.weight(1f).fillMaxWidth()) { s.queue = false }
+                QueueHistory(s, Modifier.weight(1f).fillMaxWidth()) { s.nav.queue = false }
                 return@Column
             }
             if (wide && searching) Spacer(Modifier.height(8.dp))
@@ -241,13 +241,13 @@ private fun LazyItemScope.QueueEntry(s: PlayerState, row: QueueRow, position: St
                     if (editing) actions = true
                     else queuePosition().takeIf { it >= 0 }?.let {
                         s.skip(it + 1)
-                        if (s.playerQueue) s.phonePage = 0
+                        if (s.nav.playerQueue) s.nav.phonePage = 0
                         chosen()
                     }
                 }
                 .heightIn(min = 62.dp).padding(start = 10.dp, end = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, preview = if (editing) false else null, current = false)
+                SongCover(s, track.sleeve, Modifier.size(42.dp), s.queueSource, current = false)
                 SongCaption(track, Modifier.weight(1f), maxLines = 2)
                 if (!editing) {
                     if (!compact) TimeLabel(track.seconds, Modifier.padding(end = 10.dp))

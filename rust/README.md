@@ -42,7 +42,7 @@ Android 和桌面端共用 `iey-core`。Android 通过 `iey-ffi` 和生成的 Ko
 - `Store` 使用相同的修订号关联队列与进度。曲目结构变化时写入快照，单独的进度文件只在修订号匹配时生效。Flutter 的三个桌面平台都使用 `QueueCheckpoint`，按游客和登录账号分别保存。
 - `RoomSession.attach` 切换房间。发起轮询前取得 `ticket`，异步请求返回后用 `applicable` 判断能否应用。退出房间、更换账号或本地播放操作都会使旧轮询失效。
 
-JVM 的 `QueueCommands` 为选择、切歌和拖动提供只传整数的 JNA 入口，使用 `PlaybackQueue.handle()` 取得的标识。它和 UniFFI 操作同一条队列。客户端在使用期间持有 `PlaybackQueue`，释放对象后标识失效。
+Android 通过 UniFFI 的 `PlaybackQueue.select()` 和 `step()` 选曲、切歌。拖动待播歌曲时，`QueueCommands.iey_queue_move` 通过 JNA 传递 `PlaybackQueue.handle()` 和起止位置，操作同一条队列。客户端释放 `PlaybackQueue` 后标识失效。
 
 磁盘错误通过 `BridgeError.Storage` 返回。Kotlin 文件适配器转换为既有的 `IOException`，业务错误和过期会话仍按 `BridgeError` 类型区分。
 

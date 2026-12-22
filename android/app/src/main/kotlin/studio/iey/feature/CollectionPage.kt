@@ -42,7 +42,7 @@ internal fun CollectionPage(s: PlayerState, t: IeyDensityTokens, liked: Boolean,
     val title = if (liked) "我喜欢的音乐" else "最近播放"
     if (liked && s.isGuest) return GuestCollectionPage(s, title, t, inset)
     val route = if (liked) "liked" else "recent"
-    val tracks = if (liked) s.favorites.toList() else s.recent
+    val tracks = if (liked) s.library.favorites.toList() else s.recent
     val feed = if (liked) Feed.Likes else Feed.Recent
     TrackCollection(s, t, inset, route, title, tracks,
         s.feedStatus[feed], if (liked) "点歌曲的爱心，收藏到这里" else "播放过的歌曲会出现在这里") { s.retryFeed(feed) }
@@ -161,10 +161,10 @@ private fun TrackCollection(s: PlayerState, t: IeyDensityTokens, inset: Dp, rout
                             modifier = if (compact && !iconOnly) Modifier.weight(1f) else Modifier)
                     }
                     if (!small && liked && tracks.isNotEmpty() && !editing) {
-                        s.userLists.firstOrNull { it.isLikedPlaylist }?.let { list ->
+                        s.library.userLists.firstOrNull { it.isLikedPlaylist }?.let { list ->
                             FilledTonalButton(onClick = {
                                 val seed = tracks.firstOrNull { it.id == s.track?.id } ?: tracks.first()
-                                s.open("heart/${list.id}/${seed.id}")
+                                s.nav.open("heart/${list.id}/${seed.id}")
                             }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
                                 Symbol(Glyph.Heart, Modifier.size(18.dp), filled = true)
                                 Spacer(Modifier.width(6.dp))

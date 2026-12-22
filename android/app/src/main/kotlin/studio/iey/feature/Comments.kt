@@ -86,7 +86,7 @@ internal fun SongCommentReader(song: TrackSummary, s: PlayerState, thread: SongC
                         MovingLabel(song.artist, MaterialTheme.typography.bodyMedium, muted = true)
                     }
                 }
-                if (compact) Action(Glyph.Close, "关闭", s::closePane, tone = ActionTone.Ghost, size = 48.dp)
+                if (compact) Action(Glyph.Close, "关闭", s.nav::closePane, tone = ActionTone.Ghost, size = 48.dp)
             }
             CommentsContent(song.id, s, main, mainScroll, latest, { actions?.collapse(); latest = it }, thread, drag, s.settings.reduced) {
                 actions?.collapse()
@@ -245,7 +245,7 @@ private fun CommentAvatar(s: PlayerState, comment: SongComment) {
     val docked = LocalPaneDocked.current
     val id = comment.authorId
     val link = if (id == null) Modifier else Modifier.clickable(onClickLabel = "查看个人主页") {
-        s.openPerson(Correspondent(id, comment.author, comment.avatarUrl), docked)
+        s.nav.openPerson(Correspondent(id, comment.author, comment.avatarUrl), docked)
     }
     AccountAvatar(comment.avatarUrl, Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape).then(link), 17.dp)
 }

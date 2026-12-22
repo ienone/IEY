@@ -81,12 +81,12 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
 
     // Keep only neighbouring artwork in the shared Coil cache. Cancel stale work on skips.
     val next = s.adjacent(1)
-    val previous = if (s.expansionTarget > .5f) s.adjacent(-1) else null
+    val previous = if (s.nav.expansionTarget > .5f) s.adjacent(-1) else null
     val current = s.track?.coverUrl
     val dark = s.settings.dark
     val style = s.settings.paletteStyle
     val contrast = s.settings.highContrastDark
-    val sample = s.settings.style != BackgroundStyle.PureTheme && s.expansionTarget > .5f
+    val sample = s.settings.style != BackgroundStyle.PureTheme && s.nav.expansionTarget > .5f
     LaunchedEffect(next, previous, current, playerPixels, loader, sample, dark, style, contrast) {
         delay(if (sample) 150 else 450)
         for (song in listOfNotNull(next, previous).distinctBy { it.coverUrl }) {
@@ -111,7 +111,7 @@ internal fun PreloadArtwork(s: PlayerState, playerPixels: Int) {
     // Fill just the first shelf, serially, after the visible page has had priority.
     val shelf by remember(s) {
         derivedStateOf {
-            (s.orderedPlaylists.take(4).map { it.coverUrl } + s.recent.take(4).map { it.coverUrl })
+            (s.library.orderedPlaylists.take(4).map { it.coverUrl } + s.recent.take(4).map { it.coverUrl })
                 .filterNotNull().filter { it.isNotBlank() }.distinct()
         }
     }
